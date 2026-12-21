@@ -1,10 +1,10 @@
-# MediaStudio — Phase 1.7.1：媒体导入与元数据探测
+# MediaStudio — Phase 1.7.2：桌面媒体导入、后台探测与反馈
 
-> **现在可以从磁盘可靠导入自己的视频素材了。** `probe_media(path)` 用 ffprobe 读真实流/帧率/时长/分辨率/音频，再用 MLT native profile 核对原生 `get_length()`；`import_media(project, paths, probe)` 批量导入 CFR 视频素材到规范 `Project.media_assets`，同路径去重，不存在/纯音频/图片/VFR 结构化拒绝。**MediaAsset 与 Clip 保持分离**；没有素材库 UI/拖拽/缩略图。Python **86 passed**。
+> **桌面里能真的点 Import media 了。** React 按钮 → Qt 多选文件对话框 → `MediaStudio-Import` 后台线程 ffprobe/MLT 探测（GUI 不阻塞）→ `mediaImportChanged` 逐项反馈 imported/duplicate/rejected 原因 → 主线程权威事务把成功素材加入 `Project.media_assets`，revision/dirty/Undo/autosave/Save 全覆盖。真实 UI **9/9**、Python **88 passed**、Vitest21。素材库面板/拖拽/缩略图仍未做。
 
 ![Phase 1.5 playing: real MLT preview and shared timeline playhead advancing](docs/evidence/phase15_playing.png)
 
-媒体导入契约：[docs/phase171-media-import.md](docs/phase171-media-import.md) · [探测/导入证据](docs/evidence/phase171_import_report.json) · 基础剪辑：[docs/phase16-basic-edits.md](docs/phase16-basic-edits.md) · 播放：[docs/phase15-playback.md](docs/phase15-playback.md) · 持久化：[docs/phase14-persistence.md](docs/phase14-persistence.md)
+桌面导入契约：[docs/phase172-desktop-import.md](docs/phase172-desktop-import.md) · [真实 UI 报告](docs/evidence/phase172_report.json) · [反馈截图](docs/evidence/phase172_import_panel.png) · 探测底层：[docs/phase171-media-import.md](docs/phase171-media-import.md) · 基础剪辑：[docs/phase16-basic-edits.md](docs/phase16-basic-edits.md)
 
 ## 现在就能启动
 

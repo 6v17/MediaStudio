@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useState } from "react";
-import { connectWebChannel, hasQtTransport, sendClipEdit, sendDiscardRecovery, sendPlayback, sendRecoverAutosave, sendRedo, sendSaveProject, sendUndo, type BridgeStatus, type CommandResponse, type PlaybackStateInfo } from "./bridge";
+import { chooseMediaFiles, connectWebChannel, hasQtTransport, sendClipEdit, sendDiscardRecovery, sendPlayback, sendRecoverAutosave, sendRedo, sendSaveProject, sendUndo, type BridgeStatus, type CommandResponse, type MediaImportStatus, type PlaybackStateInfo } from "./bridge";
 import demoRaw from "./fixtures/demoSnapshot.json";
 import {
   deriveTimeline,
@@ -35,8 +35,9 @@ export function App() {
   const [statusDetail, setStatusDetail] = useState<string>("");
   const [bridgeError, setBridgeError] = useState<string>("");
   const [editor, dispatchEditor] = useReducer(editorReducer, FALLBACK_SNAPSHOT, createEditorState);
-  const [pendingCommand, setPendingCommand] = useState<"edit" | "undo" | "redo" | "save" | "recovery" | null>(null);
+  const [pendingCommand, setPendingCommand] = useState<"edit" | "undo" | "redo" | "save" | "recovery" | "import" | null>(null);
   const [playback, setPlayback] = useState<PlaybackStateInfo>({ state: "paused", frame: 75, total_frames: 240, fps_num: 30, fps_den: 1, revision: 1 });
+  const [importStatus, setImportStatus] = useState<MediaImportStatus | null>(null);
 
   useEffect(() => connectWebChannel({
     onSnapshot(raw) {
@@ -66,6 +67,9 @@ export function App() {
         setPlayback(info);
         dispatchEditor({ type: "setPlayhead", frame: info.frame });
       } catch { /* malformed playback payload is ignored */ }
+    },
+    onMediaImport(raw) {
+      try { setImportStatus(JSON.parse(raw) as MediaImportStatus); } catch { /* ignore malformed import status */ }
     },
   }), []);
 
@@ -167,6 +171,17 @@ export function App() {
       } else if (!response.ok) setBridgeError(`Playback failed (${response.code}): ${response.message}`);
     } catch (error) { setBridgeError(error instanceof Error ? error.message : String(error)); }
   };
+  const importing = importStatus?.state === "probing";
+  const onImportMedia = async () => {
+    if (!authoritative || pendingCommand || importing) return;
+    setPendingCommand("import"); setBridgeError("");
+    try {
+      const response = await chooseMediaFiles();
+      const candidate = (response as { status?: MediaImportStatus } | null)?.status ?? (response as unknown as MediaImportStatus | null);
+      if (candidate && Array.isArray(candidate.items)) setImportStatus(candidate);
+    } catch (error) { setBridgeError(error instanceof Error ? error.message : String(error)); }
+    finally { setPendingCommand(null); }
+  };
   const onSeekPlayback = (frame: number) => {
     dispatchEditor({ type: "setPlayhead", frame });
     if (!authoritative) return;
@@ -241,16 +256,21 @@ export function App() {
             </div>
           </div>
           <div className="phase-badge">
-            <span>PHASE 1.4 · PERSISTENCE</span>
+            <span>PHASE 1.7.2 · MEDIA IMPORT</span>
             <b>{editor.dirty ? "LOCAL DRAG" : unsaved ? "UNSAVED CHANGES" : "SAVED TO DISK"}</b>
           </div>
           {authoritative && (
-            <button type="button" className={`play-button ${playback.state === "playing" ? "is-playing" : ""}`} onClick={() => void onTogglePlayback()} aria-label={playback.state === "playing" ? "Pause playback" : "Play timeline"} title={playback.state === "playing" ? "Pause (Space on timeline)" : "Play from current playhead"}>
+            <button type="button" className="import-button" disabled={pendingCommand !== null || importing} onClick={() => void onImportMedia()} aria-label="Import media files" title="Choose one or more video files to probe and import">
+              {importing ? "IMPORTING…" : "＋ Import media"}
+            </button>
+          )}
+          {authoritative && (
+            <button type="button" className={`play-button ${playback.state === "playing" ? "is-playing" : ""}`} disabled={importing} onClick={() => void onTogglePlayback()} aria-label={playback.state === "playing" ? "Pause playback" : "Play timeline"} title={playback.state === "playing" ? "Pause (Space on timeline)" : "Play from current playhead"}>
               {playback.state === "playing" ? "⏸ Pause" : "▶ Play"}
             </button>
           )}
           {authoritative && persistence?.save_available && (
-            <button type="button" className={`save-button ${unsaved ? "is-dirty" : ""} ${persistence.error ? "is-error" : ""}`} disabled={pendingCommand !== null || editor.dirty} onClick={() => void onSave()} aria-label="Save project" title={persistence.error ?? `Atomic save to ${persistence.file_name} (Ctrl+S)`}>
+            <button type="button" className={`save-button ${unsaved ? "is-dirty" : ""} ${persistence.error ? "is-error" : ""}`} disabled={pendingCommand !== null || editor.dirty || importing} onClick={() => void onSave()} aria-label="Save project" title={persistence.error ?? `Atomic save to ${persistence.file_name} (Ctrl+S)`}>
               {persistence.error ? "SAVE !" : unsaved ? "SAVE ●" : "SAVED ✓"}
             </button>
           )}
@@ -322,7 +342,7 @@ export function App() {
           editor={editor}
           dispatchEditor={dispatchEditor}
           serverHistory={authoritative ? snapshot.history : undefined}
-          pendingCommand={pendingCommand !== null}
+          pendingCommand={pendingCommand !== null || importing}
           onCommitEdit={onCommitEdit}
           onUndo={onUndo}
           onRedo={onRedo}
@@ -333,7 +353,31 @@ export function App() {
         />
       </main>
 
-      {bridgeError && status === "error" && <div className="error-toast">{bridgeError}</div>}
+      {importStatus && importStatus.state !== "idle" && (
+        <aside className={`import-panel import-${importStatus.state}`} data-testid="import-panel" aria-live="polite">
+          <div className="import-panel-head">
+            <div>
+              <div className="eyebrow">MEDIA IMPORT</div>
+              <strong>{importStatus.state === "probing" ? `Probing ${importStatus.completed}/${importStatus.total}…` : importStatus.state === "done" ? "Import complete" : "Import failed"}</strong>
+            </div>
+            {importStatus.state !== "probing" && <button type="button" onClick={() => setImportStatus(null)} aria-label="Dismiss import report">×</button>}
+          </div>
+          {importStatus.state === "probing" && <div className="import-progress"><i style={{ width: `${importStatus.total ? Math.max(4, importStatus.completed / importStatus.total * 100) : 4}%` }} /></div>}
+          {importStatus.counts && <div className="import-counts"><span className="ok">{importStatus.counts.imported ?? 0} imported</span><span>{importStatus.counts.duplicate ?? 0} duplicate</span><span className="bad">{importStatus.counts.rejected ?? 0} rejected</span></div>}
+          {importStatus.message && <div className="import-error">{importStatus.message}</div>}
+          <div className="import-items">
+            {importStatus.items.map((item, index) => (
+              <div key={`${item.source_path}-${index}`} className={`import-item is-${item.status}`}>
+                <span className="import-item-status">{item.status === "imported" ? "✓" : item.status === "duplicate" ? "=" : "!"}</span>
+                <span className="import-item-name" title={item.source_path}>{item.source_path.split(/[\\/]/).pop()}</span>
+                <span className="import-item-code">{item.status === "imported" ? item.asset_id : item.status === "duplicate" ? "already imported" : item.code}</span>
+              </div>
+            ))}
+            {importStatus.state === "probing" && importStatus.items.length < importStatus.total && <div className="import-item pending"><span className="import-item-status">…</span><span className="import-item-name">Waiting for probe worker…</span></div>}
+          </div>
+        </aside>
+      )}
+      {bridgeError && <div className="error-toast">{bridgeError}</div>}
     </div>
   );
 }

@@ -19,6 +19,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import queue
 import threading
 import time
 from typing import Any
@@ -31,6 +32,8 @@ from PySide6.QtWidgets import QMainWindow
 
 from ..core.project import Project
 from ..core.editing import EditCommandError, apply_clip_edit
+from ..core.media_import import import_media
+from ..engines.mlt.media_probe import probe_media
 from ..engines.mlt.compiler import MltProjectCompiler, MltProjectSession
 from .timeline_snapshot import (
     TimelineSnapshotError,
@@ -57,6 +60,7 @@ class TimelineHost(QObject):
     snapshotChanged = Signal(str)
     previewChanged = Signal(str)
     playbackChanged = Signal(str)
+    mediaImportChanged = Signal(str)
 
     def __init__(
         self,
@@ -95,6 +99,15 @@ class TimelineHost(QObject):
         self._playback_timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._playback_timer.setInterval(5)
         self._playback_timer.timeout.connect(self._playback_tick)
+        self._import_busy = False
+        self._import_queue: queue.Queue[tuple[str, Any]] = queue.Queue()
+        self._import_thread: threading.Thread | None = None
+        self._import_items: list[dict[str, Any]] = []
+        self._import_total = 0
+        self._import_status: dict[str, Any] = {"state": "idle", "completed": 0, "total": 0, "items": []}
+        self._import_poll_timer = QTimer(self)
+        self._import_poll_timer.setInterval(40)
+        self._import_poll_timer.timeout.connect(self._poll_import)
         self._undo_stack: list[Project] = []
         self._redo_stack: list[Project] = []
         self._playhead_frame = playhead_frame
@@ -212,6 +225,8 @@ class TimelineHost(QObject):
     def applyClipEdit(self, raw: str) -> str:
         try:
             self._pause_playback()
+            if self._import_busy:
+                return _json({"ok": False, "code": "import_in_progress", "revision": self._revision, "message": "wait for media probing to finish"})
             payload = json.loads(raw)
             if not isinstance(payload, dict) or payload.get("base_revision") != self._revision:
                 return _json({"ok": False, "code": "stale_revision", "revision": self._revision, "message": "command base_revision does not match authoritative revision"})
@@ -234,6 +249,8 @@ class TimelineHost(QObject):
     def _history_command(self, raw: str, redo: bool) -> str:
         try:
             self._pause_playback()
+            if self._import_busy:
+                return _json({"ok": False, "code": "import_in_progress", "revision": self._revision, "message": "wait for media probing to finish"})
             payload = json.loads(raw) if raw else {}
             if not isinstance(payload, dict) or payload.get("base_revision") != self._revision:
                 return _json({"ok": False, "code": "stale_revision", "revision": self._revision, "message": "history command base_revision does not match"})
@@ -264,6 +281,8 @@ class TimelineHost(QObject):
 
     @Slot(str, result=str)
     def saveProject(self, raw: str = "") -> str:
+        if self._import_busy:
+            return _json({"ok": False, "code": "import_in_progress", "message": "wait for media probing to finish", "snapshot": self._snapshot})
         if self._project_path is None:
             return _json({"ok": False, "code": "no_project_path", "message": "project has no file path", "snapshot": self._snapshot})
         try:
@@ -290,6 +309,8 @@ class TimelineHost(QObject):
     @Slot(str, result=str)
     def recoverAutosave(self, raw: str) -> str:
         try:
+            if self._import_busy:
+                return _json({"ok": False, "code": "import_in_progress", "message": "wait for media probing to finish", "revision": self._revision})
             payload = json.loads(raw)
             if payload.get("base_revision") != self._revision:
                 return _json({"ok": False, "code": "stale_revision", "message": "recovery base_revision is stale", "revision": self._revision})
@@ -307,6 +328,8 @@ class TimelineHost(QObject):
 
     @Slot(str, result=str)
     def discardRecovery(self, raw: str = "") -> str:
+        if self._import_busy:
+            return _json({"ok": False, "code": "import_in_progress", "message": "wait for media probing to finish", "snapshot": self._snapshot})
         self._recovery_project = None
         autosave = self._autosave_path()
         try:
@@ -417,6 +440,118 @@ class TimelineHost(QObject):
         except Exception as exc:
             return _json({"ok": False, "code": "playback_failed", "message": str(exc)})
 
+    def _emit_import(self) -> None:
+        self.mediaImportChanged.emit(_json(dict(self._import_status)))
+
+    @Slot(result=str)
+    def getMediaImportStatus(self) -> str:
+        return _json(self._import_status)
+
+    @Slot(result=str)
+    def chooseMediaFiles(self) -> str:
+        if self._import_busy:
+            return _json({"ok": False, "code": "import_in_progress", "state": "probing"})
+        from PySide6.QtWidgets import QFileDialog
+        start = str(self._project_path.parent if self._project_path else Path.cwd())
+        files, _ = QFileDialog.getOpenFileNames(
+            self.parent(), "Import media into MediaStudio", start,
+            "Video files (*.mp4 *.mov *.mkv *.avi *.m4v *.webm);;All files (*.*)",
+        )
+        if not files:
+            return _json({"ok": False, "code": "cancelled", "state": self._import_status.get("state", "idle")})
+        return self.importFiles(_json({"paths": files}))
+
+    @Slot(str, result=str)
+    def importFiles(self, raw: str) -> str:
+        if self._import_busy:
+            return _json({"ok": False, "code": "import_in_progress", "state": "probing"})
+        try:
+            payload = json.loads(raw)
+            paths = payload.get("paths") if isinstance(payload, dict) else None
+            if not isinstance(paths, list) or not paths or len(paths) > 200 or any(not isinstance(p, str) or not p.strip() for p in paths):
+                raise ValueError("paths must be a non-empty list of at most 200 strings")
+        except Exception as exc:
+            return _json({"ok": False, "code": "invalid_command", "message": str(exc)})
+        if self._import_thread is not None and self._import_thread.is_alive():
+            return _json({"ok": False, "code": "import_in_progress", "state": "probing"})
+        self._import_busy = True
+        self._import_items = []
+        self._import_total = len(paths)
+        self._import_queue = queue.Queue()
+        self._import_status = {"state": "probing", "completed": 0, "total": len(paths), "items": []}
+        thread = threading.Thread(target=self._import_worker, args=(paths, self._import_path_base()), name="MediaStudio-Import", daemon=True)
+        self._import_thread = thread
+        self._import_poll_timer.start()
+        self._emit_import()
+        thread.start()
+        return _json({"ok": True, "state": "probing", "total": len(paths), "status": self._import_status})
+
+    def _import_path_base(self) -> Path:
+        return self._project_path.parent if self._project_path else Path.cwd()
+
+    def _import_worker(self, paths: list[str], base_dir: Path) -> None:
+        """Runs on MediaStudio-Import thread: only subprocess/MLT probing + local copy."""
+        working = deepcopy(self._project)
+        items: list[dict[str, Any]] = []
+        try:
+            for index, supplied in enumerate(paths):
+                raw_path = Path(supplied).expanduser()
+                resolved = raw_path if raw_path.is_absolute() else base_dir / raw_path
+                try:
+                    report = import_media(working, [resolved], probe_media, base_dir=base_dir)
+                    working = report.project
+                    item = report.items[0].to_dict()
+                except Exception as exc:
+                    item = {"source_path": str(resolved), "status": "rejected", "ok": False, "code": "internal_import_error", "message": f"{type(exc).__name__}: {exc}", "asset_id": None, "probe": None}
+                items.append(item)
+                self._import_queue.put(("progress", (index + 1, item)))
+            self._import_queue.put(("done", (working, items)))
+        except Exception as exc:
+            self._import_queue.put(("failed", f"{type(exc).__name__}: {exc}"))
+
+    def _poll_import(self) -> None:
+        while True:
+            try:
+                kind, payload = self._import_queue.get_nowait()
+            except queue.Empty:
+                break
+            if kind == "progress":
+                completed, item = payload
+                self._import_items.append(item)
+                self._import_status = {"state": "probing", "completed": completed, "total": self._import_total, "items": list(self._import_items)}
+                self._emit_import()
+            elif kind == "failed":
+                self._import_poll_timer.stop()
+                self._import_busy = False
+                self._import_thread = None
+                self._import_status = {"state": "failed", "completed": len(self._import_items), "total": self._import_total, "items": list(self._import_items), "code": "import_worker_failed", "message": payload}
+                self._emit_import()
+            elif kind == "done":
+                working, items = payload
+                self._import_poll_timer.stop()
+                self._import_items = items
+                adopted = False
+                failure: str | None = None
+                if working.to_json() != self._project.to_json():
+                    self._pause_playback()
+                    undo = [*self._undo_stack, deepcopy(self._project)]
+                    if len(undo) > 100:
+                        undo = undo[-100:]
+                    if self._commit_transaction(working, undo, [], self._playhead_frame):
+                        adopted = True
+                    else:
+                        failure = self.preview_error or "could not compile preview after import"
+                self._import_busy = False
+                self._import_thread = None
+                counts = {key: sum(1 for item in items if item.get("status") == key) for key in ("imported", "duplicate", "rejected")}
+                self._import_status = {
+                    "state": "failed" if failure else "done", "completed": self._import_total, "total": self._import_total,
+                    "items": list(items), "counts": counts, "adopted": adopted, "revision": self._revision,
+                    **({"code": "import_apply_failed", "message": failure} if failure else {}),
+                }
+                self._emit_import()
+                return
+
     @Slot(int)
     def set_playhead_frame(self, frame: int) -> None:
         """Read-only navigation: changes snapshot playhead + preview, never clips."""
@@ -467,6 +602,7 @@ class TimelineHost(QObject):
     def close(self) -> None:
         self._autosave_timer.stop()
         self._playback_timer.stop()
+        self._import_poll_timer.stop()
         if self._session is not None:
             self._session.close()
             self._session = None

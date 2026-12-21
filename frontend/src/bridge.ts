@@ -21,6 +21,10 @@ interface TimelineHostProxy {
   playbackChanged: SignalLike;
   getPlayback(callback: (json: string) => void): void;
   playbackCommand(raw: string, callback: (json: string) => void): void;
+  mediaImportChanged: SignalLike;
+  chooseMediaFiles(callback: (json: string) => void): void;
+  importFiles(raw: string, callback: (json: string) => void): void;
+  getMediaImportStatus(callback: (json: string) => void): void;
 }
 
 let activeHost: TimelineHostProxy | null = null;
@@ -68,6 +72,14 @@ export function sendPlayback(action: "toggle" | "pause" | "play" | "seek", frame
     });
   });
 }
+export interface MediaImportItem { source_path: string; status: "imported" | "duplicate" | "rejected"; ok: boolean; code?: string | null; message?: string | null; asset_id?: string | null }
+export interface MediaImportStatus { state: "idle" | "probing" | "done" | "failed"; completed: number; total: number; items: MediaImportItem[]; counts?: Record<string, number>; adopted?: boolean; revision?: number; code?: string; message?: string }
+export function chooseMediaFiles(): Promise<MediaImportStatus & { ok?: boolean; code?: string }> {
+  return new Promise((resolve, reject) => {
+    const host = activeHost; if (!host) { reject(new Error("Qt WebChannel host is not connected")); return; }
+    host.chooseMediaFiles((raw) => { try { resolve(JSON.parse(raw)); } catch (error) { reject(error); } });
+  });
+}
 
 interface WebChannelInstance {
   objects: { mediastudio?: TimelineHostProxy };
@@ -85,6 +97,7 @@ export interface BridgeHandlers {
   onPreview(raw: string): void;
   onStatus(status: BridgeStatus, detail?: string): void;
   onPlayback?(raw: string): void;
+  onMediaImport?(raw: string): void;
 }
 
 export function hasQtTransport(): boolean {
@@ -116,6 +129,9 @@ export function connectWebChannel(handlers: BridgeHandlers): () => void {
       host.playbackChanged.connect((raw) => {
         if (active) handlers.onPlayback?.(raw);
       });
+      host.mediaImportChanged.connect((raw) => {
+        if (active) handlers.onMediaImport?.(raw);
+      });
       handlers.onStatus("connected", "Qt WebChannel · authoritative project sync");
       host.getSnapshot((raw) => {
         if (active) handlers.onSnapshot(raw);
@@ -125,6 +141,9 @@ export function connectWebChannel(handlers: BridgeHandlers): () => void {
       });
       host.getPlayback((raw) => {
         if (active) handlers.onPlayback?.(raw);
+      });
+      host.getMediaImportStatus((raw) => {
+        if (active) handlers.onMediaImport?.(raw);
       });
     });
   } catch (error) {
