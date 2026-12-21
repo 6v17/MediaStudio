@@ -1,0 +1,186 @@
+{
+  "schema": "mediastudio.phase171.evidence.v1",
+  "scope": "media import and metadata probe only; no library UI, thumbnails or timeline drag",
+  "inputs": [
+    {
+      "path": "samples/v1_base.mp4",
+      "kind": "video"
+    },
+    {
+      "path": "samples/phase12/a1_blue_440.mp4",
+      "kind": "video+audio"
+    }
+  ],
+  "items": [
+    {
+      "source_path": "<workspace>\\samples\\v1_base.mp4",
+      "status": "imported",
+      "ok": true,
+      "code": null,
+      "message": null,
+      "asset_id": "asset_import_v1",
+      "probe": {
+        "path": "<workspace>\\samples\\v1_base.mp4",
+        "kind": "video",
+        "supported": true,
+        "reason": null,
+        "duration_seconds": 8.0,
+        "duration_frames": 240,
+        "frame_rate": {
+          "num": 30,
+          "den": 1
+        },
+        "width": 1280,
+        "height": 720,
+        "has_video": true,
+        "has_audio": false,
+        "video_codec": "h264",
+        "audio_codec": null,
+        "audio_sample_rate": null,
+        "audio_channels": null,
+        "variable_frame_rate": false,
+        "format_name": "mov,mp4,m4a,3gp,3g2,mj2"
+      }
+    },
+    {
+      "source_path": "<workspace>\\samples\\phase12\\a1_blue_440.mp4",
+      "status": "imported",
+      "ok": true,
+      "code": null,
+      "message": null,
+      "asset_id": "asset_import_a1",
+      "probe": {
+        "path": "<workspace>\\samples\\phase12\\a1_blue_440.mp4",
+        "kind": "video",
+        "supported": true,
+        "reason": null,
+        "duration_seconds": 8.0,
+        "duration_frames": 240,
+        "frame_rate": {
+          "num": 30,
+          "den": 1
+        },
+        "width": 320,
+        "height": 180,
+        "has_video": true,
+        "has_audio": true,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "audio_sample_rate": 48000,
+        "audio_channels": 2,
+        "variable_frame_rate": false,
+        "format_name": "mov,mp4,m4a,3gp,3g2,mj2"
+      }
+    },
+    {
+      "source_path": "<workspace>\\samples\\phase12\\a1_blue_440.mp4",
+      "status": "duplicate",
+      "ok": true,
+      "code": "duplicate_path",
+      "message": "file is already in the project media library",
+      "asset_id": "asset_import_a1",
+      "probe": null
+    },
+    {
+      "source_path": "<workspace>\\.cache\\phase171\\missing.mp4",
+      "status": "rejected",
+      "ok": false,
+      "code": "missing_file",
+      "message": "file does not exist or is not a regular file",
+      "asset_id": null,
+      "probe": null
+    },
+    {
+      "source_path": "<workspace>\\.cache\\phase171\\tone.wav",
+      "status": "rejected",
+      "ok": false,
+      "code": "unsupported_audio",
+      "message": "MediaAsset v1 is CFR video-only; audio-only assets require a future schema",
+      "asset_id": null,
+      "probe": {
+        "path": "<workspace>\\.cache\\phase171\\tone.wav",
+        "kind": "audio",
+        "supported": false,
+        "reason": "MediaAsset v1 is CFR video-only; audio-only assets require a future schema",
+        "duration_seconds": 1.5,
+        "duration_frames": null,
+        "frame_rate": null,
+        "width": null,
+        "height": null,
+        "has_video": false,
+        "has_audio": true,
+        "video_codec": null,
+        "audio_codec": "pcm_s16le",
+        "audio_sample_rate": 44100,
+        "audio_channels": 1,
+        "variable_frame_rate": false,
+        "format_name": "wav"
+      }
+    },
+    {
+      "source_path": "<workspace>\\.cache\\phase171\\still.png",
+      "status": "rejected",
+      "ok": false,
+      "code": "unsupported_image",
+      "message": "Still images need future duration/kind semantics; v1 accepts CFR video assets only",
+      "asset_id": null,
+      "probe": {
+        "path": "<workspace>\\.cache\\phase171\\still.png",
+        "kind": "image",
+        "supported": false,
+        "reason": "Still images need future duration/kind semantics; v1 accepts CFR video assets only",
+        "duration_seconds": null,
+        "duration_frames": null,
+        "frame_rate": null,
+        "width": 160,
+        "height": 90,
+        "has_video": true,
+        "has_audio": false,
+        "video_codec": "png",
+        "audio_codec": null,
+        "audio_sample_rate": null,
+        "audio_channels": null,
+        "variable_frame_rate": false,
+        "format_name": "png_pipe"
+      }
+    }
+  ],
+  "assets": [
+    {
+      "id": "asset_import_v1",
+      "name": "v1_base",
+      "path": "<workspace>\\samples\\v1_base.mp4",
+      "duration_frames": 240,
+      "frame_rate": {
+        "num": 30,
+        "den": 1
+      },
+      "width": 1280,
+      "height": 720,
+      "has_audio": false
+    },
+    {
+      "id": "asset_import_a1",
+      "name": "a1_blue_440",
+      "path": "<workspace>\\samples\\phase12\\a1_blue_440.mp4",
+      "duration_frames": 240,
+      "frame_rate": {
+        "num": 30,
+        "den": 1
+      },
+      "width": 320,
+      "height": 180,
+      "has_audio": true
+    }
+  ],
+  "checks": {
+    "input_project_unchanged": true,
+    "no_clips_created": true,
+    "all_expected_statuses": true
+  },
+  "boundaries": [
+    "audio-only and image are probed but rejected unsupported in v1",
+    "VFR detected via avg_frame_rate != r_frame_rate and rejected",
+    "MediaAsset and Clip remain separate"
+  ]
+}

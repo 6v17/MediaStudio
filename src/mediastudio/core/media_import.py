@@ -1,0 +1,151 @@
+"""Phase 1.7.1 — media probing contract and canonical Project asset import.
+
+MediaAsset remains a library reference; no Clip or timeline state is created
+by importing. Probe implementations are injected so this module stays pure.
+"""
+from __future__ import annotations
+from copy import deepcopy
+from dataclasses import dataclass
+from fractions import Fraction
+import os
+from pathlib import Path
+from typing import Any, Callable, Iterable
+from .project import FrameRate, MediaAsset, Project, new_id
+
+
+class MediaProbeError(ValueError):
+    def __init__(self, code: str, message: str) -> None:
+        self.code = code
+        super().__init__(message)
+
+
+@dataclass(frozen=True)
+class MediaProbe:
+    path: str
+    kind: str  # video | audio | image | unknown
+    supported: bool
+    reason: str | None = None
+    duration_seconds: Fraction | None = None
+    duration_frames: int | None = None
+    frame_rate: FrameRate | None = None
+    width: int | None = None
+    height: int | None = None
+    has_video: bool = False
+    has_audio: bool = False
+    video_codec: str | None = None
+    audio_codec: str | None = None
+    audio_sample_rate: int | None = None
+    audio_channels: int | None = None
+    variable_frame_rate: bool = False
+    format_name: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "path": self.path, "kind": self.kind, "supported": self.supported, "reason": self.reason,
+            "duration_seconds": float(self.duration_seconds) if self.duration_seconds is not None else None,
+            "duration_frames": self.duration_frames,
+            "frame_rate": self.frame_rate.to_dict() if self.frame_rate else None,
+            "width": self.width, "height": self.height, "has_video": self.has_video, "has_audio": self.has_audio,
+            "video_codec": self.video_codec, "audio_codec": self.audio_codec,
+            "audio_sample_rate": self.audio_sample_rate, "audio_channels": self.audio_channels,
+            "variable_frame_rate": self.variable_frame_rate, "format_name": self.format_name,
+        }
+
+
+@dataclass(frozen=True)
+class ImportItem:
+    source_path: str
+    status: str  # imported | duplicate | rejected
+    code: str | None = None
+    message: str | None = None
+    asset_id: str | None = None
+    probe: MediaProbe | None = None
+
+    @property
+    def ok(self) -> bool:
+        return self.status in ("imported", "duplicate")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "source_path": self.source_path, "status": self.status, "ok": self.ok, "code": self.code,
+            "message": self.message, "asset_id": self.asset_id, "probe": self.probe.to_dict() if self.probe else None,
+        }
+
+
+@dataclass(frozen=True)
+class MediaImportReport:
+    project: Project
+    items: tuple[ImportItem, ...]
+
+    @property
+    def imported(self) -> tuple[ImportItem, ...]:
+        return tuple(item for item in self.items if item.status == "imported")
+
+    @property
+    def rejected(self) -> tuple[ImportItem, ...]:
+        return tuple(item for item in self.items if item.status == "rejected")
+
+    @property
+    def duplicates(self) -> tuple[ImportItem, ...]:
+        return tuple(item for item in self.items if item.status == "duplicate")
+
+
+def _resolved_key(path: Path, base_dir: str | Path | None) -> str:
+    if not path.is_absolute():
+        path = (Path(base_dir) if base_dir is not None else Path.cwd()) / path
+    return os.path.normcase(str(path.resolve()))
+
+
+def import_media(
+    project: Project,
+    paths: Iterable[str | os.PathLike[str]],
+    probe: Callable[[Path], MediaProbe],
+    *,
+    base_dir: str | Path | None = None,
+    id_factory: Callable[[], str] | None = None,
+) -> MediaImportReport:
+    """Probe files and add supported MediaAssets to a canonical Project copy.
+
+    Missing/unsupported files are reported individually and do not abort valid
+    siblings. No clips, tracks, playhead or selection are created.
+    """
+    project.validate()
+    next_project = deepcopy(project)
+    known: dict[str, str] = {_resolved_key(Path(asset.path), base_dir): asset.id for asset in next_project.media_assets}
+    items: list[ImportItem] = []
+    make_id = id_factory or (lambda: new_id("asset"))
+    for supplied in paths:
+        raw = Path(supplied).expanduser()
+        resolved = raw.resolve() if raw.is_absolute() else ((Path(base_dir) if base_dir is not None else Path.cwd()) / raw).resolve()
+        if not resolved.is_file():
+            items.append(ImportItem(str(resolved), "rejected", "missing_file", "file does not exist or is not a regular file"))
+            continue
+        key = os.path.normcase(str(resolved))
+        if key in known:
+            items.append(ImportItem(str(resolved), "duplicate", "duplicate_path", "file is already in the project media library", known[key]))
+            continue
+        try:
+            result = probe(resolved)
+        except MediaProbeError as exc:
+            items.append(ImportItem(str(resolved), "rejected", exc.code, str(exc)))
+            continue
+        except Exception as exc:
+            items.append(ImportItem(str(resolved), "rejected", "probe_failed", f"{type(exc).__name__}: {exc}"))
+            continue
+        if not result.supported:
+            code = "unsupported_vfr" if result.variable_frame_rate else f"unsupported_{result.kind}"
+            items.append(ImportItem(str(resolved), "rejected", code, result.reason or "media type is not supported by canonical MediaAsset v1", probe=result))
+            continue
+        if result.kind != "video" or result.frame_rate is None or result.width is None or result.height is None or result.duration_frames is None or result.duration_frames <= 0:
+            items.append(ImportItem(str(resolved), "rejected", "invalid_probe", "probe did not provide complete video metadata", probe=result))
+            continue
+        asset = MediaAsset(
+            id=make_id(), name=resolved.stem or resolved.name, path=str(resolved),
+            duration_frames=result.duration_frames, frame_rate=result.frame_rate,
+            width=result.width, height=result.height, has_audio=result.has_audio,
+        )
+        next_project.media_assets.append(asset)
+        known[key] = asset.id
+        items.append(ImportItem(str(resolved), "imported", asset_id=asset.id, probe=result))
+    next_project.validate()
+    return MediaImportReport(next_project, tuple(items))
