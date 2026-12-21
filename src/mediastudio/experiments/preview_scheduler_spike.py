@@ -51,12 +51,14 @@ class PreviewSchedulerSpike(QObject):
         sequence_id: str = "seq_spike",
         revision: int = 1,
         max_lag_frames: int | None = None,
+        retain_results: bool = True,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self.main_thread_id = threading.get_native_id()
         self._send_request = send_request
         self.max_lag_frames = max_lag_frames
+        self.retain_results = retain_results
         self.closed = False
         self.sequence_id = sequence_id
         self.revision = revision
@@ -246,9 +248,13 @@ class PreviewSchedulerSpike(QObject):
             return False
         frame = int(ticket["frame"])
         envelope = {"ticket": ticket, "result": result}
-        self.last_accepted = envelope
+        if self.retain_results:
+            stored = envelope
+        else:
+            stored = {"ticket": ticket, "result": {key: value for key, value in result.items() if key != "data_url"}, "data_url_retained": False}
+        self.last_accepted = stored
         self._last_accepted_by_epoch = (ticket["epoch"], frame)
-        self.acceptances.append(envelope)
+        self.acceptances.append(stored)
         self.counters["results_accepted"] += 1
         self.accepted.emit(json.dumps(envelope))
         if self.mode == "paused" and self.pause_target == frame and not self.pause_settled:

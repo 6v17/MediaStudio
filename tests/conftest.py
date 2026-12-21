@@ -13,6 +13,7 @@ if str(SRC) not in sys.path:
 
 # Tests exercise the real Qt widgets without showing desktop windows.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--no-sandbox")
 if os.name == "nt" and Path(r"C:\Windows\Fonts").is_dir():
     os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
+    "build:experiment": "vite build --config vite.experiment.config.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

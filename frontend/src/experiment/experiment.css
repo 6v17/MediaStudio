@@ -1,0 +1,20 @@
+:root { font-family: "Segoe UI", sans-serif; color: #dcecff; background: #07101b; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+.experiment-root { min-height: 100vh; padding: 24px 30px; background: radial-gradient(circle at 20% 0%, #122d47, #07101b 46%); }
+header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+.kicker { color: #7ea9d1; font-size: 11px; letter-spacing: 1.1px; }
+h1 { margin: 5px 0 0; font-size: 25px; font-weight: 620; }
+.connection { padding: 8px 12px; border-radius: 8px; border: 1px solid #3d5e78; color: #a8c5dc; font-size: 12px; }
+.connection.ok { color: #9af0c6; border-color: #318b70; background: #123c31; }
+.body { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 22px; }
+.stage { position: relative; aspect-ratio: 16/9; background: #03070d; border: 1px solid #28445e; border-radius: 14px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.stage img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.waiting { color: #6483a2; font-size: 16px; }
+.badge { position: absolute; left: 14px; bottom: 14px; padding: 6px 9px; border-radius: 6px; background: rgba(5, 17, 28, .86); color: #a5ddff; font: 600 10px Consolas, monospace; letter-spacing: .5px; }
+aside { padding: 18px; border: 1px solid #294761; border-radius: 14px; background: rgba(12, 29, 47, .88); }
+aside h2 { margin: 0 0 12px; font-size: 17px; font-weight: 600; }
+dl { margin: 0; font-size: 12px; line-height: 1.55; }
+dt { color: #7194b5; font-size: 10px; margin-top: 11px; text-transform: uppercase; letter-spacing: .7px; }
+dd { margin: 3px 0 0; word-break: break-word; }
+aside p { color: #86a2be; font-size: 11px; line-height: 1.55; margin: 18px 0 0; }

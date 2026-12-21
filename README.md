@@ -1,10 +1,10 @@
-# MediaStudio — Phase 1.8.2 · Step 2：独立 Bounded Latest-Wins 调度器 Spike
+# MediaStudio — Phase 1.8.2 · Step 3：独立真实窗口 Worker Preview A/B 实验
 
-> **先验证调度语义，不接入正式播放。** 独立 `PreviewSchedulerSpike` 实现 `1 in-flight + 1 latest pending`、token(`generation/sequence/revision/epoch/frame/job`)过期拦截、快速 Seek A→B→C最终C、Pause冻结后epoch++且仅新epoch settle帧被接受才完成。假后端定向验证 + 真实QThread MLT worker：16 tick只派发0/225；seek10→120→239旧10被wrong_epoch拒、最终239落地；暂停冻结60 settle accepted后才settled。**仅实验语义验证，未做真实窗口A/B或性能/GUI/GIL归因，未接TimelineHost。** 详见 [phase182-scheduler-spike.md](docs/phase182-scheduler-spike.md)。
+> **解耦让主线程顺了，但还没到30fps。** 独立真实窗口实验用真实Qt时钟→Scheduler→QThread MLT Worker→真实WebChannel PNG/base64→独立React token二次过滤，跑完300s/1080p30-profile/640预览。对比1.8.1基线：GUI心跳p95 **80.0→20.7ms**、max **126.0→23.4ms**，但有效React显示 **28.03fps**（基线27.57，目标30仍未达）；请求→React显示回调p95≈79.6ms，主进程CPU147.9%单核、RSS峰值560.9MB（无基线同口径可比）。旧帧注入被React拒绝、无残留worker/session。**实验未合入正式播放，PNG/Base64/音频1.8.3未改。** 详见 [phase182-window-ab.md](docs/phase182-window-ab.md) · [原始数据](docs/evidence/phase182_window_ab.json) · [实验截图](docs/evidence/phase182_experiment_window.png)。
 
-![Phase 1.5 playing: real MLT preview and shared timeline playhead advancing](docs/evidence/phase15_playing.png)
+![Phase 1.8.2 Step 3 experiment window: real WebChannel worker preview and React token gate](docs/evidence/phase182_experiment_window.png)
 
-Phase 1.8.2 Step 2 Scheduler Spike：[docs/phase182-scheduler-spike.md](docs/phase182-scheduler-spike.md) · [调度器证据](docs/evidence/phase182_scheduler_spike.json) · Step1线程归属：[docs/phase182-worker-spike.md](docs/phase182-worker-spike.md) · 1.8.1 基准：[docs/phase181-preview-stability.md](docs/phase181-preview-stability.md)
+Phase 1.8.2 Step 3 真窗口 A/B：[docs/phase182-window-ab.md](docs/phase182-window-ab.md) · [原始数据](docs/evidence/phase182_window_ab.json) · [实验截图](docs/evidence/phase182_experiment_window.png) · Step2 Scheduler：[docs/phase182-scheduler-spike.md](docs/phase182-scheduler-spike.md) · Step1：[docs/phase182-worker-spike.md](docs/phase182-worker-spike.md)
 
 ## 现在就能启动
 

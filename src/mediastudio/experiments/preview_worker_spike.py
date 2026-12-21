@@ -27,13 +27,14 @@ class _Worker(QObject):
     rendered = Signal(str)
     failed = Signal(str)
 
-    def __init__(self, snapshot_json: str, base_dir: str, sequence_id: str, preview_width: int, layout: RuntimeLayout | None) -> None:
+    def __init__(self, snapshot_json: str, base_dir: str, sequence_id: str, preview_width: int, layout: RuntimeLayout | None, include_data_url: bool = False) -> None:
         super().__init__()
         self._snapshot_json = snapshot_json
         self._base_dir = base_dir
         self._sequence_id = sequence_id
         self._preview_width = preview_width
         self._layout = layout
+        self._include_data_url = include_data_url
         self._session = None
         self._owner_thread_id: int | None = None
         self._closed = False
@@ -93,7 +94,7 @@ class _Worker(QObject):
             buffer.close()
             encoded = base64.b64encode(png).decode("ascii")
             t2 = time.perf_counter_ns()
-            self.rendered.emit(json.dumps({
+            payload = {
                 "frame": packet.position,
                 "width": packet.width,
                 "height": packet.height,
@@ -105,7 +106,10 @@ class _Worker(QObject):
                 "encode_ms": (t2 - t1) / 1e6,
                 "worker_thread_id": threading.get_native_id(),
                 "worker_thread_name": threading.current_thread().name,
-            }))
+            }
+            if self._include_data_url:
+                payload["data_url"] = "data:image/png;base64," + encoded
+            self.rendered.emit(json.dumps(payload))
         except Exception as exc:
             self.failed.emit(json.dumps({"stage": "render", "message": f"{type(exc).__name__}: {exc}", "thread_id": threading.get_native_id()}))
 
@@ -147,13 +151,13 @@ class PreviewWorkerSpike(QObject):
     _renderRequested = Signal(int)
     _shutdownRequested = Signal()
 
-    def __init__(self, project: Project, *, base_dir: str, sequence_id: str, preview_width: int = 640, layout: RuntimeLayout | None = None, parent: QObject | None = None) -> None:
+    def __init__(self, project: Project, *, base_dir: str, sequence_id: str, preview_width: int = 640, layout: RuntimeLayout | None = None, include_data_url: bool = False, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.main_thread_id: int = threading.get_native_id()
         self.snapshot_json = json.dumps(project.to_dict())  # plain data only; no MLT objects cross threads
         self._thread = QThread()
         self._thread.setObjectName("MediaStudio-PreviewWorkerSpike")
-        self._worker = _Worker(self.snapshot_json, base_dir, sequence_id, preview_width, layout)
+        self._worker = _Worker(self.snapshot_json, base_dir, sequence_id, preview_width, layout, include_data_url)
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.initialize)
         self._renderRequested.connect(self._worker.render)
