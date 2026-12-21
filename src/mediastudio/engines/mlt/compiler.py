@@ -1,0 +1,475 @@
+"""Compile the canonical editing Project/Sequence model into an MLT graph.
+
+This is the Phase 1.2 bridge from ``core.project`` (the JSON source of truth)
+to MLT.  It intentionally supports only the canonical CFR MVP:
+
+* video tracks are opaque layers; later video tracks in ``Sequence.tracks``
+  are on top.  Missing/disabled layers reveal the next active layer below and
+  ultimately a synthetic black background;
+* video tracks contribute video only and audio tracks contribute audio only
+  (``hide`` bitmask 2 / 1).  This prevents a clip's embedded audio from leaking
+  into the mix just because its asset happens to carry an audio stream;
+* multiple enabled, non-empty audio tracks are mixed by MLT's native ``mix``
+  transition in additive mode (``sum=1``), with the first audio track as the
+  mix bus;
+* canonical ``Transition`` descriptors are still reserved and ignored by
+  rendering.  Cut-only Phase 1.2 does not claim transition effects.
+
+Every object is owned by one caller/worker thread.  No UI code should touch the
+MLT handles in :class:`MltProjectSession`; it is intentionally a backend API.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+import gc
+import math
+import os
+from pathlib import Path
+from typing import Any
+
+from ...core.media_engine import FramePacket
+from ...core.project import (
+    Clip,
+    MediaAsset,
+    Project,
+    Sequence,
+    Track,
+    TrackKind,
+)
+from .runtime import RuntimeLayout, initialize_mlt
+
+
+class ProjectCompileError(RuntimeError):
+    """The canonical project cannot be compiled to a usable MLT graph."""
+
+
+@dataclass(frozen=True)
+class CompiledTrack:
+    track_id: str
+    name: str
+    kind: str
+    mlt_track_index: int
+    clip_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class CompiledProjectInfo:
+    """Serialisable description of the generated MLT graph (not an MLT object)."""
+
+    project_id: str
+    sequence_id: str
+    sequence_name: str
+    width: int
+    height: int
+    fps_num: int
+    fps_den: int
+    total_frames: int
+    audio_sample_rate: int
+    preview_width: int
+    preview_height: int
+    runtime_version: str
+    binding_version: str
+    tracks: tuple[CompiledTrack, ...]
+    background_track_index: int
+    disabled_or_empty_track_ids: tuple[str, ...]
+    audio_mix_transition_count: int
+    ignored_transition_ids: tuple[str, ...]
+
+    @property
+    def fps(self) -> float:
+        return self.fps_num / self.fps_den
+
+    @property
+    def has_audio(self) -> bool:
+        return any(track.kind == "audio" for track in self.tracks)
+
+    @property
+    def audio_track_count(self) -> int:
+        return sum(1 for track in self.tracks if track.kind == "audio")
+
+    @property
+    def duration_ms(self) -> int:
+        return round(self.total_frames * 1000.0 * self.fps_den / self.fps_num)
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class _PreparedTrack:
+    source: Track
+    mlt_index: int
+
+
+class MltProjectSession:
+    """A compiled, single-thread-owned MLT graph for one canonical Sequence."""
+
+    def __init__(
+        self,
+        *,
+        mlt: Any,
+        profile: Any,
+        tractor: Any,
+        info: CompiledProjectInfo,
+        audio_sample_rate: int,
+        owned: list[Any],
+    ) -> None:
+        self._mlt = mlt
+        self._profile = profile
+        self._tractor = tractor
+        self._owned = owned
+        self.info = info
+        self.audio_sample_rate = audio_sample_rate
+        self.closed = False
+
+    def render(
+        self,
+        position: int,
+        width: int | None = None,
+        height: int | None = None,
+    ) -> FramePacket:
+        """Pull one composed video frame (RGBA) at a Sequence frame index."""
+
+        if self.closed:
+            raise RuntimeError("MLT project session is closed")
+        pos = max(0, min(int(position), self.info.total_frames - 1))
+        w = int(width or self.info.preview_width)
+        h = int(height or self.info.preview_height)
+        if w <= 0 or h <= 0:
+            raise ValueError("render width/height must be positive")
+        self._tractor.seek(pos)
+        frame = self._tractor.get_frame()
+        image = frame.get_image(self._mlt.mlt_image_rgba, w, h)
+        expected = w * h * 4
+        if image is None or len(image) != expected:
+            raise RuntimeError(
+                f"MLT returned an invalid RGBA frame: {0 if image is None else len(image)} != {expected} bytes"
+            )
+        return FramePacket(
+            rgba=bytes(image),
+            width=w,
+            height=h,
+            position=pos,
+            total_frames=self.info.total_frames,
+            fps_num=self.info.fps_num,
+            fps_den=self.info.fps_den,
+        )
+
+    def export(self, output_path: str | os.PathLike[str]) -> int:
+        """Render the canonical composition to H.264/AAC MP4 when audio exists.
+
+        Audio is included only if at least one enabled audio track with clips
+        was compiled.  Video-track assets' embedded audio is never exported.
+        """
+
+        if self.closed:
+            raise RuntimeError("MLT project session is closed")
+        out = Path(output_path).expanduser().resolve()
+        if out.suffix.lower() != ".mp4":
+            raise ProjectCompileError("Phase 1.2 canonical export supports .mp4 only")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        partial = out.with_name(f".{out.stem}.{os.getpid()}.partial.mp4")
+        consumer = None
+        try:
+            if partial.exists():
+                partial.unlink()
+            consumer = self._mlt.Consumer(self._profile, "avformat")
+            if not consumer.is_valid():
+                raise ProjectCompileError("MLT avformat consumer is unavailable")
+            settings: dict[str, str] = {
+                "target": str(partial),
+                "format": "mp4",
+                "vcodec": "libx264",
+                "preset": "veryfast",
+                "crf": "20",
+                "pix_fmt": "yuv420p",
+                "real_time": "-1",
+                "movflags": "+faststart",
+            }
+            if self.info.has_audio:
+                settings.update(
+                    {
+                        "acodec": "aac",
+                        "ab": "192k",
+                        "ar": str(self.audio_sample_rate),
+                    }
+                )
+            else:
+                settings["an"] = "1"
+            for key, value in settings.items():
+                if consumer.set(key, value) != 0:
+                    raise ProjectCompileError(f"MLT consumer rejected property {key}={value!r}")
+            # Consumers drive the tractor at its current speed. A preview that
+            # reached the out point (or a previous export) can leave speed at 0,
+            # in which case avformat would produce an empty container. Restore
+            # normal playback speed before rewinding.
+            self._tractor.set_speed(1.0)
+            self._tractor.seek(0)
+            if consumer.connect(self._tractor) != 0:
+                raise ProjectCompileError("avformat consumer could not connect to compiled tractor")
+            return_code = int(consumer.run())
+            if return_code != 0:
+                raise ProjectCompileError(f"MLT export returned {return_code}")
+            if not partial.is_file() or partial.stat().st_size <= 0:
+                raise ProjectCompileError("MLT export ended without a non-empty output file")
+            os.replace(partial, out)
+            return return_code
+        except ProjectCompileError:
+            raise
+        except Exception as exc:
+            raise ProjectCompileError(f"canonical MLT export failed: {exc}") from exc
+        finally:
+            consumer = None
+            try:
+                if partial.exists():
+                    partial.unlink()
+            except OSError:
+                pass
+
+    def close(self) -> None:
+        if self.closed:
+            return
+        self.closed = True
+        # MLT closes in reverse dependency order via SWIG destructors.
+        self._tractor = None
+        self._owned.clear()
+        self._profile = None
+        self._mlt = None
+        gc.collect()
+
+
+class MltProjectCompiler:
+    """Build :class:`MltProjectSession` objects from canonical project JSON."""
+
+    def __init__(
+        self,
+        *,
+        preview_width: int = 960,
+        layout: RuntimeLayout | None = None,
+    ) -> None:
+        self._preview_width = preview_width
+        self._layout = layout
+
+    def _select_sequence(self, project: Project, sequence_id: str | None) -> Sequence:
+        if sequence_id is not None:
+            try:
+                return project.get_sequence(sequence_id)
+            except KeyError as exc:
+                raise ProjectCompileError(f"unknown sequence_id {sequence_id!r}") from exc
+        if project.active_sequence_id is not None:
+            return project.get_sequence(project.active_sequence_id)
+        if len(project.sequences) == 1:
+            return project.sequences[0]
+        if not project.sequences:
+            raise ProjectCompileError("project has no sequences")
+        raise ProjectCompileError(
+            "project has multiple sequences and no active_sequence_id; pass sequence_id explicitly"
+        )
+
+    @staticmethod
+    def _asset_path(asset: MediaAsset, base_dir: str | Path | None) -> Path:
+        raw = Path(asset.path).expanduser()
+        if not raw.is_absolute():
+            raw = (Path(base_dir) if base_dir is not None else Path.cwd()) / raw
+        return raw.resolve()
+
+    def compile(
+        self,
+        project: Project,
+        *,
+        sequence_id: str | None = None,
+        base_dir: str | Path | None = None,
+    ) -> MltProjectSession:
+        # Compilation reads asset files; this is stricter than pure data validation.
+        project.validate(check_files=True, base_dir=base_dir)
+        sequence = self._select_sequence(project, sequence_id)
+        total_frames = sequence.duration_frames
+        if total_frames <= 0:
+            raise ProjectCompileError(
+                f"sequence {sequence.id!r} has no clips (duration_frames=0); nothing to compile"
+            )
+        mlt, _repository = initialize_mlt(self._layout)
+        profile = self._make_profile(mlt, sequence)
+
+        enabled_audio = [
+            track
+            for track in sequence.tracks
+            if track.kind is TrackKind.AUDIO and track.enabled and track.clips
+        ]
+        enabled_video = [
+            track
+            for track in sequence.tracks
+            if track.kind is TrackKind.VIDEO and track.enabled and track.clips
+        ]
+        skipped = tuple(
+            track.id
+            for track in sequence.tracks
+            if track not in enabled_audio and track not in enabled_video
+        )
+
+        owned: list[Any] = []
+        tractor = mlt.Tractor(profile)
+        owned.append(tractor)
+        compiled_tracks: list[CompiledTrack] = []
+        mlt_index = 0
+        assets_by_id = {asset.id: asset for asset in project.media_assets}
+        checked_assets: dict[str, int] = {}
+
+        def build_clip_producer(clip: Clip) -> Any:
+            asset = assets_by_id[clip.asset_id]
+            path = self._asset_path(asset, base_dir)
+            if not path.is_file():
+                raise ProjectCompileError(f"asset {asset.id!r} file is missing: {path}")
+            producer = mlt.Producer(profile, str(path))
+            owned.append(producer)
+            if not producer.is_valid():
+                raise ProjectCompileError(f"MLT cannot open asset {asset.id!r}: {path}")
+            actual_length = int(producer.get_length())
+            if asset.id not in checked_assets:
+                if actual_length != asset.duration_frames:
+                    raise ProjectCompileError(
+                        f"asset {asset.id!r} metadata mismatch: model duration_frames={asset.duration_frames}, "
+                        f"MLT reports {actual_length} frames for {path}"
+                    )
+                checked_assets[asset.id] = actual_length
+            return producer
+
+        def build_playlist(track: Track) -> Any:
+            playlist = mlt.Playlist(profile)
+            owned.append(playlist)
+            cursor = 0
+            for clip in track.clips:
+                gap = clip.timeline_start - cursor
+                if gap > 0:
+                    if playlist.blank(gap - 1) != 0:
+                        raise ProjectCompileError(f"could not add {gap}-frame gap for clip {clip.id!r}")
+                    cursor = clip.timeline_start
+                producer = build_clip_producer(clip)
+                if playlist.append(producer, clip.source_in, clip.source_out - 1) != 0:
+                    raise ProjectCompileError(f"MLT could not append clip {clip.id!r}")
+                cursor = clip.timeline_end
+            return playlist
+
+        def add_track(track: Track, playlist: Any, hide: int) -> None:
+            nonlocal mlt_index
+            if playlist.set("hide", hide) != 0:
+                raise ProjectCompileError(f"could not set hide={hide} on track {track.id!r}")
+            if tractor.set_track(playlist, mlt_index) != 0:
+                raise ProjectCompileError(f"could not add MLT track {mlt_index} for {track.id!r}")
+            compiled_tracks.append(
+                CompiledTrack(
+                    track_id=track.id,
+                    name=track.name,
+                    kind=track.kind.value,
+                    mlt_track_index=mlt_index,
+                    clip_ids=tuple(clip.id for clip in track.clips),
+                )
+            )
+            mlt_index += 1
+
+        # Audio tracks come first so the first one is MLT's mix base (a_track=0).
+        audio_mlt_indices: list[int] = []
+        for track in enabled_audio:
+            playlist = build_playlist(track)
+            audio_mlt_indices.append(mlt_index)
+            add_track(track, playlist, hide=1)  # hide video, keep audio
+
+        # Always add a real black video background: MLT otherwise emits a white
+        # test card at gaps where no video track is active (or when all video
+        # tracks are disabled).
+        background = mlt.Producer(profile, "color", "black")
+        owned.append(background)
+        if not background.is_valid():
+            raise ProjectCompileError("MLT color producer could not create the black background")
+        background_playlist = mlt.Playlist(profile)
+        owned.append(background_playlist)
+        if background_playlist.append(background, 0, total_frames - 1) != 0:
+            raise ProjectCompileError("could not trim the black background to the sequence duration")
+        if background_playlist.set("hide", 2) != 0:
+            raise ProjectCompileError("could not configure the black background as video-only")
+        background_index = mlt_index
+        if tractor.set_track(background_playlist, background_index) != 0:
+            raise ProjectCompileError("could not add the MLT black background track")
+        mlt_index += 1
+
+        # Canonical order == bottom-to-top layer order. Higher MLT index wins.
+        for track in enabled_video:
+            playlist = build_playlist(track)
+            add_track(track, playlist, hide=2)  # keep video, hide embedded audio
+
+        # Mix every extra enabled audio track into the first one.  Setting a
+        # numeric start enables the transition; sum=1 is plain additive mixing.
+        mix_count = 0
+        for b_track in audio_mlt_indices[1:]:
+            mix = mlt.Transition(profile, "mix", "1.0")
+            owned.append(mix)
+            if not mix.is_valid():
+                raise ProjectCompileError("MLT mix transition is unavailable")
+            for key, value in {
+                "always_active": 1,
+                "sum": 1,
+                "accepts_blanks": 1,
+            }.items():
+                if mix.set(key, value) != 0:
+                    raise ProjectCompileError(f"MLT mix transition rejected property {key}")
+            tractor.plant_transition(mix, audio_mlt_indices[0], b_track)
+            mix_count += 1
+
+        tractor.refresh()
+        actual_frames = int(tractor.get_playtime())
+        if actual_frames != total_frames:
+            raise ProjectCompileError(
+                f"compiled MLT tractor playtime {actual_frames} != canonical duration_frames {total_frames}"
+            )
+
+        preview_width = min(sequence.width, self._preview_width)
+        preview_width -= preview_width % 2
+        preview_height = round(preview_width * sequence.height / sequence.width)
+        preview_height -= preview_height % 2
+        if preview_width <= 0 or preview_height <= 0:
+            raise ProjectCompileError("invalid preview dimensions")
+        try:
+            runtime_version = str(mlt.mlt_version_get_string())
+        except Exception:
+            runtime_version = "unknown"
+        info = CompiledProjectInfo(
+            project_id=project.id,
+            sequence_id=sequence.id,
+            sequence_name=sequence.name,
+            width=sequence.width,
+            height=sequence.height,
+            fps_num=sequence.frame_rate.num,
+            fps_den=sequence.frame_rate.den,
+            total_frames=total_frames,
+            audio_sample_rate=sequence.audio_sample_rate,
+            preview_width=preview_width,
+            preview_height=preview_height,
+            runtime_version=runtime_version,
+            binding_version=str(getattr(mlt, "LIBMLT_VERSION", "unknown")),
+            tracks=tuple(compiled_tracks),
+            background_track_index=background_index,
+            disabled_or_empty_track_ids=skipped,
+            audio_mix_transition_count=mix_count,
+            ignored_transition_ids=tuple(transition.id for transition in sequence.transitions),
+        )
+        return MltProjectSession(
+            mlt=mlt,
+            profile=profile,
+            tractor=tractor,
+            info=info,
+            audio_sample_rate=sequence.audio_sample_rate,
+            owned=owned,
+        )
+
+    @staticmethod
+    def _make_profile(mlt: Any, sequence: Sequence) -> Any:
+        profile = mlt.Profile()
+        profile.set_width(sequence.width)
+        profile.set_height(sequence.height)
+        profile.set_frame_rate(sequence.frame_rate.num, sequence.frame_rate.den)
+        profile.set_progressive(1)
+        profile.set_sample_aspect(1, 1)
+        divisor = math.gcd(sequence.width, sequence.height)
+        profile.set_display_aspect(sequence.width // divisor, sequence.height // divisor)
+        return profile

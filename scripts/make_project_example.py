@@ -33,17 +33,27 @@ def build_example() -> Project:
         frame_rate=fps,
         width=1280,
         height=720,
-        has_audio=True,  # illustrative metadata for the audio-track example
+        has_audio=False,
     )
     v2 = MediaAsset(
         id="asset_v2",
         name="V2 Overlay",
         path="../samples/v2_pip.mp4",
-        duration_frames=150,
+        duration_frames=240,
         frame_rate=fps,
         width=640,
         height=360,
         has_audio=False,
+    )
+    tone = MediaAsset(
+        id="asset_tone440",
+        name="440 Hz Tone",
+        path="../samples/phase12/a1_blue_440.mp4",
+        duration_frames=240,
+        frame_rate=fps,
+        width=320,
+        height=180,
+        has_audio=True,
     )
     sequence = Sequence(
         id="sequence_main",
@@ -75,7 +85,7 @@ def build_example() -> Project:
                 name="A1",
                 kind=TrackKind.AUDIO,
                 clips=[
-                    Clip(id="clip_dialogue", name="Dialogue", asset_id="asset_v1", timeline_start=0, source_in=0, source_out=100),
+                    Clip(id="clip_dialogue", name="Dialogue", asset_id="asset_tone440", timeline_start=0, source_in=0, source_out=100),
                 ],
             ),
         ],
@@ -93,7 +103,7 @@ def build_example() -> Project:
         id="project_phase11_example",
         name="Phase 1.1 Example — Main Cut",
         settings=ProjectSettings(width=1280, height=720, frame_rate=fps, audio_sample_rate=48_000),
-        media_assets=[v1, v2],
+        media_assets=[v1, v2, tone],
         sequences=[sequence],
         active_sequence_id="sequence_main",
     )

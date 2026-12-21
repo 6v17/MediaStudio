@@ -1,89 +1,88 @@
-# MediaStudio — Phase 1.1：剪辑项目模型与时间语义
+# MediaStudio — Phase 1.2：规范项目模型驱动 MLT 多轨合成、音频混音与导出
 
-> **当前交付：规范项目数据模型落地。** `Project / MediaAsset / Sequence / Track / Clip / Transition` 已实现为独立于 MLT 的 Python 数据模型，JSON 是唯一项目真源，时间统一为零基整数帧。**本阶段没有画 React 时间轴，也没有让新模型驱动 MLT**；Phase 0 的锁定运行时、PySide6 验证窗口与 7/7 媒体验收原样保留。
+> **当前交付：A 方向已打通。** Phase 1.1 的 `Project / MediaAsset / Sequence / Track / Clip` 现在由 `MltProjectCompiler` 编译成 MLT 多轨图，并由异步 `MltProjectEngine` 完成预览播放、暂停、Seek、导出。多视频层、两条/三条音频轨混音、H.264/AAC 输出和真实媒体验收已完成。**仍没有 React 时间轴 UI；旧 Phase 0 引擎、PySide6 窗口和 22 项回归保持原样。**
 
-完整字段与规则：[docs/project-model.md](docs/project-model.md) · 可读样例：[docs/project-model.example.json](docs/project-model.example.json) · 模型实现：[src/mediastudio/core/project.py](src/mediastudio/core/project.py)
+![Phase 1.2 canonical multi-track contact sheet](docs/evidence/phase12_contact_sheet.png)
 
-## Phase 1.1 已确定的模型
+完整编译器契约：[docs/phase12-mlt-compiler.md](docs/phase12-mlt-compiler.md) · 验收报告：[docs/evidence/phase12_report.json](docs/evidence/phase12_report.json) · 样例导出：[exports/mediastudio_phase12_multitrack_demo.mp4](exports/mediastudio_phase12_multitrack_demo.mp4) · 模型契约：[docs/project-model.md](docs/project-model.md)
 
-| 对象 | 职责 | 核心字段（完整定义见契约文档） |
+## Phase 1.2 已实现
+
+| 组件 | 能力 |
+|---|---|
+| `MltProjectCompiler` | 读取规范 Project/Sequence，校验素材存在，建立 MLT `Profile / Tractor / Playlist / Producer`；每个 canonical Clip 独立 producer，按 `source_in..source_out-1` 取源、`timeline_start` 放置，不改写整数帧语义 |
+| `MltProjectSession` | `render(position,w,h)` 返回 RGBA `FramePacket`；`export(path)` 写 H.264/AAC MP4；`info: CompiledProjectInfo` 暴露轨道映射、混音 transition 数、被忽略的预留转场 IDs、禁用/空轨道 |
+| `MltProjectEngine` | worker 线程 `MediaStudio-MLT-Project` + queue；`start/play/pause/stop/seek/export_video/close` 立即返回；加载回调发 `CompiledProjectInfo`，导出后恢复之前预览位置 |
+| 规范多视频轨 | opaque 层按 canonical video track 顺序叠放：靠前=下层，靠后=上层；上层结束后露回下层 active clip；没有 active 层时黑底而不是 MLT 白测试卡 |
+| 规范音频轨 | audio tracks 进入独立混音图；第一条为 MLT mix bus，其余每条用原生 `mix` transition `always_active=1, sum=1` 线性相加；视频轨隐藏内嵌音频，音频轨隐藏视频 |
+| 导出 | video tracks + audio tracks 同图输出；无活动音频轨时明确 `an=1`；导出前 `set_speed(1.0)` 修复预览到 EOF/重复导出后 speed=0 产生空容器的问题 |
+| Phase 0 legacy | `MltMediaEngine / MltCompositionSession / PySide6 PIP 工作台` 继续读 `phase0_scenario.ProjectModel`，未改路径；`core/project.py` 继续兼容 re-export 旧名字 |
+
+### 验收用的真实轨道例子
+
+`verify_phase12.py` 用 8 s、30 fps、1280×720 的规范项目，素材都是实际 H.264 视频；两个音轨素材还带真实 AAC 正弦音：
+
+- **V1**：`v1_base.mp4`，时间线 `[0,240)` 全程。
+- **V2**：蓝色 `a1_blue_440.mp4`，时间线 `[30,150)`，覆盖 V1。
+- **V3**：绿色 `a2_green_660.mp4`，时间线 `[60,120)`，覆盖 V2/V1。
+- **A1**：蓝色素材的音频 440 Hz，时间线 `[0,240)`。
+- **A2**：绿色素材的音频 660 Hz，时间线 `[30,150)`。
+
+| 时间线帧 | 画面（像素实测） | 音频（FFT 实测，100 ms 窗） |
 |---|---|---|
-| `Project` | 项目根文档、配置、素材库、序列集合 | `schema="mediastudio.project"`, `schema_version=1`, `id`, `name`, `settings`, `media_assets`, `sequences`, `active_sequence_id` |
-| `ProjectSettings` | 新建序列默认规格 | `width=1280`, `height=720`, `frame_rate=30/1`, `audio_sample_rate=48000` |
-| `MediaAsset` | 素材库中的 CFR 原始素材信息 | `id`, `name`, `path`, `duration_frames`, `frame_rate`, `width`, `height`, `has_audio` |
-| `Sequence` | 一条独立剪辑时间线及其时间基准 | `id`, `name`, `frame_rate`, `width`, `height`, `audio_sample_rate`, `tracks`, `transitions`；`duration_frames` 由内容派生 |
-| `Track` | 视频轨或音频轨 | `id`, `name`, `kind`（`video`/`audio`）, `clips`（有序不重叠）, `enabled`, `locked` |
-| `Clip` | 素材片段在时间线上的位置 + 源素材入出点 | `id`, `asset_id`, `name`, `timeline_start`, `source_in`, `source_out` |
-| `Transition` | 相邻片段间转场的预留结构 | `id`, `kind`, `from_clip_id`, `to_clip_id`, `duration_frames`；只校验/持久化，不渲染 |
+| 0–29 | 仅 V1 深蓝渐变底 | 只剩 440 Hz |
+| 30–59 | V2 蓝色全覆盖 | 440 Hz + 660 Hz 开始同时存在 |
+| 60–119 | V3 绿色在最高层 | 440 + 660；三音轨测试里再叠一条 440，440 频点幅度约翻倍 |
+| 120–149 | V3 已结束 → 重新露出 V2 蓝色 | 440 + 660 |
+| 150–239 | V2 已结束 → 回到 V1 底层 | 只剩 440 Hz |
 
-**时间语义（v1 冻结）**
+导出实测：**633,836 bytes**，SHA-256 `63b65564901e3c2f2e1a6da340fe6a941fb59c7c828bb3c7a7aba99508c3657d`；H.264 1280×720 / 30 fps / 240 帧 + AAC stereo 48 kHz / 8.000 s。共 **37/37 真实 checks**：16 个分层/间隙时间点、50 次随机/非单调 Seek RGBA、10 个音频窗口的 440/660 幅度、重叠区峰值/RMS 增长、新引擎播放/暂停/6 点 Seek、EOF Seek 后异步导出与预览位置恢复。报告含帧中心 RGB、FFT 值、ffprobe 与耗时；联系表由 canonical 编译图真实帧生成。
 
-- 全部用整数帧 + 有理数 `FrameRate(num, den)`（约分；如 `30000/1001`）；秒数用 `Fraction` 精确派生，不持久化浮点秒。
-- 所有区间零基、左闭右开 `[start, end)`；`source_out` 是排他的。素材帧索引 `0..duration_frames-1`。
-- **两套坐标轴分开记录**：`timeline_start` 是 Sequence 帧坐标；`source_in/source_out` 是素材原生帧坐标。例：`timeline_start=15, source_in=30, source_out=90` 表示“取源帧 30–89（60 帧），从序列帧 15 开始，占据序列 `[15,75)`”。
-- v1 CFR MVP：要求 `asset.frame_rate == sequence.frame_rate` 且 1× 恒定速度；因此 `来源长度 = source_out - source_in = 时间线长度 (timeline_end - timeline_start)`。不同帧率不会偷偷取整，直接 `frame_rate_mismatch`；VFR/变速/混合帧率留给后续 schema。
-- `Sequence.duration_frames` 是派生属性：所有轨道最大 `clip.timeline_end`，空序列为 0；不存冗余 duration。播放头/缩放/滚动是未来 UI/session 状态，不进 Project。
-- 同一 Track 的 clips 必须按 `timeline_start` 升序且不重叠，允许间隙和首尾相邻（`next.start >= prev.end`）。移动只改 `timeline_start`；左裁改 `timeline_start` + `source_in`；右裁只改 `source_out`。
-- 初始模板为一个视频轨 V1 + 可叠加 V2，模型本身支持任意数量/顺序的视频轨与音频轨。audio track 的 clip 必须引用 `has_audio=true` 的素材（纯音频资产/真实音频混音不在本轮）。
-- 严格 JSON：缺失/未知字段、把帧写成 `1.5`、错误 `schema`、未来版本号均拒绝；legacy Phase 0 JSON 缺 `schema:"mediastudio.project"` 不会被误读。UTF-8、2 空格缩进、末尾换行，可确定性往返。
-- `check_files=True` 才访问文件系统（相对路径以项目 JSON 所在目录为基准）；默认纯数据校验不依赖素材文件，方便跨机器/测试。
-- 所有实体 ID 项目内全局唯一且不透明，新建自动带前缀 UUID；JSON 读入保留原 ID。
-- `Transition` 仅预留：`from/to` 必须同轨、不同、相邻；`duration_frames>=0`（0=仅保留关系）；不改变时长、不进 MLT 图。
+### 编译图关键规则
 
-**为什么这样定**：整数帧 + 有理数帧率避免浮点时间累计误差；半开区间消除“出点是否包含”的经典 off-by-one；把素材坐标与时间线坐标分开，后续做裁切/移动/变速/重映射才有清晰落点；CFR 同帧率约束让 MVP 不暗藏取整策略；JSON schema 版本化避免未来升级时让旧文件被误解析。完整字段表、移动/裁切算例、不变量和扩展边界在 [project-model.md](docs/project-model.md)。
+- `Project.validate(check_files=True, base_dir=...)` 先执行；素材相对路径按 `base_dir`（通常项目 JSON 所在目录）解析；producer 真实 `get_length()` 必须等于 `MediaAsset.duration_frames`，否则编译失败，不静默截断。
+- 每个 Clip `playlist.append(producer, source_in, source_out-1)`（MLT in/out inclusive），前置空隙 `blank(gap-1)`；测试证明 `timeline_start=10, source_in=60, source_out=120` 的 timeline 帧 10 与整条素材源帧 60 的 RGBA **逐字节相等**，右端 exclusive。
+- 生成的 MLT track 顺序：**enabled 且非空 audio tracks**（index `0..A-1`, `hide=1`） → **合成 `color:black` 背景**（index `A`, `hide=2`, 裁剪到 canonical total frames） → **enabled 且非空 video tracks**（canonical 顺序，靠后越上层，`hide=2`）。这样音频轨先进入让 `mix` 的 `a_track=0` 是可见音轨；视频轨只贡献画面、音频轨只贡献声音。
+- `CompiledProjectInfo.tracks` 记录 canonical track → MLT index/clip IDs；`background_track_index`、`audio_mix_transition_count`、`disabled_or_empty_track_ids`、`ignored_transition_ids` 都可序列化检查。
+- **canonical `Transition` 仍只预留**：Phase 1.2 不渲染任何转场，`ignored_transition_ids` 明示，不改变时长。
+- 当前混音 `sum=1` 不做自动半幅/限幅；多个满幅音轨可能削波，音量/防削波属于后续。**没有实时声卡监听**：规范引擎播放是视频帧拉取；音频解码/混音已由导出 MP4 的真实 PCM 验证。旧 `update_overlay()` 五滑块 PIP 不在规范引擎内，会明确 `NotImplementedError`。
+- 尚无 alpha 混合、逐轨透明度/几何变换、音量/静音/pan、采样级音频裁切；模型仍只支持 CFR、1×、资产帧率等于 Sequence 帧率。
 
-样例 JSON（已入库，并由测试 `Project.load(..., check_files=True)` 验证）：
+## 仍保留的 Phase 1.1 模型与 Phase 0.1 基线
 
-```powershell
-.\.venv\Scripts\python.exe scripts\make_project_example.py
-# wrote docs/project-model.example.json; derived duration_frames=240
-```
+Phase 1.1 的 JSON 真源契约未破坏：`Project` 根文档、共享 `media_assets`、独立 `sequences`、`tracks`、`clips`、预留 `transitions`；整数帧、零基半开 `[start,end)`、有理数 `FrameRate(num,den)`、`source_*` / `timeline_*` 两套坐标分离；严格 schema/字段类型校验与确定性 JSON 往返。样例 [project-model.example.json](docs/project-model.example.json) 已更新为与实际素材一致：V2 时长 240，A1 引用真实带 AAC 的 `samples/phase12/a1_blue_440.mp4`（`has_audio=true`），所以可直接被新 compiler 加载。
 
-## 本阶段代码变化
+Phase 0.1 MLT 栈仍锁定 **7.42.0**（binding/runtime/manifest/melt/package 对齐、8 哈希），`check_mlt.py` exit 0；CPU affine 双路验证、原 7/7 原生验收和 22 项回归都没改。Phase 1.2 新增 14 项测试（10 编译器/音频/导出 + 4 异步引擎），当前全量 **65 passed in 43.33s**，见 [pytest-summary.txt](docs/evidence/pytest-summary.txt)。测试包括三音轨连续两个 `mix` transition 的叠加增幅/结束回落，禁用轨与黑底空隙，metadata mismatch/空序列/未知 sequence 错误，视频-only 导出无音频流等。
 
-- `core/project.py` 现在是规范项目模型（仅标准库，不导入 MLT/Qt；独立子进程测试验证）。
-- Phase 0 的固定两层工作台输入移到 [core/phase0_scenario.py](src/mediastudio/core/phase0_scenario.py)：`ProjectModel(primary, overlay, ...)` 与 `OverlaySettings` 是 **legacy preview scenario**，不是新项目格式；`core/project.py` 只在末尾兼容 re-export。原 `app.py`/MLT adapter/PySide6 UI 改为直接引用 legacy 模块，因此媒体路径没变。
-- 新模型**尚未**接入 MLT 适配器；规范 `Project/Sequence → MLT 多轨图` 的编译器、React+TypeScript+Canvas 时间轴与命令/撤销系统是后续工作。本阶段严格遵守“不急着画时间轴、不扩整个剪辑器”。
-
-## 现在能跑什么
+## 复现
 
 ```powershell
-# 模型契约 + Phase 0 媒体回归：当前全量 51 项通过
+# 1) 生成 Phase 1.2 小型 A/V 测试素材（已入库；仅在需要重生成时跑）
+.\.venv\Scripts\python.exe scripts\make_phase12_fixtures.py
+
+# 2) 全量测试：65 passed（约 43 s）
 .\scripts\run_tests.cmd
 
-# Phase 0.1 版本/哈希门禁仍然严格（应输出 OK，全 7.42.0）
+# 3) 真实 MLT 验收：37/37；刷新报告/联系表/样例导出
+.\.venv\Scripts\python.exe scripts\verify_phase12.py
+
+# 4) Phase 0.1 版本/哈希门禁（应 OK，全 7.42.0）
 .\.venv\Scripts\python.exe scripts\check_mlt.py
 
-# 已有 PySide6 Phase 0 工作台（仍是固定 V1/V2 legacy 场景）
+# 旧 Phase 0 PySide6 工作台（仍是 legacy 固定 V1/V2 PIP；不是规范 UI）
 .\scripts\run_app.cmd
-.\scripts\run_app.cmd --single
-
-# 可选：重新生成 Phase 0 媒体验收证据（当前模型变更未触碰 MLT 路径）
-.\.venv\Scripts\python.exe scripts\verify_phase0.py --native
 ```
 
-测试结构（**51 passed in 30.52s**）：
+代码入口：
 
-- **29 项 Phase 1.1 契约测试**（[tests/test_project_model.py](tests/test_project_model.py)）：有理数 FrameRate 精确性/非法值；完整项目 JSON 确定性往返；时长/区间/派生；移动与左右裁切的字段语义；可选文件检查与相对路径；legacy/schema/版本/浮点/缺字段/未知字段拒绝；22 种非法状态（重复 ID、未知素材、源越界、负位置、轨道重叠/乱序、帧率不匹配、audio 轨无音频、重复轨道、非法序列规格、转场引用/跨轨/不相邻/超长/重复等）；导入模型不加载 MLT/Qt；入库样例可读且素材可解析。
-- **22 项 Phase 0/0.1 回归测试**：legacy 模型 4 + runtime 3 + composition 8 + engine 4 + GUI 3，全部在锁定的 MLT 7.42.0 栈上继续通过。像素级合成、原生窗口播放、162 次 Seek、导出 240 帧等行为没有因模型拆分而回归。
+- 编译器与会话：[src/mediastudio/engines/mlt/compiler.py](src/mediastudio/engines/mlt/compiler.py)
+- 规范异步引擎：[src/mediastudio/engines/mlt/project_engine.py](src/mediastudio/engines/mlt/project_engine.py)
+- 规范模型与严格 JSON：[src/mediastudio/core/project.py](src/mediastudio/core/project.py)
+- legacy Phase 0：[src/mediastudio/engines/mlt/adapter.py](src/mediastudio/engines/mlt/adapter.py) / [src/mediastudio/core/phase0_scenario.py](src/mediastudio/core/phase0_scenario.py)
+- 新测试：[tests/test_project_compiler.py](tests/test_project_compiler.py) / [tests/test_project_engine.py](tests/test_project_engine.py)
 
-## Phase 0.1 版本锁仍有效
+## 下一步
 
-- MLT binding / runtime API / manifest / `melt.exe` 全为 **7.42.0**，原生包 `mingw-w64-ucrt-x86_64-mlt 7.42.0-3`；8 个关键产物 SHA-256 全部校验。
-- 证据仍在 [docs/evidence/phase0_report.json](docs/evidence/phase0_report.json)、[docs/evidence/runtime-manifest-7.42.0.json](docs/evidence/runtime-manifest-7.42.0.json)、[docs/evidence/version-lock-negative-checks.txt](docs/evidence/version-lock-negative-checks.txt)；原生窗口截图中运行时面板仍显示 MLT 7.42.0 + 绑定 7.42.0。
-- 构建/版本锁细节在 [docs/environment.md](docs/environment.md)；线程、MLT 图、导出、生命周期在 [docs/architecture.md](docs/architecture.md)。
+A 已完成，下一步是 **B：React + TypeScript + Canvas 时间轴编辑器 + 规范引擎 UI 接线**。编辑器每次移动/裁切/添加片段都必须通过命令层改规范 Project 并重新校验；随后调用 `MltProjectCompiler` 的新 graph 或规范引擎来更新真实预览/导出。**不能直接改 MLT 对象，也不能把 MLT XML 当项目真源。** 当前 `MltProjectEngine` 已可用但尚未接入 UI；旧 PySide6 窗口仍是 Phase 0 legacy，不应误称它已由新模型驱动。
 
-## 当前明确没做
-
-- **没有** React / TypeScript / Canvas 代码、时间轴 UI、播放头、片段拖动/裁切交互、与 Python 的实时同步。
-- **没有**用规范 Project 驱动 MLT：`MltCompositionSession` 仍读 legacy `ProjectModel`；新模型只是未来渲染器和编辑器的数据契约。
-- **没有**真实多轨合成/音频混音/导出驱动、转场渲染、变速/VFR/混合帧率 conform、纯音频资产、撤销重做/Ripple 等；`Transition` 只是预留结构。
-- Phase 0 的 CPU `affine` 合成、MP4 无音轨、固定 1280×720@30 默认规格等媒体限制不变；MSYS2 打包运行时 + 本地同源绑定仍不是上游官方 Windows Python 安装器。
-
-## 后续边界
-
-下一步建议二选一并分别立边界：**A.** 先把规范 `Project/Sequence` 编译为 MLT 多轨图（验证渲染侧从模型读真源）；**B.** 或在字段契约冻结后做 React+TS+Canvas 时间轴（先展示/选择/拖动/裁切/缩放/滚动 + Python 同步，再驱动 MLT）。无论哪条，UI 只能通过应用命令修改模型并重新校验，不能直接碰 MLT 对象或 MLT XML。
-
-## 许可
-
-仓库暂未添加 `LICENSE`，待依赖与发布策略确定后再选。MLT（LGPL）、MSYS2 打包组件、FFmpeg、PySide6、SWIG 等仍遵循各自许可证；大型运行时二进制不随仓库分发。
+仍未计划/未实现：实时音频监听与音量控制、转场渲染、逐轨 opacity/transform、GPU、打包安装器、VFR/变速/混合帧率、上游 CI。

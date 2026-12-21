@@ -1,0 +1,276 @@
+"""Thread-owning playback/export engine for the canonical Phase 1.2 Project.
+
+This is deliberately separate from the Phase 0 ``MltMediaEngine`` legacy
+workbench adapter: the old V1/V2-PIP path remains untouched for regression,
+while this engine compiles canonical ``Project/Sequence`` through
+``MltProjectCompiler`` and renders its multi-track graph.
+
+Preview playback is video-frame pulling (the same RGBA path as Phase 0).
+Audio tracks are decoded and mixed by MLT for export; real-time audio monitoring
+through a sound device is not part of this phase.
+"""
+
+from __future__ import annotations
+
+import gc
+from pathlib import Path
+import queue
+import threading
+import time
+from typing import Any
+
+from ...core.media_engine import (
+    EngineListener,
+    ExportResult,
+    PlaybackState,
+)
+from ...core.project import Project
+from .compiler import CompiledProjectInfo, MltProjectCompiler, MltProjectSession
+from .runtime import RuntimeLayout, initialize_mlt
+
+
+class MltProjectEngine:
+    """Asynchronous worker wrapper around :class:`MltProjectCompiler`."""
+
+    def __init__(
+        self,
+        *,
+        preview_width: int = 960,
+        layout: RuntimeLayout | None = None,
+        sequence_id: str | None = None,
+    ) -> None:
+        self._layout = layout
+        self._preview_width = preview_width
+        self._sequence_id = sequence_id
+        self._listener: EngineListener | None = None
+        self._commands: queue.Queue[tuple[str, tuple[Any, ...]]] = queue.Queue()
+        self._thread: threading.Thread | None = None
+        self._lifecycle_lock = threading.Lock()
+        self._closed = False
+
+    # -- asynchronous interface (every call returns promptly) --------------
+    def set_listener(self, listener: EngineListener | None) -> None:
+        self._listener = listener
+
+    def start(self, project: Project, *, base_dir: str | Path | None = None) -> None:
+        self._submit("load", project, None if base_dir is None else str(base_dir))
+
+    def play(self) -> None:
+        self._submit("play")
+
+    def pause(self) -> None:
+        self._submit("pause")
+
+    def stop(self) -> None:
+        self._submit("stop")
+
+    def seek(self, frame: int) -> None:
+        self._submit("seek", int(frame))
+
+    def update_overlay(self, settings: Any) -> None:
+        raise NotImplementedError("Phase 1.2 canonical renderer has no editable PIP/transform parameters")
+
+    def export_video(self, output_path: str) -> None:
+        self._submit("export", str(output_path))
+
+    @property
+    def worker_alive(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    def close(self) -> None:
+        with self._lifecycle_lock:
+            if self._closed:
+                return
+            self._closed = True
+            thread = self._thread
+            if thread is not None:
+                self._commands.put(("shutdown", ()))
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=20.0)
+            if thread.is_alive():
+                raise TimeoutError("canonical MLT worker did not stop within 20 seconds")
+
+    def _submit(self, name: str, *args: Any) -> None:
+        with self._lifecycle_lock:
+            if self._closed:
+                raise RuntimeError("Media engine is closed")
+            self._commands.put((name, args))
+            if self._thread is None:
+                self._thread = threading.Thread(
+                    target=self._run, name="MediaStudio-MLT-Project", daemon=True
+                )
+                self._thread.start()
+
+    # -- worker -------------------------------------------------------------
+    def _safe_emit(self, method: str, *args: Any) -> None:
+        listener = self._listener
+        if listener is None:
+            return
+        try:
+            getattr(listener, method)(*args)
+        except Exception:
+            pass
+
+    def _emit_error(self, context: str, exc: BaseException) -> None:
+        self._safe_emit("on_engine_error", f"{context}: {exc}")
+
+    def _run(self) -> None:  # noqa: C901 - explicit playback state machine
+        try:
+            initialize_mlt(self._layout)
+        except Exception as exc:
+            self._emit_error("MLT initialization failed", exc)
+            return
+        compiler = MltProjectCompiler(preview_width=self._preview_width, layout=self._layout)
+        session: MltProjectSession | None = None
+        state = PlaybackState.STOPPED
+        position = 0
+        playing = False
+        due = 0.0
+        period = 1.0 / 30.0
+
+        def emit_state(new_state: PlaybackState) -> None:
+            nonlocal state
+            state = new_state
+            self._safe_emit("on_state_changed", new_state, position)
+
+        def present_current() -> None:
+            nonlocal position
+            if session is None:
+                return
+            packet = session.render(position, session.info.preview_width, session.info.preview_height)
+            position = packet.position
+            self._safe_emit("on_frame", packet)
+
+        try:
+            while True:
+                timeout: float | None = None
+                if playing and session is not None:
+                    now = time.perf_counter()
+                    if now >= due:
+                        try:
+                            present_current()
+                        except Exception as exc:
+                            playing = False
+                            self._emit_error("Preview render failed", exc)
+                            emit_state(PlaybackState.PAUSED)
+                            continue
+                        if position >= session.info.total_frames - 1:
+                            playing = False
+                            emit_state(PlaybackState.PAUSED)
+                            continue
+                        position += 1
+                        due += period
+                        now = time.perf_counter()
+                        if due < now - period:
+                            skip = int((now - due) / period)
+                            if skip > 0:
+                                position = min(position + skip, session.info.total_frames - 1)
+                                due += skip * period
+                        timeout = max(0.0, due - time.perf_counter())
+                    else:
+                        timeout = max(0.0, due - now)
+
+                try:
+                    name, args = self._commands.get(timeout=timeout)
+                except queue.Empty:
+                    continue
+                if name == "shutdown":
+                    break
+
+                if name == "load":
+                    playing = False
+                    if session is not None:
+                        session.close()
+                        session = None
+                    project, base_dir = args
+                    try:
+                        session = compiler.compile(
+                            project,
+                            sequence_id=self._sequence_id,
+                            base_dir=base_dir,
+                        )
+                        position = 0
+                        period = 1.0 / session.info.fps
+                        self._safe_emit("on_composition_loaded", session.info)
+                        present_current()
+                        emit_state(PlaybackState.PAUSED)
+                    except Exception as exc:
+                        session = None
+                        self._emit_error("Canonical project compile failed", exc)
+                        emit_state(PlaybackState.STOPPED)
+                    continue
+
+                if session is None:
+                    continue
+
+                if name == "play":
+                    if position >= session.info.total_frames - 1:
+                        position = 0
+                    playing = True
+                    due = time.perf_counter()
+                    emit_state(PlaybackState.PLAYING)
+                elif name == "pause":
+                    if playing:
+                        playing = False
+                        try:
+                            present_current()
+                        except Exception as exc:
+                            self._emit_error("Pause render failed", exc)
+                        emit_state(PlaybackState.PAUSED)
+                elif name == "stop":
+                    playing = False
+                    position = 0
+                    try:
+                        present_current()
+                    except Exception as exc:
+                        self._emit_error("Stop render failed", exc)
+                    emit_state(PlaybackState.STOPPED)
+                elif name == "seek":
+                    target = max(0, min(int(args[0]), session.info.total_frames - 1))
+                    position = target
+                    try:
+                        present_current()
+                    except Exception as exc:
+                        self._emit_error("Seek render failed", exc)
+                    if playing:
+                        due = time.perf_counter() + period
+                    elif state == PlaybackState.STOPPED:
+                        emit_state(PlaybackState.PAUSED)
+                elif name == "export":
+                    if playing:
+                        playing = False
+                        emit_state(PlaybackState.PAUSED)
+                    out_path = str(args[0])
+                    started = time.perf_counter()
+                    try:
+                        code = session.export(out_path)
+                        result = ExportResult(
+                            path=out_path,
+                            ok=True,
+                            elapsed_seconds=time.perf_counter() - started,
+                            return_code=code,
+                            size_bytes=Path(out_path).stat().st_size,
+                        )
+                    except Exception as exc:
+                        result = ExportResult(
+                            path=out_path,
+                            ok=False,
+                            elapsed_seconds=time.perf_counter() - started,
+                            error=str(exc),
+                        )
+                    try:
+                        present_current()
+                    except Exception as exc:
+                        self._emit_error("Restore preview after export failed", exc)
+                    self._safe_emit("on_export_finished", result)
+                else:
+                    self._emit_error("Unknown engine command", RuntimeError(name))
+        except Exception as exc:
+            self._emit_error("Canonical MLT worker failed", exc)
+        finally:
+            if session is not None:
+                try:
+                    session.close()
+                except Exception:
+                    pass
+            gc.collect()

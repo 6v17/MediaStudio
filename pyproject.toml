@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mediastudio"
-version = "0.2.0a0"
-description = "MediaStudio — MLT 7.42.0 media workbench + canonical editing project model"
+version = "0.3.0a0"
+description = "MediaStudio — canonical editing model, MLT multi-track compiler and media workbench"
 readme = "README.md"
 requires-python = ">=3.11,<3.12"
 dependencies = [

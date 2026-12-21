@@ -179,7 +179,7 @@ mingw-w64-ucrt-x86_64-libebur128   1.2.6-2
 - **交互**：通过真实 QSlider 改 X=12、Y=56、宽=26、高=26、不透明度=55，五个控件全部 `frame_updated=true`；位置保持同一帧；截图 `ui_overlay_adjusted.png`。
 - **反复 Seek**：162 次全部合法，总耗时 9.880 s，平均 **60.99 ms/次**；重复到 frame77 的 RGB 字节确定；越界夹到 239/0。
 - **导出（同源 7.42.0 工具链）**：经 GUI `start_export` → worker `avformat consumer.run()` 得到 999,985 字节 H.264 MP4；ffprobe 解码计数：codec h264、1280×720、r_frame_rate 30/1、**nb_read_frames=240**、pix_fmt yuv420p、duration 8.000000 s。导出墙钟 **4.512 s**，期间 Qt 事件循环获得 **533** 个切片，最大单个 `processEvents` **7.32 ms**，50 ms QTimer 72 次、最大间隔 75.64 ms。输出文件 SHA-256 `b0c0a43957051956cc9e549b8c710e1817a6ae9788d865c596fb27b0d5d33931`（相较 Phase 0 的 FFmpeg 9.0 编码结果字节变化，帧数/规格/像素验收不变）。
-- **自动化测试**：Phase 0.1 交付时为 **22 passed**（31.06 s）：legacy 模型 4 + runtime 3 + composition 8 + engine 4 + GUI 3。Phase 1.1 加入 29 项规范模型契约测试后，当前全量为 **51 passed**（30.52 s）；Phase 1.1 详见 [project-model.md](project-model.md)。
+- **自动化测试**：Phase 0.1 交付时为 **22 passed**（31.06 s）：legacy 模型 4 + runtime 3 + composition 8 + engine 4 + GUI 3。Phase 1.1 加入 29 项规范模型契约测试后为 51 项；Phase 1.2 再加入 14 项编译器/混音/导出/异步引擎测试，当前全量为 **65 passed**（43.33 s）。模型见 [project-model.md](project-model.md)，编译后端见 [phase12-mlt-compiler.md](phase12-mlt-compiler.md)；运行时版本/哈希锁定本身未变。
 
 ## 5. 仍未改变的限制与边界
 

@@ -25,13 +25,13 @@
       },
       "width": 1280,
       "height": 720,
-      "has_audio": true
+      "has_audio": false
     },
     {
       "id": "asset_v2",
       "name": "V2 Overlay",
       "path": "../samples/v2_pip.mp4",
-      "duration_frames": 150,
+      "duration_frames": 240,
       "frame_rate": {
         "num": 30,
         "den": 1
@@ -39,6 +39,19 @@
       "width": 640,
       "height": 360,
       "has_audio": false
+    },
+    {
+      "id": "asset_tone440",
+      "name": "440 Hz Tone",
+      "path": "../samples/phase12/a1_blue_440.mp4",
+      "duration_frames": 240,
+      "frame_rate": {
+        "num": 30,
+        "den": 1
+      },
+      "width": 320,
+      "height": 180,
+      "has_audio": true
     }
   ],
   "sequences": [
@@ -105,7 +118,7 @@
             {
               "id": "clip_dialogue",
               "name": "Dialogue",
-              "asset_id": "asset_v1",
+              "asset_id": "asset_tone440",
               "timeline_start": 0,
               "source_in": 0,
               "source_out": 100

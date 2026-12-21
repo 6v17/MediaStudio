@@ -1,0 +1,532 @@
+{
+  "schema": "mediastudio.phase12.evidence.v1",
+  "generated_at": "2026-12-21T18:14:58+08:00",
+  "phase": "1.2 — canonical Project/Sequence -> MLT compiler and project engine",
+  "runtime": {
+    "mlt": "7.42.0",
+    "binding": "7.42.0"
+  },
+  "canonical_info": {
+    "project_id": "project_phase12_demo",
+    "sequence_id": "seq_phase12_demo",
+    "sequence_name": "Three video layers + two audio tracks",
+    "width": 1280,
+    "height": 720,
+    "fps_num": 30,
+    "fps_den": 1,
+    "total_frames": 240,
+    "audio_sample_rate": 48000,
+    "preview_width": 960,
+    "preview_height": 540,
+    "runtime_version": "7.42.0",
+    "binding_version": "7.42.0",
+    "tracks": [
+      {
+        "track_id": "track_a1",
+        "name": "A1",
+        "kind": "audio",
+        "mlt_track_index": 0,
+        "clip_ids": [
+          "clip_a1"
+        ]
+      },
+      {
+        "track_id": "track_a2",
+        "name": "A2",
+        "kind": "audio",
+        "mlt_track_index": 1,
+        "clip_ids": [
+          "clip_a2"
+        ]
+      },
+      {
+        "track_id": "track_v1",
+        "name": "V1",
+        "kind": "video",
+        "mlt_track_index": 3,
+        "clip_ids": [
+          "clip_v1"
+        ]
+      },
+      {
+        "track_id": "track_v2",
+        "name": "V2",
+        "kind": "video",
+        "mlt_track_index": 4,
+        "clip_ids": [
+          "clip_v2"
+        ]
+      },
+      {
+        "track_id": "track_v3",
+        "name": "V3",
+        "kind": "video",
+        "mlt_track_index": 5,
+        "clip_ids": [
+          "clip_v3"
+        ]
+      }
+    ],
+    "background_track_index": 2,
+    "disabled_or_empty_track_ids": [],
+    "audio_mix_transition_count": 1,
+    "ignored_transition_ids": []
+  },
+  "layers": {
+    "0": {
+      "expected": "v1_base",
+      "actual": "v1_base",
+      "center_rgb": [
+        7.32,
+        56.99,
+        92.53
+      ]
+    },
+    "29": {
+      "expected": "v1_base",
+      "actual": "v1_base",
+      "center_rgb": [
+        5.23,
+        44.77,
+        74.75
+      ]
+    },
+    "30": {
+      "expected": "blue",
+      "actual": "blue",
+      "center_rgb": [
+        31.0,
+        111.0,
+        234.0
+      ]
+    },
+    "45": {
+      "expected": "blue",
+      "actual": "blue",
+      "center_rgb": [
+        31.0,
+        111.0,
+        234.0
+      ]
+    },
+    "59": {
+      "expected": "blue",
+      "actual": "blue",
+      "center_rgb": [
+        31.0,
+        111.0,
+        234.0
+      ]
+    },
+    "60": {
+      "expected": "green",
+      "actual": "green",
+      "center_rgb": [
+        47.0,
+        160.0,
+        67.0
+      ]
+    },
+    "75": {
+      "expected": "green",
+      "actual": "green",
+      "center_rgb": [
+        47.0,
+        160.0,
+        67.0
+      ]
+    },
+    "89": {
+      "expected": "green",
+      "actual": "green",
+      "center_rgb": [
+        47.0,
+        160.0,
+        67.0
+      ]
+    },
+    "90": {
+      "expected": "green",
+      "actual": "green",
+      "center_rgb": [
+        47.0,
+        160.0,
+        67.0
+      ]
+    },
+    "119": {
+      "expected": "green",
+      "actual": "green",
+      "center_rgb": [
+        47.0,
+        160.0,
+        67.0
+      ]
+    },
+    "120": {
+      "expected": "blue",
+      "actual": "blue",
+      "center_rgb": [
+        31.0,
+        111.0,
+        234.0
+      ]
+    },
+    "135": {
+      "expected": "blue",
+      "actual": "blue",
+      "center_rgb": [
+        31.0,
+        111.0,
+        234.0
+      ]
+    },
+    "149": {
+      "expected": "blue",
+      "actual": "blue",
+      "center_rgb": [
+        31.0,
+        111.0,
+        234.0
+      ]
+    },
+    "150": {
+      "expected": "v1_base",
+      "actual": "v1_base",
+      "center_rgb": [
+        25.85,
+        83.06,
+        127.48
+      ]
+    },
+    "180": {
+      "expected": "v1_base",
+      "actual": "v1_base",
+      "center_rgb": [
+        10.43,
+        80.1,
+        109.33
+      ]
+    },
+    "239": {
+      "expected": "v1_base",
+      "actual": "v1_base",
+      "center_rgb": [
+        5.24,
+        44.51,
+        74.18
+      ]
+    }
+  },
+  "audio": {
+    "sample_rate": 48000,
+    "channels": 2,
+    "decoded_samples": 384000,
+    "window_samples": 4800,
+    "windows": [
+      {
+        "time_sec": 0.25,
+        "expected": "440_only",
+        "mag_440": 37.348,
+        "mag_660": 0.0,
+        "peak": 0.032145,
+        "rms": 0.022153,
+        "ok": true
+      },
+      {
+        "time_sec": 0.75,
+        "expected": "440_only",
+        "mag_440": 37.44,
+        "mag_660": 0.0,
+        "peak": 0.031664,
+        "rms": 0.022114,
+        "ok": true
+      },
+      {
+        "time_sec": 1.25,
+        "expected": "both",
+        "mag_440": 37.342,
+        "mag_660": 37.17,
+        "peak": 0.059931,
+        "rms": 0.031108,
+        "ok": true
+      },
+      {
+        "time_sec": 2.0,
+        "expected": "both",
+        "mag_440": 37.264,
+        "mag_660": 37.428,
+        "peak": 0.060037,
+        "rms": 0.031117,
+        "ok": true
+      },
+      {
+        "time_sec": 3.0,
+        "expected": "both",
+        "mag_440": 37.33,
+        "mag_660": 37.118,
+        "peak": 0.059983,
+        "rms": 0.031073,
+        "ok": true
+      },
+      {
+        "time_sec": 4.0,
+        "expected": "both",
+        "mag_440": 37.287,
+        "mag_660": 37.677,
+        "peak": 0.06004,
+        "rms": 0.031172,
+        "ok": true
+      },
+      {
+        "time_sec": 4.8,
+        "expected": "both",
+        "mag_440": 37.491,
+        "mag_660": 37.42,
+        "peak": 0.060193,
+        "rms": 0.031251,
+        "ok": true
+      },
+      {
+        "time_sec": 5.25,
+        "expected": "440_only",
+        "mag_440": 37.269,
+        "mag_660": 0.0,
+        "peak": 0.031468,
+        "rms": 0.021982,
+        "ok": true
+      },
+      {
+        "time_sec": 6.0,
+        "expected": "440_only",
+        "mag_440": 37.478,
+        "mag_660": 0.0,
+        "peak": 0.031326,
+        "rms": 0.022082,
+        "ok": true
+      },
+      {
+        "time_sec": 7.5,
+        "expected": "440_only",
+        "mag_440": 37.474,
+        "mag_660": 0.0,
+        "peak": 0.03134,
+        "rms": 0.022041,
+        "ok": true
+      }
+    ],
+    "overlap_peak_growth_ratio": 1.89,
+    "overlap_rms_growth_ratio": 1.411,
+    "note": "A1 440 Hz plays [0,8)s; A2 660 Hz plays timeline frames [30,150). Tracks are summed additively by MLT mix(sum=1)."
+  },
+  "export": {
+    "path": "exports/mediastudio_phase12_multitrack_demo.mp4",
+    "bytes": 633836,
+    "sha256": "63b65564901e3c2f2e1a6da340fe6a941fb59c7c828bb3c7a7aba99508c3657d",
+    "seconds": 1.601,
+    "ffprobe": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "index": 0,
+          "codec_name": "h264",
+          "codec_type": "video",
+          "width": 1280,
+          "height": 720,
+          "r_frame_rate": "30/1",
+          "duration": "8.000000",
+          "nb_read_frames": "240"
+        },
+        {
+          "index": 1,
+          "codec_name": "aac",
+          "codec_type": "audio",
+          "sample_rate": "48000",
+          "channels": 2,
+          "r_frame_rate": "0/0",
+          "duration": "8.000000",
+          "nb_read_frames": "375"
+        }
+      ],
+      "format": {
+        "duration": "8.000000",
+        "size": "633836"
+      }
+    }
+  },
+  "engine": {
+    "worker_thread": "MediaStudio-MLT-Project",
+    "played_to_frame": 7,
+    "paused_at_frame": 8,
+    "seek_positions_checked": [
+      0,
+      59,
+      60,
+      120,
+      150,
+      239
+    ],
+    "dispatch_seconds": 0.0,
+    "export_return_code": 0,
+    "export_seconds": 1.514,
+    "export_bytes": 633836,
+    "restored_frame": 239
+  },
+  "artifacts": {
+    "contact_sheet": "docs/evidence/phase12_contact_sheet.png"
+  },
+  "tests": {
+    "note": "See docs/evidence/pytest-summary.txt for the full pytest run."
+  },
+  "checks": [
+    {
+      "name": "canonical project compiles with locked MLT 7.42.0",
+      "ok": true
+    },
+    {
+      "name": "two audio buses + black background + three video layers mapped",
+      "ok": true
+    },
+    {
+      "name": "layer at frame 0 -> v1_base",
+      "ok": true
+    },
+    {
+      "name": "layer at frame 29 -> v1_base",
+      "ok": true
+    },
+    {
+      "name": "layer at frame 30 -> blue",
+      "ok": true
+    },
+    {
+      "name": "layer at frame 45 -> blue",
+      "ok": true
+    },
+    {
+      "name": "layer at frame 59 -> blue",
+      "ok": true
+    },
+    {
+      "name": "layer at frame 60 -> green",
+      "ok": true
+    },
+    {
+      "name": "layer at frame 75 -> green",
+      "ok": true
+    },
+    {
+      "name": "layer at frame 89 -> green",
+      "ok": true
+    },
+    {
+      "name": "layer at frame 90 -> green",
+      "ok": true
+    },
+    {
+      "name": "layer at frame 119 -> green",
+      "ok": true
+    },
+    {
+      "name": "layer at frame 120 -> blue",
+      "ok": true
+    },
+    {
+      "name": "layer at frame 135 -> blue",
+      "ok": true
+    },
+    {
+      "name": "layer at frame 149 -> blue",
+      "ok": true
+    },
+    {
+      "name": "layer at frame 150 -> v1_base",
+      "ok": true
+    },
+    {
+      "name": "layer at frame 180 -> v1_base",
+      "ok": true
+    },
+    {
+      "name": "layer at frame 239 -> v1_base",
+      "ok": true
+    },
+    {
+      "name": "50 random/non-monotonic preview pulls remain valid RGBA",
+      "ok": true
+    },
+    {
+      "name": "canonical frame contact sheet written",
+      "ok": true
+    },
+    {
+      "name": "canonical session exports H.264/AAC MP4",
+      "ok": true
+    },
+    {
+      "name": "export video 1280x720/30 fps/240 frames",
+      "ok": true
+    },
+    {
+      "name": "export audio AAC stereo 48 kHz/8.0 s",
+      "ok": true
+    },
+    {
+      "name": "audio windows contain expected tones",
+      "ok": true
+    },
+    {
+      "name": "decoded audio is full 384000 stereo samples",
+      "ok": true
+    },
+    {
+      "name": "overlap is additive sum (peak/RMS grow over solo)",
+      "ok": true
+    },
+    {
+      "name": "engine loads canonical CompiledProjectInfo in worker",
+      "ok": true
+    },
+    {
+      "name": "engine play/pause advances frames and stops on pause",
+      "ok": true
+    },
+    {
+      "name": "engine Seek(59) renders blue",
+      "ok": true
+    },
+    {
+      "name": "engine Seek(60) renders green",
+      "ok": true
+    },
+    {
+      "name": "engine Seek(120) renders blue",
+      "ok": true
+    },
+    {
+      "name": "engine Seek(150) renders v1_base",
+      "ok": true
+    },
+    {
+      "name": "engine Seek(0) renders v1_base",
+      "ok": true
+    },
+    {
+      "name": "engine Seek(239) renders v1_base",
+      "ok": true
+    },
+    {
+      "name": "engine export_video is asynchronous and succeeds",
+      "ok": true
+    },
+    {
+      "name": "engine restores pre-export preview at Seek(239)",
+      "ok": true
+    },
+    {
+      "name": "engine worker closes cleanly",
+      "ok": true
+    }
+  ]
+}

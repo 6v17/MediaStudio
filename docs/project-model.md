@@ -1,6 +1,6 @@
 # MediaStudio Phase 1.1 — 剪辑项目模型与时间语义契约（v1）
 
-状态：**已实现并由测试约束**。代码在 [`src/mediastudio/core/project.py`](../src/mediastudio/core/project.py)，可读样例在 [`docs/project-model.example.json`](project-model.example.json)。本阶段只定义/验证数据模型；没有 React 时间轴 UI，也没有用新模型重写 MLT 渲染器。
+状态：**v1 契约已实现并由测试约束；Phase 1.2 已将它接到 MLT**。代码在 [`src/mediastudio/core/project.py`](../src/mediastudio/core/project.py)，可读样例在 [`docs/project-model.example.json`](project-model.example.json)。Phase 1.1 本身只定义/验证数据模型；后续 [Phase 1.2 编译器](phase12-mlt-compiler.md)现在直接消费规范 Project/Sequence 生成多视频轨/音频轨图，完成播放、Seek、导出。旧 Phase 0 工作台和 UI 仍读 legacy scenario；仍没有 React 时间轴 UI。
 
 ## 1. 三个不可破坏的原则
 
@@ -95,10 +95,10 @@ Clip 不存 `track_id`：它由所属 `Track.clips` 的归属确定；也不要�
 | `id` | `str` | 稳定不透明 ID（`track_<uuid>`），项目内全局唯一 |
 | `name` | non-empty `str` | 展示名，如 `V1`、`A1` |
 | `clips` | `list[Clip]` | 必须按 `timeline_start` 升序、同一轨内互不重叠；允许间隙与相邻 |
-| `enabled` | `bool = True` | 为未来隐藏/静音控制预留的轨道开关；本阶段不驱动渲染 |
-| `locked` | `bool = False` | 为未来锁定编辑预留；本阶段只存储/校验 |
+| `enabled` | `bool = True` | Phase 1.2 编译器会跳过 `enabled=False` 的轨道（不贡献视频/音频；不影响派生时长） |
+| `locked` | `bool = False` | 为未来锁定编辑预留；Phase 1.2 只存储/校验，不阻止编译 |
 
-`Sequence.tracks` 的顺序即轨道展示顺序（项目定义顺序，不改写）。视频轨的 Clip 必须引用自有视频素材（v1 所有资产均视频承载）；音频轨的 Clip 还必须满足 `asset.has_audio=True`。
+`Sequence.tracks` 保留项目定义顺序。**Phase 1.2 编译器对 video tracks 按该相对顺序叠放：靠前 = 下层，靠后 = 上层**（如 `[V1,V2,V3]` 中 V3 在最上）；audio tracks 单独按自己的相对顺序进入混音图，与 video tracks 穿插位置无关。视频轨只贡献视频，音频轨只贡献音频；音频轨的 Clip 必须满足 `asset.has_audio=True`。
 
 ### 3.6 `Sequence`
 
@@ -123,7 +123,7 @@ Clip 不存 `track_id`：它由所属 `Track.clips` 的归属确定；也不要�
 | `duration_frames` | `int >= 0` = 0 | Sequence 帧坐标中的名义重叠帧数；0 表示“仅保留关系/尚未配置”；正值不得超过较短相邻 Clip 的源长度 |
 | `id` | `str` | `transition_<uuid>`，项目内全局唯一 |
 
-同一 `(from_clip_id, to_clip_id)` 不能重复声明。**Phase 1.1 只做关系/范围校验和 JSON 往返；不改变时间线时长，不进入 MLT 图，不声称转场已支持。** 效果参数、渲染、音频交叉淡化等留给后续 schema 迁移。
+同一 `(from_clip_id, to_clip_id)` 不能重复声明。**Phase 1.1 只做关系/范围校验和 JSON 往返；Phase 1.2 编译器也显式忽略这些预留描述（`CompiledProjectInfo.ignored_transition_ids`），不改变时间线时长、不声称转场已支持。** 效果参数、渲染、音频交叉淡化等留给后续 schema 迁移。
 
 ### 3.8 `Project`（根文档）
 
@@ -140,7 +140,7 @@ Clip 不存 `track_id`：它由所属 `Track.clips` 的归属确定；也不要�
 
 项目内可有多条 Sequence（如不同剪法/不同帧率），互不共享轨道状态；素材库在项目级共享。`media_assets` / `sequences` 用有序列表而非字典，保证 JSON diff 与展示顺序稳定；查找用 `get_asset(id)` / `get_sequence(id)`。
 
-完整样例：[project-model.example.json](project-model.example.json)，由 [`scripts/make_project_example.py`](../scripts/make_project_example.py) 生成。样例用 `has_audio=true` 的合成 V1 演示 audio Track 的结构（真实测试素材是静音的；这是结构示例，不是实际音轨探测结论）。
+完整样例：[project-model.example.json](project-model.example.json)，由 [`scripts/make_project_example.py`](../scripts/make_project_example.py) 生成。样例的 A1 引用真实带 AAC 440 Hz 的 [`samples/phase12/a1_blue_440.mp4`](../samples/phase12/a1_blue_440.mp4)（`has_audio=true`），V1/V2 为静音合成画面；`asset_v2.duration_frames=240` 与真实文件一致，因此样例可由 Phase 1.2 编译器直接加载、校验并导出。Phase 1.2 的验收用另一套含 440 Hz 蓝画面与 660 Hz 绿画面的三视频轨/两音轨项目，见 [phase12-mlt-compiler.md](phase12-mlt-compiler.md)。
 
 ## 4. 时间语义：零基、半开区间、两条坐标轴
 
@@ -215,13 +215,15 @@ Phase 1.1 提供的是**可表示、可校验的数据字段**；上面的移动
 
 `Project.save(path)` 校验后写入 UTF-8 JSON（`ensure_ascii=False`, 2 空格缩进、末尾换行）；`Project.load(path)` → `Project.from_dict()` 严格形状/版本检查 → `validate()`。`to_json()` 可重现同一文本。无 MLT XML、无 Qt 对象、无派生缓存字段。
 
-- **Legacy 边界**：Phase 0 的 `ProjectModel(primary, overlay...)` / `OverlaySettings` 是固定两层工作台输入，移到 [`core/phase0_scenario.py`](../src/mediastudio/core/phase0_scenario.py)；`core.project` 仅保留兼容 re-export 供已发布的 Phase 0 入口使用。旧 JSON 没有 `schema:"mediastudio.project"`，不能冒充新模型加载。MLT 适配器目前仍读 Phase 0 scenario，**尚未由新 Project 驱动**；这是为了 Phase 1.1 不改变已验证的媒体路径。
+- **Legacy 边界**：Phase 0 的 `ProjectModel(primary, overlay...)` / `OverlaySettings` 是固定两层工作台输入，移到 [`core/phase0_scenario.py`](../src/mediastudio/core/phase0_scenario.py)；`core.project` 仅保留兼容 re-export 供已发布的 Phase 0 入口使用。旧 JSON 没有 `schema:"mediastudio.project"`，不能冒充新模型加载。Phase 1.2 新增 `MltProjectCompiler` 与 `MltProjectEngine` 从规范 Project 生成/运行 MLT；Phase 0 的 `MltCompositionSession`/`MltMediaEngine`/PySide6 窗口仍只读 legacy scenario 并继续做回归保护。两条后端路径并存，legacy XML 从不写入项目 JSON。
 - **版本策略**：读取器只认 `schema_version=1`；未来 VFR、变速/时间重映射、音频资产/采样精度、转场效果等是 schema 迁移（新增版本 + 显式升级），不在 v1 偷加字段。实验字段（如 `speed`）会被当前严格解码拒绝，避免 UI 误以为已支持。
 - **稳定 ID**：写入后不能复用/重新分配给另一实体；未来 UI 的选择/命令/undo 将引用这些 ID。Python 构造未传 `id` 时生成带类型前缀的 UUID；JSON 读入完全保留显式 `id`。当前未实现 ID 变更/删除后的引用清理命令。
 
-## 7. 本阶段明确没做
+## 7. 本阶段明确没做 / 后续进展
 
-React + TypeScript + Canvas 时间轴、播放头/拖动/裁切 UI、与 Python 模型同步的 IPC、把新 Sequence 编译成 MLT 多轨图、渲染/导出来自新模型的工程、撤销/重做、Ripple 编辑、转场/音频/GPU、VFR/变速/混合帧率。现有 Phase 0 PySide6 窗口仍只读两段固定 V1/V2 的 Phase 0 scenario；其 22 项测试是回归保护，不是新时间轴 UI。
+**Phase 1.1 当时没有做**：React + TypeScript + Canvas 时间轴、播放头/拖动/裁切 UI、Python↔浏览器同步、渲染新模型，以及转场/音频/GPU/VFR/变速等扩展。
+
+**Phase 1.2 现已补上**：规范 Project/Sequence → MLT 多轨编译、opaque 多视频层优先级、enabled audio tracks 解码与 MLT `sum` 混音、H.264/AAC 导出、新异步引擎的播放/暂停/Seek/导出。仍**没有** React 时间轴 UI、实时声卡监听、转场渲染、逐轨透明度/几何变换、音量/削波控制或混合帧率；Phase 0 PySide6 窗口仍读 legacy scenario，其 22 项测试继续回归保护。规范后端细节与范围见 [phase12-mlt-compiler.md](phase12-mlt-compiler.md)。
 
 ## 8. 代码/验证清单
 
@@ -229,3 +231,4 @@ React + TypeScript + Canvas 时间轴、播放头/拖动/裁切 UI、与 Python 
 - Phase 0 legacy input：[`src/mediastudio/core/phase0_scenario.py`](../src/mediastudio/core/phase0_scenario.py)
 - 样例生成：[`scripts/make_project_example.py`](../scripts/make_project_example.py) → [`docs/project-model.example.json`](project-model.example.json)
 - 契约测试：[`tests/test_project_model.py`](../tests/test_project_model.py)（FrameRate 精确性、JSON 严格往返、移动/裁切字段语义、可选文件检查、legacy/schema 拒绝、20+ 种非法轨道/片段/转场/归属、MLT/Qt 无导入）
+- Phase 1.2 编译器/引擎：[`compiler.py`](../src/mediastudio/engines/mlt/compiler.py)、[`project_engine.py`](../src/mediastudio/engines/mlt/project_engine.py)、[`tests/test_project_compiler.py`](../tests/test_project_compiler.py)、[`tests/test_project_engine.py`](../tests/test_project_engine.py)
