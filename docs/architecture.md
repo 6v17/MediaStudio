@@ -1,4 +1,4 @@
-# MediaStudio Phase 0 架构说明
+# MediaStudio 架构说明（Phase 0 → Phase 1.1）
 
 ## 1. 阶段目标与边界
 
@@ -8,7 +8,7 @@ Phase 0 是媒体引擎可行性验证，不是剪辑产品架构定稿。要回
 2. 官方 SWIG 接口能否在本机生成可导入、可调用的 `mlt7`；
 3. 同一棵 MLT Tractor 是否能稳定输出两路合成帧、支持多次 Seek、并由 Qt 窗口实时呈现与导出。
 
-因此代码只实现一条竖直闭环：**PySide6 窗口 → 引擎接口 → MLT 适配器/工作线程 → MLT 图 → RGBA 帧/MP4 → 窗口**。没有时间线编辑器、项目文件 UI、效果库、插件系统或 React 时间轴。
+Phase 0 的代码实现一条竖直闭环：**PySide6 窗口 → 引擎接口 → MLT 适配器/工作线程 → MLT 图 → RGBA 帧/MP4 → 窗口**。Phase 0.1 已把该路径的 MLT 栈锁定为 7.42.0。Phase 1.1 新增规范剪辑数据模型作为未来时间线与渲染的共同语言，但**没有**做 React 时间轴 UI，也**没有**把新模型接到 MLT；旧工作台仍用固定两层 scenario，避免改变已验收的媒体路径。
 
 ## 2. 分层与依赖方向
 
@@ -24,7 +24,9 @@ Phase 0 是媒体引擎可行性验证，不是剪辑产品架构定稿。要回
 │ core/  (纯 Python；不 import PySide6，也不 import mlt7)              │
 │  media_engine.py: MediaEngine ABC, EngineListener, FramePacket,     │
 │                   MediaInfo, CompositionInfo, ExportResult, State     │
-│  project.py: ProjectModel, OverlaySettings, JSON 往返               │
+│  project.py: 规范 Project/Asset/Sequence/Track/Clip/Transition     │
+│              FrameRate 有理数、整数帧区间、严格 JSON 往返/校验       │
+│  phase0_scenario.py: 旧工作台固定 V1/V2 + OverlaySettings（legacy）  │
 └───────────────▲─────────────────────────────────────────────────────┘
                 │ 实现接口 / 只使用值对象
 ┌───────────────┴─────────────────────────────────────────────────────┐
@@ -49,15 +51,26 @@ Phase 0 是媒体引擎可行性验证，不是剪辑产品架构定稿。要回
 
 依赖方向单向：`ui → core ← engines.mlt`。只有 `engines/mlt/runtime.py` 导入 `mlt7`；`MainWindow`、`PreviewWidget` 和 `core` 没有任何 MLT 对象变量或方法调用。
 
-## 3. 项目模型（不是 MLT XML）
+## 3. 项目模型（JSON 真源，不是 MLT XML）
 
-`core/project.py` 定义：
+### 3.1 Phase 1.1 规范剪辑模型
 
-- `ProjectModel(primary, overlay, title, width=1280, height=720, fps_num=30, fps_den=1, overlay_settings=..., schema_version=1)`；
-- `OverlaySettings(x=0.63, y=0.10, width=0.32, height=0.32, opacity=0.86)`，坐标/尺寸为画布归一化比例，`normalized()` 将尺寸限制在 `[0.02,1]`、位置夹到不越界、透明度夹到 `[0,1]`；
-- `save/load` 用 JSON 往返；测试断言文档是 JSON 且不含 `<mlt>`, `<tractor>`。
+`core/project.py` 现在定义可编辑项目的规范模型，详细字段/时间契约见 [project-model.md](project-model.md)，生成样例见 [project-model.example.json](project-model.example.json)：
 
-MLT 的 Tractor/Playlist/Transition 仅由 `MltCompositionSession` 在 worker 线程内根据模型构建，是**运行时派生表示**。后续即使换引擎或增加时间线模型，应用项目数据的真源也不在 MLT XML。
+- 根对象 `Project`：`schema="mediastudio.project"`, `schema_version=1`, `name`, `settings`, 共享素材库 `media_assets`, 多个独立 `sequences`, `active_sequence_id`；
+- `MediaAsset`：稳定 ID、名称、路径、原生 CFR `duration_frames`、有理数 `frame_rate`、分辨率、`has_audio`；
+- `Sequence`：自己的有理数帧率/宽高/采样率、有序 `tracks` 与预留 `transitions`；`duration_frames` 只由最大 clip end 派生，不持久化；
+- `Track`：`kind`（video/audio）、名称、`enabled/locked` 占位控制、按起点有序且不重叠的 `clips`；
+- `Clip`：`asset_id`, `timeline_start`（Sequence 帧坐标）, `source_in`（含）/`source_out`（不含，素材原生帧坐标）；派生 `source_duration_frames`、`timeline_end`；
+- `Transition`：`from_clip_id → to_clip_id`、`kind`、预留 `duration_frames`；只做引用/相邻/范围校验，不参与时间线时长、不渲染。
+
+v1 时间语义冻结为：零基整数帧、半开区间 `[start,end)`、`FrameRate(num,den)` 约分精确有理数、`source_*` 与 `timeline_*` 两条坐标轴分离、CFR 1× 且 `asset.frame_rate == sequence.frame_rate`（不同帧率/变速/VFR 明确报错而不是静默取整）。JSON 编解码严格：未知/缺失字段、浮点帧、错误 schema 版本都拒绝；legacy Phase 0 JSON 缺失 `schema="mediastudio.project"` 不会被误读。模型导入不加载 `mlt7` 或 PySide6，由子进程测试验证。
+
+### 3.2 Phase 0 工作台输入（legacy，兼容保留）
+
+原 `ProjectModel(primary, overlay, ...)` / `OverlaySettings(...)` 已移到 `core/phase0_scenario.py`；`core/project.py` 只在末尾 re-export 这两个名字供已发布入口兼容。它们是固定两层的 Phase 0 验证场景（简单 JSON、不含多轨时间语义），**不是**新规范项目的替代品，也不是未来 UI 的项目格式。`OverlaySettings` 的坐标/尺寸仍是归一化画布比例，`normalized()` 夹到安全范围。
+
+MLT 的 Tractor/Playlist/Transition 仅由 `MltCompositionSession` 在 worker 线程内根据 legacy scenario 构建，是**运行时派生表示**。Phase 1.1 尚未实现 `Project/Sequence → MLT 图` 编译器；后续才会让规范模型的时间线驱动预览/导出，MLT XML 仍不会成为项目真源。
 
 ## 4. MLT 图与画中画
 
@@ -143,11 +156,12 @@ worker 的 `PlaybackState` 只有 `STOPPED / PAUSED / PLAYING`（导出是 `MltM
 - **哈希封印**：构建结束写 `.runtime/runtime-manifest.json`，记录源 URL/源码 SHA-256、MSYS2 base 哈希、4 个直接包版本（MLT 7.42.0-3、FFmpeg 9.1-3、FFTW 3.3.11-2、libebur128 1.2.6-2）以及 8 个关键产物的 SHA-256。`runtime.py` 的 `runtime_info()` 每次读清单、核对每个文件哈希、比较三个版本来源和包版本；`check_mlt.py` 另核对 `melt.exe` 输出；失败项全部进入 `missing_requirements`/`ok=false`。
 - **失败闭合测试**：`tests/test_runtime.py` 的假布局分别注入 manifest 版本 7.43.0 与一个错误哈希，断言 `versions_aligned=false` / `ok=false` / 明确 `version:` 或 `hash:` 原因；不修改真实安装即可证明门禁不是“只打印版本”。
 - **真实门禁复检**：另对安装好的 manifest 临时写入版本 7.43.0，`check_mlt.py --json` 实际返回 exit=1、`versions_aligned=false`、`version:binding=7.42.0/runtime=7.42.0/manifest=7.43.0`；把 `libmlt-7.dll` 的 manifest 哈希改成全 0，返回 exit=1、`hash:mlt-7.42.0/bin/libmlt-7.dll`；逐字节恢复后 exit=0、8 哈希通过。记录在 `docs/evidence/version-lock-negative-checks.txt`。
-- **无回归**：同样 7 项像素/窗口/导出验收、22 项 pytest 全绿；UI、合成图、导出逻辑不改，只更新运行时来源与门禁。
+- **无回归**：Phase 0.1 时同样 7 项像素/窗口/导出验收、22 项 pytest 全绿；UI、合成图、导出逻辑不改，只更新运行时来源与门禁。加入 Phase 1.1 模型契约测试后，当前全量为 51 项通过。
 
 ## 10. 后续演进锚点（不在本阶段实现）
 
 - 版本锁已在本阶段解决：所有 MLT 组件 semver 7.42.0、可追溯到 MSYS2 包/官方源码，且哈希门禁失败闭合。后续生产化若升级 MLT，必须同步更新源码哈希、绑定、运行时包版本与 manifest，再重跑全部验收；不要回到“DLL 一换就算升级”。
-- `MediaEngine` 已是 UI/业务与 MLT 的契约边界；未来换/扩展引擎不应改 UI 对 mlt7 的可见性。
-- 当前预览是主线程 `QImage` 绘制，实测 960×540 足够顺；若加高分辨率/多轨/效果，需再评估帧跨线程复制成本或引入原生呈现面，但不得绕过适配层。
-- 时间线编辑、音频、GPU、打包、更多格式与上游 CI 均等 Phase 0 结论被接受后再排期；本仓库没有提前铺开这些模块。
+- **Phase 1.1 已交付**：规范 `Project/MediaAsset/Sequence/Track/Clip/Transition` + `FrameRate` + 严格 JSON 编码/版本检查/校验，完整契约见 [project-model.md](project-model.md)。当前 MLT 预览/导出仍读 legacy `phase0_scenario`，尚未由新模型驱动。
+- 下一段工作：先确认/冻结模型契约，再做“规范 Project/Sequence → MLT 多轨图”的编译器或 React+TypeScript+Canvas 时间轴编辑器；两者都必须以规范模型为真源并通过命令层修改，不允许 UI 直接改 MLT 对象或把 MLT XML 当项目。
+- `MediaEngine` 仍是 UI/业务与 MLT 的契约边界；未来换/扩展引擎不应改 UI 对 mlt7 的可见性。当前预览是主线程 `QImage` 绘制，若加多轨/高分辨率/效果需再评估帧传输成本。
+- 音频混音、GPU、打包、混合帧率/VFR/变速与上游 CI 仍未实现；不在 Phase 1.1 偷偷铺开。

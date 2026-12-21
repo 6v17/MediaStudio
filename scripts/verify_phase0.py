@@ -59,7 +59,7 @@ def main(argv: list[str] | None = None) -> int:
 
     import check_mlt
     from mediastudio.core.media_engine import PlaybackState
-    from mediastudio.core.project import OverlaySettings, ProjectModel
+    from mediastudio.core.phase0_scenario import OverlaySettings, ProjectModel
     from mediastudio.engines.mlt.adapter import MltCompositionSession
     from mediastudio.ui.main_window import MainWindow
 

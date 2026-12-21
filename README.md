@@ -1,119 +1,88 @@
-# MediaStudio — Phase 0.1：MLT Windows 运行时已锁定 7.42.0
+# MediaStudio — Phase 1.1：剪辑项目模型与时间语义
 
-> **v0.1 的结果：版本混配已消除，原有能力零回归。** 这一阶段没有新增剪辑功能；先把绑定、原生运行时、插件和数据的版本/哈希统一锁死，再让 Phase 0 的全部验收重新跑绿。
+> **当前交付：规范项目数据模型落地。** `Project / MediaAsset / Sequence / Track / Clip / Transition` 已实现为独立于 MLT 的 Python 数据模型，JSON 是唯一项目真源，时间统一为零基整数帧。**本阶段没有画 React 时间轴，也没有让新模型驱动 MLT**；Phase 0 的锁定运行时、PySide6 验证窗口与 7/7 媒体验收原样保留。
 
-![MediaStudio 在锁定的 MLT 7.42.0 上同步播放两路视频](docs/evidence/ui_playing.png)
+完整字段与规则：[docs/project-model.md](docs/project-model.md) · 可读样例：[docs/project-model.example.json](docs/project-model.example.json) · 模型实现：[src/mediastudio/core/project.py](src/mediastudio/core/project.py)
 
-原生 Windows Qt 窗口实拍：V1（1280×720）与 V2（640×360）同一帧 `00:00:00.600` 同步播放，右侧运行时面板清楚显示 **MLT 运行时 7.42.0 / mlt7 绑定 7.42.0**，V2 以 86% 不透明度叠在右上角。
+## Phase 1.1 已确定的模型
 
-## Phase 0.1：版本对齐门禁 ✅
-
-| 检查对象 | 锁定来源 | 自报 / 声明版本 |
+| 对象 | 职责 | 核心字段（完整定义见契约文档） |
 |---|---|---|
-| `libmlt-7.dll` 原生运行时 | MSYS2 UCRT64 二进制包 `mingw-w64-ucrt-x86_64-mlt 7.42.0-3`（[PKGBUILD 从 MLT 官方 7.42.0 源码构建](https://github.com/msys2/MINGW-packages/tree/master/mingw-w64-mlt)） | **7.42.0** |
-| `mlt7` 绑定 / `libmlt++` 静态包装 | MLT 官方 `mlt-7.42.0.tar.gz` 源码（SHA-256 校验）+ SWIG 4.5.1 + 本机 MSVC x64 | **7.42.0** |
-| `melt.exe` CLI | 同一个 MSYS2 `mlt 7.42.0-3` 包 | `melt.exe 7.42.0` |
-| `core` / `avformat` / `plus` 插件与 `share/mlt` 数据 | 同一个 `mlt 7.42.0-3` 包 | 同包同源 |
-| FFmpeg / FFTW / libebur128 运行依赖 | MSYS2 UCRT64 锁定包：`ffmpeg 9.1-3`、`fftw 3.3.11-2`、`libebur128 1.2.6-2` | 低于 MLT 的应用版本锁定 |
-| 运行时封印清单 | `.runtime/runtime-manifest.json`（副本：[runtime-manifest-7.42.0.json](docs/evidence/runtime-manifest-7.42.0.json)） | **8 个关键产物的 SHA-256 全部校验通过** |
+| `Project` | 项目根文档、配置、素材库、序列集合 | `schema="mediastudio.project"`, `schema_version=1`, `id`, `name`, `settings`, `media_assets`, `sequences`, `active_sequence_id` |
+| `ProjectSettings` | 新建序列默认规格 | `width=1280`, `height=720`, `frame_rate=30/1`, `audio_sample_rate=48000` |
+| `MediaAsset` | 素材库中的 CFR 原始素材信息 | `id`, `name`, `path`, `duration_frames`, `frame_rate`, `width`, `height`, `has_audio` |
+| `Sequence` | 一条独立剪辑时间线及其时间基准 | `id`, `name`, `frame_rate`, `width`, `height`, `audio_sample_rate`, `tracks`, `transitions`；`duration_frames` 由内容派生 |
+| `Track` | 视频轨或音频轨 | `id`, `name`, `kind`（`video`/`audio`）, `clips`（有序不重叠）, `enabled`, `locked` |
+| `Clip` | 素材片段在时间线上的位置 + 源素材入出点 | `id`, `asset_id`, `name`, `timeline_start`, `source_in`, `source_out` |
+| `Transition` | 相邻片段间转场的预留结构 | `id`, `kind`, `from_clip_id`, `to_clip_id`, `duration_frames`；只校验/持久化，不渲染 |
 
-**硬门禁不是打印版本号**：`runtime_info()` 与 [check_mlt.py](scripts/check_mlt.py) 现在要求 `binding_header_version == runtime_version == manifest.mlt_version == 7.42.0`，同时要求 `melt.exe -version` 与运行时一致，并逐个核对 `libmlt-7.dll`、`libmlt++-7.dll`、`melt.exe`、三个插件、`mlt7.py`、`_mlt7.pyd` 的 SHA-256。版本/清单任一不一致都返回 `ok=false`、进程退出码 1；测试覆盖了版本不匹配与哈希篡改两种失败闭合路径。
+**时间语义（v1 冻结）**
 
-从零构建入口仍是 [scripts/build_mlt7.py](scripts/build_mlt7.py)：它自动安装/校验固定版本的 MSYS2 运行时依赖、生成隔离的 `.runtime/mlt-7.42.0`、重新编译同源 7.42.0 绑定并重新封印 manifest。旧的 7.42 绑定 ↔ 7.43 Shotcut 运行时混配已从代码和当前环境中移除。
+- 全部用整数帧 + 有理数 `FrameRate(num, den)`（约分；如 `30000/1001`）；秒数用 `Fraction` 精确派生，不持久化浮点秒。
+- 所有区间零基、左闭右开 `[start, end)`；`source_out` 是排他的。素材帧索引 `0..duration_frames-1`。
+- **两套坐标轴分开记录**：`timeline_start` 是 Sequence 帧坐标；`source_in/source_out` 是素材原生帧坐标。例：`timeline_start=15, source_in=30, source_out=90` 表示“取源帧 30–89（60 帧），从序列帧 15 开始，占据序列 `[15,75)`”。
+- v1 CFR MVP：要求 `asset.frame_rate == sequence.frame_rate` 且 1× 恒定速度；因此 `来源长度 = source_out - source_in = 时间线长度 (timeline_end - timeline_start)`。不同帧率不会偷偷取整，直接 `frame_rate_mismatch`；VFR/变速/混合帧率留给后续 schema。
+- `Sequence.duration_frames` 是派生属性：所有轨道最大 `clip.timeline_end`，空序列为 0；不存冗余 duration。播放头/缩放/滚动是未来 UI/session 状态，不进 Project。
+- 同一 Track 的 clips 必须按 `timeline_start` 升序且不重叠，允许间隙和首尾相邻（`next.start >= prev.end`）。移动只改 `timeline_start`；左裁改 `timeline_start` + `source_in`；右裁只改 `source_out`。
+- 初始模板为一个视频轨 V1 + 可叠加 V2，模型本身支持任意数量/顺序的视频轨与音频轨。audio track 的 clip 必须引用 `has_audio=true` 的素材（纯音频资产/真实音频混音不在本轮）。
+- 严格 JSON：缺失/未知字段、把帧写成 `1.5`、错误 `schema`、未来版本号均拒绝；legacy Phase 0 JSON 缺 `schema:"mediastudio.project"` 不会被误读。UTF-8、2 空格缩进、末尾换行，可确定性往返。
+- `check_files=True` 才访问文件系统（相对路径以项目 JSON 所在目录为基准）；默认纯数据校验不依赖素材文件，方便跨机器/测试。
+- 所有实体 ID 项目内全局唯一且不透明，新建自动带前缀 UUID；JSON 读入保留原 ID。
+- `Transition` 仅预留：`from/to` 必须同轨、不同、相邻；`duration_frames>=0`（0=仅保留关系）；不改变时长、不进 MLT 图。
 
-### Phase 0 回归验收（在锁定的 7.42.0 栈上）：仍为 7 / 7
+**为什么这样定**：整数帧 + 有理数帧率避免浮点时间累计误差；半开区间消除“出点是否包含”的经典 off-by-one；把素材坐标与时间线坐标分开，后续做裁切/移动/变速/重映射才有清晰落点；CFR 同帧率约束让 MVP 不暗藏取整策略；JSON schema 版本化避免未来升级时让旧文件被误解析。完整字段表、移动/裁切算例、不变量和扩展边界在 [project-model.md](docs/project-model.md)。
 
-| # | 门槛 | 结果 | 对齐后实测证据 |
-|---|---|---|---|
-| 1 | Windows 成功加载 MLT | ✅ | `melt.exe 7.42.0`、libmlt API 7.42.0、绑定 7.42.0、manifest 7.42.0；必需服务齐全（producer 19 / transition 5 / filter 375 / consumer 4） |
-| 2 | Python 成功调用 `mlt7` | ✅ | 本地 MSVC `_mlt7.pyd` 可导入并驱动真实解码；8 个产物哈希通过；元数据为 1280×720@30、240 帧、8000 ms |
-| 3 | 单视频预览正常 | ✅ | 单轨 960×540 RGBA，alpha=255，帧间 RGB 平均绝对差约 15.05 |
-| 4 | 双视频同步播放 | ✅ | 原生窗口约 **28–29 fps** 实际推进；V1/V2 同一帧烧录时间码一致；两路区域运动量均显著 |
-| 5 | 画中画实时合成 | ✅ | 默认 PIP 内相对 V1-only 平均差 93.01、区外 0.0104；不透明度与几何修改、五个真实滑块均实时生效 |
-| 6 | 反复 Seek 稳定 | ✅ | 162 次随机/重复/越界 Seek 全部合法并字节确定，平均约 60–66 ms/次（960×540） |
-| 7 | 合成视频导出成功 | ✅ | [合成演示 MP4](exports/mediastudio_phase0_demo.mp4)：H.264、1280×720、30 fps、**240 帧 / 8.000 s**、999,985 字节；导出期间 Qt 事件循环持续响应 |
-
-自动化测试 **22 项全部通过**（新增版本/哈希失败闭合用例；原 21 项全部在 7.42.0 上回归通过）。最终证据以 [phase0_report.json](docs/evidence/phase0_report.json)（schema `mediastudio.phase0.evidence.v2`）为准，其中 `phase01_version_lock.passed = true`、`overall_pass = true`。配套证据：
-
-- [环境检查 JSON](docs/evidence/phase0_environment.json) · [运行时封印清单](docs/evidence/runtime-manifest-7.42.0.json) · [真实篡改门禁复检记录](docs/evidence/version-lock-negative-checks.txt)
-- [原生窗口播放截图](docs/evidence/ui_playing.png) · [移动/缩小/降至 55% 不透明度后的截图](docs/evidence/ui_overlay_adjusted.png) · [导出完成截图](docs/evidence/ui_export_complete.png)
-- [导出视频 2.000 s 的实际解码帧](docs/evidence/export_frame_at_2s.png) · [960×540 合成输出](docs/evidence/preview_composited_960x540.png) · [同帧 V1-only 对照](docs/evidence/preview_v1_only_960x540.png)
-
-## 快速开始（当前工作区已就绪）
+样例 JSON（已入库，并由测试 `Project.load(..., check_files=True)` 验证）：
 
 ```powershell
-# 0) 版本/哈希严格门禁：必须全绿
+.\.venv\Scripts\python.exe scripts\make_project_example.py
+# wrote docs/project-model.example.json; derived duration_frames=240
+```
+
+## 本阶段代码变化
+
+- `core/project.py` 现在是规范项目模型（仅标准库，不导入 MLT/Qt；独立子进程测试验证）。
+- Phase 0 的固定两层工作台输入移到 [core/phase0_scenario.py](src/mediastudio/core/phase0_scenario.py)：`ProjectModel(primary, overlay, ...)` 与 `OverlaySettings` 是 **legacy preview scenario**，不是新项目格式；`core/project.py` 只在末尾兼容 re-export。原 `app.py`/MLT adapter/PySide6 UI 改为直接引用 legacy 模块，因此媒体路径没变。
+- 新模型**尚未**接入 MLT 适配器；规范 `Project/Sequence → MLT 多轨图` 的编译器、React+TypeScript+Canvas 时间轴与命令/撤销系统是后续工作。本阶段严格遵守“不急着画时间轴、不扩整个剪辑器”。
+
+## 现在能跑什么
+
+```powershell
+# 模型契约 + Phase 0 媒体回归：当前全量 51 项通过
+.\scripts\run_tests.cmd
+
+# Phase 0.1 版本/哈希门禁仍然严格（应输出 OK，全 7.42.0）
 .\.venv\Scripts\python.exe scripts\check_mlt.py
 
-# 1) 打开原生 PySide6 工作台（或只预览单路 V1）
+# 已有 PySide6 Phase 0 工作台（仍是固定 V1/V2 legacy 场景）
 .\scripts\run_app.cmd
 .\scripts\run_app.cmd --single
 
-# 2) 全量测试（22 项）
-.\scripts\run_tests.cmd
-
-# 3) 重新生成原生截图、验收报告与演示导出（约 15–20 秒）
+# 可选：重新生成 Phase 0 媒体验收证据（当前模型变更未触碰 MLT 路径）
 .\.venv\Scripts\python.exe scripts\verify_phase0.py --native
 ```
 
-窗口仍是 **▶ 播放 / Ⅱ 暂停 / ■ 停止 / 同步 Seek / 右侧五个滑块实时改画中画 X、Y、宽、高、不透明度 / 导出合成 MP4…**。测试素材为仓库内两段 8 秒、带毫秒烧录时间码的程序合成视频。
+测试结构（**51 passed in 30.52s**）：
 
-## 为什么还要自行构建绑定
+- **29 项 Phase 1.1 契约测试**（[tests/test_project_model.py](tests/test_project_model.py)）：有理数 FrameRate 精确性/非法值；完整项目 JSON 确定性往返；时长/区间/派生；移动与左右裁切的字段语义；可选文件检查与相对路径；legacy/schema/版本/浮点/缺字段/未知字段拒绝；22 种非法状态（重复 ID、未知素材、源越界、负位置、轨道重叠/乱序、帧率不匹配、audio 轨无音频、重复轨道、非法序列规格、转场引用/跨轨/不相邻/超长/重复等）；导入模型不加载 MLT/Qt；入库样例可读且素材可解析。
+- **22 项 Phase 0/0.1 回归测试**：legacy 模型 4 + runtime 3 + composition 8 + engine 4 + GUI 3，全部在锁定的 MLT 7.42.0 栈上继续通过。像素级合成、原生窗口播放、162 次 Seek、导出 240 帧等行为没有因模型拆分而回归。
 
-**运行时已经同版本，但官方仍没有给 CPython 3.11 的 Windows `mlt7` PyPI wheel。**
+## Phase 0.1 版本锁仍有效
 
-1. MLT 官方 `v7.42.0` Release 只提供源码 `mlt-7.42.0.tar.gz`，没有官方 Windows `.exe` 或 Python wheel；PyPI 的 `mlt7` 仍是 404。
-2. MSYS2 的 `mingw-w64-ucrt-x86_64-mlt 7.42.0-3` 提供了由官方 `7.42.0` 源码编译的 `libmlt-7.dll`、`libmlt++-7.dll`、`melt.exe`、插件、数据甚至 Python 3.14 绑定；它来自另一套 UCRT64 工具链，不能直接给项目的 CPython 3.11 MSVC 环境使用。
-3. 所以 [runtime.py](src/mediastudio/engines/mlt/runtime.py) 使用这套同版本的 C 运行时与数据；[build_mlt7.py](scripts/build_mlt7.py) 用**同一份官方 7.42.0 源码**通过 SWIG 4.5.1 + MSVC 生成 CPython 3.11 的 `mlt7`，并且只从 `libmlt-7.dll` 导入 7.42.0 的 C ABI，不混入不同版本的 C++ DLL。
-4. `.runtime/` 与 `.cache/` 依然不入库；从零安装所需的 MSYS2 基线、源码、SWIG 与包版本都固定在脚本/清单里。详见 [docs/environment.md](docs/environment.md)。
+- MLT binding / runtime API / manifest / `melt.exe` 全为 **7.42.0**，原生包 `mingw-w64-ucrt-x86_64-mlt 7.42.0-3`；8 个关键产物 SHA-256 全部校验。
+- 证据仍在 [docs/evidence/phase0_report.json](docs/evidence/phase0_report.json)、[docs/evidence/runtime-manifest-7.42.0.json](docs/evidence/runtime-manifest-7.42.0.json)、[docs/evidence/version-lock-negative-checks.txt](docs/evidence/version-lock-negative-checks.txt)；原生窗口截图中运行时面板仍显示 MLT 7.42.0 + 绑定 7.42.0。
+- 构建/版本锁细节在 [docs/environment.md](docs/environment.md)；线程、MLT 图、导出、生命周期在 [docs/architecture.md](docs/architecture.md)。
 
-> Phase 0 曾临时使用 Shotcut 26.11.15 自带的 MLT 7.43.0 运行时搭配 7.42.0 源码绑定；那是当时的可行性验证路径。本阶段已用 MSYS2 7.42.0 运行时替换，当前环境、代码、截图与证据不再含 7.43/Shotcut 运行时依赖。
+## 当前明确没做
 
-## 项目结构
+- **没有** React / TypeScript / Canvas 代码、时间轴 UI、播放头、片段拖动/裁切交互、与 Python 的实时同步。
+- **没有**用规范 Project 驱动 MLT：`MltCompositionSession` 仍读 legacy `ProjectModel`；新模型只是未来渲染器和编辑器的数据契约。
+- **没有**真实多轨合成/音频混音/导出驱动、转场渲染、变速/VFR/混合帧率 conform、纯音频资产、撤销重做/Ripple 等；`Transition` 只是预留结构。
+- Phase 0 的 CPU `affine` 合成、MP4 无音轨、固定 1280×720@30 默认规格等媒体限制不变；MSYS2 打包运行时 + 本地同源绑定仍不是上游官方 Windows Python 安装器。
 
-```text
-MediaStudio/
-├── src/mediastudio/
-│   ├── app.py / __main__.py             # CLI + QApplication 组合根
-│   ├── core/{project,media_engine}.py   # 项目 JSON 模型 + 引擎接口/值对象（不依赖 Qt/MLT）
-│   ├── engines/mlt/
-│   │   ├── runtime.py                   # 7.42.0 路径隔离、版本一致性、manifest SHA-256 门禁
-│   │   └── adapter.py                   # MltCompositionSession + 工作线程 MltMediaEngine
-│   └── ui/{main_window,preview_widget}.py  # PySide6 控制界面、纯呈现 RGBA 预览
-├── tests/                               # 22 项 pytest
-├── scripts/
-│   ├── build_mlt7.py                    # MSYS2 运行时引导 + 同源 7.42.0 SWIG/MSVC 绑定 + manifest
-│   ├── check_mlt.py                     # 版本/哈希/服务 FAIL-CLOSED 环境门禁
-│   ├── make_fixtures.py                 # FFmpeg 生成两段带时间码的测试素材
-│   ├── verify_phase0.py                 # 7 项验收 + Phase 0.1 版本锁证据/截图/导出
-│   └── run_app.cmd / run_tests.cmd
-├── samples/                             # 两段小型 H.264 合成测试片（入库）
-├── docs/
-│   ├── architecture.md                  # 分层、线程、MLT 图、导出、生命周期
-│   ├── environment.md                   # 7.42.0 锁定方案、调查证据、从零复现、已知限制
-│   └── evidence/                        # 验收/环境 JSON、运行时 manifest、截图、导出帧
-├── exports/mediastudio_phase0_demo.mp4  # 锁定运行时下的合成导出
-├── pyproject.toml
-└── .gitignore                           # .venv / .cache / .runtime / 临时导出不入库
-```
+## 后续边界
 
-**不入库的本机产物**：`.runtime/`（约 317 MB 的 MSYS2 MLT 7.42.0 运行时及本地 `_mlt7.pyd`）、`.cache/`（MSYS2 基线与包缓存、官方源码、SWIG、MSVC 中间物）、`.venv/`。由脚本重建；仓库只保留小体积测试素材、证据与演示导出。
-
-## 工程约束仍然成立
-
-- `core` 与 UI 不接触 `mlt7` 对象；MLT 的创建、渲染、Seek、切换、导出依旧只在命名 worker 线程 `MediaStudio-MLT`。
-- SWIG 仍以 `-threads` 构建释放 GIL；对齐版本后导出期间 Qt 事件循环实测仍持续调度（见报告 `gui_export.event_loop_slices_observed`）。
-- 仍只启用 CPU `affine` 合成；继续避开 MLT Qt 插件与 PySide6 的 Qt 混用，不声称 GPU/音频混合已支持。
-- 项目模型仍是独立 JSON dataclass，MLT XML 不是数据真源；没有修改 VideoSeek。
-
-## 仍未做的（Phase 0.1 刻意不扩 scope）
-
-- **没有新增**音频/多轨混音、任意分辨率/帧率、GPU、时间轴编辑器等 Phase 1 候选项；本轮只为后续工作清除版本债。
-- 运行时由 MSYS2 打包，绑定与 manifest 由本项目构建；这是良好可追溯的版本锁，不等同于 MLT 上游官方提供的 Windows Python 安装器。
-- 导出仍是无音轨 H.264 MP4；仅 CPU 合成；固定 1280×720@30 项目默认规格；Windows x64 / CPython 3.11.9 / PySide6-Essentials 6.12.1 实测。
-- 没有长时间播出发热/内存曲线、代码签名、安装器或 Python 3.12/ARM64 验证。
-
-完整操作、源包/版本/哈希与边界见 [docs/environment.md](docs/environment.md)，设计说明见 [docs/architecture.md](docs/architecture.md)。
+下一步建议二选一并分别立边界：**A.** 先把规范 `Project/Sequence` 编译为 MLT 多轨图（验证渲染侧从模型读真源）；**B.** 或在字段契约冻结后做 React+TS+Canvas 时间轴（先展示/选择/拖动/裁切/缩放/滚动 + Python 同步，再驱动 MLT）。无论哪条，UI 只能通过应用命令修改模型并重新校验，不能直接碰 MLT 对象或 MLT XML。
 
 ## 许可
 

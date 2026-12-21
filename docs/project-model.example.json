@@ -1,0 +1,127 @@
+{
+  "schema": "mediastudio.project",
+  "schema_version": 1,
+  "id": "project_phase11_example",
+  "name": "Phase 1.1 Example — Main Cut",
+  "settings": {
+    "width": 1280,
+    "height": 720,
+    "frame_rate": {
+      "num": 30,
+      "den": 1
+    },
+    "audio_sample_rate": 48000
+  },
+  "active_sequence_id": "sequence_main",
+  "media_assets": [
+    {
+      "id": "asset_v1",
+      "name": "V1 Base",
+      "path": "../samples/v1_base.mp4",
+      "duration_frames": 240,
+      "frame_rate": {
+        "num": 30,
+        "den": 1
+      },
+      "width": 1280,
+      "height": 720,
+      "has_audio": true
+    },
+    {
+      "id": "asset_v2",
+      "name": "V2 Overlay",
+      "path": "../samples/v2_pip.mp4",
+      "duration_frames": 150,
+      "frame_rate": {
+        "num": 30,
+        "den": 1
+      },
+      "width": 640,
+      "height": 360,
+      "has_audio": false
+    }
+  ],
+  "sequences": [
+    {
+      "id": "sequence_main",
+      "name": "Main Cut",
+      "frame_rate": {
+        "num": 30,
+        "den": 1
+      },
+      "width": 1280,
+      "height": 720,
+      "audio_sample_rate": 48000,
+      "tracks": [
+        {
+          "id": "track_v1",
+          "name": "V1",
+          "kind": "video",
+          "enabled": true,
+          "locked": false,
+          "clips": [
+            {
+              "id": "clip_intro",
+              "name": "Intro",
+              "asset_id": "asset_v1",
+              "timeline_start": 0,
+              "source_in": 0,
+              "source_out": 120
+            },
+            {
+              "id": "clip_outro",
+              "name": "Outro",
+              "asset_id": "asset_v2",
+              "timeline_start": 120,
+              "source_in": 10,
+              "source_out": 130
+            }
+          ]
+        },
+        {
+          "id": "track_v2",
+          "name": "V2",
+          "kind": "video",
+          "enabled": true,
+          "locked": false,
+          "clips": [
+            {
+              "id": "clip_overlay",
+              "name": "Overlay",
+              "asset_id": "asset_v2",
+              "timeline_start": 30,
+              "source_in": 0,
+              "source_out": 90
+            }
+          ]
+        },
+        {
+          "id": "track_a1",
+          "name": "A1",
+          "kind": "audio",
+          "enabled": true,
+          "locked": false,
+          "clips": [
+            {
+              "id": "clip_dialogue",
+              "name": "Dialogue",
+              "asset_id": "asset_v1",
+              "timeline_start": 0,
+              "source_in": 0,
+              "source_out": 100
+            }
+          ]
+        }
+      ],
+      "transitions": [
+        {
+          "id": "transition_intro_outro",
+          "kind": "dissolve",
+          "from_clip_id": "clip_intro",
+          "to_clip_id": "clip_outro",
+          "duration_frames": 12
+        }
+      ]
+    }
+  ]
+}

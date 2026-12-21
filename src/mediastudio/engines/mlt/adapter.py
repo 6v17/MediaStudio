@@ -30,7 +30,7 @@ from ...core.media_engine import (
     MediaInfo,
     PlaybackState,
 )
-from ...core.project import OverlaySettings, ProjectModel
+from ...core.phase0_scenario import OverlaySettings, ProjectModel
 from .runtime import RuntimeLayout, initialize_mlt, runtime_info
 
 

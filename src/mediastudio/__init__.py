@@ -1,4 +1,3 @@
-"""MediaStudio Phase 0 technical feasibility spike."""
+"""MediaStudio — verified MLT media workbench and canonical editing model."""
 
-__version__ = "0.1.0a0"
-
+__version__ = "0.2.0a0"

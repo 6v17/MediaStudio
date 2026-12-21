@@ -29,7 +29,7 @@ from ..core.media_engine import (
     MediaEngine,
     PlaybackState,
 )
-from ..core.project import OverlaySettings, ProjectModel
+from ..core.phase0_scenario import OverlaySettings, ProjectModel
 from ..engines.mlt.adapter import MltMediaEngine
 from .preview_widget import PreviewWidget
 

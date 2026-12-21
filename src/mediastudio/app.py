@@ -10,7 +10,7 @@ from typing import Sequence
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication
 
-from .core.project import OverlaySettings, ProjectModel
+from .core.phase0_scenario import OverlaySettings, ProjectModel
 from .engines.mlt.adapter import MltMediaEngine
 from .ui.main_window import MainWindow
 
@@ -76,4 +76,3 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
