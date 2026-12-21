@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { addTrackCommand, cancelExport, chooseMediaFiles, connectWebChannel, createSequence, exportMp4Dialog, getAssetThumbnail, hasQtTransport, newProjectDialog, openProjectDialog, removeMediaAsset, removeTrackCommand, revealMediaAsset, saveProjectAsDialog, selectSequence, sendClipEdit, sendDiscardRecovery, sendPlayback, sendRecoverAutosave, sendRedo, sendSaveProject, sendUndo, type BridgeStatus, type CommandResponse, type ExportStatus, type MediaImportStatus, type PlaybackStateInfo, type ThumbnailResponse } from "./bridge";
+import { addTrackCommand, cancelExport, chooseMediaFiles, connectWebChannel, createSequence, exportMp4Dialog, getAssetThumbnail, hasQtTransport, newProjectDialog, openProjectDialog, relinkMediaAssetDialog, removeMediaAsset, removeTrackCommand, revealMediaAsset, saveProjectAsDialog, selectSequence, sendClipEdit, sendDiscardRecovery, sendPlayback, sendRecoverAutosave, sendRedo, sendSaveProject, sendUndo, type BridgeStatus, type CommandResponse, type ExportStatus, type MediaImportStatus, type PlaybackStateInfo, type ThumbnailResponse } from "./bridge";
 import { AssetLibrary } from "./AssetLibrary";
 import demoRaw from "./fixtures/demoSnapshot.json";
 import {
@@ -231,6 +231,23 @@ export function App() {
       if (!response.ok) setLibraryError(`${response.code ?? "reveal_failed"}: ${response.message ?? "could not reveal file"}`);
     } catch (error) { setLibraryError(error instanceof Error ? error.message : String(error)); }
   };
+  const onRelinkAsset = async (assetId: string) => {
+    if (!authoritative || !snapshot || libraryBusy) return;
+    setLibraryBusy(true); setLibraryError("");
+    try {
+      const response = await relinkMediaAssetDialog(assetId, snapshot.revision);
+      if (!response.ok) {
+        if (response.code !== "cancelled") setLibraryError(`${response.code ?? "relink_failed"}: ${response.message ?? "could not relink media"}`);
+        return;
+      }
+      if (response.snapshot) {
+        const auth = parseTimelineSnapshot(response.snapshot);
+        setSnapshot(auth); dispatchEditor({ type: "resetFromSnapshot", snapshot: auth, preserveSelection: true });
+        setSelectedAssetId(assetId); setLibraryOpen(true);
+      }
+    } catch (error) { setLibraryError(error instanceof Error ? error.message : String(error)); }
+    finally { setLibraryBusy(false); }
+  };
   const onExportMp4 = async () => {
     if (!authoritative || pendingCommand || importing || exporting) return;
     setBridgeError("");
@@ -263,6 +280,8 @@ export function App() {
   const assetUsage: Record<string, number> = {};
   for (const sequence of snapshot.project.sequences) for (const track of sequence.tracks) for (const clip of track.clips) assetUsage[clip.asset_id] = (assetUsage[clip.asset_id] ?? 0) + 1;
   const currentSequence = snapshot.project.sequences.find((candidate) => candidate.id === snapshot.sequence_id)!;
+  const missingAssets = snapshot.media_health?.missing_assets ?? [];
+  const missingIds = new Set(missingAssets.map((asset) => asset.asset_id));
   const managedTrack = currentSequence.tracks.find((track) => track.id === managedTrackId) ?? null;
   const runProjectCommand = async (action: () => Promise<CommandResponse & { code?: string; message?: string }>) => {
     if (!authoritative || pendingCommand || importing) return;
@@ -354,7 +373,7 @@ export function App() {
             </div>
           </div>
           <div className="phase-badge">
-            <span>PHASE 1.7.6 · EXPORT MP4</span>
+            <span>PHASE 1.7.7 · RELINK MEDIA</span>
             <b>{editor.dirty ? "LOCAL DRAG" : unsaved ? "UNSAVED CHANGES" : "SAVED TO DISK"}</b>
           </div>
           {authoritative && (
@@ -454,6 +473,13 @@ export function App() {
           </aside>
         </section>
 
+        {authoritative && missingAssets.length > 0 && (
+          <div className="missing-banner" role="alert" data-testid="missing-banner">
+            <span><b>⚠ {missingAssets.length} missing media {missingAssets.length === 1 ? "file" : "files"}</b> · project timeline and clip references are still loaded; preview/export wait for relink.</span>
+            <button type="button" onClick={() => { setLibraryOpen(true); setSelectedAssetId(missingAssets[0].asset_id); setLibraryError(""); }} aria-label="Open missing media in library">Relink media…</button>
+          </div>
+        )}
+
         {authoritative && (
           <section className="project-skeleton-bar" data-testid="project-skeleton" aria-label="Project structure">
             <div className="skeleton-group">
@@ -513,6 +539,8 @@ export function App() {
           onRemove={(id) => void onRemoveAsset(id)}
           onDragStart={setDraggedAssetId}
           onDragEnd={() => setDraggedAssetId(null)}
+          missingIds={missingIds}
+          onRelink={(id) => void onRelinkAsset(id)}
         />
       )}
 

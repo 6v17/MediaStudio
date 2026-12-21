@@ -86,7 +86,8 @@ export interface TimelineSnapshot {
   sequence_id: string;
   playhead_frame: number;
   history?: { undo_depth: number; redo_depth: number; can_undo: boolean; can_redo: boolean };
-  persistence?: { dirty: boolean; save_available: boolean; file_name: string | null; autosave_status: string; autosave_file: string | null; recovery_available: boolean; error: string | null };
+    persistence?: { dirty: boolean; save_available: boolean; file_name: string | null; autosave_status: string; autosave_file: string | null; recovery_available: boolean; error: string | null };
+    media_health?: { count: number; missing_assets: { asset_id: string; name: string; path: string; references: number }[] };
 }
 
 export interface PreviewPayload {
@@ -283,6 +284,14 @@ export function parseTimelineSnapshot(raw: unknown): TimelineSnapshot {
       recovery_available: bool(p.recovery_available, "snapshot.persistence.recovery_available"),
       error: p.error === null || p.error === undefined ? null : str(p.error, "snapshot.persistence.error"),
     };
+  }
+  if (root.media_health !== undefined) {
+    const h = object(root.media_health, "snapshot.media_health");
+    const missing = array(h.missing_assets, "snapshot.media_health.missing_assets").map((value, index) => {
+      const m = object(value, `snapshot.media_health.missing_assets[${index}]`);
+      return { asset_id: str(m.asset_id, "missing.asset_id"), name: str(m.name, "missing.name"), path: str(m.path, "missing.path"), references: int(m.references, "missing.references") };
+    });
+    parsed.media_health = { count: int(h.count, "snapshot.media_health.count"), missing_assets: missing };
   }
   if (parsed.revision < 0) throw new Error("snapshot.revision: must be >= 0");
   if (parsed.playhead_frame < 0) throw new Error("snapshot.playhead_frame: must be >= 0");

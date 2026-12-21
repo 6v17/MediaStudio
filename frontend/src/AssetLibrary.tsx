@@ -16,6 +16,8 @@ interface Props {
   onRemove: (id: string) => void;
   onDragStart: (id: string) => void;
   onDragEnd: () => void;
+  missingIds: Set<string>;
+  onRelink: (id: string) => void;
 }
 
 function duration(asset: MediaAsset): string {
@@ -29,8 +31,9 @@ function Thumb({ asset, state }: { asset: MediaAsset; state?: ThumbnailResponse 
   return <div className="asset-thumb-placeholder"><span>{state?.status === "failed" ? "!" : "▶"}</span><small>{state?.status === "failed" ? "no thumbnail" : "generating…"}</small></div>;
 }
 
-export function AssetLibrary({ assets, thumbnails, usage, selectedId, view, busy, error, onSelect, onView, onClose, onReveal, onRemove, onDragStart, onDragEnd }: Props) {
+export function AssetLibrary({ assets, thumbnails, usage, selectedId, view, busy, error, onSelect, onView, onClose, onReveal, onRemove, onDragStart, onDragEnd, missingIds, onRelink }: Props) {
   const selected = assets.find((asset) => asset.id === selectedId) ?? null;
+  const selectedMissing = selected ? missingIds.has(selected.id) : false;
   const beginDrag = (event: React.DragEvent<HTMLButtonElement>, asset: MediaAsset) => {
     event.dataTransfer.setData("application/x-mediastudio-asset", asset.id);
     event.dataTransfer.setData("text/plain", asset.id);
@@ -58,7 +61,7 @@ export function AssetLibrary({ assets, thumbnails, usage, selectedId, view, busy
           <div className="asset-grid" data-view="grid">
             {assets.map((asset) => (
               <button type="button" key={asset.id} draggable onDragStart={(event) => beginDrag(event, asset)} onDragEnd={onDragEnd} className={`asset-card ${asset.id === selectedId ? "is-selected" : ""}`} onClick={() => onSelect(asset.id)} aria-label={`Select asset ${asset.name}`}>
-                <div className="asset-card-thumb"><Thumb asset={asset} state={thumbnails[asset.id]} /><span className="asset-duration">{duration(asset)}s</span>{asset.has_audio ? <span className="asset-audio-badge">AUDIO</span> : null}</div>
+                <div className="asset-card-thumb"><Thumb asset={asset} state={thumbnails[asset.id]} /><span className="asset-duration">{duration(asset)}s</span>{asset.has_audio ? <span className="asset-audio-badge">AUDIO</span> : null}{missingIds.has(asset.id) && <span className="asset-missing-badge">MISSING</span>}</div>
                 <div className="asset-card-info"><strong title={asset.name}>{asset.name}</strong><small>{asset.width}×{asset.height} · {asset.frame_rate.num}/{asset.frame_rate.den} fps</small></div>
               </button>
             ))}
@@ -68,7 +71,7 @@ export function AssetLibrary({ assets, thumbnails, usage, selectedId, view, busy
             {assets.map((asset) => (
               <button type="button" key={asset.id} draggable onDragStart={(event) => beginDrag(event, asset)} onDragEnd={onDragEnd} className={`asset-row ${asset.id === selectedId ? "is-selected" : ""}`} onClick={() => onSelect(asset.id)} aria-label={`Select asset ${asset.name}`}>
                 <div className="asset-row-thumb"><Thumb asset={asset} state={thumbnails[asset.id]} /></div>
-                <div className="asset-row-info"><strong>{asset.name}</strong><small>{duration(asset)} s · {asset.width}×{asset.height} · {asset.frame_rate.num}/{asset.frame_rate.den}</small></div>
+                <div className="asset-row-info"><strong>{asset.name}</strong><small>{missingIds.has(asset.id) ? "MISSING SOURCE · relink required" : `${duration(asset)} s · ${asset.width}×${asset.height} · ${asset.frame_rate.num}/${asset.frame_rate.den}`}</small></div>
                 <span className={`asset-use-dot ${usage[asset.id] ? "is-used" : ""}`}>{usage[asset.id] ?? 0}</span>
               </button>
             ))}
@@ -78,17 +81,18 @@ export function AssetLibrary({ assets, thumbnails, usage, selectedId, view, busy
 
       {selected && (
         <div className="asset-detail" data-testid="asset-detail">
-          <div className="asset-detail-title"><strong>{selected.name}</strong><span className={`asset-use-badge ${usage[selected.id] ? "is-used" : ""}`}>{usage[selected.id] ? `IN USE · ${usage[selected.id]} clip(s)` : "UNUSED"}</span></div>
+          <div className="asset-detail-title"><strong>{selected.name}</strong><span className={`asset-use-badge ${selectedMissing ? "is-missing" : usage[selected.id] ? "is-used" : ""}`}>{selectedMissing ? "MISSING FILE" : usage[selected.id] ? `IN USE · ${usage[selected.id]} clip(s)` : "UNUSED"}</span></div>
           <div className="asset-detail-path" title={selected.path}>{selected.path}</div>
           <div className="asset-detail-grid">
             <div><span>DURATION</span><b>{duration(selected)} s</b><small>{selected.duration_frames} frames</small></div>
             <div><span>CANVAS</span><b>{selected.width}×{selected.height}</b><small>{selected.frame_rate.num}/{selected.frame_rate.den} fps CFR</small></div>
             <div><span>AUDIO</span><b>{selected.has_audio ? "Yes" : "No"}</b><small>{selected.has_audio ? "embedded stream" : "video only"}</small></div>
           </div>
-          {usage[selected.id] ? <div className="asset-protection-note">Referenced by {usage[selected.id]} timeline clip(s). Remove or reassign those clips before removing from the library.</div> : <div className="asset-protection-note ok">Not referenced by any Clip. Removing affects project library only — disk file is never deleted.</div>}
+          {selectedMissing ? <div className="asset-protection-note">Source file is missing on disk. Relink a compatible file to restore preview and export; the project remains open with its media references intact.</div> : usage[selected.id] ? <div className="asset-protection-note">Referenced by {usage[selected.id]} timeline clip(s). Remove or reassign those clips before removing from the library.</div> : <div className="asset-protection-note ok">Not referenced by any Clip. Removing affects project library only — disk file is never deleted.</div>}
           {error && <div className="asset-error" role="alert">{error}</div>}
           <div className="asset-detail-actions">
-            <button type="button" onClick={() => onReveal(selected.id)} disabled={busy} aria-label="Reveal asset in file manager">Reveal file</button>
+            {selectedMissing && <button type="button" className="relink" onClick={() => onRelink(selected.id)} disabled={busy} aria-label="Relink missing asset">Relink file…</button>}
+            <button type="button" onClick={() => onReveal(selected.id)} disabled={busy || selectedMissing} aria-label="Reveal asset in file manager">Reveal file</button>
             <button type="button" className="danger" onClick={() => onRemove(selected.id)} disabled={busy || Boolean(usage[selected.id])} aria-label="Remove asset from project" title={usage[selected.id] ? "Asset is in use by timeline clips" : "Remove from project library only; disk file stays untouched"}>Remove from project</button>
           </div>
         </div>

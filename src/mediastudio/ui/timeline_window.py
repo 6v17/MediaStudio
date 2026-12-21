@@ -37,7 +37,7 @@ from PySide6.QtWidgets import QMainWindow
 from ..core.project import Project
 from ..core.editing import EditCommandError, apply_clip_edit
 from ..core.media_import import import_media
-from ..core.media_library import MediaLibraryError, remove_media_asset
+from ..core.media_library import MediaLibraryError, missing_media_assets, relink_media_asset, remove_media_asset, resolve_asset_path
 from ..core.project_lifecycle import ProjectLifecycleError, activate_sequence, add_track, create_blank_project, create_sequence, remove_track
 from ..engines.mlt.media_thumbnails import ThumbnailError, generate_thumbnail, thumbnail_cache_dir, thumbnail_data_url, thumbnail_path
 from ..engines.mlt.media_probe import probe_media
@@ -206,6 +206,9 @@ class TimelineHost(QObject):
     def _make_snapshot(self, project: Project, playhead_frame: int, revision: int) -> dict[str, Any]:
         snapshot = build_timeline_snapshot(project, sequence_id=self._sequence_id, playhead_frame=playhead_frame, revision=revision, history=self._history_info())
         snapshot["persistence"] = self._persistence_info()
+        base = self._project_path.parent if self._project_path is not None else (Path(self._base_dir) if self._base_dir is not None else Path.cwd())
+        missing = missing_media_assets(project, base)
+        snapshot["media_health"] = {"missing_assets": missing, "count": len(missing)}
         return snapshot
 
     def _publish(self) -> None:
@@ -223,7 +226,7 @@ class TimelineHost(QObject):
             self._preview = None
             self.previewChanged.emit(_json({"frame": None, "data_url": "", "width": 0, "height": 0}))
 
-    def _commit_transaction(self, project: Project, undo: list[Project], redo: list[Project], playhead_frame: int, sequence_id: str | None = None) -> bool:
+    def _commit_transaction(self, project: Project, undo: list[Project], redo: list[Project], playhead_frame: int, sequence_id: str | None = None, *, allow_preview_failure: bool = False) -> bool:
         """Compile candidate preview before publishing any authoritative state."""
         new_session: MltProjectSession | None = None
         target_sequence_id = sequence_id or self._sequence_id
@@ -238,7 +241,9 @@ class TimelineHost(QObject):
                 self.preview_error = f"{type(exc).__name__}: {exc}"
                 if new_session is not None:
                     new_session.close()
-                return False
+                if not allow_preview_failure:
+                    return False
+                new_session = None
         old_session = self._session
         self._session = new_session
         if old_session is not None:
@@ -248,7 +253,8 @@ class TimelineHost(QObject):
         self._playhead_frame = playhead_frame
         self._revision += 1
         self._refresh_persistence(True)
-        self.preview_error = None
+        if new_session is not None or not has_frames:
+            self.preview_error = None
         self._publish()
         return True
 
@@ -915,6 +921,45 @@ class TimelineHost(QObject):
             return _json({"ok": False, "code": exc.code, "message": str(exc), "revision": self._revision})
         except Exception as exc:
             return _json({"ok": False, "code": "library_failed", "message": str(exc), "revision": self._revision})
+
+    @Slot(str, result=str)
+    def relinkMediaAssetDialog(self, raw: str) -> str:
+        if self._import_busy or self._export_proc is not None:
+            return _json({"ok": False, "code": "import_in_progress" if self._import_busy else "export_in_progress"})
+        try:
+            payload = json.loads(raw)
+            asset_id = payload.get("asset_id") if isinstance(payload, dict) else None
+            asset = next((a for a in self._project.media_assets if a.id == asset_id), None)
+            if asset is None:
+                return _json({"ok": False, "code": "asset_not_found", "message": "unknown media asset"})
+            from PySide6.QtWidgets import QFileDialog
+            base = self._project_path.parent if self._project_path is not None else Path(self._base_dir or Path.cwd())
+            old = resolve_asset_path(asset, base)
+            path, _ = QFileDialog.getOpenFileName(self.parent(), f"Locate media for {asset.name}", str(old.parent), "Video files (*.mp4 *.mov *.mkv *.avi *.m4v *.webm);;All files (*.*)")
+            if not path:
+                return _json({"ok": False, "code": "cancelled"})
+            return self.relinkMediaAssetAt(_json({"asset_id": asset_id, "new_path": path, "base_revision": payload.get("base_revision")}))
+        except Exception as exc:
+            return _json({"ok": False, "code": "relink_failed", "message": str(exc)})
+
+    @Slot(str, result=str)
+    def relinkMediaAssetAt(self, raw: str) -> str:
+        try:
+            if self._import_busy or self._export_proc is not None:
+                return _json({"ok": False, "code": "import_in_progress" if self._import_busy else "export_in_progress"})
+            payload = json.loads(raw)
+            if payload.get("base_revision") is not None and payload.get("base_revision") != self._revision:
+                return _json({"ok": False, "code": "stale_revision", "revision": self._revision})
+            self._pause_playback()
+            candidate, updated = relink_media_asset(self._project, payload.get("asset_id"), payload.get("new_path"), probe_media)
+            # Relink is a repair operation, not a creative history step: old snapshots may still reference missing media.
+            if not self._commit_transaction(candidate, [], [], self._playhead_frame, allow_preview_failure=True):
+                return _json({"ok": False, "code": "relink_failed", "message": self.preview_error or "could not commit relink"})
+            return _json({"ok": True, "changed": True, "asset": updated.to_dict(), "revision": self._revision, "snapshot": self._snapshot, "preview_error": self.preview_error})
+        except MediaLibraryError as exc:
+            return _json({"ok": False, "code": exc.code, "message": str(exc), "revision": self._revision})
+        except Exception as exc:
+            return _json({"ok": False, "code": "relink_failed", "message": str(exc), "revision": self._revision})
 
     @Slot(str, result=str)
     def revealMediaAsset(self, raw: str) -> str:

@@ -1,10 +1,10 @@
-# MediaStudio — Phase 1.7.6：桌面导出真实 H.264/AAC MP4
+# MediaStudio — Phase 1.7.7：缺素材可打开、标识与 Relink 恢复
 
-> **剪完可以从桌面导出成片了。** `⇩ Export MP4` → Qt 保存路径 → 隔离 `MediaStudio export_worker` 后台编译/编码当前权威工程快照 → 显示准备/渲染阶段、用时、帧数、完成大小；可 Cancel，终止 worker 并清理 partial，已有目标文件不会被半成品覆盖。真实 UI **11/11**、导出样片 H.264/AAC 1280×720 8s（633,836 bytes）、Python **97 passed**、Vitest **24**。进度为阶段+耗时的不确定条（MLT 无可靠逐帧回调）；预览仍无声卡监听，转场等继续冻结。
+> **素材被移走后工程也能打开并修复。** 缺文件时时间线 Clip/素材引用仍加载，预览显式 null；橙色警告 + 素材库 MISSING 标记 + Relink file 对话框。Python 用真实 probe 验帧率/时长覆盖/音频轨兼容，成功后更新规范路径、恢复真实 MLT session/预览，dirty/autosave/Save/重开全通；多缺文件可逐个修复。真实 UI **12/12**、Python **99 passed**、Vitest **24**。预览仍无声卡监听，音频/图片/VFR 与转场继续冻结。
 
 ![Phase 1.5 playing: real MLT preview and shared timeline playhead advancing](docs/evidence/phase15_playing.png)
 
-桌面导出契约：[docs/phase176-desktop-export.md](docs/phase176-desktop-export.md) · [真实 UI 报告](docs/evidence/phase176_report.json) · [导出面板截图](docs/evidence/phase176_export_done.png) · [导出样片](exports/mediastudio_phase176_desktop_export.mp4) · 项目骨架：[docs/phase175-project-skeleton.md](docs/phase175-project-skeleton.md)
+缺素材恢复契约：[docs/phase177-media-relink.md](docs/phase177-media-relink.md) · [真实 UI 报告](docs/evidence/phase177_report.json) · [缺失/Relink 截图](docs/evidence/phase177_missing_media.png) · 导出：[docs/phase176-desktop-export.md](docs/phase176-desktop-export.md) · 项目骨架：[docs/phase175-project-skeleton.md](docs/phase175-project-skeleton.md)
 
 ## 现在就能启动
 

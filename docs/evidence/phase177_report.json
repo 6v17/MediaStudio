@@ -1,0 +1,55 @@
+{
+  "schema": "mediastudio.phase177.evidence.v1",
+  "checks": [
+    {
+      "name": "project with missing referenced media still opens, canonical 5 clips loaded",
+      "ok": true
+    },
+    {
+      "name": "missing file yields explicit media_health, null preview and no stale frame",
+      "ok": true
+    },
+    {
+      "name": "visible warning banner counts missing media and explains references remain",
+      "ok": true
+    },
+    {
+      "name": "library highlights missing asset and exposes Relink action",
+      "ok": true
+    },
+    {
+      "name": "native missing-media warning/library screenshot saved",
+      "ok": true
+    },
+    {
+      "name": "video-only wrong replacement rejected: existing audio-track Clip requires audio",
+      "ok": true
+    },
+    {
+      "name": "second Relink dialog choice accepted; asset path and authoritative project updated",
+      "ok": true
+    },
+    {
+      "name": "relink with real compatible probe restores MLT session, error cleared, real frame75",
+      "ok": true
+    },
+    {
+      "name": "restored preview is authentic rendered frame (green V3 at frame75)",
+      "ok": true
+    },
+    {
+      "name": "Save after relink writes new path; project reopens with no missing files",
+      "ok": true
+    },
+    {
+      "name": "relink repair clears creative history (no invalid Undo to broken paths)",
+      "ok": true
+    },
+    {
+      "name": "saved canonical file remains valid JSON with relocated reference",
+      "ok": true
+    }
+  ],
+  "screenshot": "docs/evidence/phase177_missing_media.png",
+  "description": "missing referenced a1 copy opened from disk without check_files; real Qt/WebEngine banner/library; relink Qt dialog return mocked only; actual probe/media compatibility and MLT preview restored; no source deletion"
+}

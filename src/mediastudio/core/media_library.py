@@ -1,7 +1,12 @@
 """Phase 1.7.3 canonical media library commands (no filesystem deletion)."""
 from __future__ import annotations
 from copy import deepcopy
-from .project import Project
+from dataclasses import replace
+import os
+from pathlib import Path
+from typing import Callable
+from .media_import import MediaProbe, MediaProbeError
+from .project import MediaAsset, Project
 
 
 class MediaLibraryError(ValueError):
@@ -32,3 +37,54 @@ def remove_media_asset(project: Project, asset_id: str) -> tuple[Project, bool]:
     candidate.media_assets = [asset for asset in candidate.media_assets if asset.id != asset_id]
     candidate.validate()
     return candidate, True
+
+
+def resolve_asset_path(asset: MediaAsset, base_dir: str | os.PathLike[str] | None) -> Path:
+    path = Path(asset.path).expanduser()
+    if not path.is_absolute():
+        path = (Path(base_dir) if base_dir is not None else Path.cwd()) / path
+    return path.resolve()
+
+
+def missing_media_assets(project: Project, base_dir: str | os.PathLike[str] | None) -> list[dict[str, object]]:
+    missing = []
+    for asset in project.media_assets:
+        path = resolve_asset_path(asset, base_dir)
+        if not path.is_file():
+            refs = asset_references(project, asset.id)
+            missing.append({"asset_id": asset.id, "name": asset.name, "path": str(path), "references": len(refs)})
+    return missing
+
+
+def relink_media_asset(project: Project, asset_id: str, new_path: str | os.PathLike[str], probe: Callable[[Path], MediaProbe]) -> tuple[Project, MediaAsset]:
+    """Replace a missing/broken asset reference only after compatibility checks."""
+    current = next((asset for asset in project.media_assets if asset.id == asset_id), None)
+    if current is None:
+        raise MediaLibraryError("asset_not_found", f"unknown media asset {asset_id!r}")
+    path = Path(new_path).expanduser().resolve()
+    if not path.is_file():
+        raise MediaLibraryError("relink_missing_file", f"relink source does not exist: {path}")
+    try:
+        result = probe(path)
+    except MediaProbeError as exc:
+        raise MediaLibraryError("probe_failed", str(exc)) from exc
+    if not result.supported or result.kind != "video" or result.frame_rate is None or result.width is None or result.height is None or result.duration_frames is None:
+        raise MediaLibraryError("relink_incompatible", result.reason or "relink source is not a supported CFR video")
+    if result.frame_rate != current.frame_rate:
+        raise MediaLibraryError("relink_incompatible", f"replacement is {result.frame_rate.num}/{result.frame_rate.den} fps; existing media/reference grid is {current.frame_rate.num}/{current.frame_rate.den} fps")
+    refs = []
+    for sequence in project.sequences:
+        for track in sequence.tracks:
+            for clip in track.clips:
+                if clip.asset_id == asset_id:
+                    refs.append((track.kind.value, clip.source_out))
+    required_frames = max((out for _, out in refs), default=0)
+    if required_frames > result.duration_frames:
+        raise MediaLibraryError("relink_incompatible", f"replacement has {result.duration_frames} frames but an existing Clip uses source up to frame {required_frames}")
+    if any(kind == "audio" for kind, _ in refs) and not result.has_audio:
+        raise MediaLibraryError("relink_incompatible", "replacement has no audio stream but an existing audio-track Clip uses this asset")
+    updated = replace(current, path=str(path), duration_frames=result.duration_frames, width=result.width, height=result.height, has_audio=result.has_audio, frame_rate=result.frame_rate)
+    draft = deepcopy(project)
+    draft.media_assets = [updated if asset.id == asset_id else asset for asset in draft.media_assets]
+    draft.validate()
+    return draft, updated

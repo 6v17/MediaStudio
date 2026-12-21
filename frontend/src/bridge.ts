@@ -40,6 +40,7 @@ interface TimelineHostProxy {
   getExportStatus(callback: (json: string) => void): void;
   exportMp4Dialog(callback: (json: string) => void): void;
   cancelExport(callback: (json: string) => void): void;
+  relinkMediaAssetDialog(raw: string, callback: (json: string) => void): void;
 }
 
 let activeHost: TimelineHostProxy | null = null;
@@ -144,6 +145,12 @@ export function cancelExport(): Promise<{ ok: boolean; code?: string }> {
   return new Promise((resolve, reject) => {
     const host = activeHost; if (!host) { reject(new Error("Qt WebChannel host is not connected")); return; }
     host.cancelExport((raw) => { try { resolve(JSON.parse(raw)); } catch (error) { reject(error); } });
+  });
+}
+export function relinkMediaAssetDialog(assetId: string, baseRevision: number): Promise<CommandResponse & { message?: string }> {
+  return new Promise((resolve, reject) => {
+    const host = activeHost; if (!host) { reject(new Error("Qt WebChannel host is not connected")); return; }
+    host.relinkMediaAssetDialog(JSON.stringify({ asset_id: assetId, base_revision: baseRevision }), (raw) => { try { resolve(JSON.parse(raw)); } catch (error) { reject(error); } });
   });
 }
 
