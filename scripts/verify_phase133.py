@@ -59,14 +59,14 @@ def main():
         fire("pointerup","X(210)",72)
         closed=wait(lambda s:s.get("interaction")=="false" and s.get("pending")=="false" and s.get("dirty")=="false" and s.get("past")==1 and s.get("previewAlt")=="Canonical MLT preview at sequence frame 90","authoritative commit+preview")
         check("React→WebChannel→Python commit returns revision2/history Undo1",closed["past"]==1 and closed["future"]==0 and w.host.current_snapshot["revision"]==2 and w.host.current_snapshot["history"]["undo_depth"]==1,closed)
-        check("Python applied canonical move [180,240), source 0–60; UI snapshot synced clean", "f180–240, src 0–60." in closed["overview"] and "Saved snapshot rev 2" in closed["overview"],closed["overview"])
+        check("Python applied canonical move [180,240), source 0–60; UI snapshot synced clean", "f180–240, src 0–60." in closed["overview"] and "Unsaved in memory" in closed["overview"],closed["overview"])
         check("MLT recompiled real preview now frame90 blue (V3 moved away)",closed["badge"]=="CANONICAL" and closed["frameBadge"]=="MLT 7.42.0" and closed["previewAlt"].endswith("frame 90") and closed["previewLength"]!=initial["previewLength"],closed)
         r,g,b=pix(json.loads(w.host.getPreview())); check("host preview pixels changed green→blue at frame90",b>200 and 80<g<140 and r<70,(r,g,b))
         pump(200); check("native closed-loop window screenshot saved",w.grab().save(str(SHOT),"PNG") and SHOT.stat().st_size>200000,SHOT.name)
         # Undo button → Python authoritative undo → recompile green preview
         js("document.querySelector('button[aria-label=\"Undo\"]').click();true")
         undone=wait(lambda s:s.get("past")==0 and s.get("future")==1 and s.get("dirty")=="false" and s.get("previewAlt")=="Canonical MLT preview at sequence frame 90" and "f60–120, src 0–60." in s.get("overview",""),"authoritative undo")
-        check("Undo routed to Python: revision3, history redo1, project restored clean",w.host.current_snapshot["revision"]==3 and undone["future"]==1 and "Saved snapshot rev 3" in undone["overview"],undone)
+        check("Undo routed to Python: revision3, history redo1, project restored clean",w.host.current_snapshot["revision"]==3 and undone["future"]==1 and "Saved to disk · snapshot rev 3" in undone["overview"],undone)
         r,g,b=pix(json.loads(w.host.getPreview())); check("Undo recompiles preview back to green V3 at frame90",g>140 and r<90 and b<120,(r,g,b))
         # Redo → revision4 blue again
         js("document.querySelector('button[aria-label=\"Redo\"]').click();true")

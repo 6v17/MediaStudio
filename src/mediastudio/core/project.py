@@ -32,7 +32,9 @@ from enum import Enum
 from fractions import Fraction
 import json
 import math
+import os
 from pathlib import Path
+import tempfile
 from typing import Any, ClassVar, Mapping
 import uuid
 
@@ -716,7 +718,22 @@ class Project:
 
     def save(self, path: str | Path) -> None:
         self.validate()
-        Path(path).write_text(self.to_json(), encoding="utf-8")
+        target = Path(path)
+        text = self.to_json()
+        # Atomic publish: never truncate the only good project file in place.
+        fd, temp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(text)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temp_name, target)
+        except BaseException:
+            try:
+                os.unlink(temp_name)
+            except OSError:
+                pass
+            raise
 
     @classmethod
     def from_dict(cls, data: Any) -> "Project":

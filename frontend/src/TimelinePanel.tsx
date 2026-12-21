@@ -33,6 +33,7 @@ interface Props {
   onCommitEdit?: (edit: ClipEdit) => void;
   onUndo?: () => void;
   onRedo?: () => void;
+  onSave?: () => void;
 }
 
 interface ViewportSize {
@@ -52,7 +53,7 @@ interface DragState {
   edit: ClipEdit | null;
 }
 
-export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory, pendingCommand = false, onCommitEdit, onUndo, onRedo }: Props) {
+export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory, pendingCommand = false, onCommitEdit, onUndo, onRedo, onSave }: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<ViewportSize>({ width: 0, height: 0 });
@@ -229,6 +230,11 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const key = event.key.toLowerCase();
+    if ((event.ctrlKey || event.metaKey) && key === "s") {
+      event.preventDefault();
+      onSave?.();
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && key === "z") {
       event.preventDefault();
       if (editor.interaction) dispatchEditor({ type: "cancelClipEdit" });

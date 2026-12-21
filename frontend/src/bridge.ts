@@ -15,6 +15,9 @@ interface TimelineHostProxy {
   applyClipEdit(raw: string, callback: (json: string) => void): void;
   undo(raw: string, callback: (json: string) => void): void;
   redo(raw: string, callback: (json: string) => void): void;
+  saveProject(raw: string, callback: (json: string) => void): void;
+  recoverAutosave(raw: string, callback: (json: string) => void): void;
+  discardRecovery(raw: string, callback: (json: string) => void): void;
 }
 
 let activeHost: TimelineHostProxy | null = null;
@@ -28,7 +31,7 @@ export interface CommandResponse {
   snapshot?: unknown;
 }
 
-function callHost(method: "applyClipEdit" | "undo" | "redo", payload: unknown): Promise<CommandResponse> {
+function callHost(method: "applyClipEdit" | "undo" | "redo" | "saveProject" | "recoverAutosave" | "discardRecovery", payload: unknown): Promise<CommandResponse> {
   return new Promise((resolve, reject) => {
     const host = activeHost;
     if (!host) { reject(new Error("Qt WebChannel host is not connected")); return; }
@@ -47,6 +50,11 @@ export function sendUndo(baseRevision: number, playheadFrame: number): Promise<C
 export function sendRedo(baseRevision: number, playheadFrame: number): Promise<CommandResponse> {
   return callHost("redo", { base_revision: baseRevision, playhead_frame: playheadFrame });
 }
+export function sendSaveProject(): Promise<CommandResponse> { return callHost("saveProject", {}); }
+export function sendRecoverAutosave(baseRevision: number): Promise<CommandResponse> {
+  return callHost("recoverAutosave", { base_revision: baseRevision });
+}
+export function sendDiscardRecovery(): Promise<CommandResponse> { return callHost("discardRecovery", {}); }
 
 interface WebChannelInstance {
   objects: { mediastudio?: TimelineHostProxy };

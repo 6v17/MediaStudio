@@ -86,6 +86,7 @@ export interface TimelineSnapshot {
   sequence_id: string;
   playhead_frame: number;
   history?: { undo_depth: number; redo_depth: number; can_undo: boolean; can_redo: boolean };
+  persistence?: { dirty: boolean; save_available: boolean; file_name: string | null; autosave_status: string; autosave_file: string | null; recovery_available: boolean; error: string | null };
 }
 
 export interface PreviewPayload {
@@ -272,6 +273,17 @@ export function parseTimelineSnapshot(raw: unknown): TimelineSnapshot {
       sequences: array(project.sequences, "project.sequences").map((v, i) => parseSequence(v, `project.sequences[${i}]`)),
     },
   };
+  if (root.persistence !== undefined) {
+    const p = object(root.persistence, "snapshot.persistence");
+    parsed.persistence = {
+      dirty: bool(p.dirty, "snapshot.persistence.dirty"), save_available: bool(p.save_available, "snapshot.persistence.save_available"),
+      file_name: p.file_name === null ? null : str(p.file_name, "snapshot.persistence.file_name"),
+      autosave_status: str(p.autosave_status, "snapshot.persistence.autosave_status"),
+      autosave_file: p.autosave_file === null ? null : str(p.autosave_file, "snapshot.persistence.autosave_file"),
+      recovery_available: bool(p.recovery_available, "snapshot.persistence.recovery_available"),
+      error: p.error === null || p.error === undefined ? null : str(p.error, "snapshot.persistence.error"),
+    };
+  }
   if (parsed.revision < 0) throw new Error("snapshot.revision: must be >= 0");
   if (parsed.playhead_frame < 0) throw new Error("snapshot.playhead_frame: must be >= 0");
   return parsed;

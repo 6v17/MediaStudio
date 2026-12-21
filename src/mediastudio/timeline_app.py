@@ -53,6 +53,8 @@ def main(argv: list[str] | None = None) -> int:
             preview_width=args.preview_width,
             dev_url=args.dev_url,
             render_preview=not args.no_preview,
+            project_path=path,
+            prompt_on_close=True,
         )
     except (TimelineSnapshotError, FileNotFoundError) as exc:
         print(f"Cannot open timeline: {exc}", file=sys.stderr)

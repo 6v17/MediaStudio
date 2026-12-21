@@ -1,10 +1,10 @@
-# MediaStudio — Phase 1.3.3：React 编辑 → Qt WebChannel → Python 权威项目 → MLT 真实预览闭环
+# MediaStudio — Phase 1.4：项目原子保存、脏状态、自动保存恢复与关闭保护
 
-> **编辑闭环打通了。** 拖拽期间仍是 React 本地即时预览；pointerup 只把 `ClipEdit + base_revision` 经 Qt WebChannel 发给 Python。Python 权威校验/应用规范 Project、检查 revision、事务性重编译 MLT，只有成功才提交 revision/history 并发新 snapshot 与真实 PNG 预览。Undo/Redo 同样由 Python 权威栈执行。过期命令与预览失败明确拒绝并回滚；真实 Qt WebEngine 13/13、Python 76 passed、Vitest 18 passed。**尚未做磁盘保存/自动保存/跨重启历史。**
+> **权威编辑现在能安全落盘。** 编辑成功只改 Python 内存并立即重编译真实预览；snapshot 带 `persistence` dirty/error/autosave 状态。显式 Save / Ctrl+S 通过 WebChannel 让 Python 原子保存主项目文件；保存失败保持 dirty 并显示 SAVE !，不误报成功。编辑后 1.2s debounce 自动保存到**独立** autosave 文件，不覆盖主文件；重开可显式恢复或丢弃。桌面入口启用未保存关闭保护 Save/Discard/Cancel。真实 UI 保存验收 8/8、Python 80 passed、Vitest 18 passed。
 
-![Phase 1.3.3 closed loop: V3 moved, React synced clean, real preview green→blue](docs/evidence/phase133_closed_loop.png)
+![Phase 1.4 saved-state UI: SAVE ✓ and real blue preview at frame90](docs/evidence/phase14_saved.png)
 
-闭环契约：[docs/phase133-authority.md](docs/phase133-authority.md) · 验收报告：[docs/evidence/phase133_report.json](docs/evidence/phase133_report.json) · 1.3.2 本地交互：[docs/phase132-editing.md](docs/phase132-editing.md) · 1.3.1 只读基线：[docs/phase13-timeline-ui.md](docs/phase13-timeline-ui.md) · 规范演示项目：[samples/phase12/phase12_demo.project.json](samples/phase12/phase12_demo.project.json)
+持久化契约：[docs/phase14-persistence.md](docs/phase14-persistence.md) · 验收报告：[docs/evidence/phase14_report.json](docs/evidence/phase14_report.json) · 权威编辑闭环：[docs/phase133-authority.md](docs/phase133-authority.md) · 规范演示项目：[samples/phase12/phase12_demo.project.json](samples/phase12/phase12_demo.project.json)
 
 ## 现在就能启动
 

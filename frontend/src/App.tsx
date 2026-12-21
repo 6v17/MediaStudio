@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useState } from "react";
-import { connectWebChannel, hasQtTransport, sendClipEdit, sendRedo, sendUndo, type BridgeStatus, type CommandResponse } from "./bridge";
+import { connectWebChannel, hasQtTransport, sendClipEdit, sendDiscardRecovery, sendRecoverAutosave, sendRedo, sendSaveProject, sendUndo, type BridgeStatus, type CommandResponse } from "./bridge";
 import demoRaw from "./fixtures/demoSnapshot.json";
 import {
   deriveTimeline,
@@ -35,7 +35,7 @@ export function App() {
   const [statusDetail, setStatusDetail] = useState<string>("");
   const [bridgeError, setBridgeError] = useState<string>("");
   const [editor, dispatchEditor] = useReducer(editorReducer, FALLBACK_SNAPSHOT, createEditorState);
-  const [pendingCommand, setPendingCommand] = useState<"edit" | "undo" | "redo" | null>(null);
+  const [pendingCommand, setPendingCommand] = useState<"edit" | "undo" | "redo" | "save" | "recovery" | null>(null);
 
   useEffect(() => connectWebChannel({
     onSnapshot(raw) {
@@ -135,6 +135,41 @@ export function App() {
     if (!authoritative || !snapshot) { dispatchEditor({ type: "redo" }); return; }
     void executeAuthority("redo", sendRedo(snapshot.revision, editor.playheadFrame));
   };
+  const onSave = async () => {
+    if (!authoritative || pendingCommand) return;
+    setPendingCommand("save"); setBridgeError("");
+    try {
+      const response = await sendSaveProject();
+      if (!response.ok) { setBridgeError(`Save failed (${response.code ?? "error"}): ${response.message ?? "unknown error"}`); return; }
+      if (response.snapshot) {
+        const auth = parseTimelineSnapshot(response.snapshot);
+        setSnapshot(auth); dispatchEditor({ type: "resetFromSnapshot", snapshot: auth, preserveSelection: true });
+      }
+    } catch (error) { setBridgeError(error instanceof Error ? error.message : String(error)); }
+    finally { setPendingCommand(null); }
+  };
+  const onRecover = async () => {
+    if (!authoritative || !snapshot || pendingCommand) return;
+    setPendingCommand("recovery");
+    try {
+      const response = await sendRecoverAutosave(snapshot.revision);
+      if (!response.ok || !response.snapshot) { setBridgeError(`Recovery failed (${response.code}): ${response.message}`); return; }
+      const auth = parseTimelineSnapshot(response.snapshot);
+      setSnapshot(auth); dispatchEditor({ type: "resetFromSnapshot", snapshot: auth, preserveSelection: true });
+    } finally { setPendingCommand(null); }
+  };
+  const onDiscardRecovery = async () => {
+    if (!authoritative || pendingCommand) return;
+    setPendingCommand("recovery");
+    try {
+      const response = await sendDiscardRecovery();
+      if (!response.ok || !response.snapshot) { setBridgeError(response.message ?? "Could not discard autosave"); return; }
+      const auth = parseTimelineSnapshot(response.snapshot);
+      setSnapshot(auth); dispatchEditor({ type: "resetFromSnapshot", snapshot: auth, preserveSelection: true });
+    } finally { setPendingCommand(null); }
+  };
+  const persistence = snapshot.persistence;
+  const unsaved = Boolean(persistence?.dirty);
 
   return (
     <div
@@ -178,14 +213,26 @@ export function App() {
             </div>
           </div>
           <div className="phase-badge">
-            <span>PHASE 1.3.2</span>
-            <b>{editor.dirty ? "LOCAL DRAFT" : "EDIT ENABLED"}</b>
+            <span>PHASE 1.4 · PERSISTENCE</span>
+            <b>{editor.dirty ? "LOCAL DRAG" : unsaved ? "UNSAVED CHANGES" : "SAVED TO DISK"}</b>
           </div>
+          {authoritative && persistence?.save_available && (
+            <button type="button" className={`save-button ${unsaved ? "is-dirty" : ""} ${persistence.error ? "is-error" : ""}`} disabled={pendingCommand !== null || editor.dirty} onClick={() => void onSave()} aria-label="Save project" title={persistence.error ?? `Atomic save to ${persistence.file_name} (Ctrl+S)`}>
+              {persistence.error ? "SAVE !" : unsaved ? "SAVE ●" : "SAVED ✓"}
+            </button>
+          )}
         </div>
       </header>
 
       <main className="workspace">
-        <section className="upper-deck">
+      <section className="upper-deck">
+        {authoritative && persistence?.recovery_available && (
+          <div className="recovery-banner">
+            <span><b>Autosave backup found</b> for {persistence.file_name}. Recover it into the authoritative in-memory project?</span>
+            <button type="button" onClick={() => void onRecover()} disabled={pendingCommand !== null}>Recover autosave</button>
+            <button type="button" onClick={() => void onDiscardRecovery()} disabled={pendingCommand !== null}>Discard backup</button>
+          </div>
+        )}
           <div className="preview-card">
             <div className="preview-viewport">
               {preview ? (
@@ -220,7 +267,7 @@ export function App() {
               </div>
               <div className="read-only-seal">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2.5" stroke="currentColor" strokeWidth="1.8"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10" stroke="currentColor" strokeWidth="1.8"/></svg>
-                {editor.dirty ? "LOCAL DRAFT" : "EDITABLE COPY"}
+                {unsaved ? "UNSAVED · IN MEMORY" : editor.dirty ? "LOCAL DRAG" : "SAVED ON DISK"}
               </div>
             </div>
             <div className="spec-grid">
@@ -231,7 +278,7 @@ export function App() {
             </div>
             <div className="contract-note">
               <span className="contract-note-mark">i</span>
-              <span><b>{editor.dirty ? `Local draft · ${editor.past.length} undo / ${editor.future.length} redo` : `Saved snapshot rev ${snapshot.revision} · no local edits`}</b> {selectedClip ? `Selected ${selectedClip.name || selectedClip.assetName}: f${selectedClip.timeline_start}–${selectedClip.timelineEnd}, src ${selectedClip.source_in}–${selectedClip.source_out}. ` : ""}Edits and viewport changes stay in React; Python writeback/preview refresh is Phase 1.3.3.</span>
+              <span><b>{unsaved ? `Unsaved in memory · ${snapshot.history?.undo_depth ?? 0} undo / ${snapshot.history?.redo_depth ?? 0} redo` : `Saved to disk · snapshot rev ${snapshot.revision}`}</b> {persistence?.autosave_status === "written" ? "Autosave backup ready. " : persistence?.error ? persistence.error : ""}{selectedClip ? `Selected ${selectedClip.name || selectedClip.assetName}: f${selectedClip.timeline_start}–${selectedClip.timelineEnd}, src ${selectedClip.source_in}–${selectedClip.source_out}. ` : ""}Ctrl+S saves the authoritative Project atomically.</span>
             </div>
           </aside>
         </section>
@@ -246,6 +293,7 @@ export function App() {
           onCommitEdit={onCommitEdit}
           onUndo={onUndo}
           onRedo={onRedo}
+          onSave={() => void onSave()}
         />
       </main>
 

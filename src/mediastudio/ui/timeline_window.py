@@ -22,7 +22,7 @@ from pathlib import Path
 import threading
 from typing import Any
 
-from PySide6.QtCore import QBuffer, QIODevice, QObject, Qt, QUrl, Signal, Slot
+from PySide6.QtCore import QBuffer, QIODevice, QObject, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -66,6 +66,7 @@ class TimelineHost(QObject):
         preview_width: int = 640,
         base_dir: str | Path | None = None,
         render_preview: bool = True,
+        project_path: str | Path | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -77,9 +78,20 @@ class TimelineHost(QObject):
         self._preview_width = preview_width
         self._base_dir = base_dir
         self._render_preview_enabled = render_preview
+        self._project_path = Path(project_path).resolve() if project_path else None
+        self._saved_json = self._project.to_json()
+        self._save_error: str | None = None
+        self._autosave_status = "idle"
+        self._autosave_timer = QTimer(self)
+        self._autosave_timer.setSingleShot(True)
+        self._autosave_timer.setInterval(1200)
+        self._autosave_timer.timeout.connect(self._autosave_now)
+        self._recovery_project: Project | None = None
         self._undo_stack: list[Project] = []
         self._redo_stack: list[Project] = []
         self._playhead_frame = playhead_frame
+        self._snapshot = self._make_snapshot(self._project, playhead_frame, revision)
+        self._discover_recovery()
         self._snapshot = self._make_snapshot(self._project, playhead_frame, revision)
         self._preview: dict[str, Any] | None = None
         self.preview_error: str | None = None
@@ -98,8 +110,53 @@ class TimelineHost(QObject):
     def _history_info(self) -> dict[str, Any]:
         return {"undo_depth": len(self._undo_stack), "redo_depth": len(self._redo_stack), "can_undo": bool(self._undo_stack), "can_redo": bool(self._redo_stack)}
 
+    def _autosave_path(self) -> Path | None:
+        return None if self._project_path is None else Path(str(self._project_path) + ".autosave.json")
+
+    @property
+    def is_dirty(self) -> bool:
+        return self._project.to_json() != self._saved_json
+
+    def _persistence_info(self) -> dict[str, Any]:
+        return {"dirty": self.is_dirty, "save_available": self._project_path is not None, "file_name": self._project_path.name if self._project_path else None, "autosave_status": self._autosave_status, "autosave_file": self._autosave_path().name if self._autosave_path() else None, "recovery_available": self._recovery_project is not None, "error": self._save_error or getattr(self, "preview_error", None)}
+
+    def _refresh_persistence(self, changed: bool) -> None:
+        if changed and self.is_dirty and self._project_path is not None:
+            self._autosave_status = "scheduled"
+            self._autosave_timer.start()
+        elif not self.is_dirty:
+            self._autosave_timer.stop()
+            self._autosave_status = "idle"
+
+    def _discover_recovery(self) -> None:
+        autosave = self._autosave_path()
+        if autosave is None or not autosave.is_file():
+            return
+        try:
+            candidate = Project.load(autosave)
+            if candidate.to_json() != self._saved_json:
+                self._recovery_project = candidate
+        except Exception as exc:
+            self._save_error = f"Autosave is unreadable: {exc}"
+
+    def _autosave_now(self) -> None:
+        autosave = self._autosave_path()
+        if not self.is_dirty or autosave is None:
+            return
+        try:
+            self._project.save(autosave)
+            self._autosave_status = "written"
+            self._save_error = None
+        except Exception as exc:
+            self._autosave_status = "failed"
+            self._save_error = f"{type(exc).__name__}: {exc}"
+        self._snapshot = self._make_snapshot(self._project, self._playhead_frame, self._revision)
+        self.snapshotChanged.emit(_json(self._snapshot))
+
     def _make_snapshot(self, project: Project, playhead_frame: int, revision: int) -> dict[str, Any]:
-        return build_timeline_snapshot(project, sequence_id=self._sequence_id, playhead_frame=playhead_frame, revision=revision, history=self._history_info())
+        snapshot = build_timeline_snapshot(project, sequence_id=self._sequence_id, playhead_frame=playhead_frame, revision=revision, history=self._history_info())
+        snapshot["persistence"] = self._persistence_info()
+        return snapshot
 
     def _publish(self) -> None:
         self._snapshot = self._make_snapshot(self._project, self._playhead_frame, self._revision)
@@ -131,6 +188,7 @@ class TimelineHost(QObject):
         self._project, self._undo_stack, self._redo_stack = project, undo, redo
         self._playhead_frame = playhead_frame
         self._revision += 1
+        self._refresh_persistence(True)
         self.preview_error = None
         self._publish()
         return True
@@ -186,6 +244,63 @@ class TimelineHost(QObject):
     @Slot(str, result=str)
     def redo(self, raw: str) -> str:
         return self._history_command(raw, True)
+
+    @Slot(str, result=str)
+    def saveProject(self, raw: str = "") -> str:
+        if self._project_path is None:
+            return _json({"ok": False, "code": "no_project_path", "message": "project has no file path", "snapshot": self._snapshot})
+        try:
+            self._project.validate(check_files=True, base_dir=self._project_path.parent)
+            self._project.save(self._project_path)
+            self._saved_json = self._project.to_json()
+            autosave = self._autosave_path()
+            if autosave is not None and autosave.exists():
+                autosave.unlink()
+            self._recovery_project = None
+            self._save_error = None
+            self._autosave_timer.stop()
+            self._autosave_status = "idle"
+        except Exception as exc:
+            self._save_error = f"Save failed: {type(exc).__name__}: {exc}"
+            self._autosave_status = "failed"
+            self._snapshot = self._make_snapshot(self._project, self._playhead_frame, self._revision)
+            self.snapshotChanged.emit(_json(self._snapshot))
+            return _json({"ok": False, "code": "save_failed", "message": self._save_error, "snapshot": self._snapshot})
+        self._snapshot = self._make_snapshot(self._project, self._playhead_frame, self._revision)
+        self.snapshotChanged.emit(_json(self._snapshot))
+        return _json({"ok": True, "snapshot": self._snapshot})
+
+    @Slot(str, result=str)
+    def recoverAutosave(self, raw: str) -> str:
+        try:
+            payload = json.loads(raw)
+            if payload.get("base_revision") != self._revision:
+                return _json({"ok": False, "code": "stale_revision", "message": "recovery base_revision is stale", "revision": self._revision})
+            if self._recovery_project is None:
+                return _json({"ok": False, "code": "no_recovery", "message": "no autosave recovery is available", "revision": self._revision})
+            candidate = deepcopy(self._recovery_project)
+            candidate.validate()
+            if not self._commit_transaction(candidate, [*self._undo_stack, deepcopy(self._project)][-100:], [], self._playhead_frame):
+                return _json({"ok": False, "code": "preview_failed", "message": self.preview_error or "preview failed", "revision": self._revision})
+            self._recovery_project = None
+            self._publish()
+            return _json({"ok": True, "snapshot": self._snapshot})
+        except Exception as exc:
+            return _json({"ok": False, "code": "recovery_failed", "message": str(exc), "revision": self._revision})
+
+    @Slot(str, result=str)
+    def discardRecovery(self, raw: str = "") -> str:
+        self._recovery_project = None
+        autosave = self._autosave_path()
+        try:
+            if autosave is not None and autosave.exists():
+                autosave.unlink()
+            self._save_error = None
+        except Exception as exc:
+            self._save_error = f"Could not remove autosave: {exc}"
+        self._snapshot = self._make_snapshot(self._project, self._playhead_frame, self._revision)
+        self.snapshotChanged.emit(_json(self._snapshot))
+        return _json({"ok": self._save_error is None, "snapshot": self._snapshot})
 
     @Slot(result=str)
     def getSnapshot(self) -> str:
@@ -245,6 +360,7 @@ class TimelineHost(QObject):
             return None
 
     def close(self) -> None:
+        self._autosave_timer.stop()
         if self._session is not None:
             self._session.close()
             self._session = None
@@ -281,6 +397,8 @@ class TimelineWindow(QMainWindow):
         preview_width: int = 640,
         dev_url: str | None = None,
         render_preview: bool = True,
+        project_path: str | Path | None = None,
+        prompt_on_close: bool = False,
         width: int = 1440,
         height: int = 900,
     ) -> None:
@@ -300,8 +418,10 @@ class TimelineWindow(QMainWindow):
             preview_width=preview_width,
             base_dir=base_dir,
             render_preview=render_preview,
+            project_path=project_path,
             parent=self,
         )
+        self.prompt_on_close = prompt_on_close
         self.channel = QWebChannel(self.view.page())
         self.channel.registerObject("mediastudio", self.host)
         self.view.page().setWebChannel(self.channel)
@@ -328,6 +448,30 @@ class TimelineWindow(QMainWindow):
             super().closeEvent(event)
             return
         self._closed = True
+        if self.prompt_on_close and not getattr(self, "_force_close", False) and self.host.is_dirty:
+            from PySide6.QtWidgets import QMessageBox
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Icon.Warning)
+            box.setWindowTitle("MediaStudio — Unsaved changes")
+            box.setText("This project has unsaved changes in memory.")
+            box.setInformativeText("Save before closing? Discard keeps the autosave backup when available.")
+            save = box.addButton("Save", QMessageBox.ButtonRole.AcceptRole)
+            discard = box.addButton("Discard", QMessageBox.ButtonRole.DestructiveRole)
+            cancel = box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+            box.setDefaultButton(cancel)
+            box.exec()
+            clicked = box.clickedButton()
+            if clicked is cancel or clicked is None:
+                self._closed = False
+                event.ignore()
+                return
+            if clicked is save:
+                result = json.loads(self.host.saveProject(""))
+                if not result.get("ok"):
+                    QMessageBox.critical(self, "Save failed", str(result.get("message", "Could not save project")))
+                    self._closed = False
+                    event.ignore()
+                    return
         self.host.close()
         if self._server is not None:
             self._server.shutdown()
