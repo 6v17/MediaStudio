@@ -53,7 +53,7 @@
       "duration_seconds": 8.0
     },
     "mean_volume_db": -31.4,
-    "wav_cache": "<temp>/mediastudio-monitor-cache/3535514b3677a3d9d59fe0c621c3f90835a2dc16.wav"
+    "wav_cache": "<project>/.mediastudio-cache/monitor/3535514b3677a3d9d59fe0c621c3f90835a2dc16.wav"
   },
   "description": "real Qt WebEngine Play/Pause/seek with real ffplay audio output process and real MLT PCM mixdown; automation cannot acoustically measure speakers, so evidence is real PCM volume, live ffplay process lifecycle, offsets and UI state."
 }

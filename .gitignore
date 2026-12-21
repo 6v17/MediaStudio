@@ -17,6 +17,7 @@ frontend/.vite/
 
 # Phase 0 local runtime, downloads and native build products
 .cache/
+mediastudio-monitor-cache/
 .runtime/
 *.pyd
 *.pdb

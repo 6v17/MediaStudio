@@ -140,7 +140,8 @@ class TimelineHost(QObject):
         self._export_poll_timer = QTimer(self)
         self._export_poll_timer.setInterval(100)
         self._export_poll_timer.timeout.connect(self._poll_export)
-        self._monitor_cache_dir = Path(tempfile.gettempdir()) / "mediastudio-monitor-cache"
+        cache_base = self._project_path.parent if self._project_path is not None else Path.cwd()
+        self._monitor_cache_dir = cache_base / ".mediastudio-cache" / "monitor"
         self._monitor_gen_proc: subprocess.Popen[bytes] | None = None
         self._monitor_gen_status: Path | None = None
         self._monitor_gen_tempdir: tempfile.TemporaryDirectory[str] | None = None
