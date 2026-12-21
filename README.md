@@ -1,8 +1,8 @@
-# MediaStudio — Phase 1.8.3-A · 批次三：正式 React/token/异步命令与播放时钟接线
+# MediaStudio — Phase 1.8.3-B/C · fast PNG 正式接入与 production 5分钟验收
 
-> **正式时间轴窗口默认切到formal。** production React已接context/ticket二次校验（decode前后）、异步accepted→最终completion Promise、deferred Save等待、snapshot刷新；Host正式播放时钟5ms QTimer接Coordinator有界latest-wins（1 in-flight+1 pending），Pause/Seek/自然结束走新epoch，无主线程render。真实QWebEngine窗口测试通过：连接→首formal帧accepted→编辑commit→点击React Undo等待最终completion→generation3预览显示、worker/session清理。**本轮仍Qt PNG，未接fast PNG；144 Python/25 Vitest通过，但未做/未宣称5分钟性能达标验收。** 详见 [phase183-batch3-formal-react-playback.md](docs/phase183-batch3-formal-react-playback.md)。
+> **fast PNG已接正式formal，production窗口300s验收性能/正确性9/9提议门槛通过。** 正式编码适配器fast_zlib为formal默认，Qt PNG显式回退；像素/事务/播放/真窗口回归通过。production TimelineWindow×React×WebChannel×Worker完整300s、9000帧：React rAF显示 **29.964fps**，心跳p95 **20.81ms**/max23.52ms，请求→显示回执mean32.98ms/p95 45.02ms，零React拒绝，显示时钟滞后p95 1/max2帧，末帧8999有显示回执。Worker render均值14.2ms+fast PNG3.84ms；宿主CPU227.8%单核、RSS371→峰值686→关闭后494MB，仅证明Worker/Session清理干净，**未证明零native保留/长期无泄漏**。146 Python/25 Vitest通过；未改音频PCM，未接raw。详见 [phase183-batch-bc-fast-png-acceptance.md](docs/phase183-batch-bc-fast-png-acceptance.md) · [300s原始数据](docs/evidence/phase183_formal_acceptance.json) · [验收截图](docs/evidence/phase183_formal_acceptance.png)。
 
-Phase 1.8.3-A 批次三：[正式React/播放文档](docs/phase183-batch3-formal-react-playback.md) · [真实正式窗口测试](tests/test_formal_timeline_window.py) · [Host事务测试](tests/test_preview_host_transactions.py) · [批次二文档](docs/phase183-batch2-host-transactions.md) · [批次一基础](docs/phase183-batch1-foundation.md)
+Phase 1.8.3-B/C：[fast PNG/300s验收文档](docs/phase183-batch-bc-fast-png-acceptance.md) · [验收数据](docs/evidence/phase183_formal_acceptance.json) · [验收脚本](scripts/verify_phase183_formal_acceptance.py) · [编码适配器](src/mediastudio/preview/encoder.py) · [批次三React/播放](docs/phase183-batch3-formal-react-playback.md) · [批次二Host事务](docs/phase183-batch2-host-transactions.md) · [批次一基础](docs/phase183-batch1-foundation.md)
 
 ## 现在就能启动
 

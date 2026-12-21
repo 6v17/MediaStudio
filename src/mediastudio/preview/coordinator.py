@@ -36,7 +36,7 @@ class PreviewSessionCoordinator(QObject):
     workerError = Signal(object)
     closed = Signal(object)
 
-    def __init__(self, project: Project | None, *, base_dir: str, sequence_id: str | None = None, preview_width: int = 640, revision: int = 1, generation: int = 1, layout: RuntimeLayout | None = None, parent: QObject | None = None, auto_start: bool = True) -> None:
+    def __init__(self, project: Project | None, *, base_dir: str, sequence_id: str | None = None, preview_width: int = 640, revision: int = 1, generation: int = 1, layout: RuntimeLayout | None = None, png_encoder: str = "qt", parent: QObject | None = None, auto_start: bool = True) -> None:
         super().__init__(parent)
         self._main_thread_id = threading.get_native_id()
         self._state = TransactionState.IDLE
@@ -44,6 +44,7 @@ class PreviewSessionCoordinator(QObject):
         self._generation = int(generation)
         self._generation_serial = int(generation)
         self._sequence_id = sequence_id or (project.active_sequence_id if project is not None else "")
+        self._png_encoder = png_encoder
         self._epoch = 0
         self._closed = False
         self._worker_available = False
@@ -67,7 +68,7 @@ class PreviewSessionCoordinator(QObject):
         self._has_active_session = False
         self._closed_info: dict[str, Any] | None = None
         self._counters = {"transactions_proposed": 0, "transactions_committed": 0, "transactions_rejected": 0, "transactions_cancelled": 0, "frames_requested": 0, "frames_accepted": 0, "frames_failed": 0, "frames_discarded": 0, "pending_overwritten": 0}
-        self._worker = PreviewWorker(project, base_dir=base_dir, sequence_id=self._sequence_id, preview_width=preview_width, revision=revision, generation=generation, layout=layout, parent=self)
+        self._worker = PreviewWorker(project, base_dir=base_dir, sequence_id=self._sequence_id, preview_width=preview_width, revision=revision, generation=generation, layout=layout, png_encoder=png_encoder, parent=self)
         self._worker.ready.connect(self._on_worker_ready)
         self._worker.transactionStarted.connect(self._on_transaction_started)
         self._worker.transactionValidated.connect(self._on_validated)
@@ -427,7 +428,7 @@ class PreviewSessionCoordinator(QObject):
         if self._frame_in_flight is not None or self._closed or self._state in (TransactionState.WORKER_ERROR, TransactionState.CLOSING):
             return {"ok": False, "code": "frame_scheduler_unavailable"}
         self._next_job += 1
-        ticket = PreviewTicket(self._next_job, self._generation, self._sequence_id, self._revision, self._epoch, frame)
+        ticket = PreviewTicket(self._next_job, self._generation, self._sequence_id, self._revision, self._epoch, frame, time.perf_counter())
         self._frame_in_flight = ticket
         self._jobs[ticket.job_id] = ticket
         self._worker.request_frame(ticket)
@@ -515,7 +516,7 @@ class PreviewSessionCoordinator(QObject):
 
     def snapshot(self) -> dict[str, Any]:
         return {
-            "state": self._state.value, "revision": self._revision, "generation": self._generation,
+            "state": self._state.value, "revision": self._revision, "generation": self._generation, "png_encoder": self._png_encoder,
             "sequence_id": self._sequence_id, "epoch": self._epoch, "worker_available": self.worker_available,
             "worker_info": dict(self._worker_info or {}), "error": self._error,
             "active_operation_id": self._active_op, "activation_pending": self._activation_pending,

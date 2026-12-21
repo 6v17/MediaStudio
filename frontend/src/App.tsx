@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { addTrackCommand, cancelExport, chooseMediaFiles, connectWebChannel, createSequence, exportMp4Dialog, getAssetThumbnail, hasQtTransport, newProjectDialog, openProjectDialog, relinkMediaAssetDialog, removeMediaAsset, removeTrackCommand, revealMediaAsset, saveProjectAsDialog, selectSequence, sendClipEdit, sendDiscardRecovery, sendPlayback, sendRecoverAutosave, sendRedo, sendSaveProject, sendUndo, type AudioMonitorStatus, type BridgeStatus, type CommandResponse, type ExportStatus, type MediaImportStatus, type PlaybackStateInfo, type ThumbnailResponse } from "./bridge";
+import { addTrackCommand, cancelExport, chooseMediaFiles, connectWebChannel, createSequence, exportMp4Dialog, getAssetThumbnail, hasQtTransport, newProjectDialog, openProjectDialog, relinkMediaAssetDialog, removeMediaAsset, removeTrackCommand, reportPreviewDisplayed, revealMediaAsset, saveProjectAsDialog, selectSequence, sendClipEdit, sendDiscardRecovery, sendPlayback, sendRecoverAutosave, sendRedo, sendSaveProject, sendUndo, type AudioMonitorStatus, type BridgeStatus, type CommandResponse, type ExportStatus, type MediaImportStatus, type PlaybackStateInfo, type ThumbnailResponse } from "./bridge";
 import { AssetLibrary } from "./AssetLibrary";
 import demoRaw from "./fixtures/demoSnapshot.json";
 import {
@@ -37,6 +37,7 @@ export function App() {
   const [previewContext, setPreviewContext] = useState<PreviewContext | null>(null);
   const previewContextRef = useRef<PreviewContext | null>(null);
   const lastPreviewTicketRef = useRef<{ generation: number; epoch: number; frame: number } | null>(null);
+  const displayedJobRef = useRef<number | null>(null);
   const [previewAcceptedCount, setPreviewAcceptedCount] = useState(0);
   const [previewRejectedCount, setPreviewRejectedCount] = useState(0);
   const [status, setStatus] = useState<BridgeStatus>(HAS_QT ? "connecting" : "fixture");
@@ -84,8 +85,13 @@ export function App() {
           if (reason) { setPreviewRejectedCount((count) => count + 1); return; }
           const ticket = decoded.ticket!;
           lastPreviewTicketRef.current = { generation: ticket.generation, epoch: ticket.epoch, frame: ticket.frame };
+          displayedJobRef.current = ticket.job_id;
           setPreview(decoded);
           setPreviewAcceptedCount((count) => count + 1);
+          const jsDisplayed = performance.now();
+          requestAnimationFrame(() => {
+            if (displayedJobRef.current === ticket.job_id) reportPreviewDisplayed(JSON.stringify({ ticket, js_displayed_ms: jsDisplayed }));
+          });
         };
         image.onerror = () => setPreviewRejectedCount((count) => count + 1);
         image.src = decoded.data_url;

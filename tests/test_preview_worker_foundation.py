@@ -113,6 +113,7 @@ def test_formal_worker_owns_initial_session_png_and_thread_affinity(qapp, phase1
         _wait(lambda: bool(frames), "formal PreviewWorker frame")
         frame = frames[0]
         assert isinstance(frame, PreviewFrame) and frame.ticket == ticket and frame.worker_thread_id == info["owner_thread_id"] != main_tid
+        assert frame.encoder == "qt" and info["png_encoder"] == "qt"
         assert frame.data_url.startswith("data:image/png;base64,") and frame.png_bytes > 0 and frame.png_encode_ms > 0 and frame.base64_ms >= 0
         raw_png = base64.b64decode(frame.data_url.split(",", 1)[1])
         assert hashlib.sha256(raw_png).hexdigest() == frame.png_sha256

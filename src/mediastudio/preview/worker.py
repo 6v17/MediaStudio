@@ -14,13 +14,13 @@ import threading
 import time
 from typing import Any
 
-from PySide6.QtCore import QBuffer, QIODevice, QObject, QThread, Signal, Slot
-from PySide6.QtGui import QImage
+from PySide6.QtCore import QObject, QThread, Signal, Slot
 
 from ..core.project import Project
 from ..engines.mlt.compiler import MltProjectCompiler
 from ..engines.mlt.runtime import RuntimeLayout, initialize_mlt
 from .contracts import PreviewFrame, PreviewTicket
+from .encoder import encode_preview_png, validate_encoder_name
 
 
 @dataclass
@@ -49,7 +49,7 @@ class _WorkerBackend(QObject):
     workerFailed = Signal(object)
     workerClosed = Signal(object)
 
-    def __init__(self, snapshot_json: str | None, base_dir: str, sequence_id: str, preview_width: int, revision: int, generation: int, layout: RuntimeLayout | None) -> None:
+    def __init__(self, snapshot_json: str | None, base_dir: str, sequence_id: str, preview_width: int, revision: int, generation: int, layout: RuntimeLayout | None, png_encoder: str = "qt") -> None:
         super().__init__()
         self._snapshot_json = snapshot_json
         self._base_dir = base_dir
@@ -58,6 +58,7 @@ class _WorkerBackend(QObject):
         self._revision = revision
         self._generation = generation
         self._layout = layout
+        self._png_encoder = validate_encoder_name(png_encoder)
         self._owner_thread_id: int | None = None
         self._current: _SessionEntry | None = None
         self._candidate: _SessionEntry | None = None
@@ -75,6 +76,7 @@ class _WorkerBackend(QObject):
         return {
             **extra, **self._stats,
             "owner_thread_id": self._owner_thread_id,
+            "png_encoder": self._png_encoder,
             "caller_thread_id": threading.get_native_id(),
             "current_generation": self._current.generation if self._current is not None else None,
             "candidate_present": self._candidate is not None,
@@ -311,15 +313,9 @@ class _WorkerBackend(QObject):
             packet = current.session.render(ticket.frame)
             t1 = time.perf_counter_ns()
             rgba_sha = hashlib.sha256(packet.rgba).hexdigest()
-            # A: Qt PNG only. This is intentionally the formal baseline encoder.
+            # Formal encoder adapter: Qt PNG rollback or fast zlib PNG (Batch B).
             t_png = time.perf_counter_ns()
-            image = QImage(packet.rgba, packet.width, packet.height, packet.width * 4, QImage.Format_RGBA8888).copy()
-            buffer = QBuffer()
-            buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-            if not image.save(buffer, "PNG"):
-                raise RuntimeError("QImage PNG encoding failed")
-            png = bytes(buffer.data())
-            buffer.close()
+            png = encode_preview_png(packet.rgba, packet.width, packet.height, self._png_encoder)
             t_png_end = time.perf_counter_ns()
             encoded = base64.b64encode(png).decode("ascii")
             t2 = time.perf_counter_ns()
@@ -328,7 +324,7 @@ class _WorkerBackend(QObject):
                 rgba_sha256=rgba_sha, png_sha256=hashlib.sha256(png).hexdigest(), png_bytes=len(png),
                 render_ms=(t1 - t0) / 1e6, png_encode_ms=(t_png_end - t_png) / 1e6,
                 base64_ms=(t2 - t_png_end) / 1e6, total_ms=(t2 - t0) / 1e6,
-                worker_thread_id=threading.get_native_id(),
+                worker_thread_id=threading.get_native_id(), encoder=self._png_encoder,
             )
             self.frameReady.emit(frame)
         except Exception as exc:
@@ -383,7 +379,7 @@ class PreviewWorker(QObject):
     _frameRequested = Signal(object)
     _shutdownRequested = Signal()
 
-    def __init__(self, project: Project | None, *, base_dir: str, sequence_id: str | None = None, preview_width: int = 640, revision: int = 1, generation: int = 1, layout: RuntimeLayout | None = None, parent: QObject | None = None) -> None:
+    def __init__(self, project: Project | None, *, base_dir: str, sequence_id: str | None = None, preview_width: int = 640, revision: int = 1, generation: int = 1, layout: RuntimeLayout | None = None, png_encoder: str = "qt", parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.main_thread_id = threading.get_native_id()
         sequence_id = sequence_id or (project.active_sequence_id if project is not None else "")
@@ -392,7 +388,8 @@ class PreviewWorker(QObject):
         snapshot_json = json.dumps(project.to_dict()) if project is not None else None
         self._thread = QThread()
         self._thread.setObjectName("MediaStudio-PreviewWorker")
-        self._backend = _WorkerBackend(snapshot_json, str(base_dir), str(sequence_id), preview_width, revision, generation, layout)
+        png_encoder = validate_encoder_name(png_encoder)
+        self._backend = _WorkerBackend(snapshot_json, str(base_dir), str(sequence_id), preview_width, revision, generation, layout, png_encoder)
         self._backend.moveToThread(self._thread)
         self._thread.started.connect(self._backend.initialize)
         self._beginRequested.connect(self._backend.begin_transaction)

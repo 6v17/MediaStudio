@@ -24,11 +24,12 @@ class PreviewTicket:
     revision: int
     epoch: int
     frame: int
+    requested_at: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "job_id": self.job_id, "generation": self.generation, "sequence_id": self.sequence_id,
-            "revision": self.revision, "epoch": self.epoch, "frame": self.frame,
+            "revision": self.revision, "epoch": self.epoch, "frame": self.frame, "requested_at": self.requested_at,
         }
 
 
@@ -47,9 +48,10 @@ class PreviewFrame:
     base64_ms: float
     total_ms: float
     worker_thread_id: int
+    encoder: str = "qt"
 
     def to_envelope(self) -> dict[str, Any]:
-        return {"ticket": self.ticket.to_dict(), "data_url": self.data_url, "width": self.width, "height": self.height}
+        return {"ticket": self.ticket.to_dict(), "data_url": self.data_url, "width": self.width, "height": self.height, "encoder": self.encoder}
 
 
 @dataclass(frozen=True)

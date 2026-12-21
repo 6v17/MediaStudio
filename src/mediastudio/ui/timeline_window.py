@@ -46,6 +46,7 @@ from ..engines.mlt.media_thumbnails import ThumbnailError, generate_thumbnail, t
 from ..engines.mlt.media_probe import probe_media
 from ..engines.mlt.compiler import MltProjectCompiler, MltProjectSession
 from ..preview import PreviewFrame, PreviewSessionCoordinator, TransactionState, ValidatedCandidate
+from ..preview.encoder import validate_encoder_name
 from .timeline_snapshot import (
     TimelineSnapshotError,
     build_timeline_snapshot,
@@ -77,6 +78,7 @@ class TimelineHost(QObject):
     audioMonitorChanged = Signal(str)
     projectCommandCompleted = Signal(str)
     previewContextChanged = Signal(str)
+    previewDisplayed = Signal(str)
 
     def __init__(
         self,
@@ -90,6 +92,7 @@ class TimelineHost(QObject):
         render_preview: bool = True,
         project_path: str | Path | None = None,
         preview_pipeline: str = "legacy",
+        preview_encoder: str | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -104,6 +107,7 @@ class TimelineHost(QObject):
         if preview_pipeline not in ("legacy", "formal"):
             raise ValueError("preview_pipeline must be 'legacy' or 'formal'")
         self._preview_pipeline = preview_pipeline
+        self._preview_encoder = validate_encoder_name(preview_encoder if preview_encoder is not None else ("fast_zlib" if preview_pipeline == "formal" else "qt"))
         self._preview_coordinator: PreviewSessionCoordinator | None = None
         self._formal_pending: dict[int, dict[str, Any]] = {}
         self._formal_deferred_save: dict[str, Any] | None = None
@@ -111,6 +115,8 @@ class TimelineHost(QObject):
         self._formal_closing = False
         self._formal_preview_needs_refresh = False
         self._formal_rebuild_requested = False
+        self._formal_displayed_count = 0
+        self._formal_last_displayed: dict[str, Any] | None = None
         self._formal_closed_info: dict[str, Any] | None = None
         self._project_path = Path(project_path).resolve() if project_path else None
         self._saved_json = self._project.to_json()
@@ -219,7 +225,7 @@ class TimelineHost(QObject):
         worker_project = self._project if self._render_preview_enabled and has_frames else None
         coordinator = PreviewSessionCoordinator(
             worker_project, base_dir=self._formal_base_dir(), sequence_id=self._sequence_id,
-            preview_width=self._preview_width, revision=self._revision, generation=1, parent=self,
+            preview_width=self._preview_width, revision=self._revision, generation=1, png_encoder=self._preview_encoder, parent=self,
         )
         coordinator.ready.connect(self._on_formal_ready)
         coordinator.transactionFinished.connect(self._on_formal_transaction_finished)
@@ -376,8 +382,31 @@ class TimelineHost(QObject):
         if self._formal_closing:
             return
         envelope = frame.to_envelope()
-        self._preview = {**envelope, "frame": frame.ticket.frame, "rgba_sha256": frame.rgba_sha256, "png_sha256": frame.png_sha256}
+        self._preview = {
+            **envelope, "frame": frame.ticket.frame, "rgba_sha256": frame.rgba_sha256, "png_sha256": frame.png_sha256,
+            "render_ms": frame.render_ms, "png_encode_ms": frame.png_encode_ms, "base64_ms": frame.base64_ms,
+            "worker_total_ms": frame.total_ms, "worker_thread_id": frame.worker_thread_id,
+        }
         self.previewChanged.emit(_json(self._preview))
+
+    @Slot(str)
+    def reportPreviewDisplayed(self, raw: str) -> None:
+        """Production React rAF acknowledgement for acceptance metrics; never mutates authority."""
+        if self._preview_pipeline != "formal" or self._formal_closing:
+            return
+        try:
+            data = json.loads(raw); ticket = data.get("ticket")
+            if not isinstance(ticket, dict):
+                return
+            c = self._preview_coordinator
+            if c is None or ticket.get("generation") != c.generation or ticket.get("revision") != c.revision or ticket.get("sequence_id") != c.sequence_id or ticket.get("epoch") != c.epoch:
+                return
+            ack = {"ticket": ticket, "js_displayed_ms": data.get("js_displayed_ms"), "host_ack_at": time.perf_counter(), "clock_frame": self._playhead_frame, "clock_lag_frames": self._playhead_frame - int(ticket.get("frame", 0))}
+            self._formal_displayed_count += 1
+            self._formal_last_displayed = ack
+            self.previewDisplayed.emit(_json(ack))
+        except Exception:
+            return
 
     def _on_formal_frame_failed(self, payload: dict[str, Any]) -> None:
         if self._formal_closing:
@@ -543,7 +572,7 @@ class TimelineHost(QObject):
     @Slot(result=str)
     def getPreviewPipelineState(self) -> str:
         c = self._preview_coordinator
-        return _json({"pipeline": self._preview_pipeline, "coordinator": c.snapshot() if c is not None else None, "deferred_save": self._formal_deferred_save is not None, "deferred_seek": self._formal_deferred_seek})
+        return _json({"pipeline": self._preview_pipeline, "preview_encoder": self._preview_encoder, "displayed_count": self._formal_displayed_count, "last_displayed": self._formal_last_displayed, "coordinator": c.snapshot() if c is not None else None, "deferred_save": self._formal_deferred_save is not None, "deferred_seek": self._formal_deferred_seek})
 
     def _history_info(self) -> dict[str, Any]:
         return {"undo_depth": len(self._undo_stack), "redo_depth": len(self._redo_stack), "can_undo": bool(self._undo_stack), "can_redo": bool(self._redo_stack)}
@@ -2046,6 +2075,7 @@ class TimelineWindow(QMainWindow):
         render_preview: bool = True,
         project_path: str | Path | None = None,
         preview_pipeline: str = "formal",
+        preview_encoder: str | None = None,
         prompt_on_close: bool = False,
         width: int = 1440,
         height: int = 900,
@@ -2068,6 +2098,7 @@ class TimelineWindow(QMainWindow):
             render_preview=render_preview,
             project_path=project_path,
             preview_pipeline=preview_pipeline,
+            preview_encoder=preview_encoder,
             parent=self,
         )
         self.prompt_on_close = prompt_on_close

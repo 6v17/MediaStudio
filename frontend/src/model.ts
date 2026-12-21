@@ -106,6 +106,7 @@ export interface PreviewTicket {
   revision: number;
   epoch: number;
   frame: number;
+  requested_at?: number;
 }
 
 export interface PreviewContext {
@@ -363,6 +364,7 @@ export function parsePreview(raw: unknown): PreviewPayload | null {
       epoch: int(t.epoch, "preview.ticket.epoch"),
       frame: int(t.frame, "preview.ticket.frame"),
     };
+    if (typeof t.requested_at === "number" && Number.isFinite(t.requested_at)) ticket.requested_at = t.requested_at;
     if (ticket.frame !== parsed.frame) throw new Error("preview.ticket.frame does not match preview.frame");
     parsed.ticket = ticket;
   }

@@ -16,6 +16,7 @@ interface TimelineHostProxy {
   getPreview(callback: (json: string) => void): void;
   getPreviewContext?(callback: (json: string) => void): void;
   getPreviewPipelineState?(callback: (json: string) => void): void;
+  reportPreviewDisplayed?(raw: string): void;
   applyClipEdit(raw: string, callback: (json: string) => void): void;
   undo(raw: string, callback: (json: string) => void): void;
   redo(raw: string, callback: (json: string) => void): void;
@@ -240,6 +241,10 @@ export interface BridgeHandlers {
 
 export function hasQtTransport(): boolean {
   return Boolean(window.qt && window.qt.webChannelTransport && window.QWebChannel);
+}
+
+export function reportPreviewDisplayed(raw: string): void {
+  activeHost?.reportPreviewDisplayed?.(raw);
 }
 
 export function connectWebChannel(handlers: BridgeHandlers): () => void {

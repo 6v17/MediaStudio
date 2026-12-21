@@ -39,19 +39,21 @@ def test_production_window_defaults_to_formal_react_ticket_and_completed_command
     window = TimelineWindow(deepcopy(phase12_project), base_dir=BASE, playhead_frame=75, preview_width=320, width=1240, height=820)
     host = window.host
     try:
-        assert host._preview_pipeline == "formal" and window.channel is not None
+        assert host._preview_pipeline == "formal" and host._preview_encoder == "fast_zlib" and window.channel is not None
         window.show()
         _wait(lambda: _dom(window).get("connection") == "connected" and _dom(window).get("uiReady") == "true", "production React WebChannel connected", 35)
         _wait(lambda: int(_dom(window).get("previewAccepted", "0") or 0) >= 1 and _dom(window).get("previewGeneration") == "1", "production React accepted first formal ticket")
+        _wait(lambda: host._formal_displayed_count >= 1, "production React rAF preview display ack")
         boot = _dom(window)
         assert boot["revision"] == "1" and boot["previewFrame"] == "75" and boot["previewRejected"] == "0" and boot["dirty"] == "false"
-        assert json.loads(host.getPreview())["ticket"]["generation"] == 1
+        assert json.loads(host.getPreview())["ticket"]["generation"] == 1 and json.loads(host.getPreview())["encoder"] == "fast_zlib"
         # Exercise the formal Host through a real command and completion; React bridge
         # onCommandCompleted and snapshotChanged must update authority/preview.
         accepted = json.loads(host.applyClipEdit(json.dumps({"type": "moveClip", "clipId": "clip_v3", "timelineStart": 180, "base_revision": 1, "playhead_frame": 75})))
         assert accepted["ok"] and accepted["accepted"] and accepted["pending"]
         _wait(lambda: _dom(window).get("revision") == "2" and _dom(window).get("previewGeneration") == "2", "production React received committed snapshot/generation2", 20)
         _wait(lambda: int(_dom(window).get("previewAccepted", "0") or 0) >= 2, "production React accepted generation2 image after decode", 20)
+        _wait(lambda: host._formal_displayed_count >= 2, "production React rAF generation2 display ack")
         mounted = _dom(window)
         assert mounted["previewFrame"] == "75" and mounted["revision"] == "2" and host.current_snapshot["history"]["undo_depth"] == 1
         # Click the real React Undo button. bridge.callHost must wait for
@@ -63,6 +65,7 @@ def test_production_window_defaults_to_formal_react_ticket_and_completed_command
         click_undo()
         _wait(lambda: _dom(window).get("revision") == "3" and _dom(window).get("previewGeneration") == "3", "React Undo awaited final command completion and displayed new generation", 25)
         _wait(lambda: int(_dom(window).get("previewAccepted", "0") or 0) >= 3, "React accepted generation3 preview")
+        _wait(lambda: host._formal_displayed_count >= 3, "production React rAF generation3 display ack")
         final = _dom(window)
         assert final["previewRejected"] == "0" and host.current_snapshot["history"]["undo_depth"] == 0 and host.current_snapshot["history"]["redo_depth"] == 1
         restored_clip = next(c for s in host._project.sequences for t in s.tracks for c in t.clips if c.id == "clip_v3")
