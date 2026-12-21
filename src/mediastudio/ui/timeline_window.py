@@ -20,6 +20,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import subprocess
 import threading
 import time
 from typing import Any
@@ -33,6 +34,8 @@ from PySide6.QtWidgets import QMainWindow
 from ..core.project import Project
 from ..core.editing import EditCommandError, apply_clip_edit
 from ..core.media_import import import_media
+from ..core.media_library import MediaLibraryError, remove_media_asset
+from ..engines.mlt.media_thumbnails import ThumbnailError, generate_thumbnail, thumbnail_cache_dir, thumbnail_data_url, thumbnail_path
 from ..engines.mlt.media_probe import probe_media
 from ..engines.mlt.compiler import MltProjectCompiler, MltProjectSession
 from .timeline_snapshot import (
@@ -61,6 +64,7 @@ class TimelineHost(QObject):
     previewChanged = Signal(str)
     playbackChanged = Signal(str)
     mediaImportChanged = Signal(str)
+    thumbnailChanged = Signal(str)
 
     def __init__(
         self,
@@ -108,6 +112,15 @@ class TimelineHost(QObject):
         self._import_poll_timer = QTimer(self)
         self._import_poll_timer.setInterval(40)
         self._import_poll_timer.timeout.connect(self._poll_import)
+        cache_root = thumbnail_cache_dir(self._project_path)
+        self._thumbnail_cache_dir = cache_root
+        self._thumbnail_queue: queue.Queue[Any] = queue.Queue()
+        self._thumbnail_results: queue.Queue[Any] = queue.Queue()
+        self._thumbnail_thread: threading.Thread | None = None
+        self._thumbnail_pending: set[str] = set()
+        self._thumbnail_poll_timer = QTimer(self)
+        self._thumbnail_poll_timer.setInterval(50)
+        self._thumbnail_poll_timer.timeout.connect(self._poll_thumbnails)
         self._undo_stack: list[Project] = []
         self._redo_stack: list[Project] = []
         self._playhead_frame = playhead_frame
@@ -440,6 +453,105 @@ class TimelineHost(QObject):
         except Exception as exc:
             return _json({"ok": False, "code": "playback_failed", "message": str(exc)})
 
+    @Slot(str, result=str)
+    def getAssetThumbnail(self, raw: str) -> str:
+        try:
+            payload = json.loads(raw)
+            asset_id = payload.get("asset_id") if isinstance(payload, dict) else None
+            asset = next((a for a in self._project.media_assets if a.id == asset_id), None)
+            if asset is None:
+                return _json({"asset_id": asset_id, "status": "missing_asset"})
+            cached = thumbnail_path(asset, self._thumbnail_cache_dir)
+            if cached.is_file() and cached.stat().st_size > 0:
+                return _json({"asset_id": asset.id, "status": "ready", "data_url": thumbnail_data_url(cached), "cached": True})
+            if asset.id not in self._thumbnail_pending:
+                self._thumbnail_pending.add(asset.id)
+                self._thumbnail_queue.put((asset.id, deepcopy(asset)))
+                if self._thumbnail_thread is None or not self._thumbnail_thread.is_alive():
+                    self._thumbnail_thread = threading.Thread(target=self._thumbnail_worker, name="MediaStudio-Thumbnails", daemon=True)
+                    self._thumbnail_thread.start()
+                if not self._thumbnail_poll_timer.isActive():
+                    self._thumbnail_poll_timer.start()
+            return _json({"asset_id": asset.id, "status": "pending"})
+        except Exception as exc:
+            return _json({"asset_id": None, "status": "failed", "error": f"{type(exc).__name__}: {exc}"})
+
+    def _thumbnail_worker(self) -> None:
+        while True:
+            task = self._thumbnail_queue.get()
+            if task is None:
+                return
+            asset_id, asset = task
+            try:
+                path = generate_thumbnail(asset, self._thumbnail_cache_dir)
+                self._thumbnail_results.put(("done", (asset_id, str(path), None)))
+            except Exception as exc:
+                code = getattr(exc, "code", "thumbnail_failed")
+                self._thumbnail_results.put(("failed", (asset_id, None, f"{code}: {exc}")))
+
+    def _poll_thumbnails(self) -> None:
+        while True:
+            try:
+                kind, payload = self._thumbnail_results.get_nowait()
+            except queue.Empty:
+                break
+            asset_id, path, error = payload
+            self._thumbnail_pending.discard(asset_id)
+            if kind == "done" and path:
+                try:
+                    data = thumbnail_data_url(Path(path))
+                    self.thumbnailChanged.emit(_json({"asset_id": asset_id, "status": "ready", "data_url": data, "cached": False}))
+                    continue
+                except Exception as exc:
+                    error = str(exc)
+            self.thumbnailChanged.emit(_json({"asset_id": asset_id, "status": "failed", "error": error or "thumbnail failed"}))
+        if not self._thumbnail_pending:
+            self._thumbnail_poll_timer.stop()
+
+    @Slot(str, result=str)
+    def removeMediaAsset(self, raw: str) -> str:
+        try:
+            if self._import_busy:
+                return _json({"ok": False, "code": "import_in_progress", "message": "wait for media probing to finish", "revision": self._revision})
+            payload = json.loads(raw)
+            if payload.get("base_revision") != self._revision:
+                return _json({"ok": False, "code": "stale_revision", "revision": self._revision, "message": "command base_revision does not match authoritative revision"})
+            asset_id = payload.get("asset_id")
+            if not isinstance(asset_id, str):
+                raise MediaLibraryError("invalid_command", "asset_id must be a string")
+            self._pause_playback()
+            candidate, changed = remove_media_asset(self._project, asset_id)
+            if not changed:
+                return _json({"ok": True, "changed": False, "snapshot": self._snapshot})
+            if not self._commit_transaction(candidate, [*self._undo_stack, deepcopy(self._project)][-100:], [], self._playhead_frame):
+                return _json({"ok": False, "code": "preview_failed", "message": self.preview_error or "preview failed", "revision": self._revision})
+            return _json({"ok": True, "changed": True, "revision": self._revision, "snapshot": self._snapshot})
+        except MediaLibraryError as exc:
+            return _json({"ok": False, "code": exc.code, "message": str(exc), "revision": self._revision})
+        except Exception as exc:
+            return _json({"ok": False, "code": "library_failed", "message": str(exc), "revision": self._revision})
+
+    @Slot(str, result=str)
+    def revealMediaAsset(self, raw: str) -> str:
+        try:
+            payload = json.loads(raw)
+            asset_id = payload.get("asset_id") if isinstance(payload, dict) else None
+            asset = next((a for a in self._project.media_assets if a.id == asset_id), None)
+            if asset is None:
+                return _json({"ok": False, "code": "asset_not_found", "message": "unknown media asset"})
+            path = Path(asset.path).expanduser().resolve()
+            if not path.is_file():
+                return _json({"ok": False, "code": "missing_file", "message": f"source file is missing: {path}"})
+            if os.name == "nt":
+                subprocess.Popen(["explorer", "/select,", str(path)])
+            else:
+                from PySide6.QtCore import QUrl
+                from PySide6.QtGui import QDesktopServices
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent)))
+            return _json({"ok": True, "path": str(path)})
+        except Exception as exc:
+            return _json({"ok": False, "code": "reveal_failed", "message": str(exc)})
+
     def _emit_import(self) -> None:
         self.mediaImportChanged.emit(_json(dict(self._import_status)))
 
@@ -603,6 +715,10 @@ class TimelineHost(QObject):
         self._autosave_timer.stop()
         self._playback_timer.stop()
         self._import_poll_timer.stop()
+        self._thumbnail_poll_timer.stop()
+        if self._thumbnail_thread is not None and self._thumbnail_thread.is_alive():
+            self._thumbnail_queue.put(None)
+            self._thumbnail_thread.join(timeout=2.0)
         if self._session is not None:
             self._session.close()
             self._session = None

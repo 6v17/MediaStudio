@@ -25,6 +25,10 @@ interface TimelineHostProxy {
   chooseMediaFiles(callback: (json: string) => void): void;
   importFiles(raw: string, callback: (json: string) => void): void;
   getMediaImportStatus(callback: (json: string) => void): void;
+  thumbnailChanged: SignalLike;
+  getAssetThumbnail(raw: string, callback: (json: string) => void): void;
+  removeMediaAsset(raw: string, callback: (json: string) => void): void;
+  revealMediaAsset(raw: string, callback: (json: string) => void): void;
 }
 
 let activeHost: TimelineHostProxy | null = null;
@@ -80,6 +84,25 @@ export function chooseMediaFiles(): Promise<MediaImportStatus & { ok?: boolean; 
     host.chooseMediaFiles((raw) => { try { resolve(JSON.parse(raw)); } catch (error) { reject(error); } });
   });
 }
+export interface ThumbnailResponse { asset_id: string | null; status: "ready" | "pending" | "failed" | "missing_asset"; data_url?: string; cached?: boolean; error?: string }
+export function getAssetThumbnail(assetId: string): Promise<ThumbnailResponse> {
+  return new Promise((resolve, reject) => {
+    const host = activeHost; if (!host) { reject(new Error("Qt WebChannel host is not connected")); return; }
+    host.getAssetThumbnail(JSON.stringify({ asset_id: assetId }), (raw) => { try { resolve(JSON.parse(raw)); } catch (error) { reject(error); } });
+  });
+}
+export function removeMediaAsset(assetId: string, baseRevision: number): Promise<CommandResponse> {
+  return new Promise((resolve, reject) => {
+    const host = activeHost; if (!host) { reject(new Error("Qt WebChannel host is not connected")); return; }
+    host.removeMediaAsset(JSON.stringify({ asset_id: assetId, base_revision: baseRevision }), (raw) => { try { resolve(JSON.parse(raw)); } catch (error) { reject(error); } });
+  });
+}
+export function revealMediaAsset(assetId: string): Promise<{ ok: boolean; code?: string; message?: string; path?: string }> {
+  return new Promise((resolve, reject) => {
+    const host = activeHost; if (!host) { reject(new Error("Qt WebChannel host is not connected")); return; }
+    host.revealMediaAsset(JSON.stringify({ asset_id: assetId }), (raw) => { try { resolve(JSON.parse(raw)); } catch (error) { reject(error); } });
+  });
+}
 
 interface WebChannelInstance {
   objects: { mediastudio?: TimelineHostProxy };
@@ -98,6 +121,7 @@ export interface BridgeHandlers {
   onStatus(status: BridgeStatus, detail?: string): void;
   onPlayback?(raw: string): void;
   onMediaImport?(raw: string): void;
+  onThumbnail?(raw: string): void;
 }
 
 export function hasQtTransport(): boolean {
@@ -131,6 +155,9 @@ export function connectWebChannel(handlers: BridgeHandlers): () => void {
       });
       host.mediaImportChanged.connect((raw) => {
         if (active) handlers.onMediaImport?.(raw);
+      });
+      host.thumbnailChanged.connect((raw) => {
+        if (active) handlers.onThumbnail?.(raw);
       });
       handlers.onStatus("connected", "Qt WebChannel · authoritative project sync");
       host.getSnapshot((raw) => {

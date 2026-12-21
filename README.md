@@ -1,10 +1,10 @@
-# MediaStudio — Phase 1.7.2：桌面媒体导入、后台探测与反馈
+# MediaStudio — Phase 1.7.3：素材库面板、真实缩略图与引用保护
 
-> **桌面里能真的点 Import media 了。** React 按钮 → Qt 多选文件对话框 → `MediaStudio-Import` 后台线程 ffprobe/MLT 探测（GUI 不阻塞）→ `mediaImportChanged` 逐项反馈 imported/duplicate/rejected 原因 → 主线程权威事务把成功素材加入 `Project.media_assets`，revision/dirty/Undo/autosave/Save 全覆盖。真实 UI **9/9**、Python **88 passed**、Vitest21。素材库面板/拖拽/缩略图仍未做。
+> **导入的素材现在真正进素材库面板了。** 顶栏 `MEDIA n` 打开 React 抽屉：缩略图网格/列表双视图、真实 FFmpeg 320×180 缩略图后台生成与磁盘缓存复用、选中看时长/分辨率/fps/音频/引用次数。被任何 Clip 引用的素材禁止无保护移除（Python 仍强制拒绝）；未引用素材可从项目移除但不删磁盘、Undo 恢复，Save/重开同步。真实 UI **16/16**、Python **92 passed**、Vitest21。拖拽入轨仍未做。
 
 ![Phase 1.5 playing: real MLT preview and shared timeline playhead advancing](docs/evidence/phase15_playing.png)
 
-桌面导入契约：[docs/phase172-desktop-import.md](docs/phase172-desktop-import.md) · [真实 UI 报告](docs/evidence/phase172_report.json) · [反馈截图](docs/evidence/phase172_import_panel.png) · 探测底层：[docs/phase171-media-import.md](docs/phase171-media-import.md) · 基础剪辑：[docs/phase16-basic-edits.md](docs/phase16-basic-edits.md)
+素材库契约：[docs/phase173-media-library.md](docs/phase173-media-library.md) · [真实 UI 报告](docs/evidence/phase173_report.json) · [素材库截图](docs/evidence/phase173_library.png) · 导入：[docs/phase172-desktop-import.md](docs/phase172-desktop-import.md) · 探测：[docs/phase171-media-import.md](docs/phase171-media-import.md)
 
 ## 现在就能启动
 

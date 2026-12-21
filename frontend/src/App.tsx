@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useReducer, useState } from "react";
-import { chooseMediaFiles, connectWebChannel, hasQtTransport, sendClipEdit, sendDiscardRecovery, sendPlayback, sendRecoverAutosave, sendRedo, sendSaveProject, sendUndo, type BridgeStatus, type CommandResponse, type MediaImportStatus, type PlaybackStateInfo } from "./bridge";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { chooseMediaFiles, connectWebChannel, getAssetThumbnail, hasQtTransport, removeMediaAsset, revealMediaAsset, sendClipEdit, sendDiscardRecovery, sendPlayback, sendRecoverAutosave, sendRedo, sendSaveProject, sendUndo, type BridgeStatus, type CommandResponse, type MediaImportStatus, type PlaybackStateInfo, type ThumbnailResponse } from "./bridge";
+import { AssetLibrary } from "./AssetLibrary";
 import demoRaw from "./fixtures/demoSnapshot.json";
 import {
   deriveTimeline,
@@ -38,6 +39,13 @@ export function App() {
   const [pendingCommand, setPendingCommand] = useState<"edit" | "undo" | "redo" | "save" | "recovery" | "import" | null>(null);
   const [playback, setPlayback] = useState<PlaybackStateInfo>({ state: "paused", frame: 75, total_frames: 240, fps_num: 30, fps_den: 1, revision: 1 });
   const [importStatus, setImportStatus] = useState<MediaImportStatus | null>(null);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryView, setLibraryView] = useState<"grid" | "list">("grid");
+  const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
+  const [thumbnails, setThumbnails] = useState<Record<string, ThumbnailResponse>>({});
+  const [libraryError, setLibraryError] = useState("");
+  const [libraryBusy, setLibraryBusy] = useState(false);
+  const requestedThumbnails = useRef<Set<string>>(new Set());
 
   useEffect(() => connectWebChannel({
     onSnapshot(raw) {
@@ -69,7 +77,17 @@ export function App() {
       } catch { /* malformed playback payload is ignored */ }
     },
     onMediaImport(raw) {
-      try { setImportStatus(JSON.parse(raw) as MediaImportStatus); } catch { /* ignore malformed import status */ }
+      try {
+        const next = JSON.parse(raw) as MediaImportStatus;
+        setImportStatus(next);
+        if (next.state === "done" && (next.counts?.imported ?? 0) > 0) setLibraryOpen(true);
+      } catch { /* ignore malformed import status */ }
+    },
+    onThumbnail(raw) {
+      try {
+        const thumb = JSON.parse(raw) as ThumbnailResponse;
+        if (thumb.asset_id) setThumbnails((previous) => ({ ...previous, [thumb.asset_id as string]: thumb }));
+      } catch { /* ignore malformed thumbnail signal */ }
     },
   }), []);
 
@@ -83,6 +101,16 @@ export function App() {
 
   const localSnapshot = useMemo(() => editorSnapshot(editor), [editor]);
   const timeline = useMemo(() => deriveTimeline(localSnapshot), [localSnapshot]);
+  useEffect(() => {
+    if (!snapshot || !HAS_QT) return;
+    for (const asset of snapshot.project.media_assets) {
+      if (requestedThumbnails.current.has(asset.id)) continue;
+      requestedThumbnails.current.add(asset.id);
+      void getAssetThumbnail(asset.id).then((thumb) => {
+        if (thumb.status === "failed" || thumb.status === "ready") setThumbnails((previous) => ({ ...previous, [asset.id]: thumb }));
+      }).catch((error) => setThumbnails((previous) => ({ ...previous, [asset.id]: { asset_id: asset.id, status: "failed", error: String(error) } })));
+    }
+  }, [snapshot]);
 
   if (!snapshot || !timeline) {
     return (
@@ -182,6 +210,32 @@ export function App() {
     } catch (error) { setBridgeError(error instanceof Error ? error.message : String(error)); }
     finally { setPendingCommand(null); }
   };
+  const onRevealAsset = async (assetId: string) => {
+    setLibraryError("");
+    try {
+      const response = await revealMediaAsset(assetId);
+      if (!response.ok) setLibraryError(`${response.code ?? "reveal_failed"}: ${response.message ?? "could not reveal file"}`);
+    } catch (error) { setLibraryError(error instanceof Error ? error.message : String(error)); }
+  };
+  const onRemoveAsset = async (assetId: string) => {
+    if (!authoritative || !snapshot || libraryBusy) return;
+    setLibraryBusy(true); setLibraryError("");
+    try {
+      const response = await removeMediaAsset(assetId, snapshot.revision);
+      if (!response.ok) {
+        setLibraryError(`${response.code ?? "remove_failed"}: ${response.message ?? "could not remove asset"}`);
+        return;
+      }
+      if (response.snapshot) {
+        const auth = parseTimelineSnapshot(response.snapshot);
+        setSnapshot(auth); dispatchEditor({ type: "resetFromSnapshot", snapshot: auth, preserveSelection: true });
+        setSelectedAssetId(null);
+      }
+    } catch (error) { setLibraryError(error instanceof Error ? error.message : String(error)); }
+    finally { setLibraryBusy(false); }
+  };
+  const assetUsage: Record<string, number> = {};
+  for (const sequence of snapshot.project.sequences) for (const track of sequence.tracks) for (const clip of track.clips) assetUsage[clip.asset_id] = (assetUsage[clip.asset_id] ?? 0) + 1;
   const onSeekPlayback = (frame: number) => {
     dispatchEditor({ type: "setPlayhead", frame });
     if (!authoritative) return;
@@ -256,9 +310,14 @@ export function App() {
             </div>
           </div>
           <div className="phase-badge">
-            <span>PHASE 1.7.2 · MEDIA IMPORT</span>
+            <span>PHASE 1.7.3 · MEDIA LIBRARY</span>
             <b>{editor.dirty ? "LOCAL DRAG" : unsaved ? "UNSAVED CHANGES" : "SAVED TO DISK"}</b>
           </div>
+          {authoritative && (
+            <button type="button" className={`library-button ${libraryOpen ? "is-open" : ""}`} onClick={() => setLibraryOpen((open) => !open)} aria-label="Toggle media library" title="Show/hide media library">
+              MEDIA <span>{snapshot.project.media_assets.length}</span>
+            </button>
+          )}
           {authoritative && (
             <button type="button" className="import-button" disabled={pendingCommand !== null || importing} onClick={() => void onImportMedia()} aria-label="Import media files" title="Choose one or more video files to probe and import">
               {importing ? "IMPORTING…" : "＋ Import media"}
@@ -352,6 +411,23 @@ export function App() {
           onTogglePlayback={() => void onTogglePlayback()}
         />
       </main>
+
+      {authoritative && libraryOpen && (
+        <AssetLibrary
+          assets={snapshot.project.media_assets}
+          thumbnails={thumbnails}
+          usage={assetUsage}
+          selectedId={selectedAssetId}
+          view={libraryView}
+          busy={libraryBusy}
+          error={libraryError}
+          onSelect={(id) => { setSelectedAssetId(id); setLibraryError(""); }}
+          onView={setLibraryView}
+          onClose={() => setLibraryOpen(false)}
+          onReveal={(id) => void onRevealAsset(id)}
+          onRemove={(id) => void onRemoveAsset(id)}
+        />
+      )}
 
       {importStatus && importStatus.state !== "idle" && (
         <aside className={`import-panel import-${importStatus.state}`} data-testid="import-panel" aria-live="polite">

@@ -113,6 +113,60 @@ button { color: inherit; }
 .import-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .import-item-code { font-family: "Cascadia Code", Consolas, monospace; font-size: 8.5px; color: #819eba; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .import-item.pending { color: #87a2c0; }
+.library-button { height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid rgba(169, 150, 255, .42); background: rgba(79, 61, 152, .38); color: #e0d7ff; font-size: 9.5px; font-weight: 750; letter-spacing: .55px; cursor: pointer; white-space: nowrap; }
+.library-button span { color: #ffe0a6; margin-left: 3px; font-family: "Cascadia Code", Consolas, monospace; }
+.library-button.is-open { background: rgba(101, 76, 185, .6); border-color: rgba(190, 169, 255, .72); color: #fff; }
+.library-drawer { position: absolute; z-index: 18; top: 78px; right: 24px; bottom: 16px; width: 336px; display: flex; flex-direction: column; border-radius: 14px; border: 1px solid rgba(158, 145, 236, .4); background: linear-gradient(160deg, rgba(17, 32, 53, .985), rgba(11, 23, 39, .985)); box-shadow: 0 24px 55px rgba(0, 0, 0, .46), inset 0 1px 0 rgba(255,255,255,.04); color: #e9f2ff; overflow: hidden; backdrop-filter: blur(10px); }
+.library-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 10px; border-bottom: 1px solid rgba(137, 165, 204, .14); }
+.library-head h2 { margin: 4px 0 0; font-size: 18px; font-weight: 640; letter-spacing: -.2px; }
+.library-head h2 span { color: #b9aaff; font-family: "Cascadia Code", Consolas, monospace; font-size: 13px; margin-left: 4px; }
+.library-head-actions { display: flex; gap: 5px; }
+.view-toggle, .library-close { width: 27px; height: 27px; border-radius: 6px; border: 1px solid rgba(141, 171, 210, .23); background: rgba(36, 58, 87, .6); color: #a9c5e4; cursor: pointer; font-size: 13px; }
+.view-toggle.is-active { background: rgba(92, 76, 180, .56); border-color: rgba(181, 160, 255, .62); color: #fff; }
+.library-close { font-size: 17px; }
+.library-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 11px 11px 8px; }
+.library-empty { height: 190px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; color: #879fbd; text-align: center; font-size: 11px; line-height: 1.5; border: 1px dashed rgba(137, 166, 204, .23); border-radius: 10px; }
+.library-empty b { color: #c4d4eb; font-size: 13px; }
+.asset-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.asset-card { display: block; padding: 0; border-radius: 9px; overflow: hidden; text-align: left; border: 1px solid rgba(135, 165, 205, .17); background: rgba(25, 42, 65, .65); color: inherit; cursor: pointer; }
+.asset-card:hover, .asset-row:hover { border-color: rgba(157, 193, 240, .44); }
+.asset-card.is-selected, .asset-row.is-selected { border-color: #a99aff; box-shadow: 0 0 0 1px rgba(169, 154, 255, .55), 0 0 22px rgba(133, 113, 255, .17); }
+.asset-card-thumb { position: relative; width: 100%; aspect-ratio: 16/9; overflow: hidden; background: #0c1728; }
+.asset-card-thumb img, .asset-row-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.asset-thumb-placeholder { width: 100%; height: 100%; display: flex; flex-direction: column; gap: 2px; align-items: center; justify-content: center; color: #718dab; background: radial-gradient(circle at 40% 35%, #173048, #091422 78%); }
+.asset-thumb-placeholder span { font-size: 16px; color: #719ac6; }
+.asset-thumb-placeholder small { font-size: 8px; letter-spacing: .2px; }
+.asset-duration { position: absolute; right: 5px; bottom: 5px; padding: 2px 4px; border-radius: 3px; font-family: "Cascadia Code", Consolas, monospace; font-size: 8px; background: rgba(3, 9, 17, .78); color: #e1eeff; }
+.asset-audio-badge { position: absolute; left: 5px; bottom: 5px; padding: 2px 4px; border-radius: 3px; font-size: 7px; font-weight: 750; letter-spacing: .6px; color: #ffe0af; background: rgba(59, 39, 16, .8); }
+.asset-card-info { display: block; padding: 7px 8px 8px; }
+.asset-card-info strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; }
+.asset-card-info small { display: block; margin-top: 3px; color: #7f99b8; font-size: 8.5px; white-space: nowrap; }
+.asset-list { display: flex; flex-direction: column; gap: 6px; }
+.asset-row { width: 100%; display: flex; align-items: center; gap: 8px; padding: 5px; border-radius: 8px; border: 1px solid rgba(135, 165, 205, .16); background: rgba(24, 41, 62, .63); color: inherit; text-align: left; cursor: pointer; }
+.asset-row-thumb { width: 76px; aspect-ratio: 16/9; flex: 0 0 auto; overflow: hidden; border-radius: 5px; background: #0c1728; }
+.asset-row-info { min-width: 0; flex: 1; }
+.asset-row-info strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; font-weight: 600; }
+.asset-row-info small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #7f99b8; font-size: 8.5px; margin-top: 3px; }
+.asset-use-dot { min-width: 21px; height: 21px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; background: rgba(45, 67, 92, .72); color: #819ab7; font-family: "Cascadia Code", Consolas, monospace; font-size: 9px; }
+.asset-use-dot.is-used { color: #ffdcab; background: rgba(131, 83, 36, .52); }
+.asset-detail { flex: 0 0 auto; padding: 11px 14px 12px; border-top: 1px solid rgba(142, 171, 212, .16); background: rgba(8, 19, 33, .76); }
+.asset-detail-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.asset-detail-title strong { font-size: 13px; font-weight: 640; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.asset-use-badge { padding: 3px 6px; border-radius: 4px; font-size: 7.5px; font-weight: 750; letter-spacing: .65px; background: rgba(48, 103, 80, .45); color: #9ce9c3; white-space: nowrap; }
+.asset-use-badge.is-used { background: rgba(141, 87, 39, .5); color: #ffd3a1; }
+.asset-detail-path { font-family: "Cascadia Code", Consolas, monospace; color: #718ca9; font-size: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; direction: ltr; text-align: left; }
+.asset-detail-grid { display: grid; grid-template-columns: 1fr 1.15fr .7fr; gap: 6px; margin-top: 9px; }
+.asset-detail-grid div { min-width: 0; padding: 6px 7px; border-radius: 6px; background: rgba(36, 58, 86, .38); }
+.asset-detail-grid span { display: block; color: #7690ae; font-size: 7px; font-weight: 750; letter-spacing: .8px; }
+.asset-detail-grid b { display: block; margin-top: 3px; font-size: 11px; font-weight: 620; color: #dbeaff; white-space: nowrap; }
+.asset-detail-grid small { display: block; margin-top: 2px; font-size: 8px; color: #7892af; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.asset-protection-note { margin-top: 8px; padding: 6px 7px; border-radius: 5px; font-size: 9.5px; line-height: 1.4; color: #ffd0a1; background: rgba(113, 66, 28, .33); }
+.asset-protection-note.ok { color: #9edfbf; background: rgba(32, 84, 66, .3); }
+.asset-error { margin-top: 6px; padding: 5px 7px; border-radius: 5px; color: #ffc4cb; background: rgba(123, 37, 53, .45); font-size: 9.5px; line-height: 1.4; }
+.asset-detail-actions { display: flex; gap: 7px; margin-top: 9px; }
+.asset-detail-actions button { flex: 1; height: 29px; border-radius: 6px; border: 1px solid rgba(126, 171, 222, .34); background: rgba(41, 78, 119, .58); color: #cfe4fc; font-size: 10px; font-weight: 620; cursor: pointer; }
+.asset-detail-actions button.danger { border-color: rgba(245, 141, 145, .35); background: rgba(112, 47, 61, .5); color: #ffd0d5; }
+.asset-detail-actions button:disabled { opacity: .42; cursor: default; }
 .save-button.is-dirty { border-color: rgba(255, 165, 110, .58); background: rgba(157, 75, 36, .48); color: #ffe0b4; box-shadow: 0 0 16px rgba(255, 137, 76, .16); }
 .save-button.is-error { border-color: rgba(255, 112, 130, .65); background: rgba(130, 39, 55, .55); color: #ffd3d9; }
 .save-button:disabled { opacity: .55; cursor: default; }

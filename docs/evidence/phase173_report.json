@@ -1,0 +1,71 @@
+{
+  "schema": "mediastudio.phase173.evidence.v1",
+  "checks": [
+    {
+      "name": "MEDIA button opens canonical library with all 4 assets in thumbnail grid",
+      "ok": true
+    },
+    {
+      "name": "all four 320×180 real thumbnails arrive asynchronously",
+      "ok": true
+    },
+    {
+      "name": "thumbnail cache exists on disk with JPEG files",
+      "ok": true
+    },
+    {
+      "name": "selecting shows metadata and protects referenced asset",
+      "ok": true
+    },
+    {
+      "name": "List view renders 4 rows",
+      "ok": true
+    },
+    {
+      "name": "native library screenshot with real thumbnails and selected info saved",
+      "ok": true
+    },
+    {
+      "name": "Reveal file invokes OS explorer /select for real source path",
+      "ok": true
+    },
+    {
+      "name": "unused asset has enabled removal and disk-safe explanation",
+      "ok": true
+    },
+    {
+      "name": "Remove changes only library: asset gone, Clip count still5, source file still on disk",
+      "ok": true
+    },
+    {
+      "name": "snapshot-driven UI marks removal unsaved with history Undo1",
+      "ok": true
+    },
+    {
+      "name": "removal did not touch main file before Save",
+      "ok": true
+    },
+    {
+      "name": "Undo synchronizes library list back to 4 assets from authoritative snapshot",
+      "ok": true
+    },
+    {
+      "name": "Redo reapplies removal in UI and authority",
+      "ok": true
+    },
+    {
+      "name": "source remains untouched after committed removal",
+      "ok": true
+    },
+    {
+      "name": "Save writes 3-asset canonical library and disk source survives",
+      "ok": true
+    },
+    {
+      "name": "reopened project reuses cached thumbnail immediately",
+      "ok": true
+    }
+  ],
+  "screenshot": "docs/evidence/phase173_library.png",
+  "description": "real Qt WebEngine + real FFmpeg thumbnails; Reveal Popen monkeypatched only to capture explorer args; no drag-drop yet"
+}
