@@ -1,10 +1,8 @@
-# MediaStudio — Phase 1.8.2 · Step 5：fast PNG 编码 vs raw RGBA→Canvas 重复实验
+# MediaStudio — Phase 1.8.3-A · 批次一：正式 PreviewWorker / SessionCoordinator
 
-> **确认PNG编码是主要可优化成本。** 保留实验QThread+Scheduler/真实窗口，两个单变量模式各重复两轮300s：fast zlib PNG仍走data URL，编码**17.05→3.86ms**，两轮均显示9000/9000、约**30.00fps**，请求→React显示p95约**83.4→38.9ms**；raw RGBA直写Canvas两轮显示8992/8997、约**29.98fps**，平均延迟约**24.0ms**，但有8/3个旧帧因HTTP异步晚到被React门丢弃（未倒灌）。GUI心跳两方案p95仍≈20.7ms；fast PNG文件约大69%、RSS峰值上升，raw原始帧921,600B且峰值内存更高。**仅实验证据，未合入正式播放，未动音频1.8.3。** 详见 [phase182-step5-encoding.md](docs/phase182-step5-encoding.md) · [两轮证据](docs/evidence/phase182_encoding_repeats.json) · [raw实验截图](docs/evidence/phase182_step5_raw_rgba.png)。
+> **开始把实验收敛为正式能力。** Phase1.8.3-A批次一新增正式 `mediastudio.preview` 基础模块（不import实验）：QThread Worker独占MLT Session，current+candidate双缓冲，主线程Coordinator管理operation/generation/revision/epoch；候选验证成功回调提交、提交后Worker激活并关闭旧Session，验证/回调失败只关候选、旧current继续可用；提交/关闭闸门防止旧代际帧倒灌。12项真实QThread/MLT测试通过；真实宿主Working Set样例基线61.5→两Session观测峰值124.7MB，8 Session创建/8同线程关闭/live0/max2、无线程违规。**仍是A阶段基础模块，尚未接TimelineHost/React/正式窗口；Qt PNG，未接fast PNG/raw，未改音频/模型。** 详见 [phase183-batch1-foundation.md](docs/phase183-batch1-foundation.md) · [真实资源数据](docs/evidence/phase183_batch1_resources.json)。
 
-![Phase 1.8.2 Step 5 raw RGBA experiment: loopback HTTP RGBA bytes written directly into Canvas ImageData](docs/evidence/phase182_step5_raw_rgba.png)
-
-Phase 1.8.2 Step 5 编码/交付实验：[docs/phase182-step5-encoding.md](docs/phase182-step5-encoding.md) · [两轮汇总](docs/evidence/phase182_encoding_repeats.json) · [fast PNG分项](docs/evidence/phase182_step5_png_fast_data_url.json) · [raw RGBA分项](docs/evidence/phase182_step5_raw_rgba.json) · Step4传输/成本：[docs/phase182-step4-transport.md](docs/phase182-step4-transport.md)
+Phase 1.8.3-A 批次一：[正式基础模块文档](docs/phase183-batch1-foundation.md) · [Worker](src/mediastudio/preview/worker.py) · [Coordinator](src/mediastudio/preview/coordinator.py) · [独立测试](tests/test_preview_worker_foundation.py) · [真实资源数据](docs/evidence/phase183_batch1_resources.json) · Phase1.8.2 Step5历史实验：[docs/phase182-step5-encoding.md](docs/phase182-step5-encoding.md)
 
 ## 现在就能启动
 

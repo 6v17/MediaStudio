@@ -1,0 +1,485 @@
+{
+  "schema": "mediastudio.phase183.batch1-resources.v1",
+  "status": "complete",
+  "scope": "Formal mediastudio.preview worker/coordinator only; real QThread and real MLT Sessions, Qt PNG path; not TimelineHost/React and not experiment modules.",
+  "platform": "Windows host Python process Working Set via K32GetProcessMemoryInfo; includes all host threads/libraries but not separate OS processes.",
+  "baseline_initial_session_working_set_mb": 61.54,
+  "two_session_validated_working_set_samples_mb": [
+    {
+      "transaction_revision": 2,
+      "working_set_mb": 90.17,
+      "note": "inside validated commit handler, before activation/old close"
+    },
+    {
+      "transaction_revision": 3,
+      "working_set_mb": 121.42,
+      "note": "inside validated commit handler, before activation/old close"
+    },
+    {
+      "transaction_revision": 4,
+      "working_set_mb": 123.04,
+      "note": "inside validated commit handler, before activation/old close"
+    },
+    {
+      "transaction_revision": 5,
+      "working_set_mb": 123.07,
+      "note": "inside validated commit handler, before activation/old close"
+    },
+    {
+      "transaction_revision": 6,
+      "working_set_mb": 124.71,
+      "note": "inside validated commit handler, before activation/old close"
+    }
+  ],
+  "max_working_set_during_validated_two_sessions_mb": 124.71,
+  "all_samples_working_set_mb": {
+    "min": 38.04,
+    "max": 123.98
+  },
+  "phase_samples": [
+    {
+      "phase": "startup_initial_session",
+      "working_set_mb": 38.04
+    },
+    {
+      "phase": "startup_initial_session",
+      "working_set_mb": 40.23
+    },
+    {
+      "phase": "startup_initial_session",
+      "working_set_mb": 41.36
+    },
+    {
+      "phase": "startup_initial_session",
+      "working_set_mb": 47.08
+    },
+    {
+      "phase": "startup_initial_session",
+      "working_set_mb": 53.32
+    },
+    {
+      "phase": "startup_initial_session",
+      "working_set_mb": 60.25
+    },
+    {
+      "phase": "startup_initial_session",
+      "working_set_mb": 60.88
+    },
+    {
+      "phase": "startup_initial_session",
+      "working_set_mb": 62.16
+    },
+    {
+      "phase": "startup_initial_session",
+      "working_set_mb": 61.35
+    },
+    {
+      "phase": "idle_after_startup",
+      "working_set_mb": 61.54
+    },
+    {
+      "phase": "success_1_commit",
+      "working_set_mb": 61.56
+    },
+    {
+      "phase": "success_1_commit",
+      "working_set_mb": 61.89
+    },
+    {
+      "phase": "success_1_commit",
+      "working_set_mb": 63.86
+    },
+    {
+      "phase": "success_1_commit",
+      "working_set_mb": 62.49
+    },
+    {
+      "phase": "success_1_commit",
+      "working_set_mb": 64.39
+    },
+    {
+      "phase": "success_1_commit",
+      "working_set_mb": 73.38
+    },
+    {
+      "phase": "success_1_commit",
+      "working_set_mb": 76.98
+    },
+    {
+      "phase": "success_1_commit",
+      "working_set_mb": 91.94
+    },
+    {
+      "phase": "success_1_commit",
+      "working_set_mb": 90.18
+    },
+    {
+      "phase": "success_1_activation_idle",
+      "working_set_mb": 90.18
+    },
+    {
+      "phase": "success_2_commit",
+      "working_set_mb": 90.19
+    },
+    {
+      "phase": "success_2_commit",
+      "working_set_mb": 92.13
+    },
+    {
+      "phase": "success_2_commit",
+      "working_set_mb": 92.3
+    },
+    {
+      "phase": "success_2_commit",
+      "working_set_mb": 94.78
+    },
+    {
+      "phase": "success_2_commit",
+      "working_set_mb": 101.86
+    },
+    {
+      "phase": "success_2_commit",
+      "working_set_mb": 109.41
+    },
+    {
+      "phase": "success_2_commit",
+      "working_set_mb": 121.38
+    },
+    {
+      "phase": "success_2_activation_idle",
+      "working_set_mb": 121.38
+    },
+    {
+      "phase": "success_2_activation_idle",
+      "working_set_mb": 101.01
+    },
+    {
+      "phase": "success_2_activation_idle",
+      "working_set_mb": 98.04
+    },
+    {
+      "phase": "success_3_commit",
+      "working_set_mb": 98.08
+    },
+    {
+      "phase": "success_3_commit",
+      "working_set_mb": 99.96
+    },
+    {
+      "phase": "success_3_commit",
+      "working_set_mb": 98.78
+    },
+    {
+      "phase": "success_3_commit",
+      "working_set_mb": 101.25
+    },
+    {
+      "phase": "success_3_commit",
+      "working_set_mb": 108.58
+    },
+    {
+      "phase": "success_3_commit",
+      "working_set_mb": 119.66
+    },
+    {
+      "phase": "success_3_commit",
+      "working_set_mb": 116.78
+    },
+    {
+      "phase": "success_3_activation_idle",
+      "working_set_mb": 116.76
+    },
+    {
+      "phase": "success_3_activation_idle",
+      "working_set_mb": 95.93
+    },
+    {
+      "phase": "success_3_activation_idle",
+      "working_set_mb": 95.93
+    },
+    {
+      "phase": "success_4_commit",
+      "working_set_mb": 95.96
+    },
+    {
+      "phase": "success_4_commit",
+      "working_set_mb": 97.75
+    },
+    {
+      "phase": "success_4_commit",
+      "working_set_mb": 95.81
+    },
+    {
+      "phase": "success_4_commit",
+      "working_set_mb": 97.65
+    },
+    {
+      "phase": "success_4_commit",
+      "working_set_mb": 104.6
+    },
+    {
+      "phase": "success_4_commit",
+      "working_set_mb": 112.59
+    },
+    {
+      "phase": "success_4_commit",
+      "working_set_mb": 121.67
+    },
+    {
+      "phase": "success_4_commit",
+      "working_set_mb": 113.62
+    },
+    {
+      "phase": "success_4_activation_idle",
+      "working_set_mb": 113.61
+    },
+    {
+      "phase": "success_4_activation_idle",
+      "working_set_mb": 99.43
+    },
+    {
+      "phase": "success_4_activation_idle",
+      "working_set_mb": 99.43
+    },
+    {
+      "phase": "success_5_commit",
+      "working_set_mb": 99.52
+    },
+    {
+      "phase": "success_5_commit",
+      "working_set_mb": 101.46
+    },
+    {
+      "phase": "success_5_commit",
+      "working_set_mb": 100.85
+    },
+    {
+      "phase": "success_5_commit",
+      "working_set_mb": 101.41
+    },
+    {
+      "phase": "success_5_commit",
+      "working_set_mb": 107.41
+    },
+    {
+      "phase": "success_5_commit",
+      "working_set_mb": 113.58
+    },
+    {
+      "phase": "success_5_commit",
+      "working_set_mb": 123.98
+    },
+    {
+      "phase": "success_5_commit",
+      "working_set_mb": 114.62
+    },
+    {
+      "phase": "success_5_activation_idle",
+      "working_set_mb": 114.62
+    },
+    {
+      "phase": "success_5_activation_idle",
+      "working_set_mb": 97.09
+    },
+    {
+      "phase": "success_5_activation_idle",
+      "working_set_mb": 97.09
+    },
+    {
+      "phase": "after_5_successes_idle",
+      "working_set_mb": 99.84
+    },
+    {
+      "phase": "candidate_render_rejected",
+      "working_set_mb": 99.86
+    },
+    {
+      "phase": "candidate_render_rejected",
+      "working_set_mb": 101.84
+    },
+    {
+      "phase": "candidate_render_rejected",
+      "working_set_mb": 100.82
+    },
+    {
+      "phase": "candidate_render_rejected",
+      "working_set_mb": 101.02
+    },
+    {
+      "phase": "after_rejected_candidate_released",
+      "working_set_mb": 101.02
+    },
+    {
+      "phase": "commit_callback_rejected",
+      "working_set_mb": 101.02
+    },
+    {
+      "phase": "commit_callback_rejected",
+      "working_set_mb": 101.48
+    },
+    {
+      "phase": "commit_callback_rejected",
+      "working_set_mb": 100.94
+    },
+    {
+      "phase": "commit_callback_rejected",
+      "working_set_mb": 104.14
+    },
+    {
+      "phase": "commit_callback_rejected",
+      "working_set_mb": 111.82
+    },
+    {
+      "phase": "commit_callback_rejected",
+      "working_set_mb": 121.31
+    },
+    {
+      "phase": "commit_callback_rejected",
+      "working_set_mb": 122.88
+    },
+    {
+      "phase": "commit_callback_rejected",
+      "working_set_mb": 100.55
+    },
+    {
+      "phase": "commit_callback_rejected",
+      "working_set_mb": 100.55
+    },
+    {
+      "phase": "after_host_commit_callback_failed_candidate_released",
+      "working_set_mb": 100.55
+    }
+  ],
+  "phase_summary": [
+    {
+      "step": "success_1",
+      "status": "committed",
+      "activation": {
+        "sessions_created": 2,
+        "sessions_closed": 1,
+        "live_sessions": 1,
+        "max_live_sessions": 2,
+        "old_session_closed": true,
+        "old_close_ms": 6.2125
+      },
+      "rss_after_idle_mb": 90.18
+    },
+    {
+      "step": "success_2",
+      "status": "committed",
+      "activation": {
+        "sessions_created": 3,
+        "sessions_closed": 2,
+        "live_sessions": 1,
+        "max_live_sessions": 2,
+        "old_session_closed": true,
+        "old_close_ms": 15.7964
+      },
+      "rss_after_idle_mb": 98.08
+    },
+    {
+      "step": "success_3",
+      "status": "committed",
+      "activation": {
+        "sessions_created": 4,
+        "sessions_closed": 3,
+        "live_sessions": 1,
+        "max_live_sessions": 2,
+        "old_session_closed": true,
+        "old_close_ms": 18.3691
+      },
+      "rss_after_idle_mb": 95.94
+    },
+    {
+      "step": "success_4",
+      "status": "committed",
+      "activation": {
+        "sessions_created": 5,
+        "sessions_closed": 4,
+        "live_sessions": 1,
+        "max_live_sessions": 2,
+        "old_session_closed": true,
+        "old_close_ms": 21.3888
+      },
+      "rss_after_idle_mb": 99.52
+    },
+    {
+      "step": "success_5",
+      "status": "committed",
+      "activation": {
+        "sessions_created": 6,
+        "sessions_closed": 5,
+        "live_sessions": 1,
+        "max_live_sessions": 2,
+        "old_session_closed": true,
+        "old_close_ms": 20.5414
+      },
+      "rss_after_idle_mb": 99.84
+    },
+    {
+      "step": "render_validation_rejected",
+      "status": "rejected",
+      "worker_after_reject": {
+        "sessions_created": 7,
+        "sessions_closed": 6,
+        "live_sessions": 1,
+        "max_live_sessions": 2,
+        "candidate_closed": true
+      },
+      "rss_after_idle_mb": 101.02
+    }
+  ],
+  "after_5_successes_idle_mb": 99.84,
+  "after_rejected_candidate_idle_mb": 101.02,
+  "after_commit_callback_failure_idle_mb": 100.55,
+  "worker_closed_info": {
+    "stage": "shutdown",
+    "closed": true,
+    "close_thread_id": 32248,
+    "same_thread_as_create": true,
+    "close_log": [
+      {
+        "step": "current",
+        "present": true,
+        "role": "candidate",
+        "generation": 6,
+        "reason": "shutdown",
+        "already_closed": false,
+        "closed": true,
+        "close_ms": 17.6456,
+        "caller_thread_id": 32248,
+        "error": null
+      }
+    ],
+    "all_sessions_closed": true,
+    "all_created_sessions_closed": true,
+    "sessions_created": 8,
+    "sessions_closed": 8,
+    "live_sessions": 0,
+    "max_live_sessions": 2,
+    "candidates_validated": 6,
+    "candidates_rejected": 1,
+    "activations": 5,
+    "rollbacks": 1,
+    "close_errors": 0,
+    "thread_violations": 0,
+    "owner_thread_id": 32248,
+    "caller_thread_id": 32248,
+    "current_generation": null,
+    "candidate_present": false,
+    "thread_finished": true,
+    "thread_running_after_wait": false,
+    "main_thread_id": 22068,
+    "started": true
+  },
+  "assertions": {
+    "sessions_created": 8,
+    "sessions_closed": 8,
+    "live_sessions": 0,
+    "max_live_sessions": 2,
+    "all_created_sessions_closed": true,
+    "thread_finished": true,
+    "same_thread_as_create": true
+  },
+  "interpretation": "Working Set may not return to baseline after native allocator caching; this report pairs observed RSS with exact Session create/close counters. Session objects are released in the worker thread; true peak of native allocations between 10ms samples may be higher than sampled Working Set."
+}
