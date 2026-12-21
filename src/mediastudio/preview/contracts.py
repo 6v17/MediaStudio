@@ -64,3 +64,5 @@ class ValidatedCandidate:
     worker_thread_id: int
     validation_render_ms: float
     validation_total_ms: float
+    preview_failed: bool = False
+    preview_error: str | None = None

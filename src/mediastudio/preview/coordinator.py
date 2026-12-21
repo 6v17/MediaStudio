@@ -60,7 +60,9 @@ class PreviewSessionCoordinator(QObject):
         self._validation_frame: int | None = None
         self._commit_handler: Callable[[ValidatedCandidate], None] | None = None
         self._rollback_terminal: dict[str, Any] | None = None
+        self._active_allow_preview_failure = False
         self._activation_pending: int | None = None
+        self._has_active_session = False
         self._closed_info: dict[str, Any] | None = None
         self._counters = {"transactions_proposed": 0, "transactions_committed": 0, "transactions_rejected": 0, "transactions_cancelled": 0, "frames_requested": 0, "frames_accepted": 0, "frames_failed": 0, "frames_discarded": 0}
         self._worker = PreviewWorker(project, base_dir=base_dir, sequence_id=self._sequence_id, preview_width=preview_width, revision=revision, generation=generation, layout=layout, parent=self)
@@ -106,6 +108,10 @@ class PreviewSessionCoordinator(QObject):
         return self._activation_pending
 
     @property
+    def has_active_session(self) -> bool:
+        return self._has_active_session
+
+    @property
     def worker(self) -> PreviewWorker:
         return self._worker
 
@@ -129,15 +135,17 @@ class PreviewSessionCoordinator(QObject):
         self._validation_frame = None
         self._commit_handler = None
         self._rollback_terminal = None
+        self._active_allow_preview_failure = False
 
     def _on_worker_ready(self, info: dict[str, Any]) -> None:
         if not self._connection_open or self._closed:
             return
         self._worker_info = dict(info)
         self._worker_available = True
+        self._has_active_session = bool(info.get("has_session", False))
         self.ready.emit(dict(info))
 
-    def propose_transaction(self, candidate_snapshot_json: str, *, base_revision: int, sequence_id: str | None = None, validation_frame: int = 0, commit_handler: Callable[[ValidatedCandidate], None]) -> dict[str, Any]:
+    def propose_transaction(self, candidate_snapshot_json: str, *, base_revision: int, sequence_id: str | None = None, validation_frame: int = 0, commit_handler: Callable[[ValidatedCandidate], None], allow_preview_failure: bool = False) -> dict[str, Any]:
         """Accept at most one structural transaction. No authority is changed here."""
         self._check_main()
         if self._closed or self._state == TransactionState.CLOSING:
@@ -165,6 +173,7 @@ class PreviewSessionCoordinator(QObject):
         self._validation_frame = validation_frame
         self._commit_handler = commit_handler
         self._rollback_terminal = None
+        self._active_allow_preview_failure = bool(allow_preview_failure)
         self._counters["transactions_proposed"] += 1
         self._emit_state(TransactionState.PENDING)
         self._worker.begin_transaction({
@@ -210,12 +219,14 @@ class PreviewSessionCoordinator(QObject):
         self._activation_pending = descriptor.operation_id
         self._epoch += 1  # old-generation/old-epoch in-flight preview results are now stale
         self._counters["transactions_committed"] += 1
+        self._has_active_session = True
         self._emit_state(TransactionState.COMMITTED)
         common = {
             "ok": True, "status": "committed", "operation_id": descriptor.operation_id,
             "revision": self._revision, "generation": self._generation, "sequence_id": self._sequence_id,
             "activation_pending": True, "worker_thread_id": descriptor.worker_thread_id,
             "validation_render_ms": descriptor.validation_render_ms, "validation_total_ms": descriptor.validation_total_ms,
+            "preview_failed": False,
         }
         self.transactionCommitted.emit(dict(common))
         self.transactionFinished.emit(dict(common))
@@ -242,6 +253,42 @@ class PreviewSessionCoordinator(QObject):
         if self._rollback_terminal is not None:
             return  # cancellation waits for queued discard acknowledgement
         code = "preview_failed" if payload.get("code") == "preview_validation_failed" else str(payload.get("code") or "preview_failed")
+        if self._active_allow_preview_failure and code == "preview_failed":
+            # Explicit repair-policy exception (Relink): commit the authoritative
+            # candidate even though preview validation failed, then drop the old
+            # preview Session in the worker and enter an explicit no-session context.
+            message = str(payload.get("message") or "preview validation failed")
+            descriptor = ValidatedCandidate(
+                operation_id=int(self._active_op), base_revision=int(self._active_base_revision),
+                candidate_revision=int(self._candidate_revision), generation=int(self._candidate_generation),
+                sequence_id=self._sequence_id, validation_frame=int(self._validation_frame),
+                worker_thread_id=int(payload.get("caller_thread_id", 0)), validation_render_ms=0.0,
+                validation_total_ms=float(payload.get("elapsed_ms", 0.0)), preview_failed=True, preview_error=message,
+            )
+            handler = self._commit_handler
+            try:
+                assert handler is not None
+                handler(descriptor)
+            except Exception as exc:
+                result = {"ok": False, "status": "rejected", "operation_id": self._active_op, "code": "commit_failed", "message": f"{type(exc).__name__}: {exc}", "stage": "host_commit", "revision": self._revision, "generation": self._generation, "activation_pending": False, "worker_detail": dict(payload)}
+                self._counters["transactions_rejected"] += 1
+                self._emit_state(TransactionState.REJECTED); self.transactionFinished.emit(result)
+                self._clear_active(); self._set_idle_if_open()
+                return
+            self._commit_handler = None
+            self._revision = descriptor.candidate_revision
+            self._generation = descriptor.generation
+            self._sequence_id = descriptor.sequence_id
+            self._activation_pending = descriptor.operation_id
+            self._epoch += 1
+            self._counters["transactions_committed"] += 1
+            self._has_active_session = False
+            self._emit_state(TransactionState.COMMITTED)
+            common = {"ok": True, "status": "committed", "operation_id": descriptor.operation_id, "revision": self._revision, "generation": self._generation, "sequence_id": self._sequence_id, "activation_pending": True, "preview_failed": True, "preview_error": message, "worker_thread_id": descriptor.worker_thread_id}
+            self.transactionCommitted.emit(dict(common)); self.transactionFinished.emit(dict(common))
+            self._clear_active()
+            self._worker.deactivate_current({"operation_id": descriptor.operation_id, "generation": descriptor.generation, "revision": descriptor.candidate_revision, "sequence_id": descriptor.sequence_id})
+            return
         result = {
             "ok": False, "status": "rejected", "operation_id": self._active_op, "code": code,
             "message": payload.get("message") or "preview validation failed", "stage": payload.get("stage"),
@@ -278,9 +325,56 @@ class PreviewSessionCoordinator(QObject):
         if not self._connection_open or self._closed or payload.get("operation_id") != self._activation_pending:
             return
         self._activation_pending = None
+        self._has_active_session = bool(payload.get("has_session", False))
         self.sessionActivated.emit(dict(payload))
         if self._state == TransactionState.COMMITTED:
             self._set_idle_if_open()
+
+    def commit_without_preview(self, *, commit_handler: Callable[[ValidatedCandidate], None], sequence_id: str | None = None, preview_error: str | None = None) -> dict[str, Any]:
+        """Atomically commit an empty/preview-disabled context without compiling a Session.
+
+        Used only for existing semantics where there is no renderable preview
+        (zero-frame sequence or render_preview=False/worker unavailable). It still
+        owns an operation/generation and closes any old current Session in Worker.
+        """
+        self._check_main()
+        if self._closed or self._state == TransactionState.CLOSING:
+            return {"ok": False, "code": "closing", "revision": self._revision, "generation": self._generation}
+        if self._state not in (TransactionState.IDLE, TransactionState.WORKER_ERROR) or self._active_op is not None or self._activation_pending is not None:
+            return {"ok": False, "code": "transaction_busy", "revision": self._revision, "generation": self._generation}
+        if not callable(commit_handler):
+            return {"ok": False, "code": "invalid_command", "message": "commit_handler is required"}
+        self._next_operation += 1
+        operation_id = self._next_operation
+        self._generation_serial += 1
+        candidate_generation = self._generation_serial
+        candidate_revision = self._revision + 1
+        descriptor = ValidatedCandidate(
+            operation_id=operation_id, base_revision=self._revision, candidate_revision=candidate_revision,
+            generation=candidate_generation, sequence_id=sequence_id or self._sequence_id,
+            validation_frame=0, worker_thread_id=0, validation_render_ms=0.0, validation_total_ms=0.0,
+            preview_failed=preview_error is not None, preview_error=preview_error,
+        )
+        try:
+            commit_handler(descriptor)
+        except Exception as exc:
+            result = {"ok": False, "status": "rejected", "operation_id": operation_id, "code": "commit_failed", "message": f"{type(exc).__name__}: {exc}", "stage": "host_commit", "revision": self._revision, "generation": self._generation, "activation_pending": False}
+            self._counters["transactions_rejected"] += 1
+            self._emit_state(TransactionState.REJECTED); self.transactionFinished.emit(result); self._set_idle_if_open()
+            return {"ok": False, **result}
+        self._revision = candidate_revision; self._generation = candidate_generation; self._sequence_id = descriptor.sequence_id
+        self._epoch += 1; self._counters["transactions_committed"] += 1
+        common = {"ok": True, "status": "committed", "operation_id": operation_id, "revision": self._revision, "generation": self._generation, "sequence_id": self._sequence_id, "activation_pending": self._worker_available, "preview_failed": preview_error is not None, "preview_error": preview_error, "worker_thread_id": 0}
+        if self._worker_available:
+            self._activation_pending = operation_id
+            self._has_active_session = False
+            self._emit_state(TransactionState.COMMITTED); self.transactionCommitted.emit(dict(common)); self.transactionFinished.emit(dict(common))
+            self._worker.deactivate_current({"operation_id": operation_id, "generation": candidate_generation, "revision": candidate_revision, "sequence_id": descriptor.sequence_id})
+        else:
+            self._has_active_session = False
+            common["activation_pending"] = False
+            self._emit_state(TransactionState.COMMITTED); self.transactionCommitted.emit(dict(common)); self.transactionFinished.emit(dict(common)); self._set_idle_if_open()
+        return {"ok": True, "accepted": True, "pending": False, "operation_id": operation_id, "status": "pending_activation" if self._activation_pending is not None else "committed", "base_revision": candidate_revision - 1, "candidate_revision": candidate_revision, **{k: common[k] for k in ("revision", "generation")}}
 
     def advance_epoch(self, reason: str = "navigation") -> int:
         self._check_main()
@@ -288,6 +382,19 @@ class PreviewSessionCoordinator(QObject):
             return self._epoch
         self._epoch += 1
         return self._epoch
+
+    def revise_active(self, new_revision: int) -> bool:
+        """Mirror legacy Host navigation-only revision increment, without compiling."""
+        self._check_main()
+        if self._closed or self._state != TransactionState.IDLE or self._active_op is not None or self._activation_pending is not None:
+            return False
+        if isinstance(new_revision, bool) or not isinstance(new_revision, int) or new_revision <= self._revision:
+            return False
+        self._revision = new_revision
+        self._epoch += 1
+        if self._has_active_session and self._worker_available:
+            self._worker.update_active_revision(self._generation, new_revision)
+        return True
 
     def request_frame(self, frame: int, *, epoch: int | None = None) -> dict[str, Any]:
         self._check_main()
@@ -355,6 +462,7 @@ class PreviewSessionCoordinator(QObject):
         if not self._connection_open or self._closed:
             return
         self._worker_available = False
+        self._has_active_session = False
         self._error = dict(payload)
         uncommitted_op = self._active_op
         # A committed transaction stays committed. Only an uncommitted candidate is terminated here.
@@ -375,6 +483,7 @@ class PreviewSessionCoordinator(QObject):
             "sequence_id": self._sequence_id, "epoch": self._epoch, "worker_available": self.worker_available,
             "worker_info": dict(self._worker_info or {}), "error": self._error,
             "active_operation_id": self._active_op, "activation_pending": self._activation_pending,
+            "has_active_session": self._has_active_session,
             "counters": dict(self._counters), "jobs_in_flight": len(self._jobs),
         }
 

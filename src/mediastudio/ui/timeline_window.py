@@ -45,6 +45,7 @@ from ..core.project_lifecycle import ProjectLifecycleError, activate_sequence, a
 from ..engines.mlt.media_thumbnails import ThumbnailError, generate_thumbnail, thumbnail_cache_dir, thumbnail_data_url, thumbnail_path
 from ..engines.mlt.media_probe import probe_media
 from ..engines.mlt.compiler import MltProjectCompiler, MltProjectSession
+from ..preview import PreviewFrame, PreviewSessionCoordinator, TransactionState, ValidatedCandidate
 from .timeline_snapshot import (
     TimelineSnapshotError,
     build_timeline_snapshot,
@@ -74,6 +75,7 @@ class TimelineHost(QObject):
     thumbnailChanged = Signal(str)
     exportChanged = Signal(str)
     audioMonitorChanged = Signal(str)
+    projectCommandCompleted = Signal(str)
 
     def __init__(
         self,
@@ -86,6 +88,7 @@ class TimelineHost(QObject):
         base_dir: str | Path | None = None,
         render_preview: bool = True,
         project_path: str | Path | None = None,
+        preview_pipeline: str = "legacy",
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -97,6 +100,17 @@ class TimelineHost(QObject):
         self._preview_width = preview_width
         self._base_dir = base_dir
         self._render_preview_enabled = render_preview
+        if preview_pipeline not in ("legacy", "formal"):
+            raise ValueError("preview_pipeline must be 'legacy' or 'formal'")
+        self._preview_pipeline = preview_pipeline
+        self._preview_coordinator: PreviewSessionCoordinator | None = None
+        self._formal_pending: dict[int, dict[str, Any]] = {}
+        self._formal_deferred_save: dict[str, Any] | None = None
+        self._formal_deferred_seek: int | None = None
+        self._formal_closing = False
+        self._formal_preview_needs_refresh = False
+        self._formal_rebuild_requested = False
+        self._formal_closed_info: dict[str, Any] | None = None
         self._project_path = Path(project_path).resolve() if project_path else None
         self._saved_json = self._project.to_json()
         self._save_error: str | None = None
@@ -169,7 +183,7 @@ class TimelineHost(QObject):
         self._preview: dict[str, Any] | None = None
         self.preview_error: str | None = None
         self._session: MltProjectSession | None = None
-        if render_preview and self._project.get_sequence(selected).duration_frames > 0:
+        if self._preview_pipeline == "legacy" and render_preview and self._project.get_sequence(selected).duration_frames > 0:
             try:
                 self._session = MltProjectCompiler(preview_width=preview_width).compile(
                     self._project, sequence_id=selected, base_dir=base_dir
@@ -179,6 +193,277 @@ class TimelineHost(QObject):
                 self.preview_error = f"{type(exc).__name__}: {exc}"
                 self._session = None
                 self._preview = None
+        if self._preview_pipeline == "formal":
+            self._start_formal_preview()
+
+    # -- formal preview transaction coordinator (Phase 1.8.3-A Batch2) ------
+    def _formal_base_dir(self) -> str:
+        if self._base_dir is not None:
+            return str(self._base_dir)
+        if self._project_path is not None:
+            return str(self._project_path.parent)
+        return str(Path.cwd())
+
+    def _start_formal_preview(self) -> None:
+        old = self._preview_coordinator
+        if old is not None:
+            try:
+                old.close()
+            except Exception:
+                pass
+            old.deleteLater()
+        self._preview_coordinator = None
+        self._formal_pending.clear()
+        has_frames = self._project.get_sequence(self._sequence_id).duration_frames > 0
+        worker_project = self._project if self._render_preview_enabled and has_frames else None
+        coordinator = PreviewSessionCoordinator(
+            worker_project, base_dir=self._formal_base_dir(), sequence_id=self._sequence_id,
+            preview_width=self._preview_width, revision=self._revision, generation=1, parent=self,
+        )
+        coordinator.ready.connect(self._on_formal_ready)
+        coordinator.transactionFinished.connect(self._on_formal_transaction_finished)
+        coordinator.sessionActivated.connect(self._on_formal_session_activated)
+        coordinator.frameReady.connect(self._on_formal_frame_ready)
+        coordinator.frameFailed.connect(self._on_formal_frame_failed)
+        coordinator.workerError.connect(self._on_formal_worker_error)
+        self._preview_coordinator = coordinator
+
+    def _formal_busy_code(self) -> str | None:
+        c = self._preview_coordinator
+        if self._formal_closing:
+            return "closing"
+        if c is None:
+            return "preview_worker_unavailable"
+        if c.state in (TransactionState.PENDING, TransactionState.VALIDATING) or c.snapshot().get("active_operation_id") is not None:
+            return "transaction_busy"
+        if c.state == TransactionState.COMMITTED or c.state == TransactionState.CLOSING or c.activation_pending is not None:
+            return "preview_switching" if c.state != TransactionState.CLOSING else "closing"
+        return None
+
+    def _formal_busy_json(self) -> str | None:
+        code = self._formal_busy_code()
+        if code is None:
+            return None
+        return _json({"ok": False, "code": code, "revision": self._revision, "message": "preview transaction state does not allow this command"})
+
+    def _formal_unavailable_json(self) -> str | None:
+        c = self._preview_coordinator
+        if c is None or c.state == TransactionState.WORKER_ERROR or not c.worker_available:
+            return _json({"ok": False, "code": "preview_worker_unavailable", "revision": self._revision, "message": self.preview_error or "preview worker is unavailable"})
+        return None
+
+    def _formal_propose(self, *, kind: str, candidate: Project, undo: list[Project], redo: list[Project], playhead_frame: int, target_sequence_id: str | None = None, allow_preview_failure: bool = False, extras: dict[str, Any] | None = None, clear_recovery: bool = False) -> str:
+        c = self._preview_coordinator
+        assert c is not None
+        blocked = self._formal_busy_json()
+        if blocked is None and not allow_preview_failure:
+            blocked = self._formal_unavailable_json()
+        if blocked is not None:
+            return blocked
+        target = target_sequence_id or self._sequence_id
+        total = candidate.get_sequence(target).duration_frames
+        playhead = max(0, min(int(playhead_frame), total))
+        validation_frame = max(0, min(playhead, total - 1)) if total > 0 else 0
+        meta: dict[str, Any] = {
+            "kind": kind, "candidate": candidate, "undo": list(undo), "redo": list(redo),
+            "playhead_frame": playhead, "target_sequence_id": target, "extras": dict(extras or {}),
+            "clear_recovery": clear_recovery, "allow_preview_failure": allow_preview_failure,
+            "restart_preview_after_commit": allow_preview_failure,
+        }
+        handler = lambda descriptor: self._formal_commit_from_descriptor(descriptor, meta)
+        if not self._render_preview_enabled or total <= 0:
+            result = c.commit_without_preview(commit_handler=handler, sequence_id=target)
+        elif allow_preview_failure and (c.state == TransactionState.WORKER_ERROR or not c.worker_available):
+            # Explicit repair policy: Worker is already unavailable, commit repair with no Session.
+            result = c.commit_without_preview(commit_handler=lambda descriptor: self._formal_commit_from_descriptor(
+                replace(descriptor, preview_failed=True, preview_error=self.preview_error or "preview worker unavailable"), meta), sequence_id=target)
+        else:
+            result = c.propose_transaction(_json(candidate.to_dict()), base_revision=self._revision, sequence_id=target, validation_frame=validation_frame, commit_handler=handler, allow_preview_failure=allow_preview_failure)
+        if not result.get("ok"):
+            return _json(result)
+        op = int(result["operation_id"])
+        meta["operation_id"] = op
+        if op not in self._formal_pending:
+            self._formal_pending[op] = meta
+        return _json({"ok": True, "accepted": True, "pending": bool(result.get("pending", True)), "operation_id": op, "status": result.get("status", "pending"), "base_revision": result.get("base_revision"), "candidate_revision": result.get("candidate_revision"), "generation": result.get("generation"), **meta.get("extras", {})})
+
+    def _formal_commit_from_descriptor(self, descriptor: ValidatedCandidate, meta: dict[str, Any]) -> None:
+        """Synchronous commit handler: the only mutation of authoritative tuple for formal transactions."""
+        self._formal_pending.setdefault(descriptor.operation_id, meta)
+        self._project = meta["candidate"]
+        self._undo_stack = meta["undo"]
+        self._redo_stack = meta["redo"]
+        self._sequence_id = descriptor.sequence_id
+        self._revision = descriptor.candidate_revision
+        self._playhead_frame = int(meta["playhead_frame"])
+        self.preview_error = descriptor.preview_error
+        if meta.get("clear_recovery"):
+            self._recovery_project = None
+        self._preview = None
+        total_after = self._project.get_sequence(self._sequence_id).duration_frames
+        no_preview = (not self._render_preview_enabled) or total_after <= 0 or descriptor.preview_failed or descriptor.preview_error is not None
+        if no_preview:
+            self.previewChanged.emit(_json({"frame": None, "data_url": "", "width": 0, "height": 0, "generation": descriptor.generation, "revision": descriptor.candidate_revision}))
+        self._refresh_persistence(True)
+        self._invalidate_audio_monitor()
+        self._snapshot = self._make_snapshot(self._project, self._playhead_frame, self._revision)
+        self._formal_preview_needs_refresh = True
+        self.snapshotChanged.emit(_json(self._snapshot))
+        meta["committed"] = True
+
+    def _on_formal_transaction_finished(self, payload: dict[str, Any]) -> None:
+        op = payload.get("operation_id"); meta = self._formal_pending.pop(op, None) if isinstance(op, int) else None
+        if meta is None:
+            return
+        committed = payload.get("status") == "committed" and payload.get("ok") is True
+        result: dict[str, Any] = {
+            "ok": committed, "status": payload.get("status"), "operation_id": op, "kind": meta["kind"],
+            "revision": self._revision, "generation": self._preview_coordinator.generation if self._preview_coordinator is not None else None,
+            "snapshot": self._snapshot, "activation_pending": bool(payload.get("activation_pending", False)),
+            **meta.get("extras", {}),
+        }
+        if committed:
+            result["changed"] = True
+            if payload.get("preview_failed"):
+                result["preview_error"] = self.preview_error
+            if meta.get("restart_preview_after_commit"):
+                self._formal_rebuild_requested = True
+        else:
+            result.update({"code": payload.get("code", "transaction_failed"), "message": payload.get("message", ""), "changed": False})
+            self.projectCommandCompleted.emit(_json({**result, "snapshot": self._snapshot}))
+        if meta.get("kind") == "import":
+            self._import_busy = False
+            self._import_thread = None
+            self._import_status.update({"state": "done" if committed else "failed", "adopted": committed, "revision": self._revision})
+            if not committed:
+                self._import_status.update({"code": "import_apply_failed", "message": payload.get("message", "preview validation failed")})
+            self._emit_import()
+        if committed:
+            # Success completion is emitted here; snapshot was already published by commit_handler.
+            result["snapshot"] = self._snapshot
+            self.projectCommandCompleted.emit(_json(result))
+        QTimer.singleShot(0, self._formal_after_idle)
+
+    def _on_formal_session_activated(self, payload: dict[str, Any]) -> None:
+        if self._formal_closing:
+            return
+        self._formal_preview_needs_refresh = True
+        QTimer.singleShot(0, self._formal_after_idle)
+
+    def _on_formal_ready(self, info: dict[str, Any]) -> None:
+        if self._formal_closing:
+            return
+        if info.get("has_session"):
+            self.preview_error = None
+            self._snapshot = self._make_snapshot(self._project, self._playhead_frame, self._revision)
+            self.snapshotChanged.emit(_json(self._snapshot))
+        self._formal_preview_needs_refresh = bool(info.get("has_session"))
+        QTimer.singleShot(0, self._formal_after_idle)
+
+    def _on_formal_worker_error(self, payload: dict[str, Any]) -> None:
+        if self._formal_closing:
+            return
+        self.preview_error = f"PreviewWorker: {payload.get('message') or payload.get('code') or 'worker failed'}"
+        self._snapshot = self._make_snapshot(self._project, self._playhead_frame, self._revision)
+        self.snapshotChanged.emit(_json(self._snapshot))
+
+    def _on_formal_frame_ready(self, frame: PreviewFrame) -> None:
+        if self._formal_closing:
+            return
+        envelope = frame.to_envelope()
+        self._preview = {**envelope, "frame": frame.ticket.frame, "rgba_sha256": frame.rgba_sha256, "png_sha256": frame.png_sha256}
+        self.previewChanged.emit(_json(self._preview))
+
+    def _on_formal_frame_failed(self, payload: dict[str, Any]) -> None:
+        if self._formal_closing:
+            return
+        self.preview_error = f"{payload.get('code', 'preview_failed')}: {payload.get('message', 'preview frame failed')}"
+
+    def _formal_request_preview(self) -> None:
+        c = self._preview_coordinator
+        if c is None or not self._render_preview_enabled or not c.has_active_session or c.state != TransactionState.IDLE:
+            return
+        total = self._project.get_sequence(self._sequence_id).duration_frames
+        if total <= 0:
+            return
+        c.request_frame(min(self._playhead_frame, total - 1))
+
+    def _formal_after_idle(self) -> None:
+        c = self._preview_coordinator
+        if self._formal_rebuild_requested and not self._formal_closing and c is not None and c.state in (TransactionState.IDLE, TransactionState.WORKER_ERROR):
+            self._formal_rebuild_requested = False
+            self._start_formal_preview()
+            return
+        if c is None or self._formal_closing or c.state != TransactionState.IDLE or c.activation_pending is not None:
+            return
+        if self._formal_deferred_seek is not None:
+            frame = self._formal_deferred_seek; self._formal_deferred_seek = None
+            self._formal_apply_seek(frame)
+        if self._formal_deferred_save is not None:
+            request = self._formal_deferred_save; self._formal_deferred_save = None
+            try:
+                if request["kind"] == "save":
+                    raw_result = self.saveProject(request.get("raw", ""))
+                else:
+                    raw_result = self.saveProjectAsAt(request.get("raw", "{}"))
+                result = json.loads(raw_result)
+            except Exception as exc:
+                result = {"ok": False, "code": "save_failed", "message": f"{type(exc).__name__}: {exc}", "snapshot": self._snapshot}
+            self.projectCommandCompleted.emit(_json({"ok": bool(result.get("ok")), "status": "committed" if result.get("ok") else "rejected", "operation_id": None, "kind": request["kind"], "deferred": True, "revision": self._revision, "snapshot": self._snapshot, "code": result.get("code"), "message": result.get("message")}))
+        if self._formal_preview_needs_refresh:
+            self._formal_preview_needs_refresh = False
+            self._formal_request_preview()
+
+    def _formal_apply_seek(self, frame: int) -> None:
+        c = self._preview_coordinator
+        total = self._project.get_sequence(self._sequence_id).duration_frames
+        self._playhead_frame = frame
+        if total > 0:
+            self._snapshot["playhead_frame"] = min(frame, total)
+        if c is not None:
+            c.advance_epoch("host_seek")
+        self._emit_playback()
+        if total > 0 and c is not None and c.has_active_session and c.state == TransactionState.IDLE:
+            c.request_frame(min(frame, total - 1))
+
+    def _formal_playback_command(self, raw: str) -> str:
+        try:
+            payload = json.loads(raw) if raw else {}
+            action = payload.get("action", "toggle")
+            if action == "toggle":
+                action = "pause" if self._playback_state == "playing" else "play"
+            if action == "pause":
+                self._pause_playback()
+                return _json({"ok": True, "playback": self._playback_payload()})
+            if action == "play":
+                blocked = self._formal_busy_json()
+                if blocked is not None:
+                    return blocked
+                return _json({"ok": False, "code": "formal_playback_pending_batch3", "message": "formal playback clock/token integration is scheduled for Batch 3", "playback": self._playback_payload()})
+            if action == "seek":
+                frame = payload.get("frame")
+                if not isinstance(frame, int) or isinstance(frame, bool):
+                    raise ValueError("frame must be an integer")
+                total = self._project.get_sequence(self._sequence_id).duration_frames
+                frame = max(0, min(total, frame))
+                c = self._preview_coordinator
+                if c is not None and (c.state in (TransactionState.PENDING, TransactionState.VALIDATING, TransactionState.COMMITTED) or c.activation_pending is not None):
+                    self._formal_deferred_seek = frame
+                    self._playhead_frame = frame
+                    if total > 0:
+                        self._snapshot["playhead_frame"] = min(frame, total)
+                    self._emit_playback()
+                    return _json({"ok": True, "deferred": True, "playback": self._playback_payload()})
+                self._formal_apply_seek(frame)
+                return _json({"ok": True, "playback": self._playback_payload()})
+            return _json({"ok": False, "code": "invalid_action", "message": f"unknown playback action {action!r}"})
+        except Exception as exc:
+            return _json({"ok": False, "code": "playback_failed", "message": str(exc)})
+
+    @Slot(result=str)
+    def getPreviewPipelineState(self) -> str:
+        c = self._preview_coordinator
+        return _json({"pipeline": self._preview_pipeline, "coordinator": c.snapshot() if c is not None else None, "deferred_save": self._formal_deferred_save is not None, "deferred_seek": self._formal_deferred_seek})
 
     def _history_info(self) -> dict[str, Any]:
         return {"undo_depth": len(self._undo_stack), "redo_depth": len(self._redo_stack), "can_undo": bool(self._undo_stack), "can_redo": bool(self._redo_stack)}
@@ -213,6 +498,12 @@ class TimelineHost(QObject):
             self._save_error = f"Autosave is unreadable: {exc}"
 
     def _autosave_now(self) -> None:
+        if self._preview_pipeline == "formal":
+            c = self._preview_coordinator
+            if self._formal_closing or (c is not None and c.state in (TransactionState.PENDING, TransactionState.VALIDATING, TransactionState.COMMITTED, TransactionState.CLOSING)):
+                if self.is_dirty:
+                    self._autosave_timer.start()
+                return
         autosave = self._autosave_path()
         if not self.is_dirty or autosave is None:
             return
@@ -237,6 +528,11 @@ class TimelineHost(QObject):
     def _publish(self) -> None:
         self._snapshot = self._make_snapshot(self._project, self._playhead_frame, self._revision)
         self.snapshotChanged.emit(_json(self._snapshot))
+        if self._preview_pipeline == "formal":
+            # Formal preview frames are asynchronous Worker results only. Never render here.
+            self._formal_preview_needs_refresh = True
+            QTimer.singleShot(0, self._formal_after_idle)
+            return
         if self._session is not None:
             payload = self._render_payload(self._playhead_frame)
             if payload is not None:
@@ -251,6 +547,8 @@ class TimelineHost(QObject):
 
     def _commit_transaction(self, project: Project, undo: list[Project], redo: list[Project], playhead_frame: int, sequence_id: str | None = None, *, allow_preview_failure: bool = False) -> bool:
         """Compile candidate preview before publishing any authoritative state."""
+        if self._preview_pipeline == "formal":
+            raise RuntimeError("legacy main-thread _commit_transaction is forbidden in formal preview mode")
         new_session: MltProjectSession | None = None
         target_sequence_id = sequence_id or self._sequence_id
         has_frames = project.get_sequence(target_sequence_id).duration_frames > 0
@@ -285,6 +583,10 @@ class TimelineHost(QObject):
     @Slot(str, result=str)
     def applyClipEdit(self, raw: str) -> str:
         try:
+            if self._preview_pipeline == "formal":
+                blocked = self._formal_busy_json() or self._formal_unavailable_json()
+                if blocked is not None:
+                    return blocked
             self._pause_playback()
             if self._import_busy:
                 return _json({"ok": False, "code": "import_in_progress", "revision": self._revision, "message": "wait for media probing to finish"})
@@ -301,6 +603,8 @@ class TimelineHost(QObject):
             undo = [*self._undo_stack, deepcopy(self._project)]
             if len(undo) > 100:
                 undo = undo[-100:]
+            if self._preview_pipeline == "formal":
+                return self._formal_propose(kind="clip_edit", candidate=candidate, undo=undo, redo=[], playhead_frame=playhead)
             if not self._commit_transaction(candidate, undo, [], playhead):
                 return _json({"ok": False, "code": "preview_failed", "revision": self._revision, "message": self.preview_error or "preview recompilation failed"})
             return _json({"ok": True, "changed": True, "revision": self._revision, "snapshot": self._snapshot})
@@ -309,6 +613,10 @@ class TimelineHost(QObject):
 
     def _history_command(self, raw: str, redo: bool) -> str:
         try:
+            if self._preview_pipeline == "formal":
+                blocked = self._formal_busy_json() or self._formal_unavailable_json()
+                if blocked is not None:
+                    return blocked
             self._pause_playback()
             if self._import_busy:
                 return _json({"ok": False, "code": "import_in_progress", "revision": self._revision, "message": "wait for media probing to finish"})
@@ -326,6 +634,8 @@ class TimelineHost(QObject):
             playhead = max(0, min(playhead, candidate.get_sequence(self._sequence_id).duration_frames))
             undo, redo_stack = (new_target, new_source) if redo else (new_source, new_target)
             # For undo: new_source is remaining undo, new_target is redo. For redo vice versa.
+            if self._preview_pipeline == "formal":
+                return self._formal_propose(kind="redo" if redo else "undo", candidate=deepcopy(candidate), undo=list(undo), redo=list(redo_stack), playhead_frame=playhead)
             if not self._commit_transaction(deepcopy(candidate), list(undo), list(redo_stack), playhead):
                 return _json({"ok": False, "code": "preview_failed", "revision": self._revision, "message": self.preview_error or "preview recompilation failed"})
             return _json({"ok": True, "changed": True, "revision": self._revision, "snapshot": self._snapshot})
@@ -341,6 +651,8 @@ class TimelineHost(QObject):
         return self._history_command(raw, True)
 
     def _adopt_document(self, project: Project, path: Path) -> str:
+        if self._preview_pipeline == "formal":
+            return self._adopt_document_formal(project, path)
         self._pause_playback()
         project.validate()
         self._sequence_id = select_sequence_id(project)
@@ -376,8 +688,44 @@ class TimelineHost(QObject):
         self._publish()
         return _json({"ok": True, "snapshot": self._snapshot, "preview_error": error})
 
+    def _adopt_document_formal(self, project: Project, path: Path) -> str:
+        """Idle-only document switch; preserves the existing policy that Open/New
+        still adopts the new document if preview build fails."""
+        blocked = self._formal_busy_json()
+        if blocked is not None:
+            return blocked
+        self._pause_playback()
+        project.validate()
+        self._project = project
+        self._project_path = path
+        self._base_dir = path.parent
+        self._saved_json = project.to_json()
+        self._revision = 1
+        self._undo_stack, self._redo_stack = [], []
+        self._sequence_id = select_sequence_id(project)
+        self._playhead_frame = 0
+        self._autosave_timer.stop()
+        self._autosave_status = "idle"
+        self._save_error = None
+        self._recovery_project = None
+        self._thumbnail_cache_dir = thumbnail_cache_dir(path)
+        self._discover_recovery()
+        self.preview_error = None
+        self._preview = None
+        self._formal_pending.clear()
+        self._formal_deferred_save = None
+        self._formal_deferred_seek = None
+        self._start_formal_preview()  # closes old Worker coordinator, starts new generation 1 Worker
+        self._invalidate_audio_monitor()
+        self._publish()
+        return _json({"ok": True, "snapshot": self._snapshot, "preview_error": self.preview_error})
+
     @Slot(str, result=str)
     def newProjectAt(self, raw: str) -> str:
+        if self._preview_pipeline == "formal":
+            blocked = self._formal_busy_json()
+            if blocked is not None:
+                return blocked
         if self._import_busy:
             return _json({"ok": False, "code": "import_in_progress", "message": "wait for media probing to finish"})
         if self._export_proc is not None:
@@ -402,6 +750,10 @@ class TimelineHost(QObject):
 
     @Slot(str, result=str)
     def openProjectAt(self, raw: str) -> str:
+        if self._preview_pipeline == "formal":
+            blocked = self._formal_busy_json()
+            if blocked is not None:
+                return blocked
         if self._import_busy:
             return _json({"ok": False, "code": "import_in_progress", "message": "wait for media probing to finish"})
         if self._export_proc is not None:
@@ -427,6 +779,11 @@ class TimelineHost(QObject):
             return _json({"ok": False, "code": "import_in_progress", "message": "wait for media probing to finish"})
         if self._export_proc is not None:
             return _json({"ok": False, "code": "export_in_progress", "message": "wait for export to finish or cancel it"})
+        if self._preview_pipeline == "formal" and self._formal_busy_code() is not None:
+            if self._formal_closing:
+                return _json({"ok": False, "code": "closing", "revision": self._revision})
+            self._formal_deferred_save = {"kind": "save_as", "raw": raw}
+            return _json({"ok": True, "accepted": True, "deferred": True, "code": "save_deferred", "message": "Save As waits for the active preview transaction to commit", "revision": self._revision})
         try:
             payload = json.loads(raw)
             path = Path(str(payload.get("path") or "")).expanduser().resolve()
@@ -461,6 +818,10 @@ class TimelineHost(QObject):
 
     @Slot(result=str)
     def newProjectDialog(self) -> str:
+        if self._preview_pipeline == "formal":
+            blocked = self._formal_busy_json()
+            if blocked is not None:
+                return blocked
         if self._import_busy:
             return _json({"ok": False, "code": "import_in_progress"})
         from PySide6.QtWidgets import QFileDialog
@@ -472,6 +833,10 @@ class TimelineHost(QObject):
 
     @Slot(result=str)
     def openProjectDialog(self) -> str:
+        if self._preview_pipeline == "formal":
+            blocked = self._formal_busy_json()
+            if blocked is not None:
+                return blocked
         if self._import_busy:
             return _json({"ok": False, "code": "import_in_progress"})
         from PySide6.QtWidgets import QFileDialog
@@ -483,6 +848,10 @@ class TimelineHost(QObject):
 
     @Slot(result=str)
     def saveProjectAsDialog(self) -> str:
+        if self._preview_pipeline == "formal":
+            blocked = self._formal_busy_json()
+            if blocked is not None:
+                return blocked
         if self._import_busy:
             return _json({"ok": False, "code": "import_in_progress"})
         from PySide6.QtWidgets import QFileDialog
@@ -495,6 +864,10 @@ class TimelineHost(QObject):
     @Slot(str, result=str)
     def createSequence(self, raw: str) -> str:
         try:
+            if self._preview_pipeline == "formal":
+                blocked = self._formal_busy_json() or self._formal_unavailable_json()
+                if blocked is not None:
+                    return blocked
             if self._import_busy:
                 return _json({"ok": False, "code": "import_in_progress"})
             payload = json.loads(raw)
@@ -502,6 +875,8 @@ class TimelineHost(QObject):
                 return _json({"ok": False, "code": "stale_revision", "revision": self._revision})
             self._pause_playback()
             candidate, sequence_id = create_sequence(self._project, payload.get("name"))
+            if self._preview_pipeline == "formal":
+                return self._formal_propose(kind="create_sequence", candidate=candidate, undo=[], redo=[], playhead_frame=0, target_sequence_id=sequence_id, extras={"sequence_id": sequence_id})
             if not self._commit_transaction(candidate, [], [], 0, sequence_id=sequence_id):
                 return _json({"ok": False, "code": "preview_failed", "message": self.preview_error or "preview failed"})
             return _json({"ok": True, "changed": True, "revision": self._revision, "sequence_id": sequence_id, "snapshot": self._snapshot})
@@ -511,6 +886,12 @@ class TimelineHost(QObject):
     @Slot(str, result=str)
     def selectSequence(self, raw: str) -> str:
         try:
+            if self._preview_pipeline == "formal":
+                blocked = self._formal_busy_json() or self._formal_unavailable_json()
+                if blocked is not None:
+                    return blocked
+                if self._import_busy:
+                    return _json({"ok": False, "code": "import_in_progress", "revision": self._revision})
             payload = json.loads(raw)
             if payload.get("base_revision") != self._revision:
                 return _json({"ok": False, "code": "stale_revision", "revision": self._revision})
@@ -518,6 +899,8 @@ class TimelineHost(QObject):
             candidate, changed = activate_sequence(self._project, payload.get("sequence_id"))
             if not changed:
                 return _json({"ok": True, "changed": False, "snapshot": self._snapshot})
+            if self._preview_pipeline == "formal":
+                return self._formal_propose(kind="select_sequence", candidate=candidate, undo=[], redo=[], playhead_frame=0, target_sequence_id=payload["sequence_id"], extras={"sequence_id": payload["sequence_id"]})
             if not self._commit_transaction(candidate, [], [], 0, sequence_id=payload["sequence_id"]):
                 return _json({"ok": False, "code": "preview_failed", "message": self.preview_error or "preview failed"})
             return _json({"ok": True, "changed": True, "revision": self._revision, "snapshot": self._snapshot})
@@ -527,6 +910,10 @@ class TimelineHost(QObject):
     @Slot(str, result=str)
     def addTrack(self, raw: str) -> str:
         try:
+            if self._preview_pipeline == "formal":
+                blocked = self._formal_busy_json() or self._formal_unavailable_json()
+                if blocked is not None:
+                    return blocked
             if self._import_busy:
                 return _json({"ok": False, "code": "import_in_progress"})
             payload = json.loads(raw)
@@ -534,6 +921,8 @@ class TimelineHost(QObject):
                 return _json({"ok": False, "code": "stale_revision", "revision": self._revision})
             self._pause_playback()
             candidate, track_id = add_track(self._project, self._sequence_id, payload.get("kind"), payload.get("name"))
+            if self._preview_pipeline == "formal":
+                return self._formal_propose(kind="add_track", candidate=candidate, undo=[*self._undo_stack, deepcopy(self._project)][-100:], redo=[], playhead_frame=self._playhead_frame, extras={"track_id": track_id})
             if not self._commit_transaction(candidate, [*self._undo_stack, deepcopy(self._project)][-100:], [], self._playhead_frame):
                 return _json({"ok": False, "code": "preview_failed", "message": self.preview_error or "preview failed"})
             return _json({"ok": True, "changed": True, "revision": self._revision, "track_id": track_id, "snapshot": self._snapshot})
@@ -543,6 +932,10 @@ class TimelineHost(QObject):
     @Slot(str, result=str)
     def removeTrack(self, raw: str) -> str:
         try:
+            if self._preview_pipeline == "formal":
+                blocked = self._formal_busy_json() or self._formal_unavailable_json()
+                if blocked is not None:
+                    return blocked
             if self._import_busy:
                 return _json({"ok": False, "code": "import_in_progress"})
             payload = json.loads(raw)
@@ -550,6 +943,8 @@ class TimelineHost(QObject):
                 return _json({"ok": False, "code": "stale_revision", "revision": self._revision})
             self._pause_playback()
             candidate = remove_track(self._project, self._sequence_id, payload.get("track_id"))
+            if self._preview_pipeline == "formal":
+                return self._formal_propose(kind="remove_track", candidate=candidate, undo=[*self._undo_stack, deepcopy(self._project)][-100:], redo=[], playhead_frame=min(self._playhead_frame, candidate.get_sequence(self._sequence_id).duration_frames))
             if not self._commit_transaction(candidate, [*self._undo_stack, deepcopy(self._project)][-100:], [], min(self._playhead_frame, candidate.get_sequence(self._sequence_id).duration_frames)):
                 return _json({"ok": False, "code": "preview_failed", "message": self.preview_error or "preview failed"})
             return _json({"ok": True, "changed": True, "revision": self._revision, "snapshot": self._snapshot})
@@ -710,6 +1105,11 @@ class TimelineHost(QObject):
     def saveProject(self, raw: str = "") -> str:
         if self._import_busy:
             return _json({"ok": False, "code": "import_in_progress", "message": "wait for media probing to finish", "snapshot": self._snapshot})
+        if self._preview_pipeline == "formal" and self._formal_busy_code() is not None:
+            if self._formal_closing:
+                return _json({"ok": False, "code": "closing", "revision": self._revision, "snapshot": self._snapshot})
+            self._formal_deferred_save = {"kind": "save", "raw": raw}
+            return _json({"ok": True, "accepted": True, "deferred": True, "code": "save_deferred", "message": "save waits for the active preview transaction to reach a committed state", "revision": self._revision, "snapshot": self._snapshot})
         if self._project_path is None:
             return _json({"ok": False, "code": "no_project_path", "message": "project has no file path", "snapshot": self._snapshot})
         try:
@@ -736,6 +1136,10 @@ class TimelineHost(QObject):
     @Slot(str, result=str)
     def recoverAutosave(self, raw: str) -> str:
         try:
+            if self._preview_pipeline == "formal":
+                blocked = self._formal_busy_json() or self._formal_unavailable_json()
+                if blocked is not None:
+                    return blocked
             if self._import_busy:
                 return _json({"ok": False, "code": "import_in_progress", "message": "wait for media probing to finish", "revision": self._revision})
             payload = json.loads(raw)
@@ -745,6 +1149,8 @@ class TimelineHost(QObject):
                 return _json({"ok": False, "code": "no_recovery", "message": "no autosave recovery is available", "revision": self._revision})
             candidate = deepcopy(self._recovery_project)
             candidate.validate()
+            if self._preview_pipeline == "formal":
+                return self._formal_propose(kind="recover_autosave", candidate=candidate, undo=[*self._undo_stack, deepcopy(self._project)][-100:], redo=[], playhead_frame=self._playhead_frame, clear_recovery=True)
             if not self._commit_transaction(candidate, [*self._undo_stack, deepcopy(self._project)][-100:], [], self._playhead_frame):
                 return _json({"ok": False, "code": "preview_failed", "message": self.preview_error or "preview failed", "revision": self._revision})
             self._recovery_project = None
@@ -755,6 +1161,10 @@ class TimelineHost(QObject):
 
     @Slot(str, result=str)
     def discardRecovery(self, raw: str = "") -> str:
+        if self._preview_pipeline == "formal":
+            blocked = self._formal_busy_json()
+            if blocked is not None:
+                return blocked
         if self._import_busy:
             return _json({"ok": False, "code": "import_in_progress", "message": "wait for media probing to finish", "snapshot": self._snapshot})
         self._recovery_project = None
@@ -1063,6 +1473,8 @@ class TimelineHost(QObject):
 
     @Slot(str, result=str)
     def playbackCommand(self, raw: str) -> str:
+        if self._preview_pipeline == "formal":
+            return self._formal_playback_command(raw)
         try:
             payload = json.loads(raw) if raw else {}
             action = payload.get("action", "toggle")
@@ -1168,6 +1580,10 @@ class TimelineHost(QObject):
     @Slot(str, result=str)
     def removeMediaAsset(self, raw: str) -> str:
         try:
+            if self._preview_pipeline == "formal":
+                blocked = self._formal_busy_json() or self._formal_unavailable_json()
+                if blocked is not None:
+                    return blocked
             if self._import_busy:
                 return _json({"ok": False, "code": "import_in_progress", "message": "wait for media probing to finish", "revision": self._revision})
             payload = json.loads(raw)
@@ -1180,6 +1596,8 @@ class TimelineHost(QObject):
             candidate, changed = remove_media_asset(self._project, asset_id)
             if not changed:
                 return _json({"ok": True, "changed": False, "snapshot": self._snapshot})
+            if self._preview_pipeline == "formal":
+                return self._formal_propose(kind="remove_media", candidate=candidate, undo=[*self._undo_stack, deepcopy(self._project)][-100:], redo=[], playhead_frame=self._playhead_frame)
             if not self._commit_transaction(candidate, [*self._undo_stack, deepcopy(self._project)][-100:], [], self._playhead_frame):
                 return _json({"ok": False, "code": "preview_failed", "message": self.preview_error or "preview failed", "revision": self._revision})
             return _json({"ok": True, "changed": True, "revision": self._revision, "snapshot": self._snapshot})
@@ -1190,6 +1608,10 @@ class TimelineHost(QObject):
 
     @Slot(str, result=str)
     def relinkMediaAssetDialog(self, raw: str) -> str:
+        if self._preview_pipeline == "formal":
+            blocked = self._formal_busy_json()
+            if blocked is not None:
+                return blocked
         if self._import_busy or self._export_proc is not None:
             return _json({"ok": False, "code": "import_in_progress" if self._import_busy else "export_in_progress"})
         try:
@@ -1211,6 +1633,10 @@ class TimelineHost(QObject):
     @Slot(str, result=str)
     def relinkMediaAssetAt(self, raw: str) -> str:
         try:
+            if self._preview_pipeline == "formal":
+                blocked = self._formal_busy_json()
+                if blocked is not None:
+                    return blocked
             if self._import_busy or self._export_proc is not None:
                 return _json({"ok": False, "code": "import_in_progress" if self._import_busy else "export_in_progress"})
             payload = json.loads(raw)
@@ -1219,6 +1645,8 @@ class TimelineHost(QObject):
             self._pause_playback()
             candidate, updated = relink_media_asset(self._project, payload.get("asset_id"), payload.get("new_path"), probe_media)
             # Relink is a repair operation, not a creative history step: old snapshots may still reference missing media.
+            if self._preview_pipeline == "formal":
+                return self._formal_propose(kind="relink_media", candidate=candidate, undo=[], redo=[], playhead_frame=self._playhead_frame, allow_preview_failure=True, extras={"asset": updated.to_dict()})
             if not self._commit_transaction(candidate, [], [], self._playhead_frame, allow_preview_failure=True):
                 return _json({"ok": False, "code": "relink_failed", "message": self.preview_error or "could not commit relink"})
             return _json({"ok": True, "changed": True, "asset": updated.to_dict(), "revision": self._revision, "snapshot": self._snapshot, "preview_error": self.preview_error})
@@ -1345,6 +1773,20 @@ class TimelineHost(QObject):
                     undo = [*self._undo_stack, deepcopy(self._project)]
                     if len(undo) > 100:
                         undo = undo[-100:]
+                    counts = {key: sum(1 for item in items if item.get("status") == key) for key in ("imported", "duplicate", "rejected")}
+                    if self._preview_pipeline == "formal":
+                        accepted = json.loads(self._formal_propose(kind="import", candidate=working, undo=undo, redo=[], playhead_frame=self._playhead_frame, extras={"counts": counts}))
+                        if accepted.get("ok"):
+                            self._import_thread = None
+                            self._import_status = {"state": "probing", "completed": self._import_total, "total": self._import_total, "items": list(items), "counts": counts, "adopted": False, "revision": self._revision, "applying": True}
+                            self._emit_import()
+                            return
+                        failure = accepted.get("message") or accepted.get("code") or "could not commit import transaction"
+                        self._import_busy = False
+                        self._import_thread = None
+                        self._import_status = {"state": "failed", "completed": self._import_total, "total": self._import_total, "items": list(items), "counts": counts, "adopted": False, "revision": self._revision, "code": "import_apply_failed", "message": failure}
+                        self._emit_import()
+                        return
                     if self._commit_transaction(working, undo, [], self._playhead_frame):
                         adopted = True
                     else:
@@ -1364,6 +1806,25 @@ class TimelineHost(QObject):
     def set_playhead_frame(self, frame: int) -> None:
         """Read-only navigation: changes snapshot playhead + preview, never clips."""
 
+        if self._preview_pipeline == "formal":
+            blocked = self._formal_busy_json()
+            if blocked is not None:
+                return
+            c = self._preview_coordinator
+            if c is None or c.state != TransactionState.IDLE:
+                return
+            try:
+                snapshot = self._make_snapshot(self._project, int(frame), self._revision + 1)
+            except TimelineSnapshotError:
+                return
+            if not c.revise_active(self._revision + 1):
+                return
+            self._revision += 1
+            self._playhead_frame = snapshot["playhead_frame"]
+            self._snapshot = snapshot
+            self.snapshotChanged.emit(_json(snapshot))
+            self._formal_request_preview()
+            return
         try:
             snapshot = self._make_snapshot(self._project, int(frame), self._revision + 1)
         except TimelineSnapshotError:
@@ -1386,6 +1847,8 @@ class TimelineHost(QObject):
         return self._session
 
     def _render_payload(self, frame: int) -> dict[str, Any] | None:
+        if self._preview_pipeline == "formal":
+            raise RuntimeError("main-thread preview render is forbidden in formal preview mode")
         if self._session is None:
             return None
         try:
@@ -1440,6 +1903,12 @@ class TimelineHost(QObject):
         self._monitor_pending_play = False
         self._stop_audio_proc()
         self._cancel_monitor_generation()
+        if self._preview_pipeline == "formal":
+            self._formal_closing = True
+            c = self._preview_coordinator
+            if c is not None:
+                self._formal_closed_info = c.close()
+            return
         if self._session is not None:
             self._session.close()
             self._session = None
@@ -1477,6 +1946,7 @@ class TimelineWindow(QMainWindow):
         dev_url: str | None = None,
         render_preview: bool = True,
         project_path: str | Path | None = None,
+        preview_pipeline: str = "legacy",
         prompt_on_close: bool = False,
         width: int = 1440,
         height: int = 900,
@@ -1498,6 +1968,7 @@ class TimelineWindow(QMainWindow):
             base_dir=base_dir,
             render_preview=render_preview,
             project_path=project_path,
+            preview_pipeline=preview_pipeline,
             parent=self,
         )
         self.prompt_on_close = prompt_on_close

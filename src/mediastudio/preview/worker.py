@@ -237,8 +237,45 @@ class _WorkerBackend(QObject):
         self.sessionActivated.emit(self._stats_payload(
             operation_id=operation_id, generation=candidate.generation, revision=candidate.revision,
             sequence_id=candidate.sequence_id, old_session_closed=bool(old_close.get("closed")),
-            old_close=old_close, old_close_ms=self._last_old_close_ms,
+            old_close=old_close, old_close_ms=self._last_old_close_ms, has_session=True,
         ))
+
+    @Slot(object)
+    def deactivate_current(self, request: dict[str, Any]) -> None:
+        """Commit an unrendered context (empty sequence or preview disabled): close current, no new session."""
+        if self._closed or self._fatal is not None:
+            message = "deactivation requested in an unavailable worker state"
+            self._fatal = {"stage": "deactivate_current", "code": "worker_protocol_error", "message": message}
+            self.workerFailed.emit(self._fatal_payload("deactivate_current", "worker_protocol_error", message))
+            return
+        old = self._current
+        self._current = None
+        old_close: dict[str, Any] = {"present": False, "closed": False, "close_ms": 0.0}
+        if old is not None:
+            try:
+                old_close = self._close_entry(old, "activation")
+            except Exception as exc:
+                old_close = {"present": True, "closed": False, "error": f"{type(exc).__name__}: {exc}"}
+        self._generation = int(request["generation"])
+        self._revision = int(request["revision"])
+        self._sequence_id = str(request.get("sequence_id") or "")
+        self._stats["activations"] += 1
+        self.sessionActivated.emit(self._stats_payload(
+            operation_id=request.get("operation_id"), generation=self._generation,
+            revision=self._revision, sequence_id=self._sequence_id,
+            old_session_closed=bool(old_close.get("closed")), old_close=old_close,
+            old_close_ms=self._last_old_close_ms, has_session=False,
+        ))
+
+    @Slot(object)
+    def update_active_revision(self, payload: dict[str, Any]) -> None:
+        """Read-only navigation increments Host revision without recompiling the Session."""
+        current = self._current
+        if self._closed or self._fatal is not None or current is None or not current.live:
+            return
+        if current.generation == int(payload["generation"]):
+            current.revision = int(payload["revision"])
+            self._revision = current.revision
 
     @Slot(object)
     def discard_candidate(self, operation_id: int) -> None:
@@ -341,6 +378,8 @@ class PreviewWorker(QObject):
     _beginRequested = Signal(object)
     _activateRequested = Signal(object)
     _discardRequested = Signal(object)
+    _deactivateRequested = Signal(object)
+    _reviseRequested = Signal(object)
     _frameRequested = Signal(object)
     _shutdownRequested = Signal()
 
@@ -359,6 +398,8 @@ class PreviewWorker(QObject):
         self._beginRequested.connect(self._backend.begin_transaction)
         self._activateRequested.connect(self._backend.activate_candidate)
         self._discardRequested.connect(self._backend.discard_candidate)
+        self._deactivateRequested.connect(self._backend.deactivate_current)
+        self._reviseRequested.connect(self._backend.update_active_revision)
         self._frameRequested.connect(self._backend.request_frame)
         self._shutdownRequested.connect(self._backend.shutdown)
         self._backend.ready.connect(self.ready)
@@ -401,6 +442,15 @@ class PreviewWorker(QObject):
     def discard_candidate(self, operation_id: int) -> None:
         self._require_running()
         self._discardRequested.emit(int(operation_id))
+
+    def deactivate_current(self, request: dict[str, Any]) -> None:
+        """Ask Worker to close current and adopt an explicit no-session context."""
+        self._require_running()
+        self._deactivateRequested.emit(dict(request))
+
+    def update_active_revision(self, generation: int, revision: int) -> None:
+        self._require_running()
+        self._reviseRequested.emit({"generation": int(generation), "revision": int(revision)})
 
     def request_frame(self, ticket: PreviewTicket) -> None:
         self._require_running()

@@ -1,8 +1,8 @@
-# MediaStudio — Phase 1.8.3-A · 批次一：正式 PreviewWorker / SessionCoordinator
+# MediaStudio — Phase 1.8.3-A · 批次二：正式 TimelineHost 事务协调器接入
 
-> **开始把实验收敛为正式能力。** Phase1.8.3-A批次一新增正式 `mediastudio.preview` 基础模块（不import实验）：QThread Worker独占MLT Session，current+candidate双缓冲，主线程Coordinator管理operation/generation/revision/epoch；候选验证成功回调提交、提交后Worker激活并关闭旧Session，验证/回调失败只关候选、旧current继续可用；提交/关闭闸门防止旧代际帧倒灌。12项真实QThread/MLT测试通过；真实宿主Working Set样例基线61.5→两Session观测峰值124.7MB，8 Session创建/8同线程关闭/live0/max2、无线程违规。**仍是A阶段基础模块，尚未接TimelineHost/React/正式窗口；Qt PNG，未接fast PNG/raw，未改音频/模型。** 详见 [phase183-batch1-foundation.md](docs/phase183-batch1-foundation.md) · [真实资源数据](docs/evidence/phase183_batch1_resources.json)。
+> **事务开始接进正式Host，但生产默认仍为legacy，批次三才切React与播放。** TimelineHost新增显式 `preview_pipeline="formal"`：主线程零MLT render，异步ClipEdit/Undo-Redo/结构命令/空序列/render_preview=False/导入adoption/Recovery/Relink特例全部走正式Worker+Coordinator；Save/Autosave延迟到已提交状态；pending时Play拒绝、Seek合并、Pause允许、关闭取消未提交但不回滚已提交；Relink保留`allow_preview_failure`修复语义并显式重建Worker。14项新Host真实测试+12项Worker测试全量 **Python142/Vitest24**。**未接正式React/token/播放时钟/正式窗口验收；Qt PNG，未接fastPNG/raw，未改音频/模型。** 详见 [phase183-batch2-host-transactions.md](docs/phase183-batch2-host-transactions.md)。
 
-Phase 1.8.3-A 批次一：[正式基础模块文档](docs/phase183-batch1-foundation.md) · [Worker](src/mediastudio/preview/worker.py) · [Coordinator](src/mediastudio/preview/coordinator.py) · [独立测试](tests/test_preview_worker_foundation.py) · [真实资源数据](docs/evidence/phase183_batch1_resources.json) · Phase1.8.2 Step5历史实验：[docs/phase182-step5-encoding.md](docs/phase182-step5-encoding.md)
+Phase 1.8.3-A 批次二：[Host事务接入文档](docs/phase183-batch2-host-transactions.md) · [Host正式测试](tests/test_preview_host_transactions.py) · [批次一基础模块](docs/phase183-batch1-foundation.md) · [真实资源数据](docs/evidence/phase183_batch1_resources.json) · [Worker](src/mediastudio/preview/worker.py) · [Coordinator](src/mediastudio/preview/coordinator.py)
 
 ## 现在就能启动
 
