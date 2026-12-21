@@ -1,0 +1,51 @@
+{
+  "schema": "mediastudio.phase15.evidence.v1",
+  "checks": [
+    {
+      "name": "initial paused playback state and Play button",
+      "ok": true
+    },
+    {
+      "name": "Play advances shared timeline playhead and real frame preview",
+      "ok": true
+    },
+    {
+      "name": "wall-clock frame rate is near 30 fps",
+      "ok": true
+    },
+    {
+      "name": "playing native window screenshot",
+      "ok": true
+    },
+    {
+      "name": "Pause freezes frame and playhead",
+      "ok": true
+    },
+    {
+      "name": "ruler pointer Seek updates authoritative host preview and playhead",
+      "ok": true
+    },
+    {
+      "name": "Seek while playing repositions and keeps playing",
+      "ok": true
+    },
+    {
+      "name": "playback stops paused on exclusive-end last frame239",
+      "ok": true
+    },
+    {
+      "name": "Play at end restarts from frame0 and advances",
+      "ok": true
+    },
+    {
+      "name": "edit transaction pauses playback before revising project",
+      "ok": true
+    }
+  ],
+  "screenshot": "docs/evidence/phase15_playing.png",
+  "playback": {
+    "fps": 30,
+    "timer": "QTimer PreciseTimer 5ms with wall-clock due time",
+    "tick": "advances by elapsed periods, renders real MltProjectSession frame, previewChanged+playbackChanged; paused at last frame; play at end restarts0; edits pause first"
+  }
+}

@@ -20,6 +20,7 @@ import json
 import os
 from pathlib import Path
 import threading
+import time
 from typing import Any
 
 from PySide6.QtCore import QBuffer, QIODevice, QObject, Qt, QTimer, QUrl, Signal, Slot
@@ -55,6 +56,7 @@ class TimelineHost(QObject):
 
     snapshotChanged = Signal(str)
     previewChanged = Signal(str)
+    playbackChanged = Signal(str)
 
     def __init__(
         self,
@@ -87,6 +89,12 @@ class TimelineHost(QObject):
         self._autosave_timer.setInterval(1200)
         self._autosave_timer.timeout.connect(self._autosave_now)
         self._recovery_project: Project | None = None
+        self._playback_state = "paused"
+        self._due = 0.0
+        self._playback_timer = QTimer(self)
+        self._playback_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._playback_timer.setInterval(5)
+        self._playback_timer.timeout.connect(self._playback_tick)
         self._undo_stack: list[Project] = []
         self._redo_stack: list[Project] = []
         self._playhead_frame = playhead_frame
@@ -196,6 +204,7 @@ class TimelineHost(QObject):
     @Slot(str, result=str)
     def applyClipEdit(self, raw: str) -> str:
         try:
+            self._pause_playback()
             payload = json.loads(raw)
             if not isinstance(payload, dict) or payload.get("base_revision") != self._revision:
                 return _json({"ok": False, "code": "stale_revision", "revision": self._revision, "message": "command base_revision does not match authoritative revision"})
@@ -217,6 +226,7 @@ class TimelineHost(QObject):
 
     def _history_command(self, raw: str, redo: bool) -> str:
         try:
+            self._pause_playback()
             payload = json.loads(raw) if raw else {}
             if not isinstance(payload, dict) or payload.get("base_revision") != self._revision:
                 return _json({"ok": False, "code": "stale_revision", "revision": self._revision, "message": "history command base_revision does not match"})
@@ -312,6 +322,94 @@ class TimelineHost(QObject):
             return _json({"frame": None, "data_url": "", "width": 0, "height": 0})
         return _json(self._preview)
 
+    def _playback_payload(self) -> dict[str, Any]:
+        sequence = self._project.get_sequence(self._sequence_id)
+        return {"state": self._playback_state, "frame": self._playhead_frame, "total_frames": sequence.duration_frames, "fps_num": sequence.frame_rate.num, "fps_den": sequence.frame_rate.den, "revision": self._revision}
+
+    def _emit_playback(self) -> None:
+        self.playbackChanged.emit(_json(self._playback_payload()))
+
+    @Slot(result=str)
+    def getPlayback(self) -> str:
+        return _json(self._playback_payload())
+
+    def _pause_playback(self) -> None:
+        if self._playback_state == "playing":
+            self._playback_timer.stop()
+            self._playback_state = "paused"
+            self._emit_playback()
+
+    def _show_playback_frame(self, frame: int) -> None:
+        self._playhead_frame = frame
+        self._snapshot = self._make_snapshot(self._project, frame, self._revision)
+        payload = self._render_payload(frame)
+        if payload is not None:
+            self._preview = payload
+            self.previewChanged.emit(_json(payload))
+        self._emit_playback()
+
+    def _playback_tick(self) -> None:
+        if self._playback_state != "playing":
+            return
+        now = time.perf_counter()
+        if now < self._due:
+            return
+        sequence = self._project.get_sequence(self._sequence_id)
+        total = sequence.duration_frames
+        period = self._playback_payload()["fps_den"] / self._playback_payload()["fps_num"]
+        steps = max(1, int((now - self._due) / period) + 1)
+        frame = min(total - 1, self._playhead_frame + steps)
+        self._due += steps * period
+        self._show_playback_frame(frame)
+        if frame >= total - 1:
+            self._playback_timer.stop()
+            self._playback_state = "paused"
+            self._emit_playback()
+
+    @Slot(str, result=str)
+    def playbackCommand(self, raw: str) -> str:
+        try:
+            payload = json.loads(raw) if raw else {}
+            action = payload.get("action", "toggle")
+            total = self._project.get_sequence(self._sequence_id).duration_frames
+            if action == "toggle":
+                action = "pause" if self._playback_state == "playing" else "play"
+            if action == "pause":
+                self._pause_playback()
+                return _json({"ok": True, "playback": self._playback_payload()})
+            if action == "play":
+                if self._playback_state == "playing":
+                    return _json({"ok": True, "playback": self._playback_payload()})
+                if self._session is None or total <= 0:
+                    return _json({"ok": False, "code": "no_preview", "message": "canonical preview is unavailable"})
+                if self._playhead_frame >= total - 1:
+                    self._show_playback_frame(0)
+                self._playback_state = "playing"
+                rate = self._playback_payload()
+                self._due = time.perf_counter() + rate["fps_den"] / rate["fps_num"]
+                self._playback_timer.start()
+                self._emit_playback()
+                return _json({"ok": True, "playback": self._playback_payload()})
+            if action == "seek":
+                frame = payload.get("frame")
+                if not isinstance(frame, int) or isinstance(frame, bool):
+                    raise ValueError("frame must be an integer")
+                frame = max(0, min(total, frame))
+                if self._playhead_frame != frame:
+                    if self._playback_state == "playing" and frame >= total:
+                        self._pause_playback()
+                    self._show_playback_frame(min(frame, max(0, total - 1)))
+                    self._playhead_frame = frame
+                    self._snapshot["playhead_frame"] = frame
+                    self._emit_playback()
+                if self._playback_state == "playing":
+                    rate = self._playback_payload()
+                    self._due = time.perf_counter() + rate["fps_den"] / rate["fps_num"]
+                return _json({"ok": True, "playback": self._playback_payload()})
+            return _json({"ok": False, "code": "invalid_action", "message": f"unknown playback action {action!r}"})
+        except Exception as exc:
+            return _json({"ok": False, "code": "playback_failed", "message": str(exc)})
+
     @Slot(int)
     def set_playhead_frame(self, frame: int) -> None:
         """Read-only navigation: changes snapshot playhead + preview, never clips."""
@@ -361,6 +459,7 @@ class TimelineHost(QObject):
 
     def close(self) -> None:
         self._autosave_timer.stop()
+        self._playback_timer.stop()
         if self._session is not None:
             self._session.close()
             self._session = None

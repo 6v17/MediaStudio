@@ -18,6 +18,9 @@ interface TimelineHostProxy {
   saveProject(raw: string, callback: (json: string) => void): void;
   recoverAutosave(raw: string, callback: (json: string) => void): void;
   discardRecovery(raw: string, callback: (json: string) => void): void;
+  playbackChanged: SignalLike;
+  getPlayback(callback: (json: string) => void): void;
+  playbackCommand(raw: string, callback: (json: string) => void): void;
 }
 
 let activeHost: TimelineHostProxy | null = null;
@@ -55,6 +58,16 @@ export function sendRecoverAutosave(baseRevision: number): Promise<CommandRespon
   return callHost("recoverAutosave", { base_revision: baseRevision });
 }
 export function sendDiscardRecovery(): Promise<CommandResponse> { return callHost("discardRecovery", {}); }
+export interface PlaybackStateInfo { state: "playing" | "paused"; frame: number; total_frames: number; fps_num: number; fps_den: number; revision: number }
+export function sendPlayback(action: "toggle" | "pause" | "play" | "seek", frame?: number): Promise<{ ok: boolean; playback?: PlaybackStateInfo; code?: string; message?: string }> {
+  return new Promise((resolve, reject) => {
+    const host = activeHost;
+    if (!host) { reject(new Error("Qt WebChannel host is not connected")); return; }
+    host.playbackCommand(JSON.stringify({ action, ...(frame === undefined ? {} : { frame }) }), (raw) => {
+      try { resolve(JSON.parse(raw)); } catch (error) { reject(error); }
+    });
+  });
+}
 
 interface WebChannelInstance {
   objects: { mediastudio?: TimelineHostProxy };
@@ -71,6 +84,7 @@ export interface BridgeHandlers {
   onSnapshot(raw: string): void;
   onPreview(raw: string): void;
   onStatus(status: BridgeStatus, detail?: string): void;
+  onPlayback?(raw: string): void;
 }
 
 export function hasQtTransport(): boolean {
@@ -99,12 +113,18 @@ export function connectWebChannel(handlers: BridgeHandlers): () => void {
       host.previewChanged.connect((raw) => {
         if (active) handlers.onPreview(raw);
       });
-      handlers.onStatus("connected", "Qt WebChannel · live read-only snapshot");
+      host.playbackChanged.connect((raw) => {
+        if (active) handlers.onPlayback?.(raw);
+      });
+      handlers.onStatus("connected", "Qt WebChannel · authoritative project sync");
       host.getSnapshot((raw) => {
         if (active) handlers.onSnapshot(raw);
       });
       host.getPreview((raw) => {
         if (active) handlers.onPreview(raw);
+      });
+      host.getPlayback((raw) => {
+        if (active) handlers.onPlayback?.(raw);
       });
     });
   } catch (error) {

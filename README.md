@@ -1,10 +1,10 @@
-# MediaStudio — Phase 1.4：项目原子保存、脏状态、自动保存恢复与关闭保护
+# MediaStudio — Phase 1.5：播放 / 暂停、播放中 Seek 与真实帧同步
 
-> **权威编辑现在能安全落盘。** 编辑成功只改 Python 内存并立即重编译真实预览；snapshot 带 `persistence` dirty/error/autosave 状态。显式 Save / Ctrl+S 通过 WebChannel 让 Python 原子保存主项目文件；保存失败保持 dirty 并显示 SAVE !，不误报成功。编辑后 1.2s debounce 自动保存到**独立** autosave 文件，不覆盖主文件；重开可显式恢复或丢弃。桌面入口启用未保存关闭保护 Save/Discard/Cancel。真实 UI 保存验收 8/8、Python 80 passed、Vitest 18 passed。
+> **播放头动起来了。** 新 TimelineWindow 的 Program Monitor 由 `TimelineHost` 的真实 `MltProjectSession` 帧驱动：Play/Pause 按钮（及 Stage Space）、墙钟约30fps整帧推进、播放中 ruler Seek、frame239 自动暂停、末尾 Play 从0重播；编辑事务开始前自动暂停。React 时间轴/readout/preview 都从同一个 `playbackChanged` frame 更新，不再各走各的。真实 Qt WebEngine 播放验收 10/10；Phase1.4 持久化8/8、Phase1.3.3权威闭环13/13、Python80、Vitest18 保持。
 
-![Phase 1.4 saved-state UI: SAVE ✓ and real blue preview at frame90](docs/evidence/phase14_saved.png)
+![Phase 1.5 playing: real MLT preview and shared timeline playhead advancing](docs/evidence/phase15_playing.png)
 
-持久化契约：[docs/phase14-persistence.md](docs/phase14-persistence.md) · 验收报告：[docs/evidence/phase14_report.json](docs/evidence/phase14_report.json) · 权威编辑闭环：[docs/phase133-authority.md](docs/phase133-authority.md) · 规范演示项目：[samples/phase12/phase12_demo.project.json](samples/phase12/phase12_demo.project.json)
+播放契约：[docs/phase15-playback.md](docs/phase15-playback.md) · 验收报告：[docs/evidence/phase15_report.json](docs/evidence/phase15_report.json) · 持久化：[docs/phase14-persistence.md](docs/phase14-persistence.md) · 权威编辑闭环：[docs/phase133-authority.md](docs/phase133-authority.md)
 
 ## 现在就能启动
 

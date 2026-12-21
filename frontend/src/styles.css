@@ -87,6 +87,8 @@ button { color: inherit; }
 .phase-badge span { color: #e0a07d; font-size: 8px; font-weight: 700; letter-spacing: 1.25px; }
 .phase-badge b { color: #ffc39e; font-size: 9.5px; font-weight: 750; letter-spacing: 1.35px; }
 .save-button { height: 32px; min-width: 94px; padding: 0 12px; border-radius: 8px; border: 1px solid rgba(105, 193, 153, 0.35); background: rgba(38, 105, 78, 0.35); color: #b9f2d4; font-size: 10px; font-weight: 750; letter-spacing: .8px; cursor: pointer; white-space: nowrap; }
+.play-button { height: 32px; min-width: 86px; padding: 0 12px; border-radius: 8px; border: 1px solid rgba(108, 169, 249, .46); background: rgba(39, 100, 175, .42); color: #d5eaff; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.play-button.is-playing { border-color: rgba(255, 170, 112, .65); background: rgba(159, 81, 38, .55); color: #ffe1bd; }
 .save-button.is-dirty { border-color: rgba(255, 165, 110, .58); background: rgba(157, 75, 36, .48); color: #ffe0b4; box-shadow: 0 0 16px rgba(255, 137, 76, .16); }
 .save-button.is-error { border-color: rgba(255, 112, 130, .65); background: rgba(130, 39, 55, .55); color: #ffd3d9; }
 .save-button:disabled { opacity: .55; cursor: default; }

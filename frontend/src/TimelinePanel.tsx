@@ -34,6 +34,9 @@ interface Props {
   onUndo?: () => void;
   onRedo?: () => void;
   onSave?: () => void;
+  onSeek?: (frame: number) => void;
+  isPlaying?: boolean;
+  onTogglePlayback?: () => void;
 }
 
 interface ViewportSize {
@@ -53,7 +56,7 @@ interface DragState {
   edit: ClipEdit | null;
 }
 
-export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory, pendingCommand = false, onCommitEdit, onUndo, onRedo, onSave }: Props) {
+export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory, pendingCommand = false, onCommitEdit, onUndo, onRedo, onSave, onSeek, isPlaying = false, onTogglePlayback }: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<ViewportSize>({ width: 0, height: 0 });
@@ -171,6 +174,7 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
     if (!hit) return;
     event.currentTarget.focus();
     dispatchEditor({ type: "setPlayhead", frame: Math.floor(xToFrame(x, view)) });
+    onSeek?.(Math.min(timeline.totalFrames, Math.max(0, Math.floor(xToFrame(x, view)))));
     if (hit.mode === "playhead") {
       dragRef.current = { mode: "playhead", pointerId: event.pointerId, originFrame: xToFrame(x, view), originStart: 0, originEnd: 0, clipId: null, moved: false, edit: null };
       try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* synthetic pointer event */ }
@@ -200,6 +204,7 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
     }
     if (drag.mode === "playhead") {
       dispatchEditor({ type: "setPlayhead", frame: Math.floor(xToFrame(x, view)) });
+      onSeek?.(Math.min(timeline.totalFrames, Math.max(0, Math.floor(xToFrame(x, view)))));
       return;
     }
     if (!drag.clipId) return;
@@ -230,6 +235,11 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const key = event.key.toLowerCase();
+    if (event.code === "Space" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      onTogglePlayback?.();
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && key === "s") {
       event.preventDefault();
       onSave?.();

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useState } from "react";
-import { connectWebChannel, hasQtTransport, sendClipEdit, sendDiscardRecovery, sendRecoverAutosave, sendRedo, sendSaveProject, sendUndo, type BridgeStatus, type CommandResponse } from "./bridge";
+import { connectWebChannel, hasQtTransport, sendClipEdit, sendDiscardRecovery, sendPlayback, sendRecoverAutosave, sendRedo, sendSaveProject, sendUndo, type BridgeStatus, type CommandResponse, type PlaybackStateInfo } from "./bridge";
 import demoRaw from "./fixtures/demoSnapshot.json";
 import {
   deriveTimeline,
@@ -36,6 +36,7 @@ export function App() {
   const [bridgeError, setBridgeError] = useState<string>("");
   const [editor, dispatchEditor] = useReducer(editorReducer, FALLBACK_SNAPSHOT, createEditorState);
   const [pendingCommand, setPendingCommand] = useState<"edit" | "undo" | "redo" | "save" | "recovery" | null>(null);
+  const [playback, setPlayback] = useState<PlaybackStateInfo>({ state: "paused", frame: 75, total_frames: 240, fps_num: 30, fps_den: 1, revision: 1 });
 
   useEffect(() => connectWebChannel({
     onSnapshot(raw) {
@@ -58,6 +59,13 @@ export function App() {
       setStatus(next);
       setStatusDetail(detail ?? "");
       if (next !== "error") setBridgeError("");
+    },
+    onPlayback(raw) {
+      try {
+        const info = JSON.parse(raw) as PlaybackStateInfo;
+        setPlayback(info);
+        dispatchEditor({ type: "setPlayhead", frame: info.frame });
+      } catch { /* malformed playback payload is ignored */ }
     },
   }), []);
 
@@ -148,6 +156,23 @@ export function App() {
     } catch (error) { setBridgeError(error instanceof Error ? error.message : String(error)); }
     finally { setPendingCommand(null); }
   };
+  const onTogglePlayback = async () => {
+    if (!authoritative) return;
+    try {
+      const response = await sendPlayback("toggle");
+      if (response.ok && response.playback) {
+        setPlayback(response.playback);
+        dispatchEditor({ type: "setPlayhead", frame: response.playback.frame });
+      } else if (!response.ok) setBridgeError(`Playback failed (${response.code}): ${response.message}`);
+    } catch (error) { setBridgeError(error instanceof Error ? error.message : String(error)); }
+  };
+  const onSeekPlayback = (frame: number) => {
+    dispatchEditor({ type: "setPlayhead", frame });
+    if (!authoritative) return;
+    void sendPlayback("seek", frame).then((response) => {
+      if (response.ok && response.playback) setPlayback(response.playback);
+    }).catch(() => undefined);
+  };
   const onRecover = async () => {
     if (!authoritative || !snapshot || pendingCommand) return;
     setPendingCommand("recovery");
@@ -190,6 +215,8 @@ export function App() {
       data-history-future={editor.future.length}
       data-selected-clip={editor.selectedClipId ?? ""}
       data-interaction={editor.interaction ? "true" : "false"}
+      data-playback-state={playback.state}
+      data-playback-frame={playback.frame}
     >
       <header className="topbar">
         <div className="brand-lockup">
@@ -216,6 +243,11 @@ export function App() {
             <span>PHASE 1.4 · PERSISTENCE</span>
             <b>{editor.dirty ? "LOCAL DRAG" : unsaved ? "UNSAVED CHANGES" : "SAVED TO DISK"}</b>
           </div>
+          {authoritative && (
+            <button type="button" className={`play-button ${playback.state === "playing" ? "is-playing" : ""}`} onClick={() => void onTogglePlayback()} aria-label={playback.state === "playing" ? "Pause playback" : "Play timeline"} title={playback.state === "playing" ? "Pause (Space on timeline)" : "Play from current playhead"}>
+              {playback.state === "playing" ? "⏸ Pause" : "▶ Play"}
+            </button>
+          )}
           {authoritative && persistence?.save_available && (
             <button type="button" className={`save-button ${unsaved ? "is-dirty" : ""} ${persistence.error ? "is-error" : ""}`} disabled={pendingCommand !== null || editor.dirty} onClick={() => void onSave()} aria-label="Save project" title={persistence.error ?? `Atomic save to ${persistence.file_name} (Ctrl+S)`}>
               {persistence.error ? "SAVE !" : unsaved ? "SAVE ●" : "SAVED ✓"}
@@ -294,6 +326,9 @@ export function App() {
           onUndo={onUndo}
           onRedo={onRedo}
           onSave={() => void onSave()}
+          onSeek={onSeekPlayback}
+          isPlaying={playback.state === "playing"}
+          onTogglePlayback={() => void onTogglePlayback()}
         />
       </main>
 
