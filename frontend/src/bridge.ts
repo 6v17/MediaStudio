@@ -12,6 +12,40 @@ interface TimelineHostProxy {
   previewChanged: SignalLike;
   getSnapshot(callback: (json: string) => void): void;
   getPreview(callback: (json: string) => void): void;
+  applyClipEdit(raw: string, callback: (json: string) => void): void;
+  undo(raw: string, callback: (json: string) => void): void;
+  redo(raw: string, callback: (json: string) => void): void;
+}
+
+let activeHost: TimelineHostProxy | null = null;
+
+export interface CommandResponse {
+  ok: boolean;
+  changed?: boolean;
+  revision?: number;
+  code?: string;
+  message?: string;
+  snapshot?: unknown;
+}
+
+function callHost(method: "applyClipEdit" | "undo" | "redo", payload: unknown): Promise<CommandResponse> {
+  return new Promise((resolve, reject) => {
+    const host = activeHost;
+    if (!host) { reject(new Error("Qt WebChannel host is not connected")); return; }
+    host[method](JSON.stringify(payload), (raw) => {
+      try { resolve(JSON.parse(raw) as CommandResponse); } catch (error) { reject(error); }
+    });
+  });
+}
+
+export function sendClipEdit(edit: unknown, baseRevision: number, playheadFrame: number): Promise<CommandResponse> {
+  return callHost("applyClipEdit", { ...(edit as object), base_revision: baseRevision, playhead_frame: playheadFrame });
+}
+export function sendUndo(baseRevision: number, playheadFrame: number): Promise<CommandResponse> {
+  return callHost("undo", { base_revision: baseRevision, playhead_frame: playheadFrame });
+}
+export function sendRedo(baseRevision: number, playheadFrame: number): Promise<CommandResponse> {
+  return callHost("redo", { base_revision: baseRevision, playhead_frame: playheadFrame });
 }
 
 interface WebChannelInstance {
@@ -50,6 +84,7 @@ export function connectWebChannel(handlers: BridgeHandlers): () => void {
         handlers.onStatus("error", "WebChannel connected but the mediastudio object is missing.");
         return;
       }
+      activeHost = host;
       host.snapshotChanged.connect((raw) => {
         if (active) handlers.onSnapshot(raw);
       });
@@ -69,5 +104,6 @@ export function connectWebChannel(handlers: BridgeHandlers): () => void {
   }
   return () => {
     active = false;
+    activeHost = null;
   };
 }

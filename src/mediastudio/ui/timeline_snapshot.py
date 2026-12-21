@@ -40,6 +40,7 @@ def build_timeline_snapshot(
     playhead_frame: int = 0,
     sequence_id: str | None = None,
     revision: int = 0,
+    history: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Return a JSON-serialisable snapshot; canonical frame fields are untouched."""
 
@@ -55,7 +56,7 @@ def build_timeline_snapshot(
         )
     if not isinstance(revision, int) or isinstance(revision, bool) or revision < 0:
         raise TimelineSnapshotError("revision must be a non-negative integer")
-    return {
+    snapshot = {
         "schema": TIMELINE_UI_SCHEMA,
         "schema_version": TIMELINE_UI_SCHEMA_VERSION,
         "mode": "read-only-preview",
@@ -64,3 +65,6 @@ def build_timeline_snapshot(
         "sequence_id": selected_id,
         "playhead_frame": playhead_frame,
     }
+    if history is not None:
+        snapshot["history"] = history
+    return snapshot

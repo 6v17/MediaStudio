@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useState } from "react";
-import { connectWebChannel, hasQtTransport, type BridgeStatus } from "./bridge";
+import { connectWebChannel, hasQtTransport, sendClipEdit, sendRedo, sendUndo, type BridgeStatus, type CommandResponse } from "./bridge";
 import demoRaw from "./fixtures/demoSnapshot.json";
 import {
   deriveTimeline,
@@ -35,6 +35,7 @@ export function App() {
   const [statusDetail, setStatusDetail] = useState<string>("");
   const [bridgeError, setBridgeError] = useState<string>("");
   const [editor, dispatchEditor] = useReducer(editorReducer, FALLBACK_SNAPSHOT, createEditorState);
+  const [pendingCommand, setPendingCommand] = useState<"edit" | "undo" | "redo" | null>(null);
 
   useEffect(() => connectWebChannel({
     onSnapshot(raw) {
@@ -64,7 +65,7 @@ export function App() {
   // live read-only playhead updates; dirty edits are not overwritten and are not
   // written back yet (Phase 1.3.3).
   useEffect(() => {
-    if (snapshot && !editor.dirty && !editor.interaction) dispatchEditor({ type: "resetFromSnapshot", snapshot });
+    if (snapshot && !editor.dirty && !editor.interaction) dispatchEditor({ type: "resetFromSnapshot", snapshot, preserveSelection: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snapshot]);
 
@@ -94,6 +95,46 @@ export function App() {
     ? timeline.tracks.find((track) => track.clips.some((clip) => clip.id === editor.selectedClipId))
     : undefined;
   const selectedClip = selectedTrack?.clips.find((clip) => clip.id === editor.selectedClipId);
+  const authoritative = HAS_QT && status === "connected" && Boolean(snapshot?.history);
+
+  const executeAuthority = async (kind: "edit" | "undo" | "redo", promise: Promise<CommandResponse>) => {
+    setPendingCommand(kind);
+    setBridgeError("");
+    try {
+      const response = await promise;
+      if (!response.ok) {
+        dispatchEditor({ type: "cancelClipEdit" });
+        if (snapshot) dispatchEditor({ type: "resetFromSnapshot", snapshot, preserveSelection: true });
+        setBridgeError(`Python rejected command (${response.code ?? "error"}): ${response.message ?? "unknown error"}`);
+        return;
+      }
+      if (response.snapshot) {
+        const auth = parseTimelineSnapshot(response.snapshot);
+        setSnapshot(auth);
+        dispatchEditor({ type: "resetFromSnapshot", snapshot: auth, preserveSelection: true });
+      }
+    } catch (error) {
+      dispatchEditor({ type: "cancelClipEdit" });
+      setBridgeError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setPendingCommand(null);
+    }
+  };
+  const onCommitEdit = (edit: { type: string; [key: string]: unknown }) => {
+    if (!authoritative || !snapshot) {
+      dispatchEditor({ type: "commitClipEdit" });
+      return;
+    }
+    void executeAuthority("edit", sendClipEdit(edit, snapshot.revision, editor.playheadFrame));
+  };
+  const onUndo = () => {
+    if (!authoritative || !snapshot) { dispatchEditor({ type: "undo" }); return; }
+    void executeAuthority("undo", sendUndo(snapshot.revision, editor.playheadFrame));
+  };
+  const onRedo = () => {
+    if (!authoritative || !snapshot) { dispatchEditor({ type: "redo" }); return; }
+    void executeAuthority("redo", sendRedo(snapshot.revision, editor.playheadFrame));
+  };
 
   return (
     <div
@@ -200,6 +241,11 @@ export function App() {
           timeline={timeline}
           editor={editor}
           dispatchEditor={dispatchEditor}
+          serverHistory={authoritative ? snapshot.history : undefined}
+          pendingCommand={pendingCommand !== null}
+          onCommitEdit={onCommitEdit}
+          onUndo={onUndo}
+          onRedo={onRedo}
         />
       </main>
 

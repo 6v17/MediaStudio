@@ -1,10 +1,10 @@
-# MediaStudio — Phase 1.3.2：React Canvas 时间轴本地编辑、左右裁切与撤销/重做
+# MediaStudio — Phase 1.3.3：React 编辑 → Qt WebChannel → Python 权威项目 → MLT 真实预览闭环
 
-> **时间轴现在真的动了，但只改本地草稿。** React 19 + TypeScript + Canvas 2D 在规范 Project 的本地副本上支持 Clip 选择、拖动、左右边缘裁切、鼠标点击/拖动播放头、工具栏与 Ctrl+Z 撤销/重做。纯命令/reducer 经过 Vitest，真实 Qt WebEngine 窗口 12/12 交互验收。**没有 Python 写回、没有改 MLT 对象；草稿状态明确标 LOCAL DRAFT / SAVED SNAPSHOT / preview not refreshed，Python 写回与预览重编译留待 1.3.3。**
+> **编辑闭环打通了。** 拖拽期间仍是 React 本地即时预览；pointerup 只把 `ClipEdit + base_revision` 经 Qt WebChannel 发给 Python。Python 权威校验/应用规范 Project、检查 revision、事务性重编译 MLT，只有成功才提交 revision/history 并发新 snapshot 与真实 PNG 预览。Undo/Redo 同样由 Python 权威栈执行。过期命令与预览失败明确拒绝并回滚；真实 Qt WebEngine 13/13、Python 76 passed、Vitest 18 passed。**尚未做磁盘保存/自动保存/跨重启历史。**
 
-![MediaStudio Phase 1.3.2 local draft editing](docs/evidence/phase132_editing.png)
+![Phase 1.3.3 closed loop: V3 moved, React synced clean, real preview green→blue](docs/evidence/phase133_closed_loop.png)
 
-完整契约：[docs/phase132-editing.md](docs/phase132-editing.md) · 验收报告：[docs/evidence/phase132_report.json](docs/evidence/phase132_report.json) · 1.3.1 只读基线：[docs/phase13-timeline-ui.md](docs/phase13-timeline-ui.md) / [phase13_report.json](docs/evidence/phase13_report.json) · 规范演示项目：[samples/phase12/phase12_demo.project.json](samples/phase12/phase12_demo.project.json)
+闭环契约：[docs/phase133-authority.md](docs/phase133-authority.md) · 验收报告：[docs/evidence/phase133_report.json](docs/evidence/phase133_report.json) · 1.3.2 本地交互：[docs/phase132-editing.md](docs/phase132-editing.md) · 1.3.1 只读基线：[docs/phase13-timeline-ui.md](docs/phase13-timeline-ui.md) · 规范演示项目：[samples/phase12/phase12_demo.project.json](samples/phase12/phase12_demo.project.json)
 
 ## 现在就能启动
 
@@ -29,7 +29,15 @@ npm run build   # tsc --noEmit && vite build → dist/（本仓库已入库构�
 
 > **本机 QtWebEngine flag**：这个自动化桌面开启 Chromium sandbox 时 renderer 会在首次绘制前退出；`timeline_app` 默认设置 `QTWEBENGINE_CHROMIUM_FLAGS=--no-sandbox`（外部可覆盖）。页面只服务仓库自带 localhost 静态资源，不加载远程网页。正式分发前需按部署环境复核 sandbox 策略。
 
-## Phase 1.3.2 最新交付：本地编辑与历史
+## Phase 1.3.3 最新闭环
+
+- **权威命令**：`TimelineHost.applyClipEdit/undo/redo` WebChannel slots；`core/editing.py` 在规范 Project deepcopy 上执行 move/trim 后跑 `validate()`。响应 `ok/changed/revision/snapshot` 或 `ok:false/code/message/revision`；错误含 `stale_revision`, `invalid_command`, `unknown_clip`, `preview_failed`, `nothing_to_undo/redo`。
+- **事务发布**：先 `MltProjectCompiler(...).compile(candidate)` 并 `render(playhead)`，成功才切换权威 project/session/preview、revision+1、undo栈更新并清redo、emit snapshotChanged+previewChanged；编译失败旧 project/revision/history/session/preview 全部保留。playhead=90，V3从60–120拖到180–240后，真实预览立即从绿V3变蓝V2；Undo回绿色、Redo回蓝色。
+- **Revision/历史**：snapshot root 新增 `history {undo_depth,redo_depth,can_undo,can_redo}`；canonical project 不含临时 UI 字段。过期 base_revision 拒绝且不改状态；Undo/Redo经Python栈并重编译，前端显示后端 counts。`set_playhead_frame` 仍只读导航并更新真实预览。
+- **React同步/回滚**：bridge Promise RPC；成功用返回 snapshot `resetFromSnapshot(preserveSelection)`，dirty false；失败 cancel preview/reset权威并显示错误。Qt-connected 模式走权威，纯浏览器fixture仍本地reducer。**权威状态只在Python内存，重启/刷新窗口回到磁盘JSON；尚无保存按钮/自动保存。**
+- **验收**：真实 WebEngine 13/13（见 [phase133_report.json](docs/evidence/phase133_report.json)，截图 [phase133_closed_loop.png](docs/evidence/phase133_closed_loop.png)）；Python **76 passed**（+3 authoritative edit/host/stale/rollback tests）；前端 **18 passed**。旧 1.3.2 本地交互脚本其“dirty after commit”断言已被新的 clean authoritative 行为取代，保留作历史证据，不再作为当前通过口径。
+
+## Phase 1.3.2 基线：本地编辑与历史
 
 - **纯 reducer/命令**：[frontend/src/editor.ts](frontend/src/editor.ts) + [editor.test.ts](frontend/src/editor.test.ts)。`EditorState` 持本地 canonical Project 副本、baseline、选择、playhead、past/future、拖动预览 `interaction`；`applyClipEdit` 返回新对象不 mutate。
 - **移动**：只改 `timeline_start`，源 `source_in/out` 不变；同轨重叠时 snap 到最近合法边界；提交后排序。

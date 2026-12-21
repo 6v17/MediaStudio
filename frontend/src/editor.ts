@@ -29,7 +29,7 @@ export type EditorAction =
   | { type: "applyClipEdit"; edit: ClipEdit }
   | { type: "undo" }
   | { type: "redo" }
-  | { type: "resetFromSnapshot"; snapshot: TimelineSnapshot };
+  | { type: "resetFromSnapshot"; snapshot: TimelineSnapshot; preserveSelection?: boolean };
 
 export const MAX_HISTORY = 100;
 
@@ -195,7 +195,9 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return { ...next, selectedClipId: state.selectedClipId && locateClip(following, state.sequenceId, state.selectedClipId) ? state.selectedClipId : null };
     }
     case "resetFromSnapshot": {
-      return createEditorState(action.snapshot);
+      const next = createEditorState(action.snapshot);
+      if (action.preserveSelection && state.selectedClipId && locateClip(next.project, next.sequenceId, state.selectedClipId)) next.selectedClipId = state.selectedClipId;
+      return next;
     }
     default:
       return state;

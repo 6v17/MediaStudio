@@ -1,3 +1,3 @@
 """MediaStudio — verified MLT media workbench and canonical editing model."""
 
-__version__ = "0.4.1a0"
+__version__ = "0.4.2a0"

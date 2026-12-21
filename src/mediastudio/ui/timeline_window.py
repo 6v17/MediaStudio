@@ -13,6 +13,7 @@ cursor for verification/future transport wiring without touching the project.
 from __future__ import annotations
 
 import base64
+from copy import deepcopy
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -28,6 +29,7 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QMainWindow
 
 from ..core.project import Project
+from ..core.editing import EditCommandError, apply_clip_edit
 from ..engines.mlt.compiler import MltProjectCompiler, MltProjectSession
 from .timeline_snapshot import (
     TimelineSnapshotError,
@@ -69,25 +71,121 @@ class TimelineHost(QObject):
         super().__init__(parent)
         project.validate()
         selected = select_sequence_id(project, sequence_id)
-        self._project = project
+        self._project = deepcopy(project)
         self._sequence_id = selected
         self._revision = revision
-        self._snapshot = build_timeline_snapshot(
-            project, sequence_id=selected, playhead_frame=playhead_frame, revision=revision
-        )
+        self._preview_width = preview_width
+        self._base_dir = base_dir
+        self._render_preview_enabled = render_preview
+        self._undo_stack: list[Project] = []
+        self._redo_stack: list[Project] = []
+        self._playhead_frame = playhead_frame
+        self._snapshot = self._make_snapshot(self._project, playhead_frame, revision)
         self._preview: dict[str, Any] | None = None
         self.preview_error: str | None = None
         self._session: MltProjectSession | None = None
         if render_preview:
             try:
                 self._session = MltProjectCompiler(preview_width=preview_width).compile(
-                    project, sequence_id=selected, base_dir=base_dir
+                    self._project, sequence_id=selected, base_dir=base_dir
                 )
                 self._preview = self._render_payload(self._snapshot["playhead_frame"])
             except Exception as exc:  # timeline remains usable as pure data view
                 self.preview_error = f"{type(exc).__name__}: {exc}"
                 self._session = None
                 self._preview = None
+
+    def _history_info(self) -> dict[str, Any]:
+        return {"undo_depth": len(self._undo_stack), "redo_depth": len(self._redo_stack), "can_undo": bool(self._undo_stack), "can_redo": bool(self._redo_stack)}
+
+    def _make_snapshot(self, project: Project, playhead_frame: int, revision: int) -> dict[str, Any]:
+        return build_timeline_snapshot(project, sequence_id=self._sequence_id, playhead_frame=playhead_frame, revision=revision, history=self._history_info())
+
+    def _publish(self) -> None:
+        self._snapshot = self._make_snapshot(self._project, self._playhead_frame, self._revision)
+        self.snapshotChanged.emit(_json(self._snapshot))
+        if self._session is not None:
+            payload = self._render_payload(self._playhead_frame)
+            if payload is not None:
+                self._preview = payload
+                self.previewChanged.emit(_json(payload))
+
+    def _commit_transaction(self, project: Project, undo: list[Project], redo: list[Project], playhead_frame: int) -> bool:
+        """Compile candidate preview before publishing any authoritative state."""
+        new_session: MltProjectSession | None = None
+        if self._render_preview_enabled:
+            try:
+                new_session = MltProjectCompiler(preview_width=self._preview_width).compile(
+                    project, sequence_id=self._sequence_id, base_dir=self._base_dir
+                )
+                new_session.render(playhead_frame)
+            except Exception as exc:
+                self.preview_error = f"{type(exc).__name__}: {exc}"
+                if new_session is not None:
+                    new_session.close()
+                return False
+        old_session = self._session
+        self._session = new_session
+        if old_session is not None:
+            old_session.close()
+        self._project, self._undo_stack, self._redo_stack = project, undo, redo
+        self._playhead_frame = playhead_frame
+        self._revision += 1
+        self.preview_error = None
+        self._publish()
+        return True
+
+    @Slot(str, result=str)
+    def applyClipEdit(self, raw: str) -> str:
+        try:
+            payload = json.loads(raw)
+            if not isinstance(payload, dict) or payload.get("base_revision") != self._revision:
+                return _json({"ok": False, "code": "stale_revision", "revision": self._revision, "message": "command base_revision does not match authoritative revision"})
+            candidate, changed = apply_clip_edit(self._project, self._sequence_id, payload)
+            if not changed:
+                return _json({"ok": True, "changed": False, "snapshot": self._snapshot})
+            playhead = payload.get("playhead_frame", self._playhead_frame)
+            if not isinstance(playhead, int) or isinstance(playhead, bool):
+                raise EditCommandError("invalid_command", "playhead_frame must be an integer")
+            playhead = max(0, min(playhead, candidate.get_sequence(self._sequence_id).duration_frames))
+            undo = [*self._undo_stack, deepcopy(self._project)]
+            if len(undo) > 100:
+                undo = undo[-100:]
+            if not self._commit_transaction(candidate, undo, [], playhead):
+                return _json({"ok": False, "code": "preview_failed", "revision": self._revision, "message": self.preview_error or "preview recompilation failed"})
+            return _json({"ok": True, "changed": True, "revision": self._revision, "snapshot": self._snapshot})
+        except (EditCommandError, ValueError, KeyError, TypeError) as exc:
+            return _json({"ok": False, "code": getattr(exc, "code", "invalid_command"), "revision": self._revision, "message": str(exc)})
+
+    def _history_command(self, raw: str, redo: bool) -> str:
+        try:
+            payload = json.loads(raw) if raw else {}
+            if not isinstance(payload, dict) or payload.get("base_revision") != self._revision:
+                return _json({"ok": False, "code": "stale_revision", "revision": self._revision, "message": "history command base_revision does not match"})
+            source, target = (self._redo_stack, self._undo_stack) if redo else (self._undo_stack, self._redo_stack)
+            if not source:
+                return _json({"ok": False, "code": "nothing_to_undo" if not redo else "nothing_to_redo", "revision": self._revision, "message": "history stack is empty"})
+            candidate = source[-1]
+            new_source, new_target = source[:-1], [*target, deepcopy(self._project)]
+            playhead = payload.get("playhead_frame", self._playhead_frame)
+            if not isinstance(playhead, int) or isinstance(playhead, bool):
+                raise EditCommandError("invalid_command", "playhead_frame must be an integer")
+            playhead = max(0, min(playhead, candidate.get_sequence(self._sequence_id).duration_frames))
+            undo, redo_stack = (new_target, new_source) if redo else (new_source, new_target)
+            # For undo: new_source is remaining undo, new_target is redo. For redo vice versa.
+            if not self._commit_transaction(deepcopy(candidate), list(undo), list(redo_stack), playhead):
+                return _json({"ok": False, "code": "preview_failed", "revision": self._revision, "message": self.preview_error or "preview recompilation failed"})
+            return _json({"ok": True, "changed": True, "revision": self._revision, "snapshot": self._snapshot})
+        except (EditCommandError, ValueError, KeyError, TypeError) as exc:
+            return _json({"ok": False, "code": getattr(exc, "code", "invalid_command"), "revision": self._revision, "message": str(exc)})
+
+    @Slot(str, result=str)
+    def undo(self, raw: str) -> str:
+        return self._history_command(raw, False)
+
+    @Slot(str, result=str)
+    def redo(self, raw: str) -> str:
+        return self._history_command(raw, True)
 
     @Slot(result=str)
     def getSnapshot(self) -> str:
@@ -104,15 +202,11 @@ class TimelineHost(QObject):
         """Read-only navigation: changes snapshot playhead + preview, never clips."""
 
         try:
-            snapshot = build_timeline_snapshot(
-                self._project,
-                sequence_id=self._sequence_id,
-                playhead_frame=int(frame),
-                revision=self._revision + 1,
-            )
+            snapshot = self._make_snapshot(self._project, int(frame), self._revision + 1)
         except TimelineSnapshotError:
             return
         self._revision += 1
+        self._playhead_frame = snapshot["playhead_frame"]
         self._snapshot = snapshot
         self.snapshotChanged.emit(_json(snapshot))
         payload = self._render_payload(snapshot["playhead_frame"])

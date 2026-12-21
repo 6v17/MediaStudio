@@ -1,0 +1,89 @@
+from __future__ import annotations
+import json
+import pytest
+from mediastudio.core.editing import EditCommandError, apply_clip_edit
+from mediastudio.core.project import Project
+from mediastudio.ui.timeline_window import MltProjectCompiler, TimelineHost
+
+
+def _clip(project, cid):
+    return next(c for s in project.sequences for t in s.tracks for c in t.clips if c.id == cid)
+
+
+def test_python_authoritative_commands_match_frame_semantics(phase12_project: Project) -> None:
+    moved, changed = apply_clip_edit(phase12_project, "seq_p12", {"type": "moveClip", "clipId": "clip_v2", "timelineStart": 90})
+    assert changed and _clip(moved, "clip_v2").timeline_start == 90
+    assert (_clip(moved, "clip_v2").source_in, _clip(moved, "clip_v2").source_out) == (0, 120)
+    assert _clip(phase12_project, "clip_v2").timeline_start == 30
+    assert apply_clip_edit(phase12_project, "seq_p12", {"type": "moveClip", "clipId": "clip_v2", "timelineStart": 30})[1] is False
+    left, _ = apply_clip_edit(phase12_project, "seq_p12", {"type": "trimClipStart", "clipId": "clip_v2", "timelineStart": 50})
+    assert (_clip(left, "clip_v2").timeline_start, _clip(left, "clip_v2").source_in, _clip(left, "clip_v2").source_out) == (50, 20, 120)
+    right, _ = apply_clip_edit(phase12_project, "seq_p12", {"type": "trimClipEnd", "clipId": "clip_v2", "timelineEnd": 100})
+    assert (_clip(right, "clip_v2").timeline_start, _clip(right, "clip_v2").source_in, _clip(right, "clip_v2").source_out) == (30, 0, 70)
+    extended, _ = apply_clip_edit(phase12_project, "seq_p12", {"type": "trimClipEnd", "clipId": "clip_v2", "timelineEnd": 999})
+    assert _clip(extended, "clip_v2").source_out == 240
+    with pytest.raises(EditCommandError):
+        apply_clip_edit(phase12_project, "seq_p12", {"type": "deleteClip", "clipId": "clip_v2"})
+    with pytest.raises(EditCommandError):
+        apply_clip_edit(phase12_project, "seq_p12", {"type": "moveClip", "clipId": "ghost", "timelineStart": 0})
+
+
+def _blue_preview(host):
+    from PySide6.QtGui import QImage
+    import base64
+    data = json.loads(host.getPreview())
+    image = QImage.fromData(base64.b64decode(data["data_url"].split(",", 1)[1]), "PNG")
+    color = image.pixelColor(image.width() // 2, image.height() // 2)
+    return color.red(), color.green(), color.blue()
+
+
+def test_host_apply_undo_redo_are_authoritative_and_refresh_real_preview(qapp, phase12_project: Project) -> None:
+    host = TimelineHost(phase12_project, playhead_frame=75, preview_width=320)
+    try:
+        r, g, b = _blue_preview(host)
+        assert g > 140 and r < 90 and b < 120  # V3 green at frame75
+        snap0 = json.loads(host.getSnapshot())
+        assert snap0["revision"] == 1 and snap0["history"] == {"undo_depth": 0, "redo_depth": 0, "can_undo": False, "can_redo": False}
+        result = json.loads(host.applyClipEdit(json.dumps({"type": "moveClip", "clipId": "clip_v3", "timelineStart": 180, "base_revision": 1, "playhead_frame": 75})))
+        assert result["ok"] and result["changed"] and result["revision"] == 2
+        assert result["snapshot"] == host.current_snapshot
+        assert _clip(host._project, "clip_v3").timeline_start == 180
+        assert result["snapshot"]["history"]["undo_depth"] == 1 and result["snapshot"]["history"]["redo_depth"] == 0
+        r, g, b = _blue_preview(host)
+        assert b > 200 and 80 < g < 140 and r < 70  # V3 moved away -> V2 blue now visible
+        stale = json.loads(host.applyClipEdit(json.dumps({"type": "moveClip", "clipId": "clip_v3", "timelineStart": 60, "base_revision": 1})))
+        assert not stale["ok"] and stale["code"] == "stale_revision" and host.current_snapshot["revision"] == 2
+        undone = json.loads(host.undo(json.dumps({"base_revision": 2, "playhead_frame": 75})))
+        assert undone["ok"] and undone["revision"] == 3 and _clip(host._project, "clip_v3").timeline_start == 60
+        assert undone["snapshot"]["history"]["undo_depth"] == 0 and undone["snapshot"]["history"]["redo_depth"] == 1
+        r, g, b = _blue_preview(host)
+        assert g > 140 and r < 90 and b < 120
+        redone = json.loads(host.redo(json.dumps({"base_revision": 3, "playhead_frame": 75})))
+        assert redone["ok"] and redone["revision"] == 4 and _clip(host._project, "clip_v3").timeline_start == 180
+        assert redone["snapshot"]["history"]["undo_depth"] == 1 and redone["snapshot"]["history"]["redo_depth"] == 0
+        nothing = json.loads(host.redo(json.dumps({"base_revision": 4})))
+        assert not nothing["ok"] and nothing["code"] == "nothing_to_redo" and host.current_snapshot["revision"] == 4
+    finally:
+        host.close()
+
+
+def test_preview_recompile_failure_rolls_back_project_history_and_revision(qapp, phase12_project: Project, monkeypatch) -> None:
+    host = TimelineHost(phase12_project, playhead_frame=75, preview_width=320)
+    try:
+        before = host.getSnapshot()
+        before_preview = host.getPreview()
+        original = MltProjectCompiler.compile
+        def fail(*args, **kwargs):
+            raise RuntimeError("synthetic preview compile failure")
+        monkeypatch.setattr(MltProjectCompiler, "compile", fail)
+        response = json.loads(host.applyClipEdit(json.dumps({"type": "moveClip", "clipId": "clip_v3", "timelineStart": 180, "base_revision": 1, "playhead_frame": 75})))
+        assert not response["ok"] and response["code"] == "preview_failed" and "synthetic preview compile failure" in response["message"]
+        assert host.getSnapshot() == before and host.getPreview() == before_preview
+        assert host.current_snapshot["revision"] == 1 and host.current_snapshot["history"]["undo_depth"] == 0
+        assert _clip(host._project, "clip_v3").timeline_start == 60
+        assert host.session is not None
+        monkeypatch.setattr(MltProjectCompiler, "compile", original)
+        ok = json.loads(host.applyClipEdit(json.dumps({"type": "moveClip", "clipId": "clip_v3", "timelineStart": 180, "base_revision": 1, "playhead_frame": 75})))
+        assert ok["ok"] and ok["revision"] == 2 and _clip(host._project, "clip_v3").timeline_start == 180
+    finally:
+        host.close()

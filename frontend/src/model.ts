@@ -85,6 +85,7 @@ export interface TimelineSnapshot {
   project: CanonicalProject;
   sequence_id: string;
   playhead_frame: number;
+  history?: { undo_depth: number; redo_depth: number; can_undo: boolean; can_redo: boolean };
 }
 
 export interface PreviewPayload {
@@ -243,11 +244,21 @@ export function parseTimelineSnapshot(raw: unknown): TimelineSnapshot {
   const settings = object(project.settings, "project.settings");
   const active = project.active_sequence_id;
   if (active !== null && typeof active !== "string") throw new Error("project.active_sequence_id: expected string|null");
+  const historyRaw = root.history;
+  let history: TimelineSnapshot["history"];
+  if (historyRaw !== undefined) {
+    const h = object(historyRaw, "snapshot.history");
+    const undoDepth = int(h.undo_depth, "snapshot.history.undo_depth");
+    const redoDepth = int(h.redo_depth, "snapshot.history.redo_depth");
+    if (undoDepth < 0 || redoDepth < 0) throw new Error("snapshot.history: depths must be >= 0");
+    history = { undo_depth: undoDepth, redo_depth: redoDepth, can_undo: bool(h.can_undo, "snapshot.history.can_undo"), can_redo: bool(h.can_redo, "snapshot.history.can_redo") };
+  }
   const parsed: TimelineSnapshot = {
     schema: "mediastudio.timeline-ui", schema_version: 1, mode: "read-only-preview",
     revision: int(root.revision, "snapshot.revision"),
     sequence_id: str(root.sequence_id, "snapshot.sequence_id"),
     playhead_frame: int(root.playhead_frame, "snapshot.playhead_frame"),
+    ...(history ? { history } : {}),
     project: {
       schema: "mediastudio.project", schema_version: 1,
       id: str(project.id, "project.id"), name: str(project.name, "project.name"),

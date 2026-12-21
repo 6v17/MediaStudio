@@ -28,6 +28,11 @@ interface Props {
   timeline: DerivedTimeline;
   editor: EditorState;
   dispatchEditor: Dispatch<EditorAction>;
+  serverHistory?: { undo_depth: number; redo_depth: number; can_undo: boolean; can_redo: boolean };
+  pendingCommand?: boolean;
+  onCommitEdit?: (edit: ClipEdit) => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
 }
 
 interface ViewportSize {
@@ -44,9 +49,10 @@ interface DragState {
   originEnd: number;
   clipId: string | null;
   moved: boolean;
+  edit: ClipEdit | null;
 }
 
-export function TimelinePanel({ timeline, editor, dispatchEditor }: Props) {
+export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory, pendingCommand = false, onCommitEdit, onUndo, onRedo }: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<ViewportSize>({ width: 0, height: 0 });
@@ -165,7 +171,7 @@ export function TimelinePanel({ timeline, editor, dispatchEditor }: Props) {
     event.currentTarget.focus();
     dispatchEditor({ type: "setPlayhead", frame: Math.floor(xToFrame(x, view)) });
     if (hit.mode === "playhead") {
-      dragRef.current = { mode: "playhead", pointerId: event.pointerId, originFrame: xToFrame(x, view), originStart: 0, originEnd: 0, clipId: null, moved: false };
+      dragRef.current = { mode: "playhead", pointerId: event.pointerId, originFrame: xToFrame(x, view), originStart: 0, originEnd: 0, clipId: null, moved: false, edit: null };
       try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* synthetic pointer event */ }
       setCanvasCursor("col-resize");
       event.preventDefault();
@@ -175,7 +181,7 @@ export function TimelinePanel({ timeline, editor, dispatchEditor }: Props) {
     dispatchEditor({ type: "selectClip", clipId: clip.id });
     dragRef.current = {
       mode: hit.mode, pointerId: event.pointerId, originFrame: xToFrame(x, view),
-      originStart: clip.timeline_start, originEnd: clip.timelineEnd, clipId: clip.id, moved: false,
+      originStart: clip.timeline_start, originEnd: clip.timelineEnd, clipId: clip.id, moved: false, edit: null,
     };
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* synthetic pointer event */ }
     setCanvasCursor(hit.mode === "move" ? "grabbing" : hit.mode === "trim-start" ? "w-resize" : "e-resize");
@@ -203,13 +209,18 @@ export function TimelinePanel({ timeline, editor, dispatchEditor }: Props) {
     if (drag.mode === "move") edit = { type: "moveClip", clipId: drag.clipId, timelineStart: drag.originStart + delta };
     else if (drag.mode === "trim-start") edit = { type: "trimClipStart", clipId: drag.clipId, timelineStart: drag.originStart + delta };
     else edit = { type: "trimClipEnd", clipId: drag.clipId, timelineEnd: drag.originEnd + delta };
+    drag.edit = edit;
     dispatchEditor({ type: "previewClipEdit", edit });
   };
 
   const finishDrag = (event: React.PointerEvent<HTMLDivElement>, cancelled = false) => {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
-    if (drag.mode !== "playhead" && drag.moved) dispatchEditor({ type: cancelled ? "cancelClipEdit" : "commitClipEdit" });
+    if (drag.mode !== "playhead" && drag.moved) {
+      if (cancelled) dispatchEditor({ type: "cancelClipEdit" });
+      else if (onCommitEdit && drag.edit) onCommitEdit(drag.edit);
+      else dispatchEditor({ type: "commitClipEdit" });
+    }
     else if (drag.mode !== "playhead") dispatchEditor({ type: "cancelClipEdit" });
     dragRef.current = null;
     try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* capture may already be released */ }
@@ -220,12 +231,14 @@ export function TimelinePanel({ timeline, editor, dispatchEditor }: Props) {
     const key = event.key.toLowerCase();
     if ((event.ctrlKey || event.metaKey) && key === "z") {
       event.preventDefault();
-      dispatchEditor({ type: event.shiftKey ? "redo" : "undo" });
+      if (editor.interaction) dispatchEditor({ type: "cancelClipEdit" });
+      else if (event.shiftKey) (onRedo ?? (() => dispatchEditor({ type: "redo" })))();
+      else (onUndo ?? (() => dispatchEditor({ type: "undo" })))();
       return;
     }
     if ((event.ctrlKey || event.metaKey) && key === "y") {
       event.preventDefault();
-      dispatchEditor({ type: "redo" });
+      (onRedo ?? (() => dispatchEditor({ type: "redo" })))();
       return;
     }
     if (event.key === "Escape" && dragRef.current) {
@@ -257,6 +270,10 @@ export function TimelinePanel({ timeline, editor, dispatchEditor }: Props) {
   const clipCount = useMemo(() => timeline.tracks.reduce((count, track) => count + track.clips.length, 0), [timeline.tracks]);
   const maxFrameScroll = view ? maxScrollFrame(view) : 0;
   const zoomValue = view?.pxPerFrame ?? 1;
+  const undoDepth = serverHistory ? serverHistory.undo_depth : editor.past.length;
+  const redoDepth = serverHistory ? serverHistory.redo_depth : editor.future.length;
+  const canUndo = serverHistory ? serverHistory.can_undo : editor.past.length > 0 || Boolean(editor.interaction);
+  const canRedo = serverHistory ? serverHistory.can_redo : editor.future.length > 0;
 
   return (
     <section className="timeline-panel" data-testid="timeline-panel" aria-label="Editable local canonical timeline">
@@ -277,8 +294,8 @@ export function TimelinePanel({ timeline, editor, dispatchEditor }: Props) {
           {editor.selectedClipId && <span className="selection-chip" title={editor.selectedClipId}>SELECTED {editor.selectedClipId}</span>}
         </div>
         <div className="history-group" aria-label="Edit history">
-          <button type="button" className="history-button" disabled={editor.past.length === 0 && !editor.interaction} onClick={() => dispatchEditor({ type: "undo" })} aria-label="Undo" title="Undo (Ctrl+Z)">↶ Undo <span>{editor.past.length}</span></button>
-          <button type="button" className="history-button" disabled={editor.future.length === 0 || !!editor.interaction} onClick={() => dispatchEditor({ type: "redo" })} aria-label="Redo" title="Redo (Ctrl+Shift+Z / Ctrl+Y)">Redo ↷ <span>{editor.future.length}</span></button>
+          <button type="button" className="history-button" disabled={pendingCommand || !canUndo || Boolean(editor.interaction)} onClick={() => onUndo ? onUndo() : dispatchEditor({ type: "undo" })} aria-label="Undo" title="Undo (Ctrl+Z)">↶ Undo <span>{undoDepth}</span></button>
+          <button type="button" className="history-button" disabled={pendingCommand || !canRedo || !!editor.interaction} onClick={() => onRedo ? onRedo() : dispatchEditor({ type: "redo" })} aria-label="Redo" title="Redo (Ctrl+Shift+Z / Ctrl+Y)">Redo ↷ <span>{redoDepth}</span></button>
         </div>
         <div className="zoom-controls" aria-label="Timeline view controls">
           <button type="button" className="icon-button" onClick={() => zoomBy(1 / ZOOM_FACTOR)} aria-label="Zoom out" title="Zoom out (−)">−</button>
@@ -320,8 +337,9 @@ export function TimelinePanel({ timeline, editor, dispatchEditor }: Props) {
         data-selected-clip={editor.selectedClipId ?? ""}
         data-interaction={editor.interaction ? "true" : "false"}
         data-dirty={editor.dirty ? "true" : "false"}
-        data-history-past={editor.past.length}
-        data-history-future={editor.future.length}
+        data-history-past={undoDepth}
+        data-history-future={redoDepth}
+        data-pending={pendingCommand ? "true" : "false"}
         tabIndex={0}
         role="application"
         aria-label="Timeline canvas. Click a clip to select, drag its body to move, drag either edge to trim, click or drag the ruler to set playhead. Ctrl+Z undo, Ctrl+Shift+Z redo. Mouse wheel scrolls, Ctrl plus wheel zooms, 0 fits."
