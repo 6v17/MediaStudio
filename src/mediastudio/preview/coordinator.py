@@ -53,6 +53,8 @@ class PreviewSessionCoordinator(QObject):
         self._next_operation = 0
         self._next_job = 0
         self._jobs: dict[int, PreviewTicket] = {}
+        self._frame_in_flight: PreviewTicket | None = None
+        self._pending_frame: tuple[int, int] | None = None  # latest (frame, epoch), bounded one
         self._active_op: int | None = None
         self._active_base_revision: int | None = None
         self._candidate_revision: int | None = None
@@ -64,7 +66,7 @@ class PreviewSessionCoordinator(QObject):
         self._activation_pending: int | None = None
         self._has_active_session = False
         self._closed_info: dict[str, Any] | None = None
-        self._counters = {"transactions_proposed": 0, "transactions_committed": 0, "transactions_rejected": 0, "transactions_cancelled": 0, "frames_requested": 0, "frames_accepted": 0, "frames_failed": 0, "frames_discarded": 0}
+        self._counters = {"transactions_proposed": 0, "transactions_committed": 0, "transactions_rejected": 0, "transactions_cancelled": 0, "frames_requested": 0, "frames_accepted": 0, "frames_failed": 0, "frames_discarded": 0, "pending_overwritten": 0}
         self._worker = PreviewWorker(project, base_dir=base_dir, sequence_id=self._sequence_id, preview_width=preview_width, revision=revision, generation=generation, layout=layout, parent=self)
         self._worker.ready.connect(self._on_worker_ready)
         self._worker.transactionStarted.connect(self._on_transaction_started)
@@ -218,6 +220,7 @@ class PreviewSessionCoordinator(QObject):
         self._sequence_id = descriptor.sequence_id
         self._activation_pending = descriptor.operation_id
         self._epoch += 1  # old-generation/old-epoch in-flight preview results are now stale
+        self._pending_frame = None
         self._counters["transactions_committed"] += 1
         self._has_active_session = True
         self._emit_state(TransactionState.COMMITTED)
@@ -281,6 +284,7 @@ class PreviewSessionCoordinator(QObject):
             self._sequence_id = descriptor.sequence_id
             self._activation_pending = descriptor.operation_id
             self._epoch += 1
+            self._pending_frame = None
             self._counters["transactions_committed"] += 1
             self._has_active_session = False
             self._emit_state(TransactionState.COMMITTED)
@@ -363,7 +367,7 @@ class PreviewSessionCoordinator(QObject):
             self._emit_state(TransactionState.REJECTED); self.transactionFinished.emit(result); self._set_idle_if_open()
             return {"ok": False, **result}
         self._revision = candidate_revision; self._generation = candidate_generation; self._sequence_id = descriptor.sequence_id
-        self._epoch += 1; self._counters["transactions_committed"] += 1
+        self._epoch += 1; self._pending_frame = None; self._counters["transactions_committed"] += 1
         common = {"ok": True, "status": "committed", "operation_id": operation_id, "revision": self._revision, "generation": self._generation, "sequence_id": self._sequence_id, "activation_pending": self._worker_available, "preview_failed": preview_error is not None, "preview_error": preview_error, "worker_thread_id": 0}
         if self._worker_available:
             self._activation_pending = operation_id
@@ -381,6 +385,7 @@ class PreviewSessionCoordinator(QObject):
         if self._closed or self._state == TransactionState.CLOSING:
             return self._epoch
         self._epoch += 1
+        self._pending_frame = None
         return self._epoch
 
     def revise_active(self, new_revision: int) -> bool:
@@ -392,6 +397,7 @@ class PreviewSessionCoordinator(QObject):
             return False
         self._revision = new_revision
         self._epoch += 1
+        self._pending_frame = None
         if self._has_active_session and self._worker_available:
             self._worker.update_active_revision(self._generation, new_revision)
         return True
@@ -409,12 +415,32 @@ class PreviewSessionCoordinator(QObject):
         requested_epoch = self._epoch if epoch is None else epoch
         if requested_epoch != self._epoch:
             return {"ok": False, "code": "stale_epoch", "revision": self._revision, "generation": self._generation, "epoch": self._epoch}
+        self._counters["frames_requested"] += 1
+        if self._frame_in_flight is not None or self._pending_frame is not None:
+            if self._pending_frame is not None:
+                self._counters["pending_overwritten"] += 1
+            self._pending_frame = (frame, self._epoch)
+            return {"ok": True, "queued_latest": True, "pending_frame": frame, "epoch": self._epoch}
+        return self._dispatch_frame(frame)
+
+    def _dispatch_frame(self, frame: int) -> dict[str, Any]:
+        if self._frame_in_flight is not None or self._closed or self._state in (TransactionState.WORKER_ERROR, TransactionState.CLOSING):
+            return {"ok": False, "code": "frame_scheduler_unavailable"}
         self._next_job += 1
         ticket = PreviewTicket(self._next_job, self._generation, self._sequence_id, self._revision, self._epoch, frame)
+        self._frame_in_flight = ticket
         self._jobs[ticket.job_id] = ticket
-        self._counters["frames_requested"] += 1
         self._worker.request_frame(ticket)
         return {"ok": True, "ticket": ticket.to_dict(), "job_id": ticket.job_id}
+
+    def _pump_pending_frame(self) -> None:
+        if self._frame_in_flight is not None or self._pending_frame is None or self._closed:
+            return
+        frame, epoch = self._pending_frame
+        self._pending_frame = None
+        if epoch != self._epoch or self._state in (TransactionState.WORKER_ERROR, TransactionState.CLOSING, TransactionState.COMMITTED) or not self._worker_available:
+            return
+        self._dispatch_frame(frame)
 
     def _ticket_is_current(self, ticket: PreviewTicket) -> str | None:
         if ticket.job_id not in self._jobs or self._jobs[ticket.job_id] != ticket:
@@ -432,12 +458,16 @@ class PreviewSessionCoordinator(QObject):
             return
         reason = self._ticket_is_current(frame.ticket)
         self._jobs.pop(frame.ticket.job_id, None)
+        if self._frame_in_flight == frame.ticket:
+            self._frame_in_flight = None
         if reason is not None:
             self._counters["frames_discarded"] += 1
             self.frameDiscarded.emit({"reason": reason, "ticket": frame.ticket.to_dict()})
+            self._pump_pending_frame()
             return
         self._counters["frames_accepted"] += 1
         self.frameReady.emit(frame)
+        self._pump_pending_frame()
 
     def _on_frame_failed(self, payload: dict[str, Any]) -> None:
         if not self._connection_open or self._closed:
@@ -451,18 +481,24 @@ class PreviewSessionCoordinator(QObject):
             return
         reason = self._ticket_is_current(known)
         self._jobs.pop(job_id, None)
+        if self._frame_in_flight == known:
+            self._frame_in_flight = None
         if reason is not None:
             self._counters["frames_discarded"] += 1
             self.frameDiscarded.emit({"reason": reason, "ticket": known.to_dict(), "worker_detail": dict(payload)})
+            self._pump_pending_frame()
             return
         self._counters["frames_failed"] += 1
         self.frameFailed.emit({"ok": False, "ticket": known.to_dict(), "code": payload.get("code", "preview_render_failed"), "message": payload.get("message", ""), "stage": payload.get("stage"), "worker_detail": dict(payload)})
+        self._pump_pending_frame()
 
     def _on_worker_failed(self, payload: dict[str, Any]) -> None:
         if not self._connection_open or self._closed:
             return
         self._worker_available = False
         self._has_active_session = False
+        self._frame_in_flight = None
+        self._pending_frame = None
         self._error = dict(payload)
         uncommitted_op = self._active_op
         # A committed transaction stays committed. Only an uncommitted candidate is terminated here.
@@ -485,6 +521,7 @@ class PreviewSessionCoordinator(QObject):
             "active_operation_id": self._active_op, "activation_pending": self._activation_pending,
             "has_active_session": self._has_active_session,
             "counters": dict(self._counters), "jobs_in_flight": len(self._jobs),
+            "pending_latest_frame": self._pending_frame,
         }
 
     def close(self, timeout_ms: int = 8000) -> dict[str, Any]:
@@ -503,6 +540,8 @@ class PreviewSessionCoordinator(QObject):
         self._clear_active()
         self._activation_pending = None
         self._jobs.clear()
+        self._frame_in_flight = None
+        self._pending_frame = None
         info = self._worker.close(timeout_ms)
         self._closed_info = dict(info)
         self.closed.emit(dict(info))

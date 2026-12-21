@@ -96,6 +96,46 @@ export interface PreviewPayload {
   data_url: string;
   width: number;
   height: number;
+  ticket?: PreviewTicket;
+}
+
+export interface PreviewTicket {
+  job_id: number;
+  generation: number;
+  sequence_id: string;
+  revision: number;
+  epoch: number;
+  frame: number;
+}
+
+export interface PreviewContext {
+  pipeline: string;
+  status: string;
+  generation: number | null;
+  revision: number;
+  epoch: number | null;
+  sequence_id: string;
+  worker_available: boolean;
+  has_active_session?: boolean;
+  activation_pending?: number | null;
+}
+
+/** Second validation gate for formal preview frames. Decode has completed before
+ * this is called again, so an epoch/context change during decode is rejected. */
+export function previewTicketReason(
+  preview: PreviewPayload,
+  context: PreviewContext | null,
+  last: { generation: number; epoch: number; frame: number } | null,
+): string | null {
+  const ticket = preview.ticket;
+  if (!ticket) return null;
+  if (!context || context.pipeline !== "formal") return "no_formal_context";
+  if (ticket.generation !== context.generation) return "wrong_generation";
+  if (ticket.sequence_id !== context.sequence_id) return "wrong_sequence";
+  if (ticket.revision !== context.revision) return "wrong_revision";
+  if (ticket.epoch !== context.epoch) return "wrong_epoch";
+  if (last && last.generation === ticket.generation && last.epoch === ticket.epoch && ticket.frame <= last.frame) return "duplicate_or_older_frame";
+  return null;
 }
 
 export interface ClipView extends Clip {
@@ -307,12 +347,26 @@ export function parsePreview(raw: unknown): PreviewPayload | null {
   const prefix = "data:image/png;base64,";
   const url = str(o.data_url, "preview.data_url");
   if (!url.startsWith(prefix)) throw new Error("preview.data_url: expected PNG data URL");
-  return {
+  const parsed: PreviewPayload = {
     frame: int(o.frame, "preview.frame"),
     data_url: url,
     width: int(o.width, "preview.width"),
     height: int(o.height, "preview.height"),
   };
+  if (o.ticket !== undefined && o.ticket !== null) {
+    const t = object(o.ticket, "preview.ticket");
+    const ticket: PreviewTicket = {
+      job_id: int(t.job_id, "preview.ticket.job_id"),
+      generation: int(t.generation, "preview.ticket.generation"),
+      sequence_id: str(t.sequence_id, "preview.ticket.sequence_id"),
+      revision: int(t.revision, "preview.ticket.revision"),
+      epoch: int(t.epoch, "preview.ticket.epoch"),
+      frame: int(t.frame, "preview.ticket.frame"),
+    };
+    if (ticket.frame !== parsed.frame) throw new Error("preview.ticket.frame does not match preview.frame");
+    parsed.ticket = ticket;
+  }
+  return parsed;
 }
 
 /** Pure, deterministic presentation adapter. It never mutates canonical data. */

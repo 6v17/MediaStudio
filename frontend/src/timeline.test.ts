@@ -4,6 +4,8 @@ import {
   deriveTimeline,
   parsePreview,
   parseTimelineSnapshot,
+  previewTicketReason,
+  type PreviewContext,
   type TimelineSnapshot,
 } from "./model";
 import {
@@ -80,6 +82,22 @@ describe("canonical snapshot → presentation adapter", () => {
       frame: 75, data_url: "data:image/png;base64,AA==", width: 480, height: 270,
     });
     expect(() => parsePreview({ frame: 75, data_url: "http://example/x.png", width: 1, height: 1 })).toThrow(/PNG data URL/);
+  });
+
+  it("parses formal preview tickets and rejects stale generation/revision/epoch or non-monotonic frames", () => {
+    const ticket = { job_id: 7, generation: 3, sequence_id: "seq_p12", revision: 4, epoch: 2, frame: 75 };
+    const preview = parsePreview({ frame: 75, data_url: "data:image/png;base64,AA==", width: 640, height: 360, ticket })!;
+    expect(preview.ticket).toEqual(ticket);
+    expect(() => parsePreview({ frame: 75, data_url: "data:image/png;base64,AA==", width: 640, height: 360, ticket: { ...ticket, frame: 74 } })).toThrow(/does not match/);
+    const context: PreviewContext = { pipeline: "formal", status: "idle", generation: 3, revision: 4, epoch: 2, sequence_id: "seq_p12", worker_available: true };
+    expect(previewTicketReason(preview, context, null)).toBeNull();
+    expect(previewTicketReason(preview, { ...context, generation: 4 }, null)).toBe("wrong_generation");
+    expect(previewTicketReason(preview, { ...context, revision: 5 }, null)).toBe("wrong_revision");
+    expect(previewTicketReason(preview, { ...context, epoch: 3 }, null)).toBe("wrong_epoch");
+    expect(previewTicketReason(preview, { ...context, sequence_id: "other" }, null)).toBe("wrong_sequence");
+    expect(previewTicketReason(preview, context, { generation: 3, epoch: 2, frame: 75 })).toBe("duplicate_or_older_frame");
+    expect(previewTicketReason(preview, context, { generation: 3, epoch: 1, frame: 90 })).toBeNull();
+    expect(previewTicketReason({ ...preview, ticket: undefined }, context, null)).toBeNull();
   });
 });
 

@@ -6,6 +6,8 @@ import {
   deriveTimeline,
   parsePreview,
   parseTimelineSnapshot,
+  previewTicketReason,
+  type PreviewContext,
   type PreviewPayload,
   type TimelineSnapshot,
 } from "./model";
@@ -32,6 +34,11 @@ function statusCopy(status: BridgeStatus): { title: string; subtitle: string; to
 export function App() {
   const [snapshot, setSnapshot] = useState<TimelineSnapshot | null>(HAS_QT ? null : FALLBACK_SNAPSHOT);
   const [preview, setPreview] = useState<PreviewPayload | null>(null);
+  const [previewContext, setPreviewContext] = useState<PreviewContext | null>(null);
+  const previewContextRef = useRef<PreviewContext | null>(null);
+  const lastPreviewTicketRef = useRef<{ generation: number; epoch: number; frame: number } | null>(null);
+  const [previewAcceptedCount, setPreviewAcceptedCount] = useState(0);
+  const [previewRejectedCount, setPreviewRejectedCount] = useState(0);
   const [status, setStatus] = useState<BridgeStatus>(HAS_QT ? "connecting" : "fixture");
   const [statusDetail, setStatusDetail] = useState<string>("");
   const [bridgeError, setBridgeError] = useState<string>("");
@@ -64,9 +71,44 @@ export function App() {
     },
     onPreview(raw) {
       try {
-        setPreview(parsePreview(JSON.parse(raw)));
+        const decoded = parsePreview(JSON.parse(raw));
+        if (!decoded) { setPreview(null); return; }
+        if (!decoded.ticket) { setPreview(decoded); return; }
+        const firstReason = previewTicketReason(decoded, previewContextRef.current, lastPreviewTicketRef.current);
+        if (firstReason) { setPreviewRejectedCount((count) => count + 1); return; }
+        // Decode before commit, then validate the same ticket again. This is the
+        // formal React-side gate; a stale image is never allowed to replace a newer one.
+        const image = new Image();
+        image.onload = () => {
+          const reason = previewTicketReason(decoded, previewContextRef.current, lastPreviewTicketRef.current);
+          if (reason) { setPreviewRejectedCount((count) => count + 1); return; }
+          const ticket = decoded.ticket!;
+          lastPreviewTicketRef.current = { generation: ticket.generation, epoch: ticket.epoch, frame: ticket.frame };
+          setPreview(decoded);
+          setPreviewAcceptedCount((count) => count + 1);
+        };
+        image.onerror = () => setPreviewRejectedCount((count) => count + 1);
+        image.src = decoded.data_url;
       } catch (error) {
         setBridgeError(error instanceof Error ? error.message : String(error));
+      }
+    },
+    onPreviewContext(raw) {
+      try {
+        const next = JSON.parse(raw) as PreviewContext;
+        previewContextRef.current = next;
+        setPreviewContext(next);
+        setPreview((current) => {
+          const ticket = current?.ticket;
+          if (!ticket) return current;
+          if (ticket.generation !== next.generation || ticket.revision !== next.revision || ticket.sequence_id !== next.sequence_id) return null;
+          return current;
+        });
+      } catch { /* malformed preview context is ignored; Gate will reject formal tickets without context */ }
+    },
+    onCommandCompleted(result) {
+      if (result.ok && result.snapshot) {
+        try { setSnapshot(parseTimelineSnapshot(result.snapshot)); } catch { /* snapshotChanged is authoritative */ }
       }
     },
     onStatus(next, detail) {
@@ -148,7 +190,9 @@ export function App() {
   const clipCount = timeline.tracks.reduce((count, track) => count + track.clips.length, 0);
   const fpsApprox = timeline.fpsNum / timeline.fpsDen;
   const previewFrame = preview ? preview.frame : snapshot.playhead_frame;
-  const previewStale = Boolean(editor.dirty || (preview && preview.frame !== editor.playheadFrame));
+  const previewTicket = preview?.ticket;
+  const previewCatchingUp = Boolean(previewTicket && previewContext && (previewTicket.epoch !== previewContext.epoch || previewTicket.revision !== previewContext.revision || previewTicket.generation !== previewContext.generation));
+  const previewStale = Boolean(editor.dirty || (preview && !previewTicket && preview.frame !== editor.playheadFrame) || (previewTicket && previewContext && (previewTicket.revision !== snapshot.revision || previewTicket.generation !== previewContext.generation || previewTicket.sequence_id !== snapshot.sequence_id)));
   const emptyPreview = timeline.totalFrames === 0 && !preview;
   const selectedTrack = editor.selectedClipId
     ? timeline.tracks.find((track) => track.clips.some((clip) => clip.id === editor.selectedClipId))
@@ -353,6 +397,12 @@ export function App() {
       data-selected-clip={editor.selectedClipId ?? ""}
       data-dragged-asset={draggedAssetId ?? ""}
       data-interaction={editor.interaction ? "true" : "false"}
+      data-preview-generation={previewTicket?.generation ?? ""}
+      data-preview-epoch={previewTicket?.epoch ?? ""}
+      data-preview-frame={previewTicket?.frame ?? preview?.frame ?? ""}
+      data-preview-accepted={previewAcceptedCount}
+      data-preview-rejected={previewRejectedCount}
+      data-preview-catching-up={previewCatchingUp ? "true" : "false"}
       data-playback-state={playback.state}
       data-playback-frame={playback.frame}
       data-audio-monitor={audioMonitor.state}

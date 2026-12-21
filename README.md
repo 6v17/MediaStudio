@@ -1,8 +1,8 @@
-# MediaStudio — Phase 1.8.3-A · 批次二：正式 TimelineHost 事务协调器接入
+# MediaStudio — Phase 1.8.3-A · 批次三：正式 React/token/异步命令与播放时钟接线
 
-> **事务开始接进正式Host，但生产默认仍为legacy，批次三才切React与播放。** TimelineHost新增显式 `preview_pipeline="formal"`：主线程零MLT render，异步ClipEdit/Undo-Redo/结构命令/空序列/render_preview=False/导入adoption/Recovery/Relink特例全部走正式Worker+Coordinator；Save/Autosave延迟到已提交状态；pending时Play拒绝、Seek合并、Pause允许、关闭取消未提交但不回滚已提交；Relink保留`allow_preview_failure`修复语义并显式重建Worker。14项新Host真实测试+12项Worker测试全量 **Python142/Vitest24**。**未接正式React/token/播放时钟/正式窗口验收；Qt PNG，未接fastPNG/raw，未改音频/模型。** 详见 [phase183-batch2-host-transactions.md](docs/phase183-batch2-host-transactions.md)。
+> **正式时间轴窗口默认切到formal。** production React已接context/ticket二次校验（decode前后）、异步accepted→最终completion Promise、deferred Save等待、snapshot刷新；Host正式播放时钟5ms QTimer接Coordinator有界latest-wins（1 in-flight+1 pending），Pause/Seek/自然结束走新epoch，无主线程render。真实QWebEngine窗口测试通过：连接→首formal帧accepted→编辑commit→点击React Undo等待最终completion→generation3预览显示、worker/session清理。**本轮仍Qt PNG，未接fast PNG；144 Python/25 Vitest通过，但未做/未宣称5分钟性能达标验收。** 详见 [phase183-batch3-formal-react-playback.md](docs/phase183-batch3-formal-react-playback.md)。
 
-Phase 1.8.3-A 批次二：[Host事务接入文档](docs/phase183-batch2-host-transactions.md) · [Host正式测试](tests/test_preview_host_transactions.py) · [批次一基础模块](docs/phase183-batch1-foundation.md) · [真实资源数据](docs/evidence/phase183_batch1_resources.json) · [Worker](src/mediastudio/preview/worker.py) · [Coordinator](src/mediastudio/preview/coordinator.py)
+Phase 1.8.3-A 批次三：[正式React/播放文档](docs/phase183-batch3-formal-react-playback.md) · [真实正式窗口测试](tests/test_formal_timeline_window.py) · [Host事务测试](tests/test_preview_host_transactions.py) · [批次二文档](docs/phase183-batch2-host-transactions.md) · [批次一基础](docs/phase183-batch1-foundation.md)
 
 ## 现在就能启动
 

@@ -10,8 +10,12 @@ interface SignalLike {
 interface TimelineHostProxy {
   snapshotChanged: SignalLike;
   previewChanged: SignalLike;
+  previewContextChanged?: SignalLike;
+  projectCommandCompleted?: SignalLike;
   getSnapshot(callback: (json: string) => void): void;
   getPreview(callback: (json: string) => void): void;
+  getPreviewContext?(callback: (json: string) => void): void;
+  getPreviewPipelineState?(callback: (json: string) => void): void;
   applyClipEdit(raw: string, callback: (json: string) => void): void;
   undo(raw: string, callback: (json: string) => void): void;
   redo(raw: string, callback: (json: string) => void): void;
@@ -46,6 +50,10 @@ interface TimelineHostProxy {
 }
 
 let activeHost: TimelineHostProxy | null = null;
+const earlyOperations = new Map<number, CommandResponse>();
+const pendingOperations = new Map<number, { resolve: (value: CommandResponse) => void; reject: (error: unknown) => void }>();
+const earlyDeferred: CommandResponse[] = [];
+const pendingDeferred: { kind: string; resolve: (value: CommandResponse) => void }[] = [];
 
 export interface CommandResponse {
   ok: boolean;
@@ -54,15 +62,64 @@ export interface CommandResponse {
   code?: string;
   message?: string;
   snapshot?: unknown;
+  accepted?: boolean;
+  pending?: boolean;
+  deferred?: boolean;
+  operation_id?: number | null;
+  kind?: string;
 }
+
+function deferredKind(method: string): string {
+  if (method === "saveProject") return "save";
+  if (method === "saveProjectAsAt") return "save_as";
+  return method;
+}
+
+/** Legacy replies resolve immediately. Formal replies are accepted/pending and
+ * resolve only from projectCommandCompleted(operation_id); deferred saves resolve
+ * from the final deferred completion of the matching committed state. */
+function settleCommandResponse(method: string, raw: string, resolve: (value: CommandResponse) => void, reject: (error: unknown) => void): void {
+  let immediate: CommandResponse;
+  try { immediate = JSON.parse(raw) as CommandResponse; } catch (error) { reject(error); return; }
+  if (immediate.accepted === true && immediate.operation_id !== undefined && immediate.operation_id !== null) {
+    const op = immediate.operation_id;
+    const early = earlyOperations.get(op);
+    if (early) { earlyOperations.delete(op); resolve(early); }
+    else pendingOperations.set(op, { resolve, reject });
+    return;
+  }
+  if (immediate.deferred === true) {
+    const kind = deferredKind(method);
+    const index = earlyDeferred.findIndex((item) => item.kind === kind);
+    if (index >= 0) { const [early] = earlyDeferred.splice(index, 1); resolve(early); }
+    else pendingDeferred.push({ kind, resolve });
+    return;
+  }
+  resolve(immediate);
+}
+
+function onProjectCommandCompleted(raw: string): void {
+  let result: CommandResponse;
+  try { result = JSON.parse(raw) as CommandResponse; } catch { return; }
+  if (result.operation_id !== undefined && result.operation_id !== null) {
+    const waiter = pendingOperations.get(result.operation_id);
+    if (waiter) { pendingOperations.delete(result.operation_id); waiter.resolve(result); }
+    else earlyOperations.set(result.operation_id, result);
+  } else if (result.deferred === true) {
+    const kind = deferredKind(result.kind ?? "");
+    const waiterIndex = pendingDeferred.findIndex((item) => item.kind === kind);
+    if (waiterIndex >= 0) { const [waiter] = pendingDeferred.splice(waiterIndex, 1); waiter.resolve(result); }
+    else earlyDeferred.push(result);
+  }
+  onCommandCompletedHandler?.(result);
+}
+let onCommandCompletedHandler: ((result: CommandResponse) => void) | null = null;
 
 function callHost(method: "applyClipEdit" | "undo" | "redo" | "saveProject" | "recoverAutosave" | "discardRecovery", payload: unknown): Promise<CommandResponse> {
   return new Promise((resolve, reject) => {
     const host = activeHost;
     if (!host) { reject(new Error("Qt WebChannel host is not connected")); return; }
-    host[method](JSON.stringify(payload), (raw) => {
-      try { resolve(JSON.parse(raw) as CommandResponse); } catch (error) { reject(error); }
-    });
+    host[method](JSON.stringify(payload), (raw) => settleCommandResponse(method, raw, resolve, reject));
   });
 }
 
@@ -108,7 +165,7 @@ export function getAssetThumbnail(assetId: string): Promise<ThumbnailResponse> {
 export function removeMediaAsset(assetId: string, baseRevision: number): Promise<CommandResponse> {
   return new Promise((resolve, reject) => {
     const host = activeHost; if (!host) { reject(new Error("Qt WebChannel host is not connected")); return; }
-    host.removeMediaAsset(JSON.stringify({ asset_id: assetId, base_revision: baseRevision }), (raw) => { try { resolve(JSON.parse(raw)); } catch (error) { reject(error); } });
+    host.removeMediaAsset(JSON.stringify({ asset_id: assetId, base_revision: baseRevision }), (raw) => settleCommandResponse("removeMediaAsset", raw, resolve, reject));
   });
 }
 export function revealMediaAsset(assetId: string): Promise<{ ok: boolean; code?: string; message?: string; path?: string }> {
@@ -129,7 +186,7 @@ export const saveProjectAsDialog = () => lifecycleCall("saveProjectAsDialog");
 function structureCall(method: "createSequence" | "selectSequence" | "addTrack" | "removeTrack", payload: object): Promise<CommandResponse> {
   return new Promise((resolve, reject) => {
     const host = activeHost; if (!host) { reject(new Error("Qt WebChannel host is not connected")); return; }
-    host[method](JSON.stringify(payload), (raw) => { try { resolve(JSON.parse(raw)); } catch (error) { reject(error); } });
+    host[method](JSON.stringify(payload), (raw) => settleCommandResponse(method, raw, resolve, reject));
   });
 }
 export const createSequence = (baseRevision: number) => structureCall("createSequence", { base_revision: baseRevision });
@@ -152,7 +209,7 @@ export function cancelExport(): Promise<{ ok: boolean; code?: string }> {
 export function relinkMediaAssetDialog(assetId: string, baseRevision: number): Promise<CommandResponse & { message?: string }> {
   return new Promise((resolve, reject) => {
     const host = activeHost; if (!host) { reject(new Error("Qt WebChannel host is not connected")); return; }
-    host.relinkMediaAssetDialog(JSON.stringify({ asset_id: assetId, base_revision: baseRevision }), (raw) => { try { resolve(JSON.parse(raw)); } catch (error) { reject(error); } });
+    host.relinkMediaAssetDialog(JSON.stringify({ asset_id: assetId, base_revision: baseRevision }), (raw) => settleCommandResponse("relinkMediaAssetDialog", raw, resolve, reject));
   });
 }
 export interface AudioMonitorStatus { state: "idle" | "preparing" | "ready" | "playing" | "silent" | "unavailable" | "error"; backend?: string; message?: string | null; duration_seconds?: number; audio_offset_seconds?: number; stage?: string }
@@ -177,6 +234,8 @@ export interface BridgeHandlers {
   onThumbnail?(raw: string): void;
   onExport?(raw: string): void;
   onAudioMonitor?(raw: string): void;
+  onPreviewContext?(raw: string): void;
+  onCommandCompleted?(result: CommandResponse): void;
 }
 
 export function hasQtTransport(): boolean {
@@ -205,6 +264,13 @@ export function connectWebChannel(handlers: BridgeHandlers): () => void {
       host.previewChanged.connect((raw) => {
         if (active) handlers.onPreview(raw);
       });
+      host.previewContextChanged?.connect((raw) => {
+        if (active) handlers.onPreviewContext?.(raw);
+      });
+      host.projectCommandCompleted?.connect((raw) => {
+        if (active) onProjectCommandCompleted(raw);
+      });
+      onCommandCompletedHandler = (result) => { if (active) handlers.onCommandCompleted?.(result); };
       host.playbackChanged.connect((raw) => {
         if (active) handlers.onPlayback?.(raw);
       });
@@ -224,6 +290,11 @@ export function connectWebChannel(handlers: BridgeHandlers): () => void {
       host.getSnapshot((raw) => {
         if (active) handlers.onSnapshot(raw);
       });
+      host.getPreviewContext?.((raw) => {
+        if (active) handlers.onPreviewContext?.(raw);
+      });
+      // Query context before the current preview on connect: the formal React
+      // gate must know the generation/epoch before it can accept that snapshot.
       host.getPreview((raw) => {
         if (active) handlers.onPreview(raw);
       });
@@ -242,6 +313,7 @@ export function connectWebChannel(handlers: BridgeHandlers): () => void {
   }
   return () => {
     active = false;
+    onCommandCompletedHandler = null;
     activeHost = null;
   };
 }

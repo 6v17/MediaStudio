@@ -76,6 +76,7 @@ class TimelineHost(QObject):
     exportChanged = Signal(str)
     audioMonitorChanged = Signal(str)
     projectCommandCompleted = Signal(str)
+    previewContextChanged = Signal(str)
 
     def __init__(
         self,
@@ -342,12 +343,14 @@ class TimelineHost(QObject):
             # Success completion is emitted here; snapshot was already published by commit_handler.
             result["snapshot"] = self._snapshot
             self.projectCommandCompleted.emit(_json(result))
+        self._emit_formal_context()
         QTimer.singleShot(0, self._formal_after_idle)
 
     def _on_formal_session_activated(self, payload: dict[str, Any]) -> None:
         if self._formal_closing:
             return
         self._formal_preview_needs_refresh = True
+        self._emit_formal_context()
         QTimer.singleShot(0, self._formal_after_idle)
 
     def _on_formal_ready(self, info: dict[str, Any]) -> None:
@@ -358,12 +361,14 @@ class TimelineHost(QObject):
             self._snapshot = self._make_snapshot(self._project, self._playhead_frame, self._revision)
             self.snapshotChanged.emit(_json(self._snapshot))
         self._formal_preview_needs_refresh = bool(info.get("has_session"))
+        self._emit_formal_context()
         QTimer.singleShot(0, self._formal_after_idle)
 
     def _on_formal_worker_error(self, payload: dict[str, Any]) -> None:
         if self._formal_closing:
             return
         self.preview_error = f"PreviewWorker: {payload.get('message') or payload.get('code') or 'worker failed'}"
+        self._emit_formal_context()
         self._snapshot = self._make_snapshot(self._project, self._playhead_frame, self._revision)
         self.snapshotChanged.emit(_json(self._snapshot))
 
@@ -378,6 +383,25 @@ class TimelineHost(QObject):
         if self._formal_closing:
             return
         self.preview_error = f"{payload.get('code', 'preview_failed')}: {payload.get('message', 'preview frame failed')}"
+
+    def _formal_context_payload(self) -> dict[str, Any]:
+        c = self._preview_coordinator
+        if c is None:
+            return {"pipeline": "formal", "status": "unavailable", "generation": None, "revision": self._revision, "epoch": None, "sequence_id": self._sequence_id, "worker_available": False, "has_active_session": False}
+        return {
+            "pipeline": "formal", "status": c.state.value, "generation": c.generation, "revision": c.revision,
+            "epoch": c.epoch, "sequence_id": c.sequence_id, "worker_available": c.worker_available,
+            "has_active_session": c.has_active_session, "activation_pending": c.activation_pending,
+        }
+
+    def _emit_formal_context(self) -> None:
+        if self._formal_closing:
+            return
+        self.previewContextChanged.emit(_json(self._formal_context_payload()))
+
+    @Slot(result=str)
+    def getPreviewContext(self) -> str:
+        return _json(self._formal_context_payload() if self._preview_pipeline == "formal" else {"pipeline": "legacy", "revision": self._revision})
 
     def _formal_request_preview(self) -> None:
         c = self._preview_coordinator
@@ -412,6 +436,7 @@ class TimelineHost(QObject):
             self.projectCommandCompleted.emit(_json({"ok": bool(result.get("ok")), "status": "committed" if result.get("ok") else "rejected", "operation_id": None, "kind": request["kind"], "deferred": True, "revision": self._revision, "snapshot": self._snapshot, "code": result.get("code"), "message": result.get("message")}))
         if self._formal_preview_needs_refresh:
             self._formal_preview_needs_refresh = False
+            self._emit_formal_context()
             self._formal_request_preview()
 
     def _formal_apply_seek(self, frame: int) -> None:
@@ -422,6 +447,7 @@ class TimelineHost(QObject):
             self._snapshot["playhead_frame"] = min(frame, total)
         if c is not None:
             c.advance_epoch("host_seek")
+        self._emit_formal_context()
         self._emit_playback()
         if total > 0 and c is not None and c.has_active_session and c.state == TransactionState.IDLE:
             c.request_frame(min(frame, total - 1))
@@ -439,7 +465,25 @@ class TimelineHost(QObject):
                 blocked = self._formal_busy_json()
                 if blocked is not None:
                     return blocked
-                return _json({"ok": False, "code": "formal_playback_pending_batch3", "message": "formal playback clock/token integration is scheduled for Batch 3", "playback": self._playback_payload()})
+                if self._playback_state == "playing":
+                    return _json({"ok": True, "playback": self._playback_payload()})
+                c = self._preview_coordinator
+                total = self._project.get_sequence(self._sequence_id).duration_frames
+                if c is None or not self._render_preview_enabled or not c.worker_available or not c.has_active_session or total <= 0:
+                    return _json({"ok": False, "code": "no_preview", "message": "canonical preview is unavailable", "playback": self._playback_payload()})
+                if self._playhead_frame >= total - 1:
+                    self._playhead_frame = 0
+                    self._snapshot["playhead_frame"] = 0
+                    c.advance_epoch("play_rewind")
+                    self._emit_formal_context()
+                audio_result = self._prepare_audio_monitor()
+                if audio_result == "preparing":
+                    return _json({"ok": True, "playback": self._playback_payload(), "audio_pending": True, "audio": self._monitor_status})
+                if audio_result == "ready":
+                    self._start_audio_proc(self._playhead_frame, self._monitor_key())
+                self._monitor_pending_play = False
+                self._begin_video_playback()
+                return _json({"ok": True, "playback": self._playback_payload(), "audio": self._monitor_status})
             if action == "seek":
                 frame = payload.get("frame")
                 if not isinstance(frame, int) or isinstance(frame, bool):
@@ -455,10 +499,46 @@ class TimelineHost(QObject):
                     self._emit_playback()
                     return _json({"ok": True, "deferred": True, "playback": self._playback_payload()})
                 self._formal_apply_seek(frame)
+                if self._playback_state == "playing":
+                    rate = self._playback_payload()
+                    self._due = time.perf_counter() + rate["fps_den"] / rate["fps_num"]
+                    key = self._monitor_key()
+                    if self._monitor_ready_key == key or self._monitor_cache_path(key).is_file():
+                        self._start_audio_proc(self._playhead_frame, key)
                 return _json({"ok": True, "playback": self._playback_payload()})
             return _json({"ok": False, "code": "invalid_action", "message": f"unknown playback action {action!r}"})
         except Exception as exc:
             return _json({"ok": False, "code": "playback_failed", "message": str(exc)})
+
+    def _formal_playback_tick(self) -> None:
+        if self._playback_state != "playing":
+            return
+        now = time.perf_counter()
+        if now < self._due:
+            return
+        total = self._project.get_sequence(self._sequence_id).duration_frames
+        rate = self._project.get_sequence(self._sequence_id).frame_rate
+        period = rate.den / rate.num
+        steps = max(1, int((now - self._due) / period) + 1)
+        frame = min(total - 1, self._playhead_frame + steps)
+        self._due += steps * period
+        self._playhead_frame = frame
+        self._snapshot["playhead_frame"] = frame
+        c = self._preview_coordinator
+        if frame >= total - 1:
+            self._playback_timer.stop()
+            self._playback_state = "paused"
+            self._emit_playback()
+            self._stop_audio_proc(emit=True)
+            if c is not None:
+                c.advance_epoch("playback_end")
+                self._emit_formal_context()
+                if c.has_active_session and c.worker_available:
+                    c.request_frame(frame)
+            return
+        if c is not None and c.worker_available:
+            c.request_frame(frame)
+        self._emit_playback()
 
     @Slot(result=str)
     def getPreviewPipelineState(self) -> str:
@@ -1361,6 +1441,12 @@ class TimelineHost(QObject):
         now = time.perf_counter()
         self._playback_started_at = now
         self._due = now + rate["fps_den"] / rate["fps_num"]
+        if self._preview_pipeline == "formal":
+            c = self._preview_coordinator
+            if c is not None:
+                c.advance_epoch("play")
+                self._emit_formal_context()
+                self._formal_request_preview()
         self._playback_timer.start()
         self._emit_playback()
 
@@ -1437,10 +1523,19 @@ class TimelineHost(QObject):
 
     def _pause_playback(self) -> None:
         self._monitor_pending_play = False
-        if self._playback_state == "playing":
+        was_playing = self._playback_state == "playing"
+        if was_playing:
             self._playback_timer.stop()
             self._playback_state = "paused"
             self._emit_playback()
+        if self._preview_pipeline == "formal" and was_playing:
+            c = self._preview_coordinator
+            if c is not None and c.worker_available:
+                c.advance_epoch("pause")
+                self._emit_formal_context()
+                total = self._project.get_sequence(self._sequence_id).duration_frames
+                if total > 0 and c.has_active_session:
+                    c.request_frame(min(self._playhead_frame, total - 1))
         self._stop_audio_proc(emit=True)
 
     def _show_playback_frame(self, frame: int) -> None:
@@ -1453,6 +1548,9 @@ class TimelineHost(QObject):
         self._emit_playback()
 
     def _playback_tick(self) -> None:
+        if self._preview_pipeline == "formal":
+            self._formal_playback_tick()
+            return
         if self._playback_state != "playing":
             return
         now = time.perf_counter()
@@ -1823,6 +1921,7 @@ class TimelineHost(QObject):
             self._playhead_frame = snapshot["playhead_frame"]
             self._snapshot = snapshot
             self.snapshotChanged.emit(_json(snapshot))
+            self._emit_formal_context()
             self._formal_request_preview()
             return
         try:
@@ -1946,7 +2045,7 @@ class TimelineWindow(QMainWindow):
         dev_url: str | None = None,
         render_preview: bool = True,
         project_path: str | Path | None = None,
-        preview_pipeline: str = "legacy",
+        preview_pipeline: str = "formal",
         prompt_on_close: bool = False,
         width: int = 1440,
         height: int = 900,

@@ -33,3 +33,4 @@ dist/
 build/
 !frontend/dist/
 !experiments/phase182_preview_window/dist/
+.mediastudio-cache/

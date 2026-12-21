@@ -458,3 +458,46 @@ def test_formal_close_pending_transaction_cancels_without_authority_mutation(qap
     cancelled = [item for item in events["done"] if item.get("status") == "cancelled"]
     assert len(cancelled) == 1 and cancelled[0]["operation_id"] == accepted["operation_id"]
     assert host._formal_closed_info["thread_finished"] is True and host._formal_closed_info["live_sessions"] == 0 and host._formal_closed_info["sessions_created"] == host._formal_closed_info["sessions_closed"]
+
+
+def test_formal_playback_clock_tick_pause_and_natural_end_use_scheduler_without_main_render(qapp, phase12_project: Project) -> None:
+    host, events = _formal_host(phase12_project)
+    main_tid = threading.get_native_id()
+    try:
+        _ready(host, events)
+        total = host._project.get_sequence(host._sequence_id).duration_frames
+        paused_seek = json.loads(host.playbackCommand(json.dumps({"action": "seek", "frame": min(20, total - 2)})))
+        assert paused_seek["ok"] and paused_seek["playback"]["state"] == "paused"
+        _wait(lambda: bool(json.loads(host.getPreview()).get("ticket")) and json.loads(host.getPreview())["frame"] == min(20, total - 2), "formal paused seek settled frame")
+        started = json.loads(host.playbackCommand(json.dumps({"action": "play"})))
+        assert started["ok"]
+        if started["playback"]["state"] != "playing":
+            assert started.get("audio_pending") is True
+            _wait(lambda: host._playback_state == "playing", "formal video clock begins after existing audio preparation", 15)
+        _pump(420)
+        assert host._playback_state == "playing" and host._playhead_frame > 20
+        assert any(item.get("state") == "playing" for item in events["playback"])
+        assert host._revision == 1 and host._preview_coordinator.activation_pending is None
+        playing_frames = [frame for frame in events["frames"] if frame.get("ticket", {}).get("generation") == 1 and frame.get("ticket", {}).get("epoch") == host._preview_coordinator.epoch]
+        playing_numbers = [frame["ticket"]["frame"] for frame in playing_frames]
+        assert len(playing_numbers) >= 2 and playing_numbers[0] == 20 and all(frame > 20 for frame in playing_numbers[1:])
+        assert playing_numbers == sorted(playing_numbers) and len(playing_numbers) == len(set(playing_numbers))
+        paused = json.loads(host.playbackCommand(json.dumps({"action": "pause"})))
+        assert paused["ok"] and paused["playback"]["state"] == "paused"
+        frozen = host._playhead_frame
+        _wait(lambda: bool(json.loads(host.getPreview()).get("ticket")) and json.loads(host.getPreview())["frame"] == frozen and json.loads(host.getPreview())["ticket"]["epoch"] == json.loads(host.getPreviewPipelineState())["coordinator"]["epoch"], "formal pause freeze frame settled in new epoch")
+        assert host.current_snapshot["revision"] == 1 and host._preview_coordinator.state == TransactionState.IDLE
+        # Natural end from near-tail: playing must emit preview through the same Scheduler and pause on last frame.
+        tail = max(0, total - 5)
+        assert json.loads(host.playbackCommand(json.dumps({"action": "seek", "frame": tail})))["ok"]
+        _wait(lambda: json.loads(host.getPreview()).get("frame") == tail, "tail paused preview")
+        assert json.loads(host.playbackCommand(json.dumps({"action": "play"})))["ok"]
+        _wait(lambda: host._playback_state == "paused" and host._playhead_frame == total - 1, "formal natural end paused", 8)
+        _wait(lambda: bool(json.loads(host.getPreview()).get("ticket")) and json.loads(host.getPreview())["frame"] == total - 1 and json.loads(host.getPreview())["ticket"]["epoch"] == host._preview_coordinator.epoch, "natural end final frame settled")
+        state = json.loads(host.getPreviewPipelineState())["coordinator"]
+        assert state["state"] == "idle" and state["counters"]["pending_overwritten"] + state["counters"]["frames_accepted"] > 0
+        assert state["jobs_in_flight"] == 0 and state["pending_latest_frame"] is None
+        assert host._session is None
+    finally:
+        host.close()
+    assert host._formal_closed_info["thread_finished"] is True and host._formal_closed_info["live_sessions"] == 0
