@@ -14,6 +14,8 @@ interface Props {
   onClose: () => void;
   onReveal: (id: string) => void;
   onRemove: (id: string) => void;
+  onDragStart: (id: string) => void;
+  onDragEnd: () => void;
 }
 
 function duration(asset: MediaAsset): string {
@@ -27,8 +29,15 @@ function Thumb({ asset, state }: { asset: MediaAsset; state?: ThumbnailResponse 
   return <div className="asset-thumb-placeholder"><span>{state?.status === "failed" ? "!" : "▶"}</span><small>{state?.status === "failed" ? "no thumbnail" : "generating…"}</small></div>;
 }
 
-export function AssetLibrary({ assets, thumbnails, usage, selectedId, view, busy, error, onSelect, onView, onClose, onReveal, onRemove }: Props) {
+export function AssetLibrary({ assets, thumbnails, usage, selectedId, view, busy, error, onSelect, onView, onClose, onReveal, onRemove, onDragStart, onDragEnd }: Props) {
   const selected = assets.find((asset) => asset.id === selectedId) ?? null;
+  const beginDrag = (event: React.DragEvent<HTMLButtonElement>, asset: MediaAsset) => {
+    event.dataTransfer.setData("application/x-mediastudio-asset", asset.id);
+    event.dataTransfer.setData("text/plain", asset.id);
+    event.dataTransfer.effectAllowed = "copy";
+    onSelect(asset.id);
+    onDragStart(asset.id);
+  };
   return (
     <aside className="library-drawer" data-testid="asset-library" aria-label="Media library">
       <div className="library-head">
@@ -48,7 +57,7 @@ export function AssetLibrary({ assets, thumbnails, usage, selectedId, view, busy
         {view === "grid" ? (
           <div className="asset-grid" data-view="grid">
             {assets.map((asset) => (
-              <button type="button" key={asset.id} className={`asset-card ${asset.id === selectedId ? "is-selected" : ""}`} onClick={() => onSelect(asset.id)} aria-label={`Select asset ${asset.name}`}>
+              <button type="button" key={asset.id} draggable onDragStart={(event) => beginDrag(event, asset)} onDragEnd={onDragEnd} className={`asset-card ${asset.id === selectedId ? "is-selected" : ""}`} onClick={() => onSelect(asset.id)} aria-label={`Select asset ${asset.name}`}>
                 <div className="asset-card-thumb"><Thumb asset={asset} state={thumbnails[asset.id]} /><span className="asset-duration">{duration(asset)}s</span>{asset.has_audio ? <span className="asset-audio-badge">AUDIO</span> : null}</div>
                 <div className="asset-card-info"><strong title={asset.name}>{asset.name}</strong><small>{asset.width}×{asset.height} · {asset.frame_rate.num}/{asset.frame_rate.den} fps</small></div>
               </button>
@@ -57,7 +66,7 @@ export function AssetLibrary({ assets, thumbnails, usage, selectedId, view, busy
         ) : (
           <div className="asset-list" data-view="list">
             {assets.map((asset) => (
-              <button type="button" key={asset.id} className={`asset-row ${asset.id === selectedId ? "is-selected" : ""}`} onClick={() => onSelect(asset.id)} aria-label={`Select asset ${asset.name}`}>
+              <button type="button" key={asset.id} draggable onDragStart={(event) => beginDrag(event, asset)} onDragEnd={onDragEnd} className={`asset-row ${asset.id === selectedId ? "is-selected" : ""}`} onClick={() => onSelect(asset.id)} aria-label={`Select asset ${asset.name}`}>
                 <div className="asset-row-thumb"><Thumb asset={asset} state={thumbnails[asset.id]} /></div>
                 <div className="asset-row-info"><strong>{asset.name}</strong><small>{duration(asset)} s · {asset.width}×{asset.height} · {asset.frame_rate.num}/{asset.frame_rate.den}</small></div>
                 <span className={`asset-use-dot ${usage[asset.id] ? "is-used" : ""}`}>{usage[asset.id] ?? 0}</span>

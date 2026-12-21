@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch } from "react";
 import { drawTimeline } from "./drawTimeline";
 import type { ClipView, DerivedTimeline } from "./model";
-import type { ClipEdit, EditorAction, EditorState } from "./editor";
+import { validateAddClip, type ClipEdit, type EditorAction, type EditorState } from "./editor";
 import {
   HEADER_WIDTH,
   MAX_PX_PER_FRAME,
@@ -13,6 +13,7 @@ import {
   clipGeometry,
   formatFrameTimecode,
   formatSeconds,
+  frameToX,
   layoutTrackRows,
   makeFittedView,
   maxScrollFrame,
@@ -34,6 +35,8 @@ interface Props {
   onUndo?: () => void;
   onRedo?: () => void;
   onSave?: () => void;
+  draggedAssetId?: string | null;
+  onAssetDragEnd?: () => void;
   onSeek?: (frame: number) => void;
   isPlaying?: boolean;
   onTogglePlayback?: () => void;
@@ -56,7 +59,21 @@ interface DragState {
   edit: ClipEdit | null;
 }
 
-export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory, pendingCommand = false, onCommitEdit, onUndo, onRedo, onSave, onSeek, isPlaying = false, onTogglePlayback }: Props) {
+interface DropPreview {
+  trackId: string;
+  trackName: string;
+  frame: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  valid: boolean;
+  code?: string;
+  message?: string;
+  assetName: string;
+}
+
+export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory, pendingCommand = false, onCommitEdit, onUndo, onRedo, onSave, onSeek, isPlaying = false, onTogglePlayback, draggedAssetId = null, onAssetDragEnd }: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<ViewportSize>({ width: 0, height: 0 });
@@ -64,6 +81,7 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
   const [fitMode, setFitMode] = useState(true);
   const dragRef = useRef<DragState | null>(null);
   const [canvasCursor, setCanvasCursor] = useState("default");
+  const [dropPreview, setDropPreview] = useState<DropPreview | null>(null);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -311,6 +329,45 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
     const edit: ClipEdit = { type: "splitClip", clipId: selectedClip.id, atFrame: editor.playheadFrame, newClipId: `clip_${suffix}` };
     if (onCommitEdit) onCommitEdit(edit); else dispatchEditor({ type: "applyClipEdit", edit });
   };
+  const calculateDrop = (clientX: number, clientY: number): DropPreview | null => {
+    const stage = stageRef.current;
+    if (!stage || !view || !draggedAssetId || pendingCommand) return null;
+    const asset = timeline.assets.get(draggedAssetId);
+    if (!asset) return null;
+    const bounds = stage.getBoundingClientRect();
+    const x = clientX - bounds.left;
+    const y = clientY - bounds.top;
+    const row = layoutTrackRows(timeline.tracks, view.scrollY).rows.find((candidate) => y >= candidate.y && y < candidate.y + candidate.height);
+    if (!row || x < HEADER_WIDTH - 0.5 || y < RULER_HEIGHT - 0.5) return null;
+    const frame = Math.max(0, Math.round(xToFrame(x, view)));
+    const validation = validateAddClip(timeline.project, timeline.sequence.id, asset.id, row.track.id, frame);
+    return {
+      trackId: row.track.id, trackName: row.track.name, frame, x: frameToX(frame, view), y: row.y + 5,
+      width: asset.duration_frames * view.pxPerFrame, height: row.height - 10,
+      valid: validation.ok, code: validation.code, message: validation.message, assetName: asset.name,
+    };
+  };
+  const onAssetDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!draggedAssetId) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    setDropPreview(calculateDrop(event.clientX, event.clientY));
+  };
+  const onAssetDragLeave = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropPreview(null);
+  };
+  const onAssetDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!draggedAssetId) return;
+    event.preventDefault();
+    const drop = calculateDrop(event.clientX, event.clientY);
+    setDropPreview(null);
+    if (drop?.valid && !pendingCommand) {
+      const suffix = typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now()}-${Math.floor(Math.random() * 1e8)}`;
+      const edit: ClipEdit = { type: "addClip", assetId: draggedAssetId, trackId: drop.trackId, timelineStart: drop.frame, newClipId: `clip_${suffix}` };
+      if (onCommitEdit) onCommitEdit(edit); else dispatchEditor({ type: "applyClipEdit", edit });
+    }
+    onAssetDragEnd?.();
+  };
   const undoDepth = serverHistory ? serverHistory.undo_depth : editor.past.length;
   const redoDepth = serverHistory ? serverHistory.redo_depth : editor.future.length;
   const canUndo = serverHistory ? serverHistory.can_undo : editor.past.length > 0 || Boolean(editor.interaction);
@@ -395,8 +452,21 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
         onPointerMove={onPointerMove}
         onPointerUp={(event) => finishDrag(event)}
         onPointerCancel={(event) => finishDrag(event, true)}
+        onDragOver={onAssetDragOver}
+        onDragLeave={onAssetDragLeave}
+        onDrop={onAssetDrop}
       >
         <canvas ref={canvasRef} className="timeline-canvas" aria-hidden="true" />
+        {dropPreview && (
+          <div
+            className={`drop-ghost ${dropPreview.valid ? "is-valid" : "is-invalid"}`}
+            data-testid="drop-ghost" data-valid={dropPreview.valid ? "true" : "false"}
+            data-track-id={dropPreview.trackId} data-frame={dropPreview.frame} data-code={dropPreview.code ?? ""}
+            style={{ left: dropPreview.x, top: dropPreview.y, width: Math.max(120, dropPreview.width), height: dropPreview.height }}
+          >
+            <span>{dropPreview.valid ? `＋ ${dropPreview.assetName} · ${dropPreview.trackName} · f${dropPreview.frame}` : `${dropPreview.code}: ${dropPreview.message}`}</span>
+          </div>
+        )}
         {!view && <div className="timeline-loading">Measuring timeline viewport…</div>}
       </div>
 

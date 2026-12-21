@@ -2,7 +2,7 @@ from __future__ import annotations
 import json
 import pytest
 from mediastudio.core.editing import EditCommandError, apply_clip_edit
-from mediastudio.core.project import Project
+from mediastudio.core.project import FrameRate, MediaAsset, Project
 from mediastudio.ui.timeline_window import MltProjectCompiler, TimelineHost
 
 
@@ -145,5 +145,45 @@ def test_host_split_delete_ripple_and_deleting_last_clip_emit_null_preview_undoa
             assert json.loads(empty_host.getPreview())["frame"] == 0
         finally:
             empty_host.close()
+    finally:
+        host.close()
+
+
+def test_add_asset_clip_validation_reuse_preview_undo_redo_and_duplicate_id(qapp, phase12_project: Project) -> None:
+    import copy
+    # Pure authoritative validation: overlap, wrong track audio, fps mismatch, duplicate id.
+    with pytest.raises(EditCommandError) as overlap:
+        apply_clip_edit(phase12_project, "seq_p12", {"type": "addClip", "assetId": "asset_a1", "trackId": "track_v3", "timelineStart": 50, "newClipId": "new"})
+    assert overlap.value.code == "clip_overlap"
+    with pytest.raises(EditCommandError) as audio:
+        apply_clip_edit(phase12_project, "seq_p12", {"type": "addClip", "assetId": "asset_v1", "trackId": "track_a1", "timelineStart": 240, "newClipId": "new"})
+    assert audio.value.code == "audio_track_without_audio"
+    with pytest.raises(EditCommandError) as duplicate:
+        apply_clip_edit(phase12_project, "seq_p12", {"type": "addClip", "assetId": "asset_a1", "trackId": "track_v3", "timelineStart": 150, "newClipId": "clip_v1"})
+    assert duplicate.value.code == "duplicate_clip_id"
+    wrong_fps = copy.deepcopy(phase12_project)
+    wrong_fps.media_assets.append(MediaAsset(id="asset_25fps", name="25", path=wrong_fps.media_assets[0].path, duration_frames=200, frame_rate=FrameRate(25, 1), width=1280, height=720))
+    with pytest.raises(EditCommandError) as fps:
+        apply_clip_edit(wrong_fps, "seq_p12", {"type": "addClip", "assetId": "asset_25fps", "trackId": "track_v3", "timelineStart": 150, "newClipId": "new"})
+    assert fps.value.code == "frame_rate_mismatch"
+    # Add same asset already used by clip_v2/A1 as a new independent full-length V3 clip at150.
+    host = TimelineHost(phase12_project, playhead_frame=200, preview_width=320)
+    try:
+        before = _blue_preview(host)
+        # frame200 original is dark V1; after adding blue asset on top V3 from150..390 real preview becomes blue.
+        result = json.loads(host.applyClipEdit(json.dumps({"type": "addClip", "assetId": "asset_a1", "trackId": "track_v3", "timelineStart": 150, "newClipId": "clip_reuse", "base_revision": 1, "playhead_frame": 200})))
+        assert result["ok"] and result["revision"] == 2 and result["snapshot"]["history"]["undo_depth"] == 1
+        added = next(c for t in host._project.sequences[0].tracks if t.id == "track_v3" for c in t.clips if c.id == "clip_reuse")
+        assert (added.asset_id, added.timeline_start, added.source_in, added.source_out) == ("asset_a1", 150, 0, 240)
+        assert next(t for t in host._project.sequences[0].tracks if t.id == "track_v2").clips[0].timeline_start == 30  # other use untouched
+        r, g, b = _blue_preview(host); assert b > 180 and g > 80 and r < 80, (r, g, b)
+        undone = json.loads(host.undo(json.dumps({"base_revision": 2, "playhead_frame": 200})))
+        assert undone["ok"] and not any(c.id == "clip_reuse" for t in host._project.sequences[0].tracks for c in t.clips)
+        r, g, b = _blue_preview(host); assert b < 160 and g < 120, (r, g, b)
+        redone = json.loads(host.redo(json.dumps({"base_revision": 3, "playhead_frame": 200})))
+        assert redone["ok"] and any(c.id == "clip_reuse" for t in host._project.sequences[0].tracks for c in t.clips)
+        r, g, b = _blue_preview(host); assert b > 180 and g > 80 and r < 80, (r, g, b)
+        rejected = json.loads(host.applyClipEdit(json.dumps({"type": "addClip", "assetId": "asset_v1", "trackId": "track_a2", "timelineStart": 150, "newClipId": "bad_audio", "base_revision": host.current_snapshot["revision"]})))
+        assert not rejected["ok"] and rejected["code"] == "audio_track_without_audio" and host.current_snapshot["revision"] == 4
     finally:
         host.close()

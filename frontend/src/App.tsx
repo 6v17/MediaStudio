@@ -45,6 +45,7 @@ export function App() {
   const [thumbnails, setThumbnails] = useState<Record<string, ThumbnailResponse>>({});
   const [libraryError, setLibraryError] = useState("");
   const [libraryBusy, setLibraryBusy] = useState(false);
+  const [draggedAssetId, setDraggedAssetId] = useState<string | null>(null);
   const requestedThumbnails = useRef<Set<string>>(new Set());
 
   useEffect(() => connectWebChannel({
@@ -284,6 +285,7 @@ export function App() {
       data-history-past={editor.past.length}
       data-history-future={editor.future.length}
       data-selected-clip={editor.selectedClipId ?? ""}
+      data-dragged-asset={draggedAssetId ?? ""}
       data-interaction={editor.interaction ? "true" : "false"}
       data-playback-state={playback.state}
       data-playback-frame={playback.frame}
@@ -310,7 +312,7 @@ export function App() {
             </div>
           </div>
           <div className="phase-badge">
-            <span>PHASE 1.7.3 · MEDIA LIBRARY</span>
+            <span>PHASE 1.7.4 · DRAG TO TIMELINE</span>
             <b>{editor.dirty ? "LOCAL DRAG" : unsaved ? "UNSAVED CHANGES" : "SAVED TO DISK"}</b>
           </div>
           {authoritative && (
@@ -409,6 +411,8 @@ export function App() {
           onSeek={onSeekPlayback}
           isPlaying={playback.state === "playing"}
           onTogglePlayback={() => void onTogglePlayback()}
+          draggedAssetId={draggedAssetId}
+          onAssetDragEnd={() => setDraggedAssetId(null)}
         />
       </main>
 
@@ -426,6 +430,8 @@ export function App() {
           onClose={() => setLibraryOpen(false)}
           onReveal={(id) => void onRevealAsset(id)}
           onRemove={(id) => void onRemoveAsset(id)}
+          onDragStart={setDraggedAssetId}
+          onDragEnd={() => setDraggedAssetId(null)}
         />
       )}
 

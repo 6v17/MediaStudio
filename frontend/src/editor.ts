@@ -7,7 +7,8 @@ export type ClipEdit =
   | { type: "trimClipStart"; clipId: string; timelineStart: number }
   | { type: "trimClipEnd"; clipId: string; timelineEnd: number }
   | { type: "deleteClip"; clipId: string; mode?: "lift" | "ripple" }
-  | { type: "splitClip"; clipId: string; atFrame: number; newClipId: string };
+  | { type: "splitClip"; clipId: string; atFrame: number; newClipId: string }
+  | { type: "addClip"; assetId: string; trackId: string; timelineStart: number; newClipId: string };
 
 export type EditorState = {
   project: CanonicalProject;
@@ -70,6 +71,24 @@ export function locateClip(project: CanonicalProject, sequenceId: string, clipId
   return null;
 }
 
+/** Shared UI validation mirror of the authoritative addClip command. */
+export function validateAddClip(project: CanonicalProject, sequenceId: string, assetId: string, trackId: string, timelineStart: number, newClipId = "preview"): { ok: boolean; code?: string; message?: string } {
+  const sequence = project.sequences.find((candidate) => candidate.id === sequenceId);
+  if (!sequence) return { ok: false, code: "unknown_sequence", message: "sequence does not exist" };
+  const asset = project.media_assets.find((candidate) => candidate.id === assetId);
+  if (!asset) return { ok: false, code: "unknown_asset", message: "asset is no longer in the library" };
+  const track = sequence.tracks.find((candidate) => candidate.id === trackId);
+  if (!track) return { ok: false, code: "unknown_track", message: "drop target track does not exist" };
+  if (asset.frame_rate.num !== sequence.frame_rate.num || asset.frame_rate.den !== sequence.frame_rate.den) return { ok: false, code: "frame_rate_mismatch", message: `asset is ${asset.frame_rate.num}/${asset.frame_rate.den} fps, sequence is ${sequence.frame_rate.num}/${sequence.frame_rate.den} fps (no conform in v1)` };
+  if (track.kind === "audio" && !asset.has_audio) return { ok: false, code: "audio_track_without_audio", message: "this video asset has no embedded audio stream for an audio track" };
+  if (!Number.isFinite(timelineStart) || !Number.isInteger(timelineStart) || timelineStart < 0) return { ok: false, code: "invalid_frame", message: "drop frame must be a non-negative integer" };
+  if (!newClipId || project.sequences.some((seq) => seq.tracks.some((t) => t.clips.some((c) => c.id === newClipId)))) return { ok: false, code: "duplicate_clip_id", message: "new clip id must be unique" };
+  const end = timelineStart + asset.duration_frames;
+  const overlap = track.clips.find((clip) => clip.timeline_start < end && endOf(clip) > timelineStart);
+  if (overlap) return { ok: false, code: "clip_overlap", message: `drop overlaps “${overlap.name || overlap.id}” at f${overlap.timeline_start}–${endOf(overlap)}` };
+  return { ok: true };
+}
+
 /** A dragged clip may only land where it fits without overlap. Snap to the
  * nearest valid boundary in the same track; if no gap exists, keep original. */
 export function resolveMoveStart(track: Track, clip: Clip, requested: number): number {
@@ -86,6 +105,16 @@ export function resolveMoveStart(track: Track, clip: Clip, requested: number): n
 
 /** Return a new Project only when fields changed; never mutate the input. */
 export function applyClipEdit(project: CanonicalProject, sequenceId: string, edit: ClipEdit): CanonicalProject {
+  if (edit.type === "addClip") {
+    const check = validateAddClip(project, sequenceId, edit.assetId, edit.trackId, edit.timelineStart, edit.newClipId);
+    if (!check.ok) return project;
+    const nextProject = structuredClone(project);
+    const asset = project.media_assets.find((candidate) => candidate.id === edit.assetId)!;
+    const destination = sequenceOf(nextProject, sequenceId).tracks.find((candidate) => candidate.id === edit.trackId)!;
+    destination.clips.push({ id: edit.newClipId, name: "", asset_id: asset.id, timeline_start: edit.timelineStart, source_in: 0, source_out: asset.duration_frames });
+    destination.clips.sort((a, b) => a.timeline_start - b.timeline_start || a.id.localeCompare(b.id));
+    return nextProject;
+  }
   const located = locateClip(project, sequenceId, edit.clipId);
   if (!located) return project;
   const sequence = sequenceOf(project, sequenceId);

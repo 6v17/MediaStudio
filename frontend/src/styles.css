@@ -128,7 +128,7 @@ button { color: inherit; }
 .library-empty { height: 190px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; color: #879fbd; text-align: center; font-size: 11px; line-height: 1.5; border: 1px dashed rgba(137, 166, 204, .23); border-radius: 10px; }
 .library-empty b { color: #c4d4eb; font-size: 13px; }
 .asset-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
-.asset-card { display: block; padding: 0; border-radius: 9px; overflow: hidden; text-align: left; border: 1px solid rgba(135, 165, 205, .17); background: rgba(25, 42, 65, .65); color: inherit; cursor: pointer; }
+.asset-card { display: block; padding: 0; border-radius: 9px; overflow: hidden; text-align: left; border: 1px solid rgba(135, 165, 205, .17); background: rgba(25, 42, 65, .65); color: inherit; cursor: grab; }
 .asset-card:hover, .asset-row:hover { border-color: rgba(157, 193, 240, .44); }
 .asset-card.is-selected, .asset-row.is-selected { border-color: #a99aff; box-shadow: 0 0 0 1px rgba(169, 154, 255, .55), 0 0 22px rgba(133, 113, 255, .17); }
 .asset-card-thumb { position: relative; width: 100%; aspect-ratio: 16/9; overflow: hidden; background: #0c1728; }
@@ -142,7 +142,8 @@ button { color: inherit; }
 .asset-card-info strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; }
 .asset-card-info small { display: block; margin-top: 3px; color: #7f99b8; font-size: 8.5px; white-space: nowrap; }
 .asset-list { display: flex; flex-direction: column; gap: 6px; }
-.asset-row { width: 100%; display: flex; align-items: center; gap: 8px; padding: 5px; border-radius: 8px; border: 1px solid rgba(135, 165, 205, .16); background: rgba(24, 41, 62, .63); color: inherit; text-align: left; cursor: pointer; }
+.asset-row { width: 100%; display: flex; align-items: center; gap: 8px; padding: 5px; border-radius: 8px; border: 1px solid rgba(135, 165, 205, .16); background: rgba(24, 41, 62, .63); color: inherit; text-align: left; cursor: grab; }
+.asset-card:active, .asset-row:active { cursor: grabbing; }
 .asset-row-thumb { width: 76px; aspect-ratio: 16/9; flex: 0 0 auto; overflow: hidden; border-radius: 5px; background: #0c1728; }
 .asset-row-info { min-width: 0; flex: 1; }
 .asset-row-info strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; font-weight: 600; }
@@ -167,6 +168,8 @@ button { color: inherit; }
 .asset-detail-actions button { flex: 1; height: 29px; border-radius: 6px; border: 1px solid rgba(126, 171, 222, .34); background: rgba(41, 78, 119, .58); color: #cfe4fc; font-size: 10px; font-weight: 620; cursor: pointer; }
 .asset-detail-actions button.danger { border-color: rgba(245, 141, 145, .35); background: rgba(112, 47, 61, .5); color: #ffd0d5; }
 .asset-detail-actions button:disabled { opacity: .42; cursor: default; }
+.drop-ghost { position: absolute; z-index: 8; pointer-events: none; display: flex; align-items: center; justify-content: center; padding: 0 12px; border-radius: 8px; border: 2px dashed #8ed3ff; background: rgba(43, 126, 196, .34); box-shadow: 0 0 24px rgba(85, 168, 246, .28), inset 0 0 0 1px rgba(255,255,255,.16); color: #e2f5ff; font-size: 11px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drop-ghost.is-invalid { border-color: #ff8b98; background: rgba(151, 48, 66, .42); box-shadow: 0 0 22px rgba(255, 101, 122, .18); color: #ffe1e5; }
 .save-button.is-dirty { border-color: rgba(255, 165, 110, .58); background: rgba(157, 75, 36, .48); color: #ffe0b4; box-shadow: 0 0 16px rgba(255, 137, 76, .16); }
 .save-button.is-error { border-color: rgba(255, 112, 130, .65); background: rgba(130, 39, 55, .55); color: #ffd3d9; }
 .save-button:disabled { opacity: .55; cursor: default; }

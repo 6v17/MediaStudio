@@ -1,10 +1,10 @@
-# MediaStudio — Phase 1.7.3：素材库面板、真实缩略图与引用保护
+# MediaStudio — Phase 1.7.4：从素材库拖入时间轴，自动创建 Clip
 
-> **导入的素材现在真正进素材库面板了。** 顶栏 `MEDIA n` 打开 React 抽屉：缩略图网格/列表双视图、真实 FFmpeg 320×180 缩略图后台生成与磁盘缓存复用、选中看时长/分辨率/fps/音频/引用次数。被任何 Clip 引用的素材禁止无保护移除（Python 仍强制拒绝）；未引用素材可从项目移除但不删磁盘、Undo 恢复，Save/重开同步。真实 UI **16/16**、Python **92 passed**、Vitest21。拖拽入轨仍未做。
+> **「导入 → 素材库 → 时间轴」闭环通了。** 从 React 素材库卡片/行拖到可见视频或音频轨，按落点整数帧生成独立 Clip（完整源范围 `source 0..duration`）。Python 权威 `addClip` 校验：帧率必须等于序列帧率（25→30拒绝，不偷偷 conform）、音频轨需要音频流、区间不得重叠、ID 唯一；同一素材可多次使用，各 Clip 独立。成功走 MLT 重编译真实预览 / Undo-Redo / 保存。真实 UI **17/17**、Vitest **24 passed**、Python **93 passed**。仍不做拖已有 Clip 重排、覆盖/插入波纹或透明叠化转场。
 
 ![Phase 1.5 playing: real MLT preview and shared timeline playhead advancing](docs/evidence/phase15_playing.png)
 
-素材库契约：[docs/phase173-media-library.md](docs/phase173-media-library.md) · [真实 UI 报告](docs/evidence/phase173_report.json) · [素材库截图](docs/evidence/phase173_library.png) · 导入：[docs/phase172-desktop-import.md](docs/phase172-desktop-import.md) · 探测：[docs/phase171-media-import.md](docs/phase171-media-import.md)
+拖入时间轴契约：[docs/phase174-asset-to-timeline.md](docs/phase174-asset-to-timeline.md) · [真实 UI 报告](docs/evidence/phase174_report.json) · [拖入后截图](docs/evidence/phase174_drop.png) · 素材库：[docs/phase173-media-library.md](docs/phase173-media-library.md) · 导入：[docs/phase172-desktop-import.md](docs/phase172-desktop-import.md)
 
 ## 现在就能启动
 

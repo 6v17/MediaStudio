@@ -3,6 +3,7 @@ import raw from "./fixtures/demoSnapshot.json";
 import { parseTimelineSnapshot } from "./model";
 import {
   applyClipEdit, createEditorState, editorReducer, editorSnapshot, locateClip,
+  validateAddClip,
   type EditorState,
 } from "./editor";
 
@@ -207,5 +208,45 @@ describe("Phase 1.6 delete / ripple / split", () => {
     expect(applyClipEdit(state.project, state.sequenceId, { type: "splitClip", clipId: "clip_v2", atFrame: 150, newClipId: "x" })).toBe(state.project);
     expect(applyClipEdit(state.project, state.sequenceId, { type: "splitClip", clipId: "clip_v2", atFrame: 90, newClipId: "clip_v1" })).toBe(state.project);
     expect(editorReducer(next, { type: "undo" }).project).toBe(state.project);
+  });
+});
+
+describe("Phase 1.7.4 add asset as Clip", () => {
+  it("adds full source range at integer frame to a compatible track; same asset can be reused", () => {
+    const state = fresh();
+    const edit = { type: "addClip" as const, assetId: "asset_a1", trackId: "track_v3", timelineStart: 150, newClipId: "clip_added" };
+    expect(validateAddClip(state.project, state.sequenceId, edit.assetId, edit.trackId, edit.timelineStart, edit.newClipId)).toEqual({ ok: true });
+    const next = apply(state, edit);
+    const row = trackById(next, "track_v3").clips.find((c) => c.id === "clip_added")!;
+    expect([row.asset_id, row.timeline_start, row.source_in, row.source_out]).toEqual(["asset_a1", 150, 0, 240]);
+    expect(trackById(next, "track_v3").clips.map((c) => c.id)).toEqual(["clip_v3", "clip_added"]);
+    // asset_a1 already backs clip_v2 and clip_a1; the new Clip is independent.
+    expect(trackById(next, "track_v2").clips[0].timeline_start).toBe(30);
+    expect(next.past).toHaveLength(1);
+    expect(editorReducer(next, { type: "undo" }).project).toBe(state.project);
+  });
+
+  it("adds audio-bearing asset to audio track but rejects video-only asset there", () => {
+    const state = fresh();
+    expect(validateAddClip(state.project, state.sequenceId, "asset_a1", "track_a1", 240, "clip_audio_extra")).toEqual({ ok: true });
+    const added = applyClipEdit(state.project, state.sequenceId, { type: "addClip", assetId: "asset_a1", trackId: "track_a1", timelineStart: 240, newClipId: "clip_audio_extra" });
+    expect(locateClip(added, state.sequenceId, "clip_audio_extra")!.clip).toMatchObject({ asset_id: "asset_a1", timeline_start: 240, source_in: 0, source_out: 240 });
+    const videoOnly = applyClipEdit(state.project, state.sequenceId, { type: "addClip", assetId: "asset_v1", trackId: "track_a2", timelineStart: 150, newClipId: "clip_bad_audio" });
+    expect(videoOnly).toBe(state.project);
+    expect(validateAddClip(state.project, state.sequenceId, "asset_v1", "track_a2", 150, "clip_bad_audio").code).toBe("audio_track_without_audio");
+  });
+
+  it("rejects overlap, fps mismatch, missing asset/track and duplicate clip IDs", () => {
+    const state = fresh();
+    const project = structuredClone(state.project);
+    project.media_assets.push({ ...project.media_assets[0], id: "asset_25fps", name: "25 fps", frame_rate: { num: 25, den: 1 } });
+    const validate = (assetId: string, trackId: string, start: number, id = "new_clip") => validateAddClip(project, state.sequenceId, assetId, trackId, start, id);
+    expect(validate("asset_a1", "track_v3", 50).code).toBe("clip_overlap");
+    expect(validate("asset_25fps", "track_v3", 150).code).toBe("frame_rate_mismatch");
+    expect(validate("ghost", "track_v3", 150).code).toBe("unknown_asset");
+    expect(validate("asset_a1", "ghost", 150).code).toBe("unknown_track");
+    expect(validate("asset_a1", "track_v3", 150, "clip_v1").code).toBe("duplicate_clip_id");
+    expect(validate("asset_a1", "track_v3", -1).code).toBe("invalid_frame");
+    expect(applyClipEdit(project, state.sequenceId, { type: "addClip", assetId: "asset_25fps", trackId: "track_v3", timelineStart: 150, newClipId: "nope" })).toBe(project);
   });
 });

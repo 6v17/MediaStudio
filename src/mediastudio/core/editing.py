@@ -24,8 +24,42 @@ def _end(clip: Clip) -> int:
 def apply_clip_edit(project: Project, sequence_id: str, command: Mapping[str, Any]) -> tuple[Project, bool]:
     """Return (new_project, changed). Invalid shapes raise; clamped no-ops return input."""
     kind = command.get("type")
-    if kind not in ("moveClip", "trimClipStart", "trimClipEnd", "deleteClip", "splitClip"):
+    if kind not in ("moveClip", "trimClipStart", "trimClipEnd", "deleteClip", "splitClip", "addClip"):
         raise EditCommandError("invalid_command", "unknown edit type")
+    if kind == "addClip":
+        draft = deepcopy(project)
+        sequence = next((s for s in draft.sequences if s.id == sequence_id), None)
+        if sequence is None:
+            raise EditCommandError("unknown_sequence", f"unknown sequence {sequence_id!r}")
+        asset_id, track_id = command.get("assetId"), command.get("trackId")
+        new_id = command.get("newClipId")
+        if not isinstance(new_id, str) or not new_id:
+            raise EditCommandError("invalid_command", "addClip requires newClipId")
+        if any(c.id == new_id for s in draft.sequences for t in s.tracks for c in t.clips):
+            raise EditCommandError("duplicate_clip_id", f"clip id {new_id!r} already exists")
+        if not isinstance(asset_id, str) or not isinstance(track_id, str):
+            raise EditCommandError("invalid_command", "addClip requires assetId and trackId")
+        source_asset = next((a for a in draft.media_assets if a.id == asset_id), None)
+        destination = next((t for t in sequence.tracks if t.id == track_id), None)
+        if source_asset is None:
+            raise EditCommandError("unknown_asset", f"unknown media asset {asset_id!r}")
+        if destination is None:
+            raise EditCommandError("unknown_track", f"unknown track {track_id!r}")
+        if source_asset.frame_rate != sequence.frame_rate:
+            raise EditCommandError("frame_rate_mismatch", f"asset is {source_asset.frame_rate}, sequence is {sequence.frame_rate} fps; v1 has no conform")
+        if destination.kind.value == "audio" and not source_asset.has_audio:
+            raise EditCommandError("audio_track_without_audio", "selected asset has no audio stream for an audio track")
+        start = _int(command.get("timelineStart"), "timelineStart")
+        if start < 0:
+            raise EditCommandError("invalid_frame", "timelineStart must be >= 0")
+        end = start + source_asset.duration_frames
+        overlap = next((c for c in destination.clips if c.timeline_start < end and _end(c) > start), None)
+        if overlap is not None:
+            raise EditCommandError("clip_overlap", f"drop overlaps clip {overlap.id!r} at f{overlap.timeline_start}–{_end(overlap)}")
+        destination.clips.append(Clip(id=new_id, name="", asset_id=asset_id, timeline_start=start, source_in=0, source_out=source_asset.duration_frames))
+        destination.clips.sort(key=lambda c: (c.timeline_start, c.id))
+        draft.validate()
+        return draft, True
     clip_id = command.get("clipId")
     if not isinstance(clip_id, str) or not clip_id:
         raise EditCommandError("invalid_command", "clipId must be a non-empty string")
