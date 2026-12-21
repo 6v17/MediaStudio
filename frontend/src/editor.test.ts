@@ -1,0 +1,168 @@
+import { describe, expect, it } from "vitest";
+import raw from "./fixtures/demoSnapshot.json";
+import { parseTimelineSnapshot } from "./model";
+import {
+  applyClipEdit, createEditorState, editorReducer, editorSnapshot, locateClip,
+  type EditorState,
+} from "./editor";
+
+const snapshot = parseTimelineSnapshot(raw);
+const fresh = (): EditorState => createEditorState(snapshot);
+const clipById = (state: EditorState, id: string) => locateClip(state.project, state.sequenceId, id)!.clip;
+const trackById = (state: EditorState, id: string) => state.project.sequences[0].tracks.find((track) => track.id === id)!;
+const apply = (state: EditorState, edit: Parameters<typeof applyClipEdit>[2]) => editorReducer(state, { type: "applyClipEdit", edit });
+
+describe("Phase 1.3.2 pure edit commands", () => {
+  it("clones the canonical snapshot; selection and playhead do not edit or enter history", () => {
+    const state = fresh();
+    expect(state.project).not.toBe(snapshot.project);
+    expect(state.project).toEqual(snapshot.project);
+    expect(state.dirty).toBe(false);
+    const selected = editorReducer(state, { type: "selectClip", clipId: "clip_v2" });
+    expect(selected.selectedClipId).toBe("clip_v2");
+    expect(selected.project).toBe(state.project);
+    expect(editorReducer(state, { type: "selectClip", clipId: "missing" })).toBe(state);
+    const movedPlayhead = editorReducer(selected, { type: "setPlayhead", frame: 191 });
+    expect(movedPlayhead.playheadFrame).toBe(191);
+    expect(movedPlayhead.dirty).toBe(false);
+    expect(movedPlayhead.past).toEqual([]);
+    expect(editorReducer(state, { type: "setPlayhead", frame: -5 }).playheadFrame).toBe(0);
+    expect(editorReducer(state, { type: "setPlayhead", frame: 9999 }).playheadFrame).toBe(240);
+    expect(editorSnapshot(state).project).toBe(state.project);
+  });
+
+  it("moves a clip in integer timeline frames without changing source_in/out", () => {
+    const state = fresh();
+    const next = apply(state, { type: "moveClip", clipId: "clip_v3", timelineStart: 180 });
+    expect(next).not.toBe(state);
+    const clip = clipById(next, "clip_v3");
+    expect([clip.timeline_start, clip.source_in, clip.source_out]).toEqual([180, 0, 60]);
+    expect(clip.timeline_start + clip.source_out - clip.source_in).toBe(240);
+    expect(next.dirty).toBe(true);
+    expect(next.past).toHaveLength(1);
+    expect(next.past[0]).toBe(state.project);
+    // Input state and the original JS snapshot never mutate.
+    expect(clipById(state, "clip_v3").timeline_start).toBe(60);
+    expect((raw.project.sequences[0].tracks[2].clips[0] as { timeline_start: number }).timeline_start).toBe(60);
+  });
+
+  it("snaps a move to the nearest non-overlapping gap and rejects impossible placement", () => {
+    const state = fresh();
+    const track = trackById(state, "track_v3");
+    // Add an adjacent second clip only in this local draft for collision tests.
+    track.clips.push({ id: "clip_v3b", name: "", asset_id: "asset_a1", timeline_start: 120, source_in: 0, source_out: 60 });
+    const move = (target: number) => applyClipEdit(state.project, state.sequenceId, { type: "moveClip", clipId: "clip_v3", timelineStart: target });
+    // [120,180) is occupied; duration 60. Nearest fitting gap to requested 110 is [0,60) or [60,120).
+    expect(locateClip(move(110), "seq_phase12_demo", "clip_v3")!.clip.timeline_start).toBe(60);
+    expect(locateClip(move(170), "seq_phase12_demo", "clip_v3")!.clip.timeline_start).toBe(180);
+    expect(locateClip(move(121), "seq_phase12_demo", "clip_v3")!.clip.timeline_start).toBe(180);
+    // It remains sorted after landing after the other clip.
+    expect(trackById({ ...state, project: move(180) }, "track_v3").clips.map((clip) => clip.id)).toEqual(["clip_v3b", "clip_v3"]);
+    // Blocker [0,10): requested 10 is a valid start immediately after it.
+    const packed = fresh();
+    const t = trackById(packed, "track_v2");
+    t.clips.push({ id: "blocker", name: "", asset_id: "asset_a1", timeline_start: 0, source_in: 0, source_out: 10 });
+    // clip_v2 is [30,150), duration 120; requested 10 overlaps blocker [0,10)
+    // but candidate boundaries 0 and 150 are both valid fits.
+    expect(locateClip(applyClipEdit(packed.project, packed.sequenceId, { type: "moveClip", clipId: "clip_v2", timelineStart: 10 }), packed.sequenceId, "clip_v2")!.clip.timeline_start).toBe(10);
+  });
+
+  it("trims the left edge by advancing source_in and timeline_start while keeping right edge/source_out", () => {
+    const state = fresh();
+    const next = apply(state, { type: "trimClipStart", clipId: "clip_v2", timelineStart: 50 });
+    const clip = clipById(next, "clip_v2");
+    expect([clip.timeline_start, clip.source_in, clip.source_out]).toEqual([50, 20, 120]);
+    expect(clip.timeline_start + clip.source_out - clip.source_in).toBe(150);
+    // Cannot extend before source frame 0 or before previous clip.
+    expect(applyClipEdit(state.project, state.sequenceId, { type: "trimClipStart", clipId: "clip_v2", timelineStart: -100 })).toBe(state.project);
+    const withHandle = structuredClone(state.project);
+    locateClip(withHandle, state.sequenceId, "clip_v2")!.clip.source_in = 30;
+    const extended = applyClipEdit(withHandle, state.sequenceId, { type: "trimClipStart", clipId: "clip_v2", timelineStart: 10 });
+    expect(locateClip(extended, state.sequenceId, "clip_v2")!.clip).toMatchObject({ timeline_start: 10, source_in: 10, source_out: 120 });
+    const trimmed = applyClipEdit(withHandle, state.sequenceId, { type: "trimClipStart", clipId: "clip_v2", timelineStart: 999 });
+    expect(locateClip(trimmed, state.sequenceId, "clip_v2")!.clip).toMatchObject({ timeline_start: 119, source_in: 119, source_out: 120 });
+  });
+
+  it("trims the right edge via exclusive source_out and clamps to asset duration / next clip", () => {
+    const state = fresh();
+    const shorter = apply(state, { type: "trimClipEnd", clipId: "clip_v2", timelineEnd: 100 });
+    expect(clipById(shorter, "clip_v2")).toMatchObject({ timeline_start: 30, source_in: 0, source_out: 70 });
+    const longest = apply(state, { type: "trimClipEnd", clipId: "clip_v2", timelineEnd: 999 });
+    // asset_a1.duration_frames=240, start=30, source_in=0 => max exclusive end=270.
+    expect(clipById(longest, "clip_v2")).toMatchObject({ timeline_start: 30, source_in: 0, source_out: 240 });
+    expect(clipById(longest, "clip_v2").source_out).toBeLessThanOrEqual(240);
+    // Cannot shrink to zero frames; clamps to one frame, source_out exclusive=1.
+    expect(locateClip(applyClipEdit(state.project, state.sequenceId, { type: "trimClipEnd", clipId: "clip_v2", timelineEnd: -999 }), state.sequenceId, "clip_v2")!.clip)
+      .toMatchObject({ timeline_start: 30, source_in: 0, source_out: 1 });
+    const withNext = structuredClone(state.project);
+    trackById({ ...state, project: withNext }, "track_v2").clips.push({ id: "next", name: "", asset_id: "asset_a1", timeline_start: 200, source_in: 0, source_out: 20 });
+    expect(locateClip(applyClipEdit(withNext, state.sequenceId, { type: "trimClipEnd", clipId: "clip_v2", timelineEnd: 999 }), state.sequenceId, "clip_v2")!.clip.source_out).toBe(170);
+  });
+});
+
+describe("transaction + history reducer", () => {
+  it("keeps drag previews out of history until commit; cancel restores the committed project", () => {
+    const state = fresh();
+    const preview = editorReducer(state, { type: "previewClipEdit", edit: { type: "moveClip", clipId: "clip_v3", timelineStart: 100 } });
+    expect(clipById(preview, "clip_v3").timeline_start).toBe(100);
+    expect(preview.past).toHaveLength(0);
+    expect(preview.interaction?.changed).toBe(true);
+    const moved = editorReducer(preview, { type: "previewClipEdit", edit: { type: "moveClip", clipId: "clip_v3", timelineStart: 160 } });
+    // Each preview is computed from the pre-drag base, not cumulatively.
+    expect(clipById(moved, "clip_v3").timeline_start).toBe(160);
+    const cancelled = editorReducer(moved, { type: "cancelClipEdit" });
+    expect(cancelled.project).toBe(state.project);
+    expect(cancelled.dirty).toBe(false);
+    expect(cancelled.interaction).toBeNull();
+    const committed = editorReducer(moved, { type: "commitClipEdit" });
+    expect(clipById(committed, "clip_v3").timeline_start).toBe(160);
+    expect(committed.past).toHaveLength(1);
+    expect(committed.past[0]).toBe(state.project);
+    expect(committed.interaction).toBeNull();
+    expect(committed.dirty).toBe(true);
+  });
+
+  it("undo/redo restores canonical project snapshots and clears redo on a new edit", () => {
+    let state = fresh();
+    const original = JSON.stringify(state.project);
+    state = apply(state, { type: "moveClip", clipId: "clip_v3", timelineStart: 100 });
+    state = apply(state, { type: "trimClipEnd", clipId: "clip_v2", timelineEnd: 120 });
+    expect(state.past).toHaveLength(2);
+    const second = JSON.stringify(state.project);
+    state = editorReducer(state, { type: "undo" });
+    expect(clipById(state, "clip_v2").source_out).toBe(120);
+    expect(clipById(state, "clip_v3").timeline_start).toBe(100);
+    state = editorReducer(state, { type: "undo" });
+    expect(JSON.stringify(state.project)).toBe(original);
+    expect(state.dirty).toBe(false);
+    expect(state.future).toHaveLength(2);
+    state = editorReducer(state, { type: "redo" });
+    state = editorReducer(state, { type: "redo" });
+    expect(JSON.stringify(state.project)).toBe(second);
+    expect(state.dirty).toBe(true);
+    state = editorReducer(state, { type: "undo" });
+    state = apply(state, { type: "moveClip", clipId: "clip_v1", timelineStart: 1 });
+    expect(state.future).toEqual([]);
+    expect(clipById(state, "clip_v1").timeline_start).toBe(1);
+    expect(clipById(state, "clip_v3").timeline_start).toBe(100);
+    // Immediate edit while a drag preview exists is ignored rather than stacked.
+    const preview = editorReducer(state, { type: "previewClipEdit", edit: { type: "moveClip", clipId: "clip_v3", timelineStart: 150 } });
+    expect(editorReducer(preview, { type: "applyClipEdit", edit: { type: "moveClip", clipId: "clip_v1", timelineStart: 10 } })).toBe(preview);
+  });
+
+  it("a no-op trim/move preview commits nothing and reset takes a new Python snapshot", () => {
+    const state = fresh();
+    const unchanged = editorReducer(state, { type: "previewClipEdit", edit: { type: "moveClip", clipId: "clip_v3", timelineStart: 60 } });
+    expect(unchanged.project).toBe(state.project);
+    expect(unchanged.interaction?.changed).toBe(false);
+    const committed = editorReducer(unchanged, { type: "commitClipEdit" });
+    expect(committed.past).toHaveLength(0);
+    expect(committed.dirty).toBe(false);
+    const dirty = apply(state, { type: "moveClip", clipId: "clip_v3", timelineStart: 120 });
+    const reset = editorReducer(dirty, { type: "resetFromSnapshot", snapshot });
+    expect(reset.project).toEqual(snapshot.project);
+    expect(reset.dirty).toBe(false);
+    expect(reset.past).toEqual([]);
+    expect(reset.selectedClipId).toBeNull();
+  });
+});

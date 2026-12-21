@@ -149,14 +149,15 @@ function drawClip(
   row: TrackRowLayout,
   view: TimelineView,
   playheadX: number,
+  selected: boolean,
 ) {
   const rect = clipGeometry(clip, row, view);
   if (rect.x > view.width || rect.x + rect.width < HEADER_WIDTH) return;
   const { palette } = clip;
   const audio = row.track.kind === "audio";
   ctx.save();
-  ctx.shadowColor = "rgba(0, 0, 0, 0.32)";
-  ctx.shadowBlur = 9;
+  ctx.shadowColor = selected ? rgba(palette.border, 0.75) : "rgba(0, 0, 0, 0.32)";
+  ctx.shadowBlur = selected ? 16 : 9;
   ctx.shadowOffsetY = 3;
   rounded(ctx, rect.x, rect.y, rect.width, rect.height, 8);
   const gradient = ctx.createLinearGradient(rect.x, rect.y, rect.x, rect.y + rect.height);
@@ -167,8 +168,8 @@ function drawClip(
   ctx.shadowColor = "transparent";
   ctx.shadowBlur = 0;
   ctx.shadowOffsetY = 0;
-  ctx.strokeStyle = rgba(palette.border, 0.68);
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = selected ? "#ffffff" : rgba(palette.border, 0.68);
+  ctx.lineWidth = selected ? 2 : 1;
   ctx.stroke();
 
   // subtle top highlight and left accent strip
@@ -236,6 +237,25 @@ function drawClip(
   }
   ctx.restore();
   ctx.restore();
+
+  if (selected) {
+    // Selection affordance: bright outline plus left/right trim grips.
+    ctx.save();
+    rounded(ctx, rect.x, rect.y, rect.width, rect.height, 8);
+    ctx.strokeStyle = palette.accent;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    for (const gripX of [rect.x + 2, rect.x + rect.width - 2]) {
+      if (gripX < HEADER_WIDTH || gripX > view.width) continue;
+      rounded(ctx, Math.round(gripX) - 2, rect.y + rect.height / 2 - 10, 4, 20, 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(7, 18, 32, 0.55)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 }
 
 function drawPlayhead(ctx: CanvasRenderingContext2D, timeline: DerivedTimeline, view: TimelineView, frame: number) {
@@ -294,6 +314,7 @@ export function drawTimeline(
   timeline: DerivedTimeline,
   view: TimelineView,
   playheadFrame: number,
+  selectedClipId: string | null = null,
 ): void {
   const { width, height } = view;
   const dpr = window.devicePixelRatio || 1;
@@ -364,7 +385,11 @@ export function drawTimeline(
   ctx.clip();
   for (const row of rows) {
     if (row.y > height || row.y + row.height < RULER_HEIGHT) continue;
-    for (const clip of row.track.clips) drawClip(ctx, clip, row, view, playheadX);
+    for (const clip of row.track.clips) {
+      if (clip.id !== selectedClipId) drawClip(ctx, clip, row, view, playheadX, false);
+    }
+    const selected = row.track.clips.find((clip) => clip.id === selectedClipId);
+    if (selected) drawClip(ctx, selected, row, view, playheadX, true);
   }
   ctx.restore();
   ctx.restore();

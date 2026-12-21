@@ -1,0 +1,69 @@
+{
+  "schema": "mediastudio.phase132.evidence.v1",
+  "generated_at": "2026-12-21T18:59:47+08:00",
+  "phase": "1.3.2 — frontend edit commands/reducer and Canvas editing interactions (local draft only)",
+  "screenshot": "docs/evidence/phase132_editing.png",
+  "screenshot_sha256": "6848050a9dddf4705aa27ff640e9eae3c3bc298f4b4cc983396656774fafefa4",
+  "checks": [
+    {
+      "name": "editable local-draft UI connects to real Python snapshot",
+      "ok": true
+    },
+    {
+      "name": "pointerdown selects Clip and locates integer playhead",
+      "ok": true
+    },
+    {
+      "name": "dragging previews move of timeline only, uncommitted",
+      "ok": true
+    },
+    {
+      "name": "drag commit moves clip [30,150)→[60,180), source 0–120 unchanged",
+      "ok": true
+    },
+    {
+      "name": "native window screenshot of selected moved clip saved",
+      "ok": true
+    },
+    {
+      "name": "Undo restores canonical [30,150) and marks draft clean",
+      "ok": true
+    },
+    {
+      "name": "Redo reapplies moved [60,180)",
+      "ok": true
+    },
+    {
+      "name": "right-edge trim adjusts exclusive source_out and duration",
+      "ok": true
+    },
+    {
+      "name": "left-edge trim advances source_in and timeline_start, keeps right edge/source_out",
+      "ok": true
+    },
+    {
+      "name": "Ctrl+Z reverts trim and leaves Redo available",
+      "ok": true
+    },
+    {
+      "name": "mouse click on ruler sets exact integer playhead 200",
+      "ok": true
+    },
+    {
+      "name": "local playhead/draft does not pretend Python preview refreshed",
+      "ok": true
+    }
+  ],
+  "tests": {
+    "vitest": "18 passed (10 timeline + 8 editor reducer)",
+    "pytest": "73 passed unchanged; Python writeback not implemented in 1.3.2"
+  },
+  "semantics": {
+    "move": "timeline_start changes; source_in/source_out unchanged; nearest non-overlapping gap snap",
+    "trimLeft": "timeline_start and source_in advance together; source_out and right edge fixed; clamps source_in>=0 / previous clip end / 1-frame minimum",
+    "trimRight": "source_out = source_in + (newEnd - timeline_start), exclusive; clamps asset.duration_frames / next clip start / 1-frame minimum",
+    "playhead": "click/drag uses integer Math.floor(xToFrame), clamped to [0,totalFrames]; not in undo history",
+    "history": "preview while dragging has no history entry; commit pushes one snapshot; undo/redo swap canonical Project snapshots; new edit clears redo; max100",
+    "writeback": "NOT implemented: preview remains saved Python snapshot while local draft/playhead is stale; marked SAVED SNAPSHOT/preview not refreshed"
+  }
+}

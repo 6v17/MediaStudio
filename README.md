@@ -1,10 +1,10 @@
-# MediaStudio — Phase 1.3.1：React + TypeScript + Canvas 只读时间轴编辑器
+# MediaStudio — Phase 1.3.2：React Canvas 时间轴本地编辑、左右裁切与撤销/重做
 
-> **第一个真正可运行的剪辑产品界面已经落地。** Python 规范 Project 通过 **Qt WebChannel** 实时发给 React 19，Canvas 2D 用整数帧画出 3 条视频轨、2 条音频轨、5 个 Clip、时间刻度与播放头；真实 canonical MLT 帧显示在 Program Monitor。支持 Fit、缩放、横向/纵向滚动与播放头只读刷新。**本阶段不做选择、拖拽、裁切、撤销重做。**
+> **时间轴现在真的动了，但只改本地草稿。** React 19 + TypeScript + Canvas 2D 在规范 Project 的本地副本上支持 Clip 选择、拖动、左右边缘裁切、鼠标点击/拖动播放头、工具栏与 Ctrl+Z 撤销/重做。纯命令/reducer 经过 Vitest，真实 Qt WebEngine 窗口 12/12 交互验收。**没有 Python 写回、没有改 MLT 对象；草稿状态明确标 LOCAL DRAFT / SAVED SNAPSHOT / preview not refreshed，Python 写回与预览重编译留待 1.3.3。**
 
-![MediaStudio Phase 1.3.1 read-only timeline](docs/evidence/phase13_timeline.png)
+![MediaStudio Phase 1.3.2 local draft editing](docs/evidence/phase132_editing.png)
 
-完整契约：[docs/phase13-timeline-ui.md](docs/phase13-timeline-ui.md) · 验收报告：[docs/evidence/phase13_report.json](docs/evidence/phase13_report.json) · 放大/滚动截图：[docs/evidence/phase13_timeline_zoomed.png](docs/evidence/phase13_timeline_zoomed.png) · 规范演示项目：[samples/phase12/phase12_demo.project.json](samples/phase12/phase12_demo.project.json)
+完整契约：[docs/phase132-editing.md](docs/phase132-editing.md) · 验收报告：[docs/evidence/phase132_report.json](docs/evidence/phase132_report.json) · 1.3.1 只读基线：[docs/phase13-timeline-ui.md](docs/phase13-timeline-ui.md) / [phase13_report.json](docs/evidence/phase13_report.json) · 规范演示项目：[samples/phase12/phase12_demo.project.json](samples/phase12/phase12_demo.project.json)
 
 ## 现在就能启动
 
@@ -23,13 +23,25 @@
 ```powershell
 cd frontend
 npm ci          # React 19.3.1 + TypeScript 7.1.2 + Vite 8.4.5 + Vitest 5.1.2，lockfile 入库
-npm test        # 10 passed
+npm test        # 18 passed（10 timeline + 8 editor reducer）
 npm run build   # tsc --noEmit && vite build → dist/（本仓库已入库构建产物）
 ```
 
 > **本机 QtWebEngine flag**：这个自动化桌面开启 Chromium sandbox 时 renderer 会在首次绘制前退出；`timeline_app` 默认设置 `QTWEBENGINE_CHROMIUM_FLAGS=--no-sandbox`（外部可覆盖）。页面只服务仓库自带 localhost 静态资源，不加载远程网页。正式分发前需按部署环境复核 sandbox 策略。
 
-## Phase 1.3.1 已实现
+## Phase 1.3.2 最新交付：本地编辑与历史
+
+- **纯 reducer/命令**：[frontend/src/editor.ts](frontend/src/editor.ts) + [editor.test.ts](frontend/src/editor.test.ts)。`EditorState` 持本地 canonical Project 副本、baseline、选择、playhead、past/future、拖动预览 `interaction`；`applyClipEdit` 返回新对象不 mutate。
+- **移动**：只改 `timeline_start`，源 `source_in/out` 不变；同轨重叠时 snap 到最近合法边界；提交后排序。
+- **左裁**：`timeline_start` 与 `source_in` 同步移动，右缘/`source_out` 固定；不能早于源帧0/前一个 Clip，至少1帧。
+- **右裁**：`source_out = source_in + 新时长`（exclusive），固定 start/source_in；不能超过 `asset.duration_frames`/下一 Clip，至少1帧。
+- **交互**：Canvas 命中左右8px为裁切手柄，其余 Clip 本体为移动；pointerdown同时定位整数帧 playhead，ruler可点击/拖动；选择有高亮边框、两端白色 grips、SELECTED chip 与 Overview 选中详情。
+- **历史**：拖动中只预览不入历史；pointerup提交一条，Esc/pointercancel取消；Undo/Redo按钮和 `Ctrl/Cmd+Z`、`Ctrl/Cmd+Shift+Z`/`Ctrl+Y`；新编辑清 future，上限100。选择与 playhead 不入历史、不 dirty。
+- **诚实边界**：Program Monitor 仍是 Python 保存的规范快照预览；草稿/本地playhead未写回时显示 `SAVED SNAPSHOT`、`preview not refreshed`、`LOCAL DRAFT`、`not written to Python`，不会假装预览已跟随编辑。`snapshotChanged`只覆盖 clean 本地状态，dirty草稿不会 silent 丢失。WebChannel仍无编辑/save slot。
+- **验收**：真实 Qt WebEngine 12/12——选中 `clip_v2`、拖右30帧 `[30,150)→[60,180)` 且源仍0–120、预览事务 past=0 后提交 past=1、Undo/Redo恢复、右裁→`[30,130) src0–100`、左裁→`[50,150) src20–120`、Ctrl+Z恢复、ruler点frame200→`00:00:06:20`且仍标旧预览。截图：[phase132_editing.png](docs/evidence/phase132_editing.png)；报告：[phase132_report.json](docs/evidence/phase132_report.json)；完整语义：[phase132-editing.md](docs/phase132-editing.md)。
+- **测试**：Vitest **18 passed**（原10+editor8）；Python **73 passed** 未变（本轮纯前端）。Python写回、重编译预览、保存、删除/分割/复制粘贴、多选/吸附/持久化历史均未做，留 1.3.3+。
+
+## Phase 1.3.1 基线：只读时间轴与真实预览
 
 | 层 | 交付 |
 |---|---|

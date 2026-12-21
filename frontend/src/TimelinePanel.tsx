@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch } from "react";
 import { drawTimeline } from "./drawTimeline";
-import type { DerivedTimeline, TimelineSnapshot } from "./model";
+import type { ClipView, DerivedTimeline } from "./model";
+import type { ClipEdit, EditorAction, EditorState } from "./editor";
 import {
   HEADER_WIDTH,
   MAX_PX_PER_FRAME,
@@ -9,20 +10,24 @@ import {
   ZOOM_FACTOR,
   clamp,
   clampScrollFrame,
+  clipGeometry,
   formatFrameTimecode,
   formatSeconds,
+  layoutTrackRows,
   makeFittedView,
   maxScrollFrame,
   maxScrollY,
   scrollByPixels,
   timelineBodyWidth,
+  xToFrame,
   zoomAt,
   type TimelineView,
 } from "./timelineMath";
 
 interface Props {
   timeline: DerivedTimeline;
-  snapshot: TimelineSnapshot;
+  editor: EditorState;
+  dispatchEditor: Dispatch<EditorAction>;
 }
 
 interface ViewportSize {
@@ -30,12 +35,25 @@ interface ViewportSize {
   height: number;
 }
 
-export function TimelinePanel({ timeline, snapshot }: Props) {
+type DragMode = "move" | "trim-start" | "trim-end" | "playhead";
+interface DragState {
+  mode: DragMode;
+  pointerId: number;
+  originFrame: number;
+  originStart: number;
+  originEnd: number;
+  clipId: string | null;
+  moved: boolean;
+}
+
+export function TimelinePanel({ timeline, editor, dispatchEditor }: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<ViewportSize>({ width: 0, height: 0 });
   const [view, setView] = useState<TimelineView | null>(null);
   const [fitMode, setFitMode] = useState(true);
+  const dragRef = useRef<DragState | null>(null);
+  const [canvasCursor, setCanvasCursor] = useState("default");
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -71,8 +89,8 @@ export function TimelinePanel({ timeline, snapshot }: Props) {
     if (!canvas || !view) return;
     const context = canvas.getContext("2d");
     if (!context) return;
-    drawTimeline(context, timeline, view, snapshot.playhead_frame);
-  }, [timeline, view, snapshot.playhead_frame]);
+    drawTimeline(context, timeline, view, editor.playheadFrame, editor.selectedClipId);
+  }, [timeline, view, editor.playheadFrame, editor.selectedClipId]);
 
   const setZoom = useCallback((requested: number, anchorX: number) => {
     setFitMode(false);
@@ -120,7 +138,102 @@ export function TimelinePanel({ timeline, snapshot }: Props) {
     return () => stage.removeEventListener("wheel", onWheel);
   }, [timeline.tracks, size.height]);
 
+  const hitTest = useCallback((x: number, y: number) => {
+    if (!view) return null;
+    if (y < RULER_HEIGHT && x >= HEADER_WIDTH) return { mode: "playhead" as const, clip: null };
+    const row = layoutTrackRows(timeline.tracks, view.scrollY).rows.find((candidate) => y >= candidate.y && y < candidate.y + candidate.height);
+    if (!row || x < HEADER_WIDTH) return { mode: "playhead" as const, clip: null };
+    for (const clip of [...row.track.clips].reverse()) {
+      const rect = clipGeometry(clip, row, view);
+      if (x < rect.x || x > rect.x + rect.width || y < rect.y || y > rect.y + rect.height) continue;
+      const edge = Math.min(8, rect.width * 0.24);
+      return { mode: x <= rect.x + edge ? "trim-start" as const : x >= rect.x + rect.width - edge ? "trim-end" as const : "move" as const, clip };
+    }
+    return { mode: "playhead" as const, clip: null };
+  }, [timeline.tracks, view]);
+
+  const localPoint = (event: React.PointerEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  };
+
+  const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!view || event.button !== 0) return;
+    const { x, y } = localPoint(event);
+    const hit = hitTest(x, y);
+    if (!hit) return;
+    event.currentTarget.focus();
+    dispatchEditor({ type: "setPlayhead", frame: Math.floor(xToFrame(x, view)) });
+    if (hit.mode === "playhead") {
+      dragRef.current = { mode: "playhead", pointerId: event.pointerId, originFrame: xToFrame(x, view), originStart: 0, originEnd: 0, clipId: null, moved: false };
+      try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* synthetic pointer event */ }
+      setCanvasCursor("col-resize");
+      event.preventDefault();
+      return;
+    }
+    const clip = hit.clip as ClipView;
+    dispatchEditor({ type: "selectClip", clipId: clip.id });
+    dragRef.current = {
+      mode: hit.mode, pointerId: event.pointerId, originFrame: xToFrame(x, view),
+      originStart: clip.timeline_start, originEnd: clip.timelineEnd, clipId: clip.id, moved: false,
+    };
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* synthetic pointer event */ }
+    setCanvasCursor(hit.mode === "move" ? "grabbing" : hit.mode === "trim-start" ? "w-resize" : "e-resize");
+    event.preventDefault();
+  };
+
+  const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!view) return;
+    const { x, y } = localPoint(event);
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) {
+      const hit = hitTest(x, y);
+      setCanvasCursor(!hit || hit.mode === "playhead" ? "default" : hit.mode === "move" ? "grab" : hit.mode === "trim-start" ? "w-resize" : "e-resize");
+      return;
+    }
+    if (drag.mode === "playhead") {
+      dispatchEditor({ type: "setPlayhead", frame: Math.floor(xToFrame(x, view)) });
+      return;
+    }
+    if (!drag.clipId) return;
+    const delta = Math.round(xToFrame(x, view) - drag.originFrame);
+    if (delta === 0 && !drag.moved) return;
+    drag.moved = true;
+    let edit: ClipEdit;
+    if (drag.mode === "move") edit = { type: "moveClip", clipId: drag.clipId, timelineStart: drag.originStart + delta };
+    else if (drag.mode === "trim-start") edit = { type: "trimClipStart", clipId: drag.clipId, timelineStart: drag.originStart + delta };
+    else edit = { type: "trimClipEnd", clipId: drag.clipId, timelineEnd: drag.originEnd + delta };
+    dispatchEditor({ type: "previewClipEdit", edit });
+  };
+
+  const finishDrag = (event: React.PointerEvent<HTMLDivElement>, cancelled = false) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (drag.mode !== "playhead" && drag.moved) dispatchEditor({ type: cancelled ? "cancelClipEdit" : "commitClipEdit" });
+    else if (drag.mode !== "playhead") dispatchEditor({ type: "cancelClipEdit" });
+    dragRef.current = null;
+    try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* capture may already be released */ }
+    setCanvasCursor("default");
+  };
+
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const key = event.key.toLowerCase();
+    if ((event.ctrlKey || event.metaKey) && key === "z") {
+      event.preventDefault();
+      dispatchEditor({ type: event.shiftKey ? "redo" : "undo" });
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && key === "y") {
+      event.preventDefault();
+      dispatchEditor({ type: "redo" });
+      return;
+    }
+    if (event.key === "Escape" && dragRef.current) {
+      dispatchEditor({ type: "cancelClipEdit" });
+      dragRef.current = null;
+      setCanvasCursor("default");
+      return;
+    }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === "+" || event.key === "=") {
       event.preventDefault();
@@ -146,7 +259,7 @@ export function TimelinePanel({ timeline, snapshot }: Props) {
   const zoomValue = view?.pxPerFrame ?? 1;
 
   return (
-    <section className="timeline-panel" data-testid="timeline-panel" aria-label="Read-only canonical timeline">
+    <section className="timeline-panel" data-testid="timeline-panel" aria-label="Editable local canonical timeline">
       <div className="timeline-toolbar">
         <div className="timeline-heading">
           <span className="timeline-glyph" aria-hidden="true">
@@ -159,8 +272,13 @@ export function TimelinePanel({ timeline, snapshot }: Props) {
         </div>
         <div className="playhead-readout" aria-live="polite">
           <span className="readout-label">PLAYHEAD</span>
-          <span className="readout-time">{formatFrameTimecode(snapshot.playhead_frame, timeline.fpsNum, timeline.fpsDen)}</span>
-          <span className="frame-chip">frame {snapshot.playhead_frame}</span>
+          <span className="readout-time">{formatFrameTimecode(editor.playheadFrame, timeline.fpsNum, timeline.fpsDen)}</span>
+          <span className="frame-chip">frame {editor.playheadFrame}</span>
+          {editor.selectedClipId && <span className="selection-chip" title={editor.selectedClipId}>SELECTED {editor.selectedClipId}</span>}
+        </div>
+        <div className="history-group" aria-label="Edit history">
+          <button type="button" className="history-button" disabled={editor.past.length === 0 && !editor.interaction} onClick={() => dispatchEditor({ type: "undo" })} aria-label="Undo" title="Undo (Ctrl+Z)">↶ Undo <span>{editor.past.length}</span></button>
+          <button type="button" className="history-button" disabled={editor.future.length === 0 || !!editor.interaction} onClick={() => dispatchEditor({ type: "redo" })} aria-label="Redo" title="Redo (Ctrl+Shift+Z / Ctrl+Y)">Redo ↷ <span>{editor.future.length}</span></button>
         </div>
         <div className="zoom-controls" aria-label="Timeline view controls">
           <button type="button" className="icon-button" onClick={() => zoomBy(1 / ZOOM_FACTOR)} aria-label="Zoom out" title="Zoom out (−)">−</button>
@@ -188,7 +306,7 @@ export function TimelinePanel({ timeline, snapshot }: Props) {
         className="timeline-stage"
         data-testid="timeline-stage"
         data-ready={view ? "true" : "false"}
-        data-playhead-frame={snapshot.playhead_frame}
+        data-playhead-frame={editor.playheadFrame}
         data-total-frames={timeline.totalFrames}
         data-track-count={timeline.tracks.length}
         data-video-tracks={timeline.videoTracks.length}
@@ -199,10 +317,20 @@ export function TimelinePanel({ timeline, snapshot }: Props) {
         data-scroll-y={view ? view.scrollY.toFixed(2) : "0"}
         data-viewport-width={size.width}
         data-viewport-height={size.height}
+        data-selected-clip={editor.selectedClipId ?? ""}
+        data-interaction={editor.interaction ? "true" : "false"}
+        data-dirty={editor.dirty ? "true" : "false"}
+        data-history-past={editor.past.length}
+        data-history-future={editor.future.length}
         tabIndex={0}
         role="application"
-        aria-label="Timeline canvas. Read only. Mouse wheel scrolls, Ctrl plus wheel zooms, plus and minus zoom, 0 fits."
+        aria-label="Timeline canvas. Click a clip to select, drag its body to move, drag either edge to trim, click or drag the ruler to set playhead. Ctrl+Z undo, Ctrl+Shift+Z redo. Mouse wheel scrolls, Ctrl plus wheel zooms, 0 fits."
+        style={{ cursor: canvasCursor }}
         onKeyDown={onKeyDown}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={(event) => finishDrag(event)}
+        onPointerCancel={(event) => finishDrag(event, true)}
       >
         <canvas ref={canvasRef} className="timeline-canvas" aria-hidden="true" />
         {!view && <div className="timeline-loading">Measuring timeline viewport…</div>}
@@ -218,8 +346,10 @@ export function TimelinePanel({ timeline, snapshot }: Props) {
           {timeline.reservedTransitions > 0 && (
             <><span className="separator-dot" /><span>{timeline.reservedTransitions} reserved transition (not rendered)</span></>
           )}
+          <span className="separator-dot" />
+          <span className={editor.dirty ? "draft-indicator dirty" : "draft-indicator"}>{editor.dirty ? "LOCAL DRAFT · not written to Python" : "clean · synced snapshot"}</span>
         </div>
-        <div className="timeline-help">wheel scroll · shift+wheel horizontal · ctrl+wheel zoom · <kbd>0</kbd> fit</div>
+        <div className="timeline-help">drag clip / edge handles · click ruler to seek · <kbd>Ctrl Z</kbd> undo · wheel/ctrl+wheel viewport</div>
       </div>
       <div className="horizontal-scroll-row">
         <span className="scroll-label">SCROLL</span>

@@ -1,6 +1,6 @@
 # MediaStudio Phase 1.3.1 — React + TypeScript + Canvas 只读时间轴 UI
 
-状态：**已实现、已嵌入真实 PySide6 + Qt WebEngine 窗口，并通过 20/20 交互验收**。这是第一个真正可运行的产品界面：Python 规范 Project 经 Qt WebChannel 发给 React，Canvas 2D 按整数帧画出多轨时间轴，真实规范编译帧显示在 Program Monitor；缩放/滚动只改变视口，不改项目。
+状态：**1.3.1 只读基线已实现并通过 20/20 验收**。后续 [Phase 1.3.2](phase132-editing.md) 已在本地草稿上增加选择/拖动/裁切/播放头/undo-redo；Python 写回/重编译预览仍未做。以下文档保留 1.3.1 只读阶段的原始边界记录（当前 UI 的 Phase badge、Program Monitor stale 标识与工具栏已由 1.3.2 更新）。
 
 本阶段严格只做 **1.3.1 骨架 + 数据一致性 + 只读 Python 接线**；没有选择/拖动/裁切/撤销重做，也没有把编辑写回项目。
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useReducer, useState } from "react";
 import { connectWebChannel, hasQtTransport, type BridgeStatus } from "./bridge";
 import demoRaw from "./fixtures/demoSnapshot.json";
 import {
@@ -10,6 +10,7 @@ import {
 } from "./model";
 import { TimelinePanel } from "./TimelinePanel";
 import { formatFrameTimecode, formatSeconds } from "./timelineMath";
+import { createEditorState, editorReducer, editorSnapshot } from "./editor";
 
 const FALLBACK_SNAPSHOT = parseTimelineSnapshot(demoRaw);
 const HAS_QT = hasQtTransport();
@@ -33,6 +34,7 @@ export function App() {
   const [status, setStatus] = useState<BridgeStatus>(HAS_QT ? "connecting" : "fixture");
   const [statusDetail, setStatusDetail] = useState<string>("");
   const [bridgeError, setBridgeError] = useState<string>("");
+  const [editor, dispatchEditor] = useReducer(editorReducer, FALLBACK_SNAPSHOT, createEditorState);
 
   useEffect(() => connectWebChannel({
     onSnapshot(raw) {
@@ -58,7 +60,16 @@ export function App() {
     },
   }), []);
 
-  const timeline = useMemo(() => (snapshot ? deriveTimeline(snapshot) : null), [snapshot]);
+  // Python is authoritative for the saved snapshot. A clean local draft accepts
+  // live read-only playhead updates; dirty edits are not overwritten and are not
+  // written back yet (Phase 1.3.3).
+  useEffect(() => {
+    if (snapshot && !editor.dirty && !editor.interaction) dispatchEditor({ type: "resetFromSnapshot", snapshot });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapshot]);
+
+  const localSnapshot = useMemo(() => editorSnapshot(editor), [editor]);
+  const timeline = useMemo(() => deriveTimeline(localSnapshot), [localSnapshot]);
 
   if (!snapshot || !timeline) {
     return (
@@ -78,6 +89,11 @@ export function App() {
   const clipCount = timeline.tracks.reduce((count, track) => count + track.clips.length, 0);
   const fpsApprox = timeline.fpsNum / timeline.fpsDen;
   const previewFrame = preview ? preview.frame : snapshot.playhead_frame;
+  const previewStale = Boolean(editor.dirty || (preview && preview.frame !== editor.playheadFrame));
+  const selectedTrack = editor.selectedClipId
+    ? timeline.tracks.find((track) => track.clips.some((clip) => clip.id === editor.selectedClipId))
+    : undefined;
+  const selectedClip = selectedTrack?.clips.find((clip) => clip.id === editor.selectedClipId);
 
   return (
     <div
@@ -85,7 +101,7 @@ export function App() {
       data-ui-ready="true"
       data-connection={status}
       data-revision={snapshot.revision}
-      data-playhead-frame={snapshot.playhead_frame}
+      data-playhead-frame={editor.playheadFrame}
       data-total-frames={timeline.totalFrames}
       data-track-count={timeline.tracks.length}
       data-video-tracks={timeline.videoTracks.length}
@@ -93,6 +109,11 @@ export function App() {
       data-clip-count={clipCount}
       data-project-id={project.id}
       data-sequence-id={sequence.id}
+      data-dirty={editor.dirty ? "true" : "false"}
+      data-history-past={editor.past.length}
+      data-history-future={editor.future.length}
+      data-selected-clip={editor.selectedClipId ?? ""}
+      data-interaction={editor.interaction ? "true" : "false"}
     >
       <header className="topbar">
         <div className="brand-lockup">
@@ -116,8 +137,8 @@ export function App() {
             </div>
           </div>
           <div className="phase-badge">
-            <span>PHASE 1.3.1</span>
-            <b>READ ONLY</b>
+            <span>PHASE 1.3.2</span>
+            <b>{editor.dirty ? "LOCAL DRAFT" : "EDIT ENABLED"}</b>
           </div>
         </div>
       </header>
@@ -134,7 +155,7 @@ export function App() {
                   <div>{status === "connected" ? "Waiting for canonical MLT preview…" : "MLT preview is supplied by the Python host."}</div>
                 </div>
               )}
-              <div className="preview-topline"><span>PROGRAM</span><span className="monitor-badge">CANONICAL</span></div>
+              <div className="preview-topline"><span>PROGRAM</span><span className="monitor-badge">{previewStale ? "SAVED SNAPSHOT" : "CANONICAL"}</span></div>
               <div className="preview-bottomline">
                 <span className="preview-frame-tag">FRAME {String(previewFrame).padStart(3, "0")}</span>
                 <span>{formatFrameTimecode(previewFrame, timeline.fpsNum, timeline.fpsDen)}</span>
@@ -145,7 +166,7 @@ export function App() {
                 <div className="eyebrow">COMPILED PREVIEW</div>
                 <div className="preview-sequence">{sequence.width} × {sequence.height} <span>·</span> {timeline.fpsNum}/{timeline.fpsDen} fps</div>
               </div>
-              <div className="preview-badge-small">MLT 7.42.0</div>
+              <div className="preview-badge-small">{previewStale ? "preview not refreshed" : "MLT 7.42.0"}</div>
             </div>
           </div>
 
@@ -158,23 +179,28 @@ export function App() {
               </div>
               <div className="read-only-seal">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2.5" stroke="currentColor" strokeWidth="1.8"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10" stroke="currentColor" strokeWidth="1.8"/></svg>
-                READ-ONLY VIEW
+                {editor.dirty ? "LOCAL DRAFT" : "EDITABLE COPY"}
               </div>
             </div>
             <div className="spec-grid">
-              <div className="spec-card"><span className="spec-label">PLAYHEAD</span><strong className="spec-time">{formatFrameTimecode(snapshot.playhead_frame, timeline.fpsNum, timeline.fpsDen)}</strong><small>frame {snapshot.playhead_frame} of {timeline.totalFrames}</small></div>
+              <div className="spec-card"><span className="spec-label">PLAYHEAD</span><strong className="spec-time">{formatFrameTimecode(editor.playheadFrame, timeline.fpsNum, timeline.fpsDen)}</strong><small>frame {editor.playheadFrame} of {timeline.totalFrames}</small></div>
               <div className="spec-card"><span className="spec-label">DURATION</span><strong>{timeline.totalFrames}<em>f</em></strong><small>{formatSeconds(timeline.totalFrames, timeline.fpsNum, timeline.fpsDen)} seconds</small></div>
               <div className="spec-card"><span className="spec-label">TRACKS</span><strong>{timeline.videoTracks.length}<em>V</em> · {timeline.audioTracks.length}<em>A</em></strong><small>{clipCount} clips · {timeline.sequence.transitions.length} reserved transition</small></div>
               <div className="spec-card"><span className="spec-label">FRAME GRID</span><strong>{timeline.fpsNum}<em>/</em>{timeline.fpsDen}</strong><small>{fpsApprox.toFixed(fpsApprox % 1 === 0 ? 0 : 3)} fps · integer frames</small></div>
             </div>
             <div className="contract-note">
               <span className="contract-note-mark">i</span>
-              <span><b>Snapshot rev {snapshot.revision}</b> embeds the canonical Project JSON unchanged. Zoom and scroll only change the viewport; no clips, frames, or tracks are modified.</span>
+              <span><b>{editor.dirty ? `Local draft · ${editor.past.length} undo / ${editor.future.length} redo` : `Saved snapshot rev ${snapshot.revision} · no local edits`}</b> {selectedClip ? `Selected ${selectedClip.name || selectedClip.assetName}: f${selectedClip.timeline_start}–${selectedClip.timelineEnd}, src ${selectedClip.source_in}–${selectedClip.source_out}. ` : ""}Edits and viewport changes stay in React; Python writeback/preview refresh is Phase 1.3.3.</span>
             </div>
           </aside>
         </section>
 
-        <TimelinePanel key={`${project.id}:${snapshot.sequence_id}`} timeline={timeline} snapshot={snapshot} />
+        <TimelinePanel
+          key={`${project.id}:${snapshot.sequence_id}`}
+          timeline={timeline}
+          editor={editor}
+          dispatchEditor={dispatchEditor}
+        />
       </main>
 
       {bridgeError && status === "error" && <div className="error-toast">{bridgeError}</div>}
