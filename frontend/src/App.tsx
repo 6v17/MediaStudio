@@ -99,6 +99,7 @@ export function App() {
   const fpsApprox = timeline.fpsNum / timeline.fpsDen;
   const previewFrame = preview ? preview.frame : snapshot.playhead_frame;
   const previewStale = Boolean(editor.dirty || (preview && preview.frame !== editor.playheadFrame));
+  const emptyPreview = timeline.totalFrames === 0 && !preview;
   const selectedTrack = editor.selectedClipId
     ? timeline.tracks.find((track) => track.clips.some((clip) => clip.id === editor.selectedClipId))
     : undefined;
@@ -272,10 +273,10 @@ export function App() {
               ) : (
                 <div className="preview-placeholder">
                   <div className="preview-placeholder-mark">MS</div>
-                  <div>{status === "connected" ? "Waiting for canonical MLT preview…" : "MLT preview is supplied by the Python host."}</div>
+                  <div>{emptyPreview ? "Timeline is empty · undo or add clips to render a frame" : status === "connected" ? "Waiting for canonical MLT preview…" : "MLT preview is supplied by the Python host."}</div>
                 </div>
               )}
-              <div className="preview-topline"><span>PROGRAM</span><span className="monitor-badge">{previewStale ? "SAVED SNAPSHOT" : "CANONICAL"}</span></div>
+              <div className="preview-topline"><span>PROGRAM</span><span className="monitor-badge">{emptyPreview ? "EMPTY TIMELINE" : previewStale ? "SAVED SNAPSHOT" : "CANONICAL"}</span></div>
               <div className="preview-bottomline">
                 <span className="preview-frame-tag">FRAME {String(previewFrame).padStart(3, "0")}</span>
                 <span>{formatFrameTimecode(previewFrame, timeline.fpsNum, timeline.fpsDen)}</span>
@@ -286,7 +287,7 @@ export function App() {
                 <div className="eyebrow">COMPILED PREVIEW</div>
                 <div className="preview-sequence">{sequence.width} × {sequence.height} <span>·</span> {timeline.fpsNum}/{timeline.fpsDen} fps</div>
               </div>
-              <div className="preview-badge-small">{previewStale ? "preview not refreshed" : "MLT 7.42.0"}</div>
+              <div className="preview-badge-small">{emptyPreview ? "no frame to render" : previewStale ? "preview not refreshed" : "MLT 7.42.0"}</div>
             </div>
           </div>
 

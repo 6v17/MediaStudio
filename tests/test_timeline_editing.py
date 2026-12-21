@@ -110,3 +110,40 @@ def test_preview_recompile_failure_rolls_back_project_history_and_revision(qapp,
         assert ok["ok"] and ok["revision"] == 2 and _clip(host._project, "clip_v3").timeline_start == 180
     finally:
         host.close()
+
+
+def test_host_split_delete_ripple_and_deleting_last_clip_emit_null_preview_undoable(qapp, phase12_project: Project) -> None:
+    import copy
+    host = TimelineHost(phase12_project, playhead_frame=90, preview_width=320)
+    try:
+        split = json.loads(host.applyClipEdit(json.dumps({"type": "splitClip", "clipId": "clip_v2", "atFrame": 90, "newClipId": "clip_v2_right", "base_revision": 1, "playhead_frame": 90})))
+        assert split["ok"] and split["snapshot"]["revision"] == 2
+        clips = next(t for t in host._project.sequences[0].tracks if t.id == "track_v2").clips
+        assert [(c.id, c.timeline_start, c.source_in, c.source_out) for c in clips] == [("clip_v2", 30, 0, 60), ("clip_v2_right", 90, 60, 120)]
+        # Ripple delete first half: right half closes gap to start at30.
+        rip = json.loads(host.applyClipEdit(json.dumps({"type": "deleteClip", "clipId": "clip_v2", "mode": "ripple", "base_revision": 2, "playhead_frame": 90})))
+        assert rip["ok"] and rip["snapshot"]["revision"] == 3
+        right = next(t for t in host._project.sequences[0].tracks if t.id == "track_v2").clips[0]
+        assert (right.id, right.timeline_start, right.source_in, right.source_out) == ("clip_v2_right", 30, 60, 120)
+        undone = json.loads(host.undo(json.dumps({"base_revision": 3, "playhead_frame": 90})))
+        assert undone["ok"] and len(next(t for t in host._project.sequences[0].tracks if t.id == "track_v2").clips) == 2
+        # Project containing one clip: deleting it is valid and publishes explicit null preview.
+        single = copy.deepcopy(phase12_project)
+        single.sequences[0].tracks = [t for t in single.sequences[0].tracks if t.id == "track_v3"]
+        empty_host = TimelineHost(single, playhead_frame=75, preview_width=320)
+        try:
+            assert json.loads(empty_host.getPreview())["frame"] == 75
+            deleted = json.loads(empty_host.applyClipEdit(json.dumps({"type": "deleteClip", "clipId": "clip_v3", "base_revision": 1})))
+            assert deleted["ok"] and deleted["snapshot"]["revision"] == 2
+            assert empty_host._project.sequences[0].duration_frames == 0
+            assert empty_host.session is None and json.loads(empty_host.getPreview())["frame"] is None
+            assert deleted["snapshot"]["playhead_frame"] == 0 and deleted["snapshot"]["history"]["undo_depth"] == 1
+            assert json.loads(empty_host.playbackCommand(json.dumps({"action": "play"})))["code"] == "no_preview"
+            restored = json.loads(empty_host.undo(json.dumps({"base_revision": 2, "playhead_frame": 0})))
+            assert restored["ok"] and empty_host.session is not None
+            assert empty_host._project.sequences[0].duration_frames == 120
+            assert json.loads(empty_host.getPreview())["frame"] == 0
+        finally:
+            empty_host.close()
+    finally:
+        host.close()

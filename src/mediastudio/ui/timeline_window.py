@@ -174,11 +174,18 @@ class TimelineHost(QObject):
             if payload is not None:
                 self._preview = payload
                 self.previewChanged.emit(_json(payload))
+        else:
+            # Empty Sequence (all clips deleted): valid canonical project, but
+            # MLT compiler refuses a zero-frame tractor. Publish an explicit
+            # null preview instead of leaving the last stale frame visible.
+            self._preview = None
+            self.previewChanged.emit(_json({"frame": None, "data_url": "", "width": 0, "height": 0}))
 
     def _commit_transaction(self, project: Project, undo: list[Project], redo: list[Project], playhead_frame: int) -> bool:
         """Compile candidate preview before publishing any authoritative state."""
         new_session: MltProjectSession | None = None
-        if self._render_preview_enabled:
+        has_frames = project.get_sequence(self._sequence_id).duration_frames > 0
+        if self._render_preview_enabled and has_frames:
             try:
                 new_session = MltProjectCompiler(preview_width=self._preview_width).compile(
                     project, sequence_id=self._sequence_id, base_dir=self._base_dir

@@ -1,6 +1,11 @@
 # MediaStudio Phase 1.6 — 基础剪辑交互：删除、Ripple Delete、Split
 
-状态：**前端与 Python 权威命令同步实现，自动化语义测试通过**。真实 WebEngine 的旧闭环回归 **13/13** 仍通过；本阶段新增操作的验证为 Vitest 21 passed、Python 81 passed，未另做新按钮的完整 WebEngine 录屏验收。
+状态：**前端与 Python 权威命令同步实现并完成真实 WebEngine 按钮验收 14/14**。Vitest 21 passed、Python 82 passed；旧权威编辑闭环 13/13 仍通过。
+
+![Phase 1.6 real split: V2 Blue divided at frame90, right half selected; real preview at frame120 blue](evidence/phase16_split.png)
+
+- 真实报告：[phase16_report.json](evidence/phase16_report.json)；脚本：[verify_phase16.py](../scripts/verify_phase16.py)。在真实窗口点击 SPLIT/DELETE/RIPPLE/Undo/Redo 并读 UI DOM + host 的真实 QImage PNG 像素：split→blue right half、ripple后frame130→dark V1、Undo回blue、lift后→dark、Undo回blue。
+- 空序列：删除唯一/最后一个 Clip 现在合法——Host 事务在 `duration_frames==0` 时跳过 MLT 空 tractor，关闭旧 session，发 null preview/`EMPTY TIMELINE`，播放拒绝 `no_preview`；Undo 回非空会重新编译/恢复 session 与预览。已加 host 测试。
 
 - **Delete (lift)**：移除选中 Clip，其他 Clip 位置不动，允许留下间隙；`Shift+Delete` 或 RIPPLE 按钮为 ripple 模式。
 - **Ripple Delete**：移除 Clip，并把**同一轨**中位于其后的 Clip 左移被删片段时长；其他轨不移动。若删的是末尾，序列派生时长自然缩短；Host 会把后续 playhead 钳到新范围。

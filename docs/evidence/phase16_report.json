@@ -1,0 +1,63 @@
+{
+  "schema": "mediastudio.phase16.evidence.v1",
+  "checks": [
+    {
+      "name": "initial UI counts 5 clips",
+      "ok": true
+    },
+    {
+      "name": "click selects V2 and seeks real preview to frame90",
+      "ok": true
+    },
+    {
+      "name": "SPLIT button at frame90 creates contiguous timeline/source halves",
+      "ok": true
+    },
+    {
+      "name": "split uses generated unique right Clip id",
+      "ok": true
+    },
+    {
+      "name": "after split at130 real preview is blue V2 right half (V3 ended at120)",
+      "ok": true
+    },
+    {
+      "name": "RIPPLE deletes left half and shifts right half 90→30 preserving source60–120",
+      "ok": true
+    },
+    {
+      "name": "ripple at130 real preview falls through to dark V1 (V2 ended90)",
+      "ok": true
+    },
+    {
+      "name": "Undo restores split two halves and blue preview at130",
+      "ok": true
+    },
+    {
+      "name": "Redo reapplies ripple state",
+      "ok": true
+    },
+    {
+      "name": "selecting right half at120 shows blue V2",
+      "ok": true
+    },
+    {
+      "name": "DELETE lifts right half, leaves left unchanged and gap untouched",
+      "ok": true
+    },
+    {
+      "name": "lift at120 real preview becomes dark V1",
+      "ok": true
+    },
+    {
+      "name": "Undo lift restores blue right half",
+      "ok": true
+    },
+    {
+      "name": "native screenshot of actual split result saved",
+      "ok": true
+    }
+  ],
+  "screenshot": "docs/evidence/phase16_split.png",
+  "render_note": "all preview colors read from real host QImage PNG after MLT recompile; UI assertions read actual Qt WebEngine DOM; no mock"
+}
