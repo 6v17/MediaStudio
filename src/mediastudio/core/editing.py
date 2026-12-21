@@ -24,7 +24,7 @@ def _end(clip: Clip) -> int:
 def apply_clip_edit(project: Project, sequence_id: str, command: Mapping[str, Any]) -> tuple[Project, bool]:
     """Return (new_project, changed). Invalid shapes raise; clamped no-ops return input."""
     kind = command.get("type")
-    if kind not in ("moveClip", "trimClipStart", "trimClipEnd"):
+    if kind not in ("moveClip", "trimClipStart", "trimClipEnd", "deleteClip", "splitClip"):
         raise EditCommandError("invalid_command", "unknown edit type")
     clip_id = command.get("clipId")
     if not isinstance(clip_id, str) or not clip_id:
@@ -48,11 +48,38 @@ def apply_clip_edit(project: Project, sequence_id: str, command: Mapping[str, An
     asset = next((a for a in draft.media_assets if a.id == clip.asset_id), None)
     if asset is None:
         raise EditCommandError("unknown_asset", f"clip {clip_id!r} references unknown asset")
-    old_start, old_end = clip.timeline_start, _end(clip)
+    old_start, old_end, old_out = clip.timeline_start, _end(clip), clip.source_out
     sorted_clips = sorted(track.clips, key=lambda c: c.timeline_start)
     pos = next(i for i, c in enumerate(sorted_clips) if c.id == clip.id)
     prev = sorted_clips[pos - 1] if pos > 0 else None
     nxt = sorted_clips[pos + 1] if pos < len(sorted_clips) - 1 else None
+    if kind == "deleteClip":
+        mode = command.get("mode", "lift")
+        if mode not in ("lift", "ripple"):
+            raise EditCommandError("invalid_command", "delete mode must be lift or ripple")
+        duration = old_end - old_start
+        track.clips.pop(ci)
+        if mode == "ripple":
+            for later in track.clips:
+                if later.timeline_start >= old_end:
+                    later.timeline_start -= duration
+            track.clips.sort(key=lambda c: (c.timeline_start, c.id))
+        draft.validate()
+        return draft, True
+    if kind == "splitClip":
+        new_id = command.get("newClipId")
+        if not isinstance(new_id, str) or not new_id or new_id == clip.id:
+            raise EditCommandError("invalid_command", "splitClip requires a unique newClipId")
+        if any(c.id == new_id for s in draft.sequences for t in s.tracks for c in t.clips):
+            return project, False
+        at = _int(command.get("atFrame"), "atFrame")
+        if at <= old_start or at >= old_end:
+            return project, False
+        offset = at - old_start
+        clip.source_out = clip.source_in + offset
+        track.clips.insert(ci + 1, Clip(id=new_id, name=clip.name, asset_id=clip.asset_id, timeline_start=at, source_in=clip.source_in + offset, source_out=old_out))
+        draft.validate()
+        return draft, True
     if kind == "moveClip":
         requested = _int(command.get("timelineStart"), "timelineStart")
         duration = clip.source_out - clip.source_in

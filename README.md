@@ -1,10 +1,10 @@
-# MediaStudio — Phase 1.5：播放 / 暂停、播放中 Seek 与真实帧同步
+# MediaStudio — Phase 1.6：Delete / Ripple Delete / Split 基础剪辑交互
 
-> **播放头动起来了。** 新 TimelineWindow 的 Program Monitor 由 `TimelineHost` 的真实 `MltProjectSession` 帧驱动：Play/Pause 按钮（及 Stage Space）、墙钟约30fps整帧推进、播放中 ruler Seek、frame239 自动暂停、末尾 Play 从0重播；编辑事务开始前自动暂停。React 时间轴/readout/preview 都从同一个 `playbackChanged` frame 更新，不再各走各的。真实 Qt WebEngine 播放验收 10/10；Phase1.4 持久化8/8、Phase1.3.3权威闭环13/13、Python80、Vitest18 保持。
+> **时间轴支持删除与分割了。** 选中 Clip 后可用工具栏/键盘：DELETE 留下间隙；RIPPLE DELETE 关闭**同一轨**空隙（后续 Clip 左移被删时长）；SPLIT / Ctrl+B 在整数帧 playhead 切分，时间线两段首尾相接、源范围不重叠不丢帧。均经同一 WebChannel `ClipEdit` → Python 校验/事务/MLT 重编译/Undo-Redo闭环。Vitest 21 passed、Python 81 passed；旧真实窗口播放/权威闭环回归保持。基准测试口径见 [phase16-basic-edits.md](docs/phase16-basic-edits.md)，暂不盲目优化性能。
 
 ![Phase 1.5 playing: real MLT preview and shared timeline playhead advancing](docs/evidence/phase15_playing.png)
 
-播放契约：[docs/phase15-playback.md](docs/phase15-playback.md) · 验收报告：[docs/evidence/phase15_report.json](docs/evidence/phase15_report.json) · 持久化：[docs/phase14-persistence.md](docs/phase14-persistence.md) · 权威编辑闭环：[docs/phase133-authority.md](docs/phase133-authority.md)
+基础剪辑契约：[docs/phase16-basic-edits.md](docs/phase16-basic-edits.md) · 播放：[docs/phase15-playback.md](docs/phase15-playback.md) · 持久化：[docs/phase14-persistence.md](docs/phase14-persistence.md) · 权威编辑闭环：[docs/phase133-authority.md](docs/phase133-authority.md)
 
 ## 现在就能启动
 

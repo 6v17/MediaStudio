@@ -257,6 +257,16 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
       (onRedo ?? (() => dispatchEditor({ type: "redo" })))();
       return;
     }
+    if (!event.ctrlKey && !event.metaKey && !event.altKey && (event.key === "Delete" || event.key === "Backspace")) {
+      event.preventDefault();
+      emitDelete(event.shiftKey ? "ripple" : "lift");
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && key === "b") {
+      event.preventDefault();
+      emitSplit();
+      return;
+    }
     if (event.key === "Escape" && dragRef.current) {
       dispatchEditor({ type: "cancelClipEdit" });
       dragRef.current = null;
@@ -286,6 +296,21 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
   const clipCount = useMemo(() => timeline.tracks.reduce((count, track) => count + track.clips.length, 0), [timeline.tracks]);
   const maxFrameScroll = view ? maxScrollFrame(view) : 0;
   const zoomValue = view?.pxPerFrame ?? 1;
+  const selectedClip = editor.selectedClipId
+    ? timeline.tracks.flatMap((track) => track.clips).find((clip) => clip.id === editor.selectedClipId)
+    : undefined;
+  const canSplit = Boolean(selectedClip && editor.playheadFrame > selectedClip.timeline_start && editor.playheadFrame < selectedClip.timelineEnd);
+  const emitDelete = (mode: "lift" | "ripple") => {
+    if (!selectedClip || pendingCommand) return;
+    const edit: ClipEdit = { type: "deleteClip", clipId: selectedClip.id, mode };
+    if (onCommitEdit) onCommitEdit(edit); else dispatchEditor({ type: "applyClipEdit", edit });
+  };
+  const emitSplit = () => {
+    if (!selectedClip || !canSplit || pendingCommand) return;
+    const suffix = typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now()}-${Math.floor(Math.random() * 1e8)}`;
+    const edit: ClipEdit = { type: "splitClip", clipId: selectedClip.id, atFrame: editor.playheadFrame, newClipId: `clip_${suffix}` };
+    if (onCommitEdit) onCommitEdit(edit); else dispatchEditor({ type: "applyClipEdit", edit });
+  };
   const undoDepth = serverHistory ? serverHistory.undo_depth : editor.past.length;
   const redoDepth = serverHistory ? serverHistory.redo_depth : editor.future.length;
   const canUndo = serverHistory ? serverHistory.can_undo : editor.past.length > 0 || Boolean(editor.interaction);
@@ -312,6 +337,11 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
         <div className="history-group" aria-label="Edit history">
           <button type="button" className="history-button" disabled={pendingCommand || !canUndo || Boolean(editor.interaction)} onClick={() => onUndo ? onUndo() : dispatchEditor({ type: "undo" })} aria-label="Undo" title="Undo (Ctrl+Z)">↶ Undo <span>{undoDepth}</span></button>
           <button type="button" className="history-button" disabled={pendingCommand || !canRedo || !!editor.interaction} onClick={() => onRedo ? onRedo() : dispatchEditor({ type: "redo" })} aria-label="Redo" title="Redo (Ctrl+Shift+Z / Ctrl+Y)">Redo ↷ <span>{redoDepth}</span></button>
+        </div>
+        <div className="edit-actions" aria-label="Basic clip edit actions">
+          <button type="button" className="edit-button" disabled={pendingCommand || !canSplit} onClick={emitSplit} aria-label="Split clip at playhead" title="Split selected clip at playhead (Ctrl+B)">SPLIT</button>
+          <button type="button" className="edit-button" disabled={pendingCommand || !selectedClip} onClick={() => emitDelete("lift")} aria-label="Delete clip leaving gap" title="Delete selected clip, leave gap (Delete)">DELETE</button>
+          <button type="button" className="edit-button" disabled={pendingCommand || !selectedClip} onClick={() => emitDelete("ripple")} aria-label="Ripple delete clip" title="Delete and close gap in this track (Shift+Delete)">RIPPLE</button>
         </div>
         <div className="zoom-controls" aria-label="Timeline view controls">
           <button type="button" className="icon-button" onClick={() => zoomBy(1 / ZOOM_FACTOR)} aria-label="Zoom out" title="Zoom out (−)">−</button>

@@ -5,7 +5,9 @@ import type { CanonicalProject, Clip, Sequence, TimelineSnapshot, Track } from "
 export type ClipEdit =
   | { type: "moveClip"; clipId: string; timelineStart: number }
   | { type: "trimClipStart"; clipId: string; timelineStart: number }
-  | { type: "trimClipEnd"; clipId: string; timelineEnd: number };
+  | { type: "trimClipEnd"; clipId: string; timelineEnd: number }
+  | { type: "deleteClip"; clipId: string; mode?: "lift" | "ripple" }
+  | { type: "splitClip"; clipId: string; atFrame: number; newClipId: string };
 
 export type EditorState = {
   project: CanonicalProject;
@@ -101,6 +103,31 @@ export function applyClipEdit(project: CanonicalProject, sequenceId: string, edi
   const targetTrack = sequenceOf(nextProject, sequenceId).tracks.find((candidate) => candidate.id === track.id)!;
   const targetClip = targetTrack.clips[ci];
 
+  if (edit.type === "deleteClip") {
+    if (edit.mode !== undefined && edit.mode !== "lift" && edit.mode !== "ripple") return project;
+    const duration = oldEnd - oldStart;
+    targetTrack.clips.splice(ci, 1);
+    if (edit.mode === "ripple") {
+      for (const later of targetTrack.clips) {
+        if (later.timeline_start >= oldEnd) later.timeline_start -= duration;
+      }
+      targetTrack.clips.sort((a, b) => a.timeline_start - b.timeline_start || a.id.localeCompare(b.id));
+    }
+    return nextProject;
+  }
+  if (edit.type === "splitClip") {
+    if (!Number.isFinite(edit.atFrame) || typeof edit.newClipId !== "string" || !edit.newClipId || edit.newClipId === clip.id || locateClip(project, sequenceId, edit.newClipId)) return project;
+    const at = Math.round(edit.atFrame);
+    if (at <= oldStart || at >= oldEnd) return project;
+    const offset = at - oldStart;
+    targetClip.source_out = clip.source_in + offset;
+    targetTrack.clips.splice(ci + 1, 0, {
+      id: edit.newClipId, name: clip.name, asset_id: clip.asset_id, timeline_start: at,
+      source_in: clip.source_in + offset, source_out: clip.source_out,
+    });
+    return nextProject;
+  }
+
   if (edit.type === "moveClip") {
     if (!Number.isFinite(edit.timelineStart)) return project;
     const start = resolveMoveStart(track, clip, edit.timelineStart);
@@ -135,6 +162,7 @@ export function applyClipEdit(project: CanonicalProject, sequenceId: string, edi
 function withProject(state: EditorState, project: CanonicalProject, past: CanonicalProject[], future: CanonicalProject[]): EditorState {
   return {
     ...state, project, past, future,
+    playheadFrame: Math.min(state.playheadFrame, sequenceDuration(project, state.sequenceId)),
     dirty: JSON.stringify(project) !== JSON.stringify(state.baseline),
   };
 }
@@ -161,6 +189,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const candidate = applyClipEdit(base, state.sequenceId, action.edit);
       return {
         ...state, project: candidate, interaction: { base, changed: candidate !== base },
+        playheadFrame: Math.min(state.playheadFrame, sequenceDuration(candidate, state.sequenceId)),
         dirty: JSON.stringify(candidate) !== JSON.stringify(state.baseline),
       };
     }

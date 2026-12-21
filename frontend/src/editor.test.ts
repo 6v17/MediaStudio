@@ -166,3 +166,46 @@ describe("transaction + history reducer", () => {
     expect(reset.selectedClipId).toBeNull();
   });
 });
+
+describe("Phase 1.6 delete / ripple / split", () => {
+  it("lift delete removes only selected clip and leaves following gaps/clips untouched", () => {
+    const state = fresh();
+    const track = trackById(state, "track_v3");
+    track.clips.push({ id: "later", name: "", asset_id: "asset_a1", timeline_start: 180, source_in: 0, source_out: 40 });
+    const next = apply(state, { type: "deleteClip", clipId: "clip_v3" });
+    const ids = trackById(next, "track_v3").clips.map((c) => [c.id, c.timeline_start]);
+    expect(ids).toEqual([["later", 180]]);
+    expect(trackById(next, "track_v2").clips[0].timeline_start).toBe(30);
+    expect(next.past).toHaveLength(1);
+    const undone = editorReducer(next, { type: "undo" });
+    expect(trackById(undone, "track_v3").clips.map((c) => c.id)).toEqual(["clip_v3", "later"]);
+  });
+
+  it("ripple delete closes only same-track gap by shifting later clips left by deleted duration", () => {
+    const state = fresh();
+    trackById(state, "track_v3").clips.push({ id: "later", name: "", asset_id: "asset_a1", timeline_start: 180, source_in: 0, source_out: 40 });
+    trackById(state, "track_v1").clips.push({ id: "other", name: "", asset_id: "asset_v1", timeline_start: 240, source_in: 0, source_out: 20 });
+    const next = apply(state, { type: "deleteClip", clipId: "clip_v3", mode: "ripple" });
+    const later = trackById(next, "track_v3").clips[0];
+    expect([later.id, later.timeline_start, later.source_in, later.source_out]).toEqual(["later", 120, 0, 40]);
+    // Other tracks are not rippled.
+    expect(trackById(next, "track_v1").clips.find((c) => c.id === "other")!.timeline_start).toBe(240);
+  });
+
+  it("split divides timeline and source at exact frame; boundaries/duplicate IDs are no-ops", () => {
+    const state = fresh();
+    const next = apply(state, { type: "splitClip", clipId: "clip_v2", atFrame: 90, newClipId: "clip_v2_right" });
+    const clips = trackById(next, "track_v2").clips;
+    expect(clips.map((c) => ({ id: c.id, start: c.timeline_start, si: c.source_in, so: c.source_out }))).toEqual([
+      { id: "clip_v2", start: 30, si: 0, so: 60 },
+      { id: "clip_v2_right", start: 90, si: 60, so: 120 },
+    ]);
+    expect(clips[0].timeline_start + clips[0].source_out - clips[0].source_in).toBe(90);
+    expect(clips[1].timeline_start + clips[1].source_out - clips[1].source_in).toBe(150);
+    expect(next.past).toHaveLength(1);
+    expect(applyClipEdit(state.project, state.sequenceId, { type: "splitClip", clipId: "clip_v2", atFrame: 30, newClipId: "x" })).toBe(state.project);
+    expect(applyClipEdit(state.project, state.sequenceId, { type: "splitClip", clipId: "clip_v2", atFrame: 150, newClipId: "x" })).toBe(state.project);
+    expect(applyClipEdit(state.project, state.sequenceId, { type: "splitClip", clipId: "clip_v2", atFrame: 90, newClipId: "clip_v1" })).toBe(state.project);
+    expect(editorReducer(next, { type: "undo" }).project).toBe(state.project);
+  });
+});
