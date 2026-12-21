@@ -29,6 +29,13 @@ interface TimelineHostProxy {
   getAssetThumbnail(raw: string, callback: (json: string) => void): void;
   removeMediaAsset(raw: string, callback: (json: string) => void): void;
   revealMediaAsset(raw: string, callback: (json: string) => void): void;
+  newProjectDialog(callback: (json: string) => void): void;
+  openProjectDialog(callback: (json: string) => void): void;
+  saveProjectAsDialog(callback: (json: string) => void): void;
+  createSequence(raw: string, callback: (json: string) => void): void;
+  selectSequence(raw: string, callback: (json: string) => void): void;
+  addTrack(raw: string, callback: (json: string) => void): void;
+  removeTrack(raw: string, callback: (json: string) => void): void;
 }
 
 let activeHost: TimelineHostProxy | null = null;
@@ -103,6 +110,25 @@ export function revealMediaAsset(assetId: string): Promise<{ ok: boolean; code?:
     host.revealMediaAsset(JSON.stringify({ asset_id: assetId }), (raw) => { try { resolve(JSON.parse(raw)); } catch (error) { reject(error); } });
   });
 }
+function lifecycleCall(method: "newProjectDialog" | "openProjectDialog" | "saveProjectAsDialog"): Promise<CommandResponse> {
+  return new Promise((resolve, reject) => {
+    const host = activeHost; if (!host) { reject(new Error("Qt WebChannel host is not connected")); return; }
+    host[method]((raw) => { try { resolve(JSON.parse(raw)); } catch (error) { reject(error); } });
+  });
+}
+export const newProjectDialog = () => lifecycleCall("newProjectDialog");
+export const openProjectDialog = () => lifecycleCall("openProjectDialog");
+export const saveProjectAsDialog = () => lifecycleCall("saveProjectAsDialog");
+function structureCall(method: "createSequence" | "selectSequence" | "addTrack" | "removeTrack", payload: object): Promise<CommandResponse> {
+  return new Promise((resolve, reject) => {
+    const host = activeHost; if (!host) { reject(new Error("Qt WebChannel host is not connected")); return; }
+    host[method](JSON.stringify(payload), (raw) => { try { resolve(JSON.parse(raw)); } catch (error) { reject(error); } });
+  });
+}
+export const createSequence = (baseRevision: number) => structureCall("createSequence", { base_revision: baseRevision });
+export const selectSequence = (sequenceId: string, baseRevision: number) => structureCall("selectSequence", { sequence_id: sequenceId, base_revision: baseRevision });
+export const addTrackCommand = (kind: "video" | "audio", baseRevision: number) => structureCall("addTrack", { kind, base_revision: baseRevision });
+export const removeTrackCommand = (trackId: string, baseRevision: number) => structureCall("removeTrack", { track_id: trackId, base_revision: baseRevision });
 
 interface WebChannelInstance {
   objects: { mediastudio?: TimelineHostProxy };

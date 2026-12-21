@@ -1,10 +1,10 @@
-# MediaStudio — Phase 1.7.4：从素材库拖入时间轴，自动创建 Clip
+# MediaStudio — Phase 1.7.5：项目生命周期、空序列与轨道骨架
 
-> **「导入 → 素材库 → 时间轴」闭环通了。** 从 React 素材库卡片/行拖到可见视频或音频轨，按落点整数帧生成独立 Clip（完整源范围 `source 0..duration`）。Python 权威 `addClip` 校验：帧率必须等于序列帧率（25→30拒绝，不偷偷 conform）、音频轨需要音频流、区间不得重叠、ID 唯一；同一素材可多次使用，各 Clip 独立。成功走 MLT 重编译真实预览 / Undo-Redo / 保存。真实 UI **17/17**、Vitest **24 passed**、Python **93 passed**。仍不做拖已有 Clip 重排、覆盖/插入波纹或透明叠化转场。
+> **开始补基础工作流：现在不用样例工程也能开工。** `Project ▾` 的 New/Open/Save As 接真实 Qt 文件对话框；新项目是空白规范 Project，带一个 `Sequence 01` 与空 V1/A1，不伪造预览错误。Sequence 下拉/`＋ Sequence` 新建并切换空序列；Track 下拉/`＋ Video track`/`＋ Audio track` 增轨，空轨可移除，非空轨 Python 强制保护。新建工程可导入素材、加入新 V1 并编译真实 MLT 预览、Save As、重新 Open。真实 UI **18/18**、Python **95 passed**、Vitest **24**。转场等增强继续冻结。
 
 ![Phase 1.5 playing: real MLT preview and shared timeline playhead advancing](docs/evidence/phase15_playing.png)
 
-拖入时间轴契约：[docs/phase174-asset-to-timeline.md](docs/phase174-asset-to-timeline.md) · [真实 UI 报告](docs/evidence/phase174_report.json) · [拖入后截图](docs/evidence/phase174_drop.png) · 素材库：[docs/phase173-media-library.md](docs/phase173-media-library.md) · 导入：[docs/phase172-desktop-import.md](docs/phase172-desktop-import.md)
+项目骨架契约：[docs/phase175-project-skeleton.md](docs/phase175-project-skeleton.md) · [真实 UI 报告](docs/evidence/phase175_report.json) · [新项目截图](docs/evidence/phase175_skeleton.png) · 拖入：[docs/phase174-asset-to-timeline.md](docs/phase174-asset-to-timeline.md) · 素材库：[docs/phase173-media-library.md](docs/phase173-media-library.md)
 
 ## 现在就能启动
 

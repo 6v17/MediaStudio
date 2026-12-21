@@ -1,0 +1,79 @@
+{
+  "schema": "mediastudio.phase175.evidence.v1",
+  "checks": [
+    {
+      "name": "initial demo project exposes canonical skeleton bar",
+      "ok": true
+    },
+    {
+      "name": "Project menu New project invokes Qt save dialog and opens blank canonical project",
+      "ok": true
+    },
+    {
+      "name": "new project has empty timeline, one Sequence 01 and default V1/A1 tracks",
+      "ok": true
+    },
+    {
+      "name": "blank project starts clean rev1 with explicit empty preview, no fake preview error",
+      "ok": true
+    },
+    {
+      "name": "＋ Sequence creates and activates an empty second Sequence at project settings/fps",
+      "ok": true
+    },
+    {
+      "name": "＋ Video track creates empty V2 on active sequence",
+      "ok": true
+    },
+    {
+      "name": "new empty track can be selected and Remove is enabled",
+      "ok": true
+    },
+    {
+      "name": "Remove deletes only selected empty track",
+      "ok": true
+    },
+    {
+      "name": "＋ Audio track creates A2 and leaves video track count stable",
+      "ok": true
+    },
+    {
+      "name": "sequence selector switches active canonical timeline; selected track resets safely",
+      "ok": true
+    },
+    {
+      "name": "fresh project accepts background import into its own library",
+      "ok": true
+    },
+    {
+      "name": "new Project/Sequence/Track skeleton compiles a real clip without relying on demo",
+      "ok": true
+    },
+    {
+      "name": "imported library refreshes canonical new project assets",
+      "ok": true
+    },
+    {
+      "name": "Project menu Save As writes canonical copy with 2 sequences, library and new Clip",
+      "ok": true
+    },
+    {
+      "name": "Project menu Open replaces authority with demo project, clears history and restores preview",
+      "ok": true
+    },
+    {
+      "name": "Open saved new project restores its library, both sequences and added Clip",
+      "ok": true
+    },
+    {
+      "name": "native skeleton/project screenshot saved",
+      "ok": true
+    },
+    {
+      "name": "real Qt Save/Open dialogs invoked four times through React project menu",
+      "ok": true
+    }
+  ],
+  "screenshot": "docs/evidence/phase175_skeleton.png",
+  "description": "real Qt WebEngine project menu and Qt save/open dialog returns mocked to test paths; actual React calls/Host transactions/file saves/MLT compile verified; no transitions/audio/image import added"
+}

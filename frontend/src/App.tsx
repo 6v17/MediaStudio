@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { chooseMediaFiles, connectWebChannel, getAssetThumbnail, hasQtTransport, removeMediaAsset, revealMediaAsset, sendClipEdit, sendDiscardRecovery, sendPlayback, sendRecoverAutosave, sendRedo, sendSaveProject, sendUndo, type BridgeStatus, type CommandResponse, type MediaImportStatus, type PlaybackStateInfo, type ThumbnailResponse } from "./bridge";
+import { addTrackCommand, chooseMediaFiles, connectWebChannel, createSequence, getAssetThumbnail, hasQtTransport, newProjectDialog, openProjectDialog, removeMediaAsset, removeTrackCommand, revealMediaAsset, saveProjectAsDialog, selectSequence, sendClipEdit, sendDiscardRecovery, sendPlayback, sendRecoverAutosave, sendRedo, sendSaveProject, sendUndo, type BridgeStatus, type CommandResponse, type MediaImportStatus, type PlaybackStateInfo, type ThumbnailResponse } from "./bridge";
 import { AssetLibrary } from "./AssetLibrary";
 import demoRaw from "./fixtures/demoSnapshot.json";
 import {
@@ -36,7 +36,7 @@ export function App() {
   const [statusDetail, setStatusDetail] = useState<string>("");
   const [bridgeError, setBridgeError] = useState<string>("");
   const [editor, dispatchEditor] = useReducer(editorReducer, FALLBACK_SNAPSHOT, createEditorState);
-  const [pendingCommand, setPendingCommand] = useState<"edit" | "undo" | "redo" | "save" | "recovery" | "import" | null>(null);
+  const [pendingCommand, setPendingCommand] = useState<"edit" | "undo" | "redo" | "save" | "recovery" | "import" | "project" | null>(null);
   const [playback, setPlayback] = useState<PlaybackStateInfo>({ state: "paused", frame: 75, total_frames: 240, fps_num: 30, fps_den: 1, revision: 1 });
   const [importStatus, setImportStatus] = useState<MediaImportStatus | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -46,6 +46,8 @@ export function App() {
   const [libraryError, setLibraryError] = useState("");
   const [libraryBusy, setLibraryBusy] = useState(false);
   const [draggedAssetId, setDraggedAssetId] = useState<string | null>(null);
+  const [projectMenuOpen, setProjectMenuOpen] = useState(false);
+  const [managedTrackId, setManagedTrackId] = useState<string | null>(null);
   const requestedThumbnails = useRef<Set<string>>(new Set());
 
   useEffect(() => connectWebChannel({
@@ -99,6 +101,12 @@ export function App() {
     if (snapshot && !editor.dirty && !editor.interaction) dispatchEditor({ type: "resetFromSnapshot", snapshot, preserveSelection: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snapshot]);
+  useEffect(() => {
+    if (!snapshot) return;
+    const sequence = snapshot.project.sequences.find((candidate) => candidate.id === snapshot.sequence_id);
+    const tracks = sequence?.tracks ?? [];
+    if (!tracks.some((track) => track.id === managedTrackId)) setManagedTrackId(tracks[0]?.id ?? null);
+  }, [snapshot, managedTrackId]);
 
   const localSnapshot = useMemo(() => editorSnapshot(editor), [editor]);
   const timeline = useMemo(() => deriveTimeline(localSnapshot), [localSnapshot]);
@@ -237,6 +245,23 @@ export function App() {
   };
   const assetUsage: Record<string, number> = {};
   for (const sequence of snapshot.project.sequences) for (const track of sequence.tracks) for (const clip of track.clips) assetUsage[clip.asset_id] = (assetUsage[clip.asset_id] ?? 0) + 1;
+  const currentSequence = snapshot.project.sequences.find((candidate) => candidate.id === snapshot.sequence_id)!;
+  const managedTrack = currentSequence.tracks.find((track) => track.id === managedTrackId) ?? null;
+  const runProjectCommand = async (action: () => Promise<CommandResponse & { code?: string; message?: string }>) => {
+    if (!authoritative || pendingCommand || importing) return;
+    setPendingCommand("project"); setBridgeError("");
+    try {
+      const response = await action();
+      if (response.ok && response.snapshot) {
+        const auth = parseTimelineSnapshot(response.snapshot);
+        setSnapshot(auth); dispatchEditor({ type: "resetFromSnapshot", snapshot: auth, preserveSelection: true });
+        setProjectMenuOpen(false); setLibraryOpen(false); setSelectedAssetId(null); setImportStatus(null); setThumbnails({}); requestedThumbnails.current.clear(); setManagedTrackId(null);
+      } else if (!response.ok && response.code !== "cancelled") {
+        setBridgeError(`${response.code ?? "project_failed"}: ${response.message ?? "project command failed"}`);
+      }
+    } catch (error) { setBridgeError(error instanceof Error ? error.message : String(error)); }
+    finally { setPendingCommand(null); }
+  };
   const onSeekPlayback = (frame: number) => {
     dispatchEditor({ type: "setPlayhead", frame });
     if (!authoritative) return;
@@ -312,9 +337,21 @@ export function App() {
             </div>
           </div>
           <div className="phase-badge">
-            <span>PHASE 1.7.4 · DRAG TO TIMELINE</span>
+            <span>PHASE 1.7.5 · PROJECT SKELETON</span>
             <b>{editor.dirty ? "LOCAL DRAG" : unsaved ? "UNSAVED CHANGES" : "SAVED TO DISK"}</b>
           </div>
+          {authoritative && (
+            <div className="project-menu-wrap">
+              <button type="button" className="project-menu-button" disabled={pendingCommand !== null || importing || editor.dirty} onClick={() => setProjectMenuOpen((open) => !open)} aria-label="Project menu">PROJECT ▾</button>
+              {projectMenuOpen && (
+                <div className="project-menu" role="menu">
+                  <button type="button" role="menuitem" disabled={unsaved || editor.dirty} title={unsaved ? "Save the current project before starting another" : undefined} onClick={() => void runProjectCommand(newProjectDialog)}>New project…</button>
+                  <button type="button" role="menuitem" disabled={unsaved || editor.dirty} title={unsaved ? "Save the current project before opening another" : undefined} onClick={() => void runProjectCommand(openProjectDialog)}>Open project…</button>
+                  <button type="button" role="menuitem" onClick={() => void runProjectCommand(saveProjectAsDialog)}>Save project as…</button>
+                </div>
+              )}
+            </div>
+          )}
           {authoritative && (
             <button type="button" className={`library-button ${libraryOpen ? "is-open" : ""}`} onClick={() => setLibraryOpen((open) => !open)} aria-label="Toggle media library" title="Show/hide media library">
               MEDIA <span>{snapshot.project.media_assets.length}</span>
@@ -396,6 +433,30 @@ export function App() {
             </div>
           </aside>
         </section>
+
+        {authoritative && (
+          <section className="project-skeleton-bar" data-testid="project-skeleton" aria-label="Project structure">
+            <div className="skeleton-group">
+              <label htmlFor="sequence-select">SEQUENCE</label>
+              <select id="sequence-select" value={currentSequence.id} disabled={pendingCommand !== null} onChange={(event) => void runProjectCommand(() => selectSequence(event.target.value, snapshot.revision))}>
+                {snapshot.project.sequences.map((sequence) => <option key={sequence.id} value={sequence.id}>{sequence.name}</option>)}
+              </select>
+              <button type="button" onClick={() => void runProjectCommand(() => createSequence(snapshot.revision))} aria-label="Create blank sequence">＋ Sequence</button>
+            </div>
+            <div className="skeleton-divider" />
+            <div className="skeleton-group">
+              <label htmlFor="track-select">TRACK</label>
+              <select id="track-select" value={managedTrack?.id ?? ""} disabled={!managedTrack || pendingCommand !== null} onChange={(event) => setManagedTrackId(event.target.value || null)}>
+                {currentSequence.tracks.length === 0 && <option value="">No tracks yet</option>}
+                {currentSequence.tracks.map((track) => <option key={track.id} value={track.id}>{track.name} · {track.kind} · {track.clips.length} clip(s)</option>)}
+              </select>
+              <button type="button" onClick={() => void runProjectCommand(() => addTrackCommand("video", snapshot.revision))} aria-label="Add video track">＋ Video track</button>
+              <button type="button" onClick={() => void runProjectCommand(() => addTrackCommand("audio", snapshot.revision))} aria-label="Add audio track">＋ Audio track</button>
+              <button type="button" className="danger" disabled={!managedTrack || managedTrack.clips.length > 0 || pendingCommand !== null} onClick={() => managedTrack && void runProjectCommand(() => removeTrackCommand(managedTrack.id, snapshot.revision))} aria-label="Remove selected track" title={managedTrack?.clips.length ? "Only empty tracks can be removed; delete its clips first" : "Remove selected empty track"}>Remove track</button>
+            </div>
+            <div className="skeleton-meta">{snapshot.project.sequences.length} sequence(s) · {currentSequence.width}×{currentSequence.height} · {currentSequence.frame_rate.num}/{currentSequence.frame_rate.den} fps</div>
+          </section>
+        )}
 
         <TimelinePanel
           key={`${project.id}:${snapshot.sequence_id}`}

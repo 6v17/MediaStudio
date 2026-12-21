@@ -170,6 +170,23 @@ button { color: inherit; }
 .asset-detail-actions button:disabled { opacity: .42; cursor: default; }
 .drop-ghost { position: absolute; z-index: 8; pointer-events: none; display: flex; align-items: center; justify-content: center; padding: 0 12px; border-radius: 8px; border: 2px dashed #8ed3ff; background: rgba(43, 126, 196, .34); box-shadow: 0 0 24px rgba(85, 168, 246, .28), inset 0 0 0 1px rgba(255,255,255,.16); color: #e2f5ff; font-size: 11px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .drop-ghost.is-invalid { border-color: #ff8b98; background: rgba(151, 48, 66, .42); box-shadow: 0 0 22px rgba(255, 101, 122, .18); color: #ffe1e5; }
+.project-menu-wrap { position: relative; }
+.project-menu-button { height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid rgba(128, 181, 230, .35); background: rgba(38, 70, 102, .45); color: #c5ddf5; font-size: 9.5px; font-weight: 700; letter-spacing: .45px; cursor: pointer; white-space: nowrap; }
+.project-menu-button:disabled { opacity: .45; cursor: default; }
+.project-menu { position: absolute; z-index: 40; top: 39px; right: 0; width: 182px; padding: 6px; border-radius: 9px; border: 1px solid rgba(128, 173, 222, .42); background: #102137; box-shadow: 0 18px 40px rgba(0,0,0,.5); display: flex; flex-direction: column; gap: 3px; }
+.project-menu button { text-align: left; border: 0; border-radius: 5px; padding: 8px 9px; color: #d4e7fc; background: transparent; font-size: 11px; cursor: pointer; }
+.project-menu button:hover { background: rgba(75, 123, 181, .35); }
+.project-menu button:disabled { opacity: .38; cursor: default; background: transparent; }
+.project-skeleton-bar { display: flex; align-items: center; gap: 11px; min-height: 39px; padding: 5px 12px; margin-bottom: 10px; border-radius: 10px; border: 1px solid rgba(128, 165, 211, .2); background: linear-gradient(90deg, rgba(22, 40, 65, .82), rgba(19, 35, 57, .5)); box-shadow: inset 0 1px 0 rgba(255,255,255,.025); flex-wrap: wrap; }
+.skeleton-group { display: flex; align-items: center; gap: 6px; }
+.skeleton-group label { color: #7e99b8; font-size: 8px; font-weight: 750; letter-spacing: .85px; }
+.skeleton-group select { height: 27px; max-width: 172px; border-radius: 6px; border: 1px solid rgba(127, 170, 222, .3); background: rgba(10, 24, 42, .88); color: #d4e8ff; padding: 0 7px; font-size: 10px; }
+.skeleton-group button { height: 27px; padding: 0 8px; border-radius: 6px; border: 1px solid rgba(114, 176, 230, .33); background: rgba(40, 86, 135, .47); color: #cce7ff; font-size: 9.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.skeleton-group button:hover:not(:disabled) { border-color: rgba(154, 209, 255, .68); background: rgba(52, 110, 172, .58); }
+.skeleton-group button.danger { border-color: rgba(239, 132, 148, .31); background: rgba(111, 48, 64, .43); color: #ffd0d7; }
+.skeleton-group button:disabled { opacity: .38; cursor: default; }
+.skeleton-divider { width: 1px; height: 20px; background: rgba(131, 166, 205, .2); }
+.skeleton-meta { margin-left: auto; color: #7893b1; font-family: "Cascadia Code", Consolas, monospace; font-size: 8.5px; white-space: nowrap; }
 .save-button.is-dirty { border-color: rgba(255, 165, 110, .58); background: rgba(157, 75, 36, .48); color: #ffe0b4; box-shadow: 0 0 16px rgba(255, 137, 76, .16); }
 .save-button.is-error { border-color: rgba(255, 112, 130, .65); background: rgba(130, 39, 55, .55); color: #ffd3d9; }
 .save-button:disabled { opacity: .55; cursor: default; }

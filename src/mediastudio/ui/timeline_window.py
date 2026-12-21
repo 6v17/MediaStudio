@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 from copy import deepcopy
+from dataclasses import replace
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -35,6 +36,7 @@ from ..core.project import Project
 from ..core.editing import EditCommandError, apply_clip_edit
 from ..core.media_import import import_media
 from ..core.media_library import MediaLibraryError, remove_media_asset
+from ..core.project_lifecycle import ProjectLifecycleError, activate_sequence, add_track, create_blank_project, create_sequence, remove_track
 from ..engines.mlt.media_thumbnails import ThumbnailError, generate_thumbnail, thumbnail_cache_dir, thumbnail_data_url, thumbnail_path
 from ..engines.mlt.media_probe import probe_media
 from ..engines.mlt.compiler import MltProjectCompiler, MltProjectSession
@@ -130,7 +132,7 @@ class TimelineHost(QObject):
         self._preview: dict[str, Any] | None = None
         self.preview_error: str | None = None
         self._session: MltProjectSession | None = None
-        if render_preview:
+        if render_preview and self._project.get_sequence(selected).duration_frames > 0:
             try:
                 self._session = MltProjectCompiler(preview_width=preview_width).compile(
                     self._project, sequence_id=selected, base_dir=base_dir
@@ -207,14 +209,15 @@ class TimelineHost(QObject):
             self._preview = None
             self.previewChanged.emit(_json({"frame": None, "data_url": "", "width": 0, "height": 0}))
 
-    def _commit_transaction(self, project: Project, undo: list[Project], redo: list[Project], playhead_frame: int) -> bool:
+    def _commit_transaction(self, project: Project, undo: list[Project], redo: list[Project], playhead_frame: int, sequence_id: str | None = None) -> bool:
         """Compile candidate preview before publishing any authoritative state."""
         new_session: MltProjectSession | None = None
-        has_frames = project.get_sequence(self._sequence_id).duration_frames > 0
+        target_sequence_id = sequence_id or self._sequence_id
+        has_frames = project.get_sequence(target_sequence_id).duration_frames > 0
         if self._render_preview_enabled and has_frames:
             try:
                 new_session = MltProjectCompiler(preview_width=self._preview_width).compile(
-                    project, sequence_id=self._sequence_id, base_dir=self._base_dir
+                    project, sequence_id=target_sequence_id, base_dir=self._base_dir
                 )
                 new_session.render(playhead_frame)
             except Exception as exc:
@@ -227,6 +230,7 @@ class TimelineHost(QObject):
         if old_session is not None:
             old_session.close()
         self._project, self._undo_stack, self._redo_stack = project, undo, redo
+        self._sequence_id = target_sequence_id
         self._playhead_frame = playhead_frame
         self._revision += 1
         self._refresh_persistence(True)
@@ -291,6 +295,215 @@ class TimelineHost(QObject):
     @Slot(str, result=str)
     def redo(self, raw: str) -> str:
         return self._history_command(raw, True)
+
+    def _adopt_document(self, project: Project, path: Path) -> str:
+        self._pause_playback()
+        project.validate()
+        self._sequence_id = select_sequence_id(project)
+        candidate_session: MltProjectSession | None = None
+        error: str | None = None
+        if self._render_preview_enabled and project.get_sequence(self._sequence_id).duration_frames > 0:
+            try:
+                candidate_session = MltProjectCompiler(preview_width=self._preview_width).compile(project, sequence_id=self._sequence_id, base_dir=path.parent)
+                candidate_session.render(0)
+            except Exception as exc:
+                error = f"{type(exc).__name__}: {exc}"
+                if candidate_session is not None:
+                    candidate_session.close()
+                candidate_session = None
+        if self._session is not None:
+            self._session.close()
+        self._session = candidate_session
+        self.preview_error = error
+        self._project = project
+        self._project_path = path
+        self._base_dir = path.parent
+        self._saved_json = project.to_json()
+        self._revision = 1
+        self._undo_stack, self._redo_stack = [], []
+        self._playhead_frame = 0
+        self._autosave_timer.stop()
+        self._autosave_status = "idle"
+        self._save_error = None
+        self._recovery_project = None
+        self._thumbnail_cache_dir = thumbnail_cache_dir(path)
+        self._discover_recovery()
+        self._publish()
+        return _json({"ok": True, "snapshot": self._snapshot, "preview_error": error})
+
+    @Slot(str, result=str)
+    def newProjectAt(self, raw: str) -> str:
+        if self._import_busy:
+            return _json({"ok": False, "code": "import_in_progress", "message": "wait for media probing to finish"})
+        try:
+            payload = json.loads(raw)
+            path = Path(str(payload.get("path") or "")).expanduser().resolve()
+            if not str(path) or path.is_dir():
+                raise ValueError("a project file path is required")
+            project = create_blank_project(str(payload.get("name") or path.stem))
+            path.parent.mkdir(parents=True, exist_ok=True)
+            project.save(path)
+            old_autosave = self._autosave_path()
+            if old_autosave is not None and old_autosave.exists():
+                old_autosave.unlink()
+            new_autosave = Path(str(path) + ".autosave.json")
+            if new_autosave.exists():
+                new_autosave.unlink()
+            return self._adopt_document(project, path)
+        except Exception as exc:
+            return _json({"ok": False, "code": getattr(exc, "code", "new_project_failed"), "message": str(exc)})
+
+    @Slot(str, result=str)
+    def openProjectAt(self, raw: str) -> str:
+        if self._import_busy:
+            return _json({"ok": False, "code": "import_in_progress", "message": "wait for media probing to finish"})
+        try:
+            payload = json.loads(raw)
+            path = Path(str(payload.get("path") or "")).expanduser().resolve()
+            if not path.is_file():
+                return _json({"ok": False, "code": "project_not_found", "message": f"project file does not exist: {path}"})
+            project = Project.load(path, check_files=False)
+            if not project.sequences:
+                project, _ = create_sequence(project)
+            elif project.active_sequence_id is None:
+                project.active_sequence_id = project.sequences[0].id
+                project.validate()
+            return self._adopt_document(project, path)
+        except Exception as exc:
+            return _json({"ok": False, "code": "open_failed", "message": f"{type(exc).__name__}: {exc}"})
+
+    @Slot(str, result=str)
+    def saveProjectAsAt(self, raw: str) -> str:
+        if self._import_busy:
+            return _json({"ok": False, "code": "import_in_progress", "message": "wait for media probing to finish"})
+        try:
+            payload = json.loads(raw)
+            path = Path(str(payload.get("path") or "")).expanduser().resolve()
+            if not str(path) or path.is_dir():
+                raise ValueError("a project file path is required")
+            candidate = deepcopy(self._project)
+            old_base = self._project_path.parent if self._project_path else Path(self._base_dir or Path.cwd())
+            candidate.media_assets = [asset if Path(asset.path).is_absolute() else replace(asset, path=str((old_base / asset.path).resolve())) for asset in candidate.media_assets]
+            candidate.validate(check_files=True, base_dir=path.parent)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            candidate.save(path)
+            old_autosave = self._autosave_path()
+            if old_autosave is not None and old_autosave.exists():
+                old_autosave.unlink()
+            target_autosave = Path(str(path) + ".autosave.json")
+            if target_autosave.exists():
+                target_autosave.unlink()
+            self._pause_playback()
+            self._project = candidate
+            self._project_path = path
+            self._base_dir = path.parent
+            self._saved_json = candidate.to_json()
+            self._autosave_timer.stop()
+            self._autosave_status = "idle"
+            self._save_error = None
+            self._recovery_project = None
+            self._thumbnail_cache_dir = thumbnail_cache_dir(path)
+            self._publish()
+            return _json({"ok": True, "snapshot": self._snapshot})
+        except Exception as exc:
+            return _json({"ok": False, "code": "save_as_failed", "message": str(exc)})
+
+    @Slot(result=str)
+    def newProjectDialog(self) -> str:
+        if self._import_busy:
+            return _json({"ok": False, "code": "import_in_progress"})
+        from PySide6.QtWidgets import QFileDialog
+        start = str(self._project_path.parent if self._project_path else Path.cwd())
+        path, _ = QFileDialog.getSaveFileName(self.parent(), "New MediaStudio project", str(Path(start) / "Untitled.project.json"), "MediaStudio project (*.json)")
+        if not path:
+            return _json({"ok": False, "code": "cancelled"})
+        return self.newProjectAt(_json({"path": path}))
+
+    @Slot(result=str)
+    def openProjectDialog(self) -> str:
+        if self._import_busy:
+            return _json({"ok": False, "code": "import_in_progress"})
+        from PySide6.QtWidgets import QFileDialog
+        start = str(self._project_path.parent if self._project_path else Path.cwd())
+        path, _ = QFileDialog.getOpenFileName(self.parent(), "Open MediaStudio project", start, "MediaStudio project (*.json)")
+        if not path:
+            return _json({"ok": False, "code": "cancelled"})
+        return self.openProjectAt(_json({"path": path}))
+
+    @Slot(result=str)
+    def saveProjectAsDialog(self) -> str:
+        if self._import_busy:
+            return _json({"ok": False, "code": "import_in_progress"})
+        from PySide6.QtWidgets import QFileDialog
+        start = str(self._project_path.parent if self._project_path else Path.cwd())
+        path, _ = QFileDialog.getSaveFileName(self.parent(), "Save MediaStudio project as", str(Path(start) / "Untitled.project.json"), "MediaStudio project (*.json)")
+        if not path:
+            return _json({"ok": False, "code": "cancelled"})
+        return self.saveProjectAsAt(_json({"path": path}))
+
+    @Slot(str, result=str)
+    def createSequence(self, raw: str) -> str:
+        try:
+            if self._import_busy:
+                return _json({"ok": False, "code": "import_in_progress"})
+            payload = json.loads(raw)
+            if payload.get("base_revision") != self._revision:
+                return _json({"ok": False, "code": "stale_revision", "revision": self._revision})
+            self._pause_playback()
+            candidate, sequence_id = create_sequence(self._project, payload.get("name"))
+            if not self._commit_transaction(candidate, [], [], 0, sequence_id=sequence_id):
+                return _json({"ok": False, "code": "preview_failed", "message": self.preview_error or "preview failed"})
+            return _json({"ok": True, "changed": True, "revision": self._revision, "sequence_id": sequence_id, "snapshot": self._snapshot})
+        except Exception as exc:
+            return _json({"ok": False, "code": getattr(exc, "code", "sequence_failed"), "message": str(exc)})
+
+    @Slot(str, result=str)
+    def selectSequence(self, raw: str) -> str:
+        try:
+            payload = json.loads(raw)
+            if payload.get("base_revision") != self._revision:
+                return _json({"ok": False, "code": "stale_revision", "revision": self._revision})
+            self._pause_playback()
+            candidate, changed = activate_sequence(self._project, payload.get("sequence_id"))
+            if not changed:
+                return _json({"ok": True, "changed": False, "snapshot": self._snapshot})
+            if not self._commit_transaction(candidate, [], [], 0, sequence_id=payload["sequence_id"]):
+                return _json({"ok": False, "code": "preview_failed", "message": self.preview_error or "preview failed"})
+            return _json({"ok": True, "changed": True, "revision": self._revision, "snapshot": self._snapshot})
+        except Exception as exc:
+            return _json({"ok": False, "code": getattr(exc, "code", "sequence_failed"), "message": str(exc)})
+
+    @Slot(str, result=str)
+    def addTrack(self, raw: str) -> str:
+        try:
+            if self._import_busy:
+                return _json({"ok": False, "code": "import_in_progress"})
+            payload = json.loads(raw)
+            if payload.get("base_revision") != self._revision:
+                return _json({"ok": False, "code": "stale_revision", "revision": self._revision})
+            self._pause_playback()
+            candidate, track_id = add_track(self._project, self._sequence_id, payload.get("kind"), payload.get("name"))
+            if not self._commit_transaction(candidate, [*self._undo_stack, deepcopy(self._project)][-100:], [], self._playhead_frame):
+                return _json({"ok": False, "code": "preview_failed", "message": self.preview_error or "preview failed"})
+            return _json({"ok": True, "changed": True, "revision": self._revision, "track_id": track_id, "snapshot": self._snapshot})
+        except Exception as exc:
+            return _json({"ok": False, "code": getattr(exc, "code", "track_failed"), "message": str(exc)})
+
+    @Slot(str, result=str)
+    def removeTrack(self, raw: str) -> str:
+        try:
+            if self._import_busy:
+                return _json({"ok": False, "code": "import_in_progress"})
+            payload = json.loads(raw)
+            if payload.get("base_revision") != self._revision:
+                return _json({"ok": False, "code": "stale_revision", "revision": self._revision})
+            self._pause_playback()
+            candidate = remove_track(self._project, self._sequence_id, payload.get("track_id"))
+            if not self._commit_transaction(candidate, [*self._undo_stack, deepcopy(self._project)][-100:], [], min(self._playhead_frame, candidate.get_sequence(self._sequence_id).duration_frames)):
+                return _json({"ok": False, "code": "preview_failed", "message": self.preview_error or "preview failed"})
+            return _json({"ok": True, "changed": True, "revision": self._revision, "snapshot": self._snapshot})
+        except Exception as exc:
+            return _json({"ok": False, "code": getattr(exc, "code", "track_failed"), "message": str(exc)})
 
     @Slot(str, result=str)
     def saveProject(self, raw: str = "") -> str:
