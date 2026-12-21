@@ -22,12 +22,13 @@ def test_real_probe_video_and_embedded_audio() -> None:
         probe_media(root / "samples/does-not-exist.mp4")
 
 
-def test_probe_audio_image_and_vfr_are_explicitly_unsupported(tmp_path: Path, monkeypatch) -> None:
+def test_probe_audio_supported_but_image_and_vfr_remain_unsupported(tmp_path: Path, monkeypatch) -> None:
     wav, png = tmp_path / "tone.wav", tmp_path / "still.png"
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=330:duration=1.5", str(wav)], check=True)
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=orange:s=160x90:d=1", "-frames:v", "1", str(png)], check=True)
     audio = probe_media(wav)
-    assert audio.kind == "audio" and not audio.supported and audio.has_audio and not audio.has_video
+    assert audio.kind == "audio" and audio.supported and audio.has_audio and not audio.has_video
+    assert audio.duration_seconds is not None and float(audio.duration_seconds) == pytest.approx(1.5)
     assert audio.audio_codec == "pcm_s16le" and audio.audio_sample_rate == 44100 and audio.audio_channels == 1
     image = probe_media(png)
     assert image.kind == "image" and not image.supported and (image.width, image.height) == (160, 90)
@@ -50,16 +51,19 @@ def test_multi_import_reports_accepts_duplicates_and_rejects_without_touching_in
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=64x64:d=1", "-frames:v", "1", str(png)], check=True)
     empty = Project(id="project_import", name="Import test", settings=ProjectSettings(), media_assets=[], sequences=[])
     before = empty.to_json()
-    ids = iter(["asset_imp_1", "asset_imp_2"])
+    ids = iter(["asset_imp_1", "asset_imp_2", "asset_imp_3"])
     report = import_media(empty, [a1, v1, a1, tmp_path / "missing.mp4", wav, png], probe_media, id_factory=lambda: next(ids))
     assert empty.to_json() == before and len(empty.media_assets) == 0
-    assert [item.status for item in report.items] == ["imported", "imported", "duplicate", "rejected", "rejected", "rejected"]
-    assert [item.code for item in report.rejected] == ["missing_file", "unsupported_audio", "unsupported_image"]
-    assert [asset.id for asset in report.project.media_assets] == ["asset_imp_1", "asset_imp_2"]
-    assert [asset.name for asset in report.project.media_assets] == ["a1_blue_440", "v1_base"]
+    assert [item.status for item in report.items] == ["imported", "imported", "duplicate", "rejected", "imported", "rejected"]
+    assert [item.code for item in report.rejected] == ["missing_file", "unsupported_image"]
+    assert [asset.id for asset in report.project.media_assets] == ["asset_imp_1", "asset_imp_2", "asset_imp_3"]
+    assert [asset.name for asset in report.project.media_assets] == ["a1_blue_440", "v1_base", "tone"]
     asset_a1 = report.project.media_assets[0]
     assert (asset_a1.duration_frames, asset_a1.width, asset_a1.height, asset_a1.has_audio) == (240, 320, 180, True)
     assert report.items[2].asset_id == "asset_imp_1"
+    imported_audio = report.project.media_assets[2]
+    assert (imported_audio.kind, imported_audio.width, imported_audio.height, imported_audio.has_audio, imported_audio.duration_frames) == ("audio", 0, 0, True, 15)
+    assert imported_audio.frame_rate == report.project.settings.frame_rate
     assert report.project.sequences == []  # import never creates Clip/Track/timeline state
     report.project.validate(check_files=True)
 

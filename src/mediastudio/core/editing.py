@@ -49,6 +49,8 @@ def apply_clip_edit(project: Project, sequence_id: str, command: Mapping[str, An
             raise EditCommandError("frame_rate_mismatch", f"asset is {source_asset.frame_rate}, sequence is {sequence.frame_rate} fps; v1 has no conform")
         if destination.kind.value == "audio" and not source_asset.has_audio:
             raise EditCommandError("audio_track_without_audio", "selected asset has no audio stream for an audio track")
+        if destination.kind.value == "video" and source_asset.kind == "audio":
+            raise EditCommandError("video_track_without_video", "audio-only asset cannot be placed on a video track")
         start = _int(command.get("timelineStart"), "timelineStart")
         if start < 0:
             raise EditCommandError("invalid_frame", "timelineStart must be >= 0")

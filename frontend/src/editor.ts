@@ -81,6 +81,7 @@ export function validateAddClip(project: CanonicalProject, sequenceId: string, a
   if (!track) return { ok: false, code: "unknown_track", message: "drop target track does not exist" };
   if (asset.frame_rate.num !== sequence.frame_rate.num || asset.frame_rate.den !== sequence.frame_rate.den) return { ok: false, code: "frame_rate_mismatch", message: `asset is ${asset.frame_rate.num}/${asset.frame_rate.den} fps, sequence is ${sequence.frame_rate.num}/${sequence.frame_rate.den} fps (no conform in v1)` };
   if (track.kind === "audio" && !asset.has_audio) return { ok: false, code: "audio_track_without_audio", message: "this video asset has no embedded audio stream for an audio track" };
+  if (track.kind === "video" && asset.kind === "audio") return { ok: false, code: "video_track_without_video", message: "audio-only asset cannot be placed on a video track" };
   if (!Number.isFinite(timelineStart) || !Number.isInteger(timelineStart) || timelineStart < 0) return { ok: false, code: "invalid_frame", message: "drop frame must be a non-negative integer" };
   if (!newClipId || project.sequences.some((seq) => seq.tracks.some((t) => t.clips.some((c) => c.id === newClipId)))) return { ok: false, code: "duplicate_clip_id", message: "new clip id must be unique" };
   const end = timelineStart + asset.duration_frames;

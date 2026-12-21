@@ -75,7 +75,9 @@ def probe_media(path: str | Path, *, layout: RuntimeLayout | None = None) -> Med
         width=width, height=height,
     )
     if kind == "audio":
-        return MediaProbe(**base, supported=False, reason="MediaAsset v1 is CFR video-only; audio-only assets require a future schema")
+        if duration_seconds is None or duration_seconds <= 0:
+            return MediaProbe(**base, supported=False, reason="audio stream has no usable duration")
+        return MediaProbe(**base, supported=True)
     if kind == "image":
         return MediaProbe(**base, supported=False, reason="Still images need future duration/kind semantics; v1 accepts CFR video assets only")
     if kind != "video" or video is None:

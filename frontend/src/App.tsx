@@ -117,6 +117,7 @@ export function App() {
   useEffect(() => {
     if (!snapshot || !HAS_QT) return;
     for (const asset of snapshot.project.media_assets) {
+      if (asset.kind === "audio") continue;
       if (requestedThumbnails.current.has(asset.id)) continue;
       requestedThumbnails.current.add(asset.id);
       void getAssetThumbnail(asset.id).then((thumb) => {
@@ -373,7 +374,7 @@ export function App() {
             </div>
           </div>
           <div className="phase-badge">
-            <span>PHASE 1.7.7 · RELINK MEDIA</span>
+            <span>PHASE 1.7.8 · AUDIO-ONLY ASSETS</span>
             <b>{editor.dirty ? "LOCAL DRAG" : unsaved ? "UNSAVED CHANGES" : "SAVED TO DISK"}</b>
           </div>
           {authoritative && (

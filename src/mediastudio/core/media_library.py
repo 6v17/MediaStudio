@@ -68,10 +68,24 @@ def relink_media_asset(project: Project, asset_id: str, new_path: str | os.PathL
         result = probe(path)
     except MediaProbeError as exc:
         raise MediaLibraryError("probe_failed", str(exc)) from exc
-    if not result.supported or result.kind != "video" or result.frame_rate is None or result.width is None or result.height is None or result.duration_frames is None:
-        raise MediaLibraryError("relink_incompatible", result.reason or "relink source is not a supported CFR video")
-    if result.frame_rate != current.frame_rate:
-        raise MediaLibraryError("relink_incompatible", f"replacement is {result.frame_rate.num}/{result.frame_rate.den} fps; existing media/reference grid is {current.frame_rate.num}/{current.frame_rate.den} fps")
+    if not result.supported or result.kind != current.kind:
+        raise MediaLibraryError("relink_incompatible", result.reason or f"replacement kind {result.kind} does not match original {current.kind}")
+    if current.kind == "audio":
+        if result.duration_seconds is None or result.duration_seconds <= 0 or not result.has_audio:
+            raise MediaLibraryError("relink_incompatible", "replacement audio has no usable audio stream/duration")
+        new_rate = current.frame_rate
+        new_frames = int(result.duration_seconds * new_rate.num / new_rate.den + 0.5)
+        new_width = new_height = 0
+        new_has_audio = True
+    else:
+        if result.frame_rate is None or result.width is None or result.height is None or result.duration_frames is None:
+            raise MediaLibraryError("relink_incompatible", "relink source is not a supported CFR video")
+        if result.frame_rate != current.frame_rate:
+            raise MediaLibraryError("relink_incompatible", f"replacement is {result.frame_rate.num}/{result.frame_rate.den} fps; existing media/reference grid is {current.frame_rate.num}/{current.frame_rate.den} fps")
+        new_rate = result.frame_rate
+        new_frames = result.duration_frames
+        new_width, new_height = result.width, result.height
+        new_has_audio = result.has_audio
     refs = []
     for sequence in project.sequences:
         for track in sequence.tracks:
@@ -79,11 +93,11 @@ def relink_media_asset(project: Project, asset_id: str, new_path: str | os.PathL
                 if clip.asset_id == asset_id:
                     refs.append((track.kind.value, clip.source_out))
     required_frames = max((out for _, out in refs), default=0)
-    if required_frames > result.duration_frames:
-        raise MediaLibraryError("relink_incompatible", f"replacement has {result.duration_frames} frames but an existing Clip uses source up to frame {required_frames}")
-    if any(kind == "audio" for kind, _ in refs) and not result.has_audio:
+    if required_frames > new_frames:
+        raise MediaLibraryError("relink_incompatible", f"replacement has {new_frames} frames but an existing Clip uses source up to frame {required_frames}")
+    if any(kind == "audio" for kind, _ in refs) and not new_has_audio:
         raise MediaLibraryError("relink_incompatible", "replacement has no audio stream but an existing audio-track Clip uses this asset")
-    updated = replace(current, path=str(path), duration_frames=result.duration_frames, width=result.width, height=result.height, has_audio=result.has_audio, frame_rate=result.frame_rate)
+    updated = replace(current, path=str(path), duration_frames=new_frames, width=new_width, height=new_height, has_audio=new_has_audio, frame_rate=new_rate)
     draft = deepcopy(project)
     draft.media_assets = [updated if asset.id == asset_id else asset for asset in draft.media_assets]
     draft.validate()

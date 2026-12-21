@@ -25,6 +25,9 @@ function duration(asset: MediaAsset): string {
 }
 
 function Thumb({ asset, state }: { asset: MediaAsset; state?: ThumbnailResponse }) {
+  if (asset.kind === "audio") {
+    return <div className="asset-thumb-placeholder"><span>♪</span><small>audio only</small></div>;
+  }
   if (state?.status === "ready" && state.data_url) {
     return <img src={state.data_url} alt={`Thumbnail of ${asset.name}`} draggable={false} />;
   }
@@ -62,7 +65,7 @@ export function AssetLibrary({ assets, thumbnails, usage, selectedId, view, busy
             {assets.map((asset) => (
               <button type="button" key={asset.id} draggable onDragStart={(event) => beginDrag(event, asset)} onDragEnd={onDragEnd} className={`asset-card ${asset.id === selectedId ? "is-selected" : ""}`} onClick={() => onSelect(asset.id)} aria-label={`Select asset ${asset.name}`}>
                 <div className="asset-card-thumb"><Thumb asset={asset} state={thumbnails[asset.id]} /><span className="asset-duration">{duration(asset)}s</span>{asset.has_audio ? <span className="asset-audio-badge">AUDIO</span> : null}{missingIds.has(asset.id) && <span className="asset-missing-badge">MISSING</span>}</div>
-                <div className="asset-card-info"><strong title={asset.name}>{asset.name}</strong><small>{asset.width}×{asset.height} · {asset.frame_rate.num}/{asset.frame_rate.den} fps</small></div>
+                <div className="asset-card-info"><strong title={asset.name}>{asset.name}</strong><small>{asset.kind === "audio" ? `audio only · ${asset.frame_rate.num}/${asset.frame_rate.den} fps grid` : `${asset.width}×${asset.height} · ${asset.frame_rate.num}/${asset.frame_rate.den} fps`}</small></div>
               </button>
             ))}
           </div>
@@ -71,7 +74,7 @@ export function AssetLibrary({ assets, thumbnails, usage, selectedId, view, busy
             {assets.map((asset) => (
               <button type="button" key={asset.id} draggable onDragStart={(event) => beginDrag(event, asset)} onDragEnd={onDragEnd} className={`asset-row ${asset.id === selectedId ? "is-selected" : ""}`} onClick={() => onSelect(asset.id)} aria-label={`Select asset ${asset.name}`}>
                 <div className="asset-row-thumb"><Thumb asset={asset} state={thumbnails[asset.id]} /></div>
-                <div className="asset-row-info"><strong>{asset.name}</strong><small>{missingIds.has(asset.id) ? "MISSING SOURCE · relink required" : `${duration(asset)} s · ${asset.width}×${asset.height} · ${asset.frame_rate.num}/${asset.frame_rate.den}`}</small></div>
+                <div className="asset-row-info"><strong>{asset.name}</strong><small>{missingIds.has(asset.id) ? "MISSING SOURCE · relink required" : asset.kind === "audio" ? `audio only · ${duration(asset)} s · ${asset.frame_rate.num}/${asset.frame_rate.den} grid` : `${duration(asset)} s · ${asset.width}×${asset.height} · ${asset.frame_rate.num}/${asset.frame_rate.den}`}</small></div>
                 <span className={`asset-use-dot ${usage[asset.id] ? "is-used" : ""}`}>{usage[asset.id] ?? 0}</span>
               </button>
             ))}
@@ -85,7 +88,7 @@ export function AssetLibrary({ assets, thumbnails, usage, selectedId, view, busy
           <div className="asset-detail-path" title={selected.path}>{selected.path}</div>
           <div className="asset-detail-grid">
             <div><span>DURATION</span><b>{duration(selected)} s</b><small>{selected.duration_frames} frames</small></div>
-            <div><span>CANVAS</span><b>{selected.width}×{selected.height}</b><small>{selected.frame_rate.num}/{selected.frame_rate.den} fps CFR</small></div>
+            <div><span>{selected.kind === "audio" ? "MEDIA" : "CANVAS"}</span><b>{selected.kind === "audio" ? "Audio only" : `${selected.width}×${selected.height}`}</b><small>{selected.frame_rate.num}/{selected.frame_rate.den} fps grid</small></div>
             <div><span>AUDIO</span><b>{selected.has_audio ? "Yes" : "No"}</b><small>{selected.has_audio ? "embedded stream" : "video only"}</small></div>
           </div>
           {selectedMissing ? <div className="asset-protection-note">Source file is missing on disk. Relink a compatible file to restore preview and export; the project remains open with its media references intact.</div> : usage[selected.id] ? <div className="asset-protection-note">Referenced by {usage[selected.id]} timeline clip(s). Remove or reassign those clips before removing from the library.</div> : <div className="asset-protection-note ok">Not referenced by any Clip. Removing affects project library only — disk file is never deleted.</div>}

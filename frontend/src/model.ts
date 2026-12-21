@@ -24,6 +24,7 @@ export interface MediaAsset {
   width: number;
   height: number;
   has_audio: boolean;
+  kind: "video" | "audio";
 }
 
 export interface Clip {
@@ -194,6 +195,7 @@ function parseAsset(value: unknown, path: string): MediaAsset {
     frame_rate: rate(o.frame_rate, `${path}.frame_rate`),
     width: int(o.width, `${path}.width`), height: int(o.height, `${path}.height`),
     has_audio: bool(o.has_audio, `${path}.has_audio`),
+    kind: o.kind === undefined ? "video" : (o.kind === "video" || o.kind === "audio" ? o.kind : (() => { throw new Error(`${path}.kind: expected video/audio`); })()),
   };
 }
 

@@ -136,14 +136,29 @@ def import_media(
             code = "unsupported_vfr" if result.variable_frame_rate else f"unsupported_{result.kind}"
             items.append(ImportItem(str(resolved), "rejected", code, result.reason or "media type is not supported by canonical MediaAsset v1", probe=result))
             continue
-        if result.kind != "video" or result.frame_rate is None or result.width is None or result.height is None or result.duration_frames is None or result.duration_frames <= 0:
-            items.append(ImportItem(str(resolved), "rejected", "invalid_probe", "probe did not provide complete video metadata", probe=result))
-            continue
-        asset = MediaAsset(
-            id=make_id(), name=resolved.stem or resolved.name, path=str(resolved),
-            duration_frames=result.duration_frames, frame_rate=result.frame_rate,
-            width=result.width, height=result.height, has_audio=result.has_audio,
-        )
+        if result.kind == "audio":
+            if result.duration_seconds is None or result.duration_seconds <= 0:
+                items.append(ImportItem(str(resolved), "rejected", "invalid_probe", "audio probe has no usable duration", probe=result))
+                continue
+            rate = next_project.settings.frame_rate
+            duration_frames = int((result.duration_seconds * Fraction(rate.num, rate.den)) + Fraction(1, 2))
+            if duration_frames <= 0:
+                items.append(ImportItem(str(resolved), "rejected", "invalid_probe", "audio is shorter than one project frame", probe=result))
+                continue
+            asset = MediaAsset(
+                id=make_id(), name=resolved.stem or resolved.name, path=str(resolved),
+                duration_frames=duration_frames, frame_rate=FrameRate(rate.num, rate.den),
+                width=0, height=0, has_audio=True, kind="audio",
+            )
+        else:
+            if result.kind != "video" or result.frame_rate is None or result.width is None or result.height is None or result.duration_frames is None or result.duration_frames <= 0:
+                items.append(ImportItem(str(resolved), "rejected", "invalid_probe", "probe did not provide complete video metadata", probe=result))
+                continue
+            asset = MediaAsset(
+                id=make_id(), name=resolved.stem or resolved.name, path=str(resolved),
+                duration_frames=result.duration_frames, frame_rate=result.frame_rate,
+                width=result.width, height=result.height, has_audio=result.has_audio, kind="video",
+            )
         next_project.media_assets.append(asset)
         known[key] = asset.id
         items.append(ImportItem(str(resolved), "imported", asset_id=asset.id, probe=result))

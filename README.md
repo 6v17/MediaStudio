@@ -1,10 +1,10 @@
-# MediaStudio — Phase 1.7.7：缺素材可打开、标识与 Relink 恢复
+# MediaStudio — Phase 1.7.8：纯音频素材导入、拖入音频轨、真实混音导出
 
-> **素材被移走后工程也能打开并修复。** 缺文件时时间线 Clip/素材引用仍加载，预览显式 null；橙色警告 + 素材库 MISSING 标记 + Relink file 对话框。Python 用真实 probe 验帧率/时长覆盖/音频轨兼容，成功后更新规范路径、恢复真实 MLT session/预览，dirty/autosave/Save/重开全通；多缺文件可逐个修复。真实 UI **12/12**、Python **99 passed**、Vitest **24**。预览仍无声卡监听，音频/图片/VFR 与转场继续冻结。
+> **配乐/旁白可以单独导入并混进成片了。** 后台 ffprobe 接受纯音频 WAV；素材库显示 audio-only 卡片；拖到音频轨按项目帧率生成 Clip，Python 校验不能放视频轨/重叠/fps；MLT 编译为黑底真实音频序列，桌面 Export MP4 写出含非静音 AAC 的真实成片（验收 tone 440Hz，volumedetect −24.2dB）。旧视频资产 JSON 保持 v1 原形状，新音频条目增加 `kind:"audio"`。真实 UI **13/13**、Python **101 passed**、Vitest **24**。实时声卡监听、图片/VFR 与转场仍冻结。
 
 ![Phase 1.5 playing: real MLT preview and shared timeline playhead advancing](docs/evidence/phase15_playing.png)
 
-缺素材恢复契约：[docs/phase177-media-relink.md](docs/phase177-media-relink.md) · [真实 UI 报告](docs/evidence/phase177_report.json) · [缺失/Relink 截图](docs/evidence/phase177_missing_media.png) · 导出：[docs/phase176-desktop-export.md](docs/phase176-desktop-export.md) · 项目骨架：[docs/phase175-project-skeleton.md](docs/phase175-project-skeleton.md)
+纯音频素材契约：[docs/phase178-audio-only-assets.md](docs/phase178-audio-only-assets.md) · [真实 UI 报告](docs/evidence/phase178_report.json) · [音频素材库截图](docs/evidence/phase178_audio_import.png) · [真实混音导出样片](exports/mediastudio_phase178_audio_only.mp4) · 缺素材恢复：[docs/phase177-media-relink.md](docs/phase177-media-relink.md)
 
 ## 现在就能启动
 

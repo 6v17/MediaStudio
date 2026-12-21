@@ -147,10 +147,10 @@ class ProjectSettings:
 
 @dataclass(frozen=True)
 class MediaAsset:
-    """An immutable library entry for a CFR, video-capable source.
+    """An immutable library entry: CFR video or audio-only source.
 
-    Audio-only assets are deferred beyond the CFR MVP; a video asset may expose
-    an audio stream via ``has_audio`` for audio-track clips.
+    Video entries keep the original v1 JSON shape. Audio-only entries add
+    ``kind:"audio"``, frame_rate = import project grid, width/height = 0.
     """
 
     id: str
@@ -161,13 +161,14 @@ class MediaAsset:
     width: int
     height: int
     has_audio: bool = False
+    kind: str = "video"
 
     @property
     def duration_seconds(self) -> Fraction:
         return self.frame_rate.seconds_for_frames(self.duration_frames)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        result = {
             "id": self.id,
             "name": self.name,
             "path": self.path,
@@ -177,6 +178,9 @@ class MediaAsset:
             "height": self.height,
             "has_audio": self.has_audio,
         }
+        if self.kind == "audio":
+            result["kind"] = "audio"
+        return result
 
     @classmethod
     def from_dict(cls, data: Any, path: str = "media_asset") -> "MediaAsset":
@@ -184,7 +188,7 @@ class MediaAsset:
         _check_keys(
             obj,
             {"id", "name", "path", "duration_frames", "frame_rate", "width", "height", "has_audio"},
-            set(),
+            {"kind"},
             path,
         )
         return cls(
@@ -196,6 +200,7 @@ class MediaAsset:
             width=_expect_int(obj["width"], f"{path}.width"),
             height=_expect_int(obj["height"], f"{path}.height"),
             has_audio=_expect_bool(obj["has_audio"], f"{path}.has_audio"),
+            kind=_expect_str(obj.get("kind", "video"), f"{path}.kind"),
         )
 
 
@@ -516,12 +521,20 @@ class Project:
                     add(f"{path}.duration_frames", "must be a positive integer (asset-native frames)")
                 if not isinstance(asset.frame_rate, FrameRate):
                     add(f"{path}.frame_rate", "must be a FrameRate")
-                if not _is_int(asset.width) or asset.width <= 0:
-                    add(f"{path}.width", "must be a positive integer")
-                if not _is_int(asset.height) or asset.height <= 0:
-                    add(f"{path}.height", "must be a positive integer")
+                if asset.kind not in ("video", "audio"):
+                    add(f"{path}.kind", "must be 'video' or 'audio'")
+                if not _is_int(asset.width) or asset.width < 0:
+                    add(f"{path}.width", "must be a non-negative integer")
+                if not _is_int(asset.height) or asset.height < 0:
+                    add(f"{path}.height", "must be a non-negative integer")
+                if asset.kind == "video" and (asset.width <= 0 or asset.height <= 0):
+                    add(f"{path}.width", "video assets require positive width/height")
+                if asset.kind == "audio" and (asset.width != 0 or asset.height != 0):
+                    add(f"{path}.width", "audio-only assets require width=height=0")
                 if not isinstance(asset.has_audio, bool):
                     add(f"{path}.has_audio", "must be a boolean")
+                if asset.kind == "audio" and asset.has_audio is not True:
+                    add(f"{path}.has_audio", "audio-only assets must set has_audio=true")
 
         sequences: dict[str, Sequence] = {}
         if not isinstance(self.sequences, list):
