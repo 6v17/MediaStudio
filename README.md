@@ -1,10 +1,10 @@
-# MediaStudio — Phase 1.8.2 · Step 1：独立 MLT QThread Worker Spike
+# MediaStudio — Phase 1.8.2 · Step 2：独立 Bounded Latest-Wins 调度器 Spike
 
-> **先验证线程归属，不直接重构播放。** 独立实验模块在专属 QThread 内完成 MLT factory初始化→从纯JSON快照编译独占 Session→渲染→PNG/base64→同线程关闭；主线程仅收 queued信号/JSON元数据。新鲜进程首次初始化在worker；0/75/239三帧RGBA哈希与主线程基线一致；10次重复生命周期全部session_closed、同线程close、thread finished。**尚未接入TimelineHost/WebChannel/React，未测FPS/GUI心跳/GIL/CPU，不能说已更快。** 详见 [phase182-worker-spike.md](docs/phase182-worker-spike.md)。
+> **先验证调度语义，不接入正式播放。** 独立 `PreviewSchedulerSpike` 实现 `1 in-flight + 1 latest pending`、token(`generation/sequence/revision/epoch/frame/job`)过期拦截、快速 Seek A→B→C最终C、Pause冻结后epoch++且仅新epoch settle帧被接受才完成。假后端定向验证 + 真实QThread MLT worker：16 tick只派发0/225；seek10→120→239旧10被wrong_epoch拒、最终239落地；暂停冻结60 settle accepted后才settled。**仅实验语义验证，未做真实窗口A/B或性能/GUI/GIL归因，未接TimelineHost。** 详见 [phase182-scheduler-spike.md](docs/phase182-scheduler-spike.md)。
 
 ![Phase 1.5 playing: real MLT preview and shared timeline playhead advancing](docs/evidence/phase15_playing.png)
 
-Phase 1.8.2 Step 1 Spike：[docs/phase182-worker-spike.md](docs/phase182-worker-spike.md) · [Spike原始数据](docs/evidence/phase182_worker_spike.json) · 1.8.1 基准：[docs/phase181-preview-stability.md](docs/phase181-preview-stability.md) · 实时监听：[docs/phase179-live-audio-monitor.md](docs/phase179-live-audio-monitor.md)
+Phase 1.8.2 Step 2 Scheduler Spike：[docs/phase182-scheduler-spike.md](docs/phase182-scheduler-spike.md) · [调度器证据](docs/evidence/phase182_scheduler_spike.json) · Step1线程归属：[docs/phase182-worker-spike.md](docs/phase182-worker-spike.md) · 1.8.1 基准：[docs/phase181-preview-stability.md](docs/phase181-preview-stability.md)
 
 ## 现在就能启动
 
