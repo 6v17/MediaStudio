@@ -1,0 +1,158 @@
+{
+  "schema": "mediastudio.project",
+  "schema_version": 1,
+  "id": "project_phase12_demo",
+  "name": "Phase 1.2 — canonical multi-track demo",
+  "settings": {
+    "width": 1280,
+    "height": 720,
+    "frame_rate": {
+      "num": 30,
+      "den": 1
+    },
+    "audio_sample_rate": 48000
+  },
+  "active_sequence_id": "seq_phase12_demo",
+  "media_assets": [
+    {
+      "id": "asset_v1",
+      "name": "V1 Base",
+      "path": "../v1_base.mp4",
+      "duration_frames": 240,
+      "frame_rate": {
+        "num": 30,
+        "den": 1
+      },
+      "width": 1280,
+      "height": 720,
+      "has_audio": false
+    },
+    {
+      "id": "asset_a1",
+      "name": "Blue 440",
+      "path": "a1_blue_440.mp4",
+      "duration_frames": 240,
+      "frame_rate": {
+        "num": 30,
+        "den": 1
+      },
+      "width": 320,
+      "height": 180,
+      "has_audio": true
+    },
+    {
+      "id": "asset_a2",
+      "name": "Green 660",
+      "path": "a2_green_660.mp4",
+      "duration_frames": 240,
+      "frame_rate": {
+        "num": 30,
+        "den": 1
+      },
+      "width": 320,
+      "height": 180,
+      "has_audio": true
+    }
+  ],
+  "sequences": [
+    {
+      "id": "seq_phase12_demo",
+      "name": "Three video layers + two audio tracks",
+      "frame_rate": {
+        "num": 30,
+        "den": 1
+      },
+      "width": 1280,
+      "height": 720,
+      "audio_sample_rate": 48000,
+      "tracks": [
+        {
+          "id": "track_v1",
+          "name": "V1",
+          "kind": "video",
+          "enabled": true,
+          "locked": false,
+          "clips": [
+            {
+              "id": "clip_v1",
+              "name": "",
+              "asset_id": "asset_v1",
+              "timeline_start": 0,
+              "source_in": 0,
+              "source_out": 240
+            }
+          ]
+        },
+        {
+          "id": "track_v2",
+          "name": "V2",
+          "kind": "video",
+          "enabled": true,
+          "locked": false,
+          "clips": [
+            {
+              "id": "clip_v2",
+              "name": "",
+              "asset_id": "asset_a1",
+              "timeline_start": 30,
+              "source_in": 0,
+              "source_out": 120
+            }
+          ]
+        },
+        {
+          "id": "track_v3",
+          "name": "V3",
+          "kind": "video",
+          "enabled": true,
+          "locked": false,
+          "clips": [
+            {
+              "id": "clip_v3",
+              "name": "",
+              "asset_id": "asset_a2",
+              "timeline_start": 60,
+              "source_in": 0,
+              "source_out": 60
+            }
+          ]
+        },
+        {
+          "id": "track_a1",
+          "name": "A1",
+          "kind": "audio",
+          "enabled": true,
+          "locked": false,
+          "clips": [
+            {
+              "id": "clip_a1",
+              "name": "",
+              "asset_id": "asset_a1",
+              "timeline_start": 0,
+              "source_in": 0,
+              "source_out": 240
+            }
+          ]
+        },
+        {
+          "id": "track_a2",
+          "name": "A2",
+          "kind": "audio",
+          "enabled": true,
+          "locked": false,
+          "clips": [
+            {
+              "id": "clip_a2",
+              "name": "",
+              "asset_id": "asset_a2",
+              "timeline_start": 30,
+              "source_in": 0,
+              "source_out": 120
+            }
+          ]
+        }
+      ],
+      "transitions": []
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # MediaStudio Phase 1.1 — 剪辑项目模型与时间语义契约（v1）
 
-状态：**v1 契约已实现并由测试约束；Phase 1.2 已将它接到 MLT**。代码在 [`src/mediastudio/core/project.py`](../src/mediastudio/core/project.py)，可读样例在 [`docs/project-model.example.json`](project-model.example.json)。Phase 1.1 本身只定义/验证数据模型；后续 [Phase 1.2 编译器](phase12-mlt-compiler.md)现在直接消费规范 Project/Sequence 生成多视频轨/音频轨图，完成播放、Seek、导出。旧 Phase 0 工作台和 UI 仍读 legacy scenario；仍没有 React 时间轴 UI。
+状态：**v1 契约已实现并由测试约束；Phase 1.2 已将它接到 MLT；Phase 1.3.1 已将它送到 React Canvas 只读时间轴**。代码在 [`src/mediastudio/core/project.py`](../src/mediastudio/core/project.py)，可读样例在 [`docs/project-model.example.json`](project-model.example.json)，可重定位的产品演示项目在 [`samples/phase12/phase12_demo.project.json`](../samples/phase12/phase12_demo.project.json)。Phase 1.1 本身只定义/验证数据模型；后续 [Phase 1.2 编译器](phase12-mlt-compiler.md)直接消费规范 Project/Sequence 生成多视频轨/音频轨图；[Phase 1.3.1 React 时间轴](phase13-timeline-ui.md) 通过 Qt WebChannel 接收原样规范 JSON，准确画出轨道/Clip/整数帧/播放头，并从同一规范 Project 渲染真实预览帧。旧 Phase 0 PIP 工作台仍读 legacy scenario；新时间轴仍是**只读**，未实现选择/拖动/裁切/撤销或写回。
 
 ## 1. 三个不可破坏的原则
 
@@ -223,7 +223,9 @@ Phase 1.1 提供的是**可表示、可校验的数据字段**；上面的移动
 
 **Phase 1.1 当时没有做**：React + TypeScript + Canvas 时间轴、播放头/拖动/裁切 UI、Python↔浏览器同步、渲染新模型，以及转场/音频/GPU/VFR/变速等扩展。
 
-**Phase 1.2 现已补上**：规范 Project/Sequence → MLT 多轨编译、opaque 多视频层优先级、enabled audio tracks 解码与 MLT `sum` 混音、H.264/AAC 导出、新异步引擎的播放/暂停/Seek/导出。仍**没有** React 时间轴 UI、实时声卡监听、转场渲染、逐轨透明度/几何变换、音量/削波控制或混合帧率；Phase 0 PySide6 窗口仍读 legacy scenario，其 22 项测试继续回归保护。规范后端细节与范围见 [phase12-mlt-compiler.md](phase12-mlt-compiler.md)。
+**Phase 1.2 随后补上**：规范 Project/Sequence → MLT 多轨编译、opaque 多视频层优先级、enabled audio tracks 解码与 MLT `sum` 混音、H.264/AAC 导出、新异步引擎的播放/暂停/Seek/导出。
+
+**Phase 1.3.1 现已补上**：React 19 + TypeScript + Canvas 只读时间轴产品窗口，通过 Qt WebEngine/Qt WebChannel 读 canonical Project snapshot，显示五条轨道、Clip 卡、时间刻度、播放头、真实 MLT 预览，支持 Fit/zoom/scroll。仍**只读**：没有选择/拖拽/裁切/撤销/写回/实时播放 transport，也没有实时声卡监听、转场渲染、逐轨透明度/几何变换、音量/削波控制或混合帧率；旧 Phase 0 PIP 窗口仍读 legacy scenario，其22项测试继续回归保护。细节见 [phase13-timeline-ui.md](phase13-timeline-ui.md) 与 [phase12-mlt-compiler.md](phase12-mlt-compiler.md)。
 
 ## 8. 代码/验证清单
 

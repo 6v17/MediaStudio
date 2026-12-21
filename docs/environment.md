@@ -1,4 +1,4 @@
-# Windows + Python + PySide6 + MLT 环境说明（Phase 0.1 / 版本锁定）
+# Windows + Python + PySide6 + MLT 环境说明（Phase 0.1 版本锁定 → Phase 1.3.1 UI）
 
 本文件记录 **2026-12-21** 的最终实测环境与复现方法。Phase 0 先证明了可行性；**Phase 0.1 把当时发现的 7.42 绑定源码 ↔ 7.43 Shotcut 运行时混配彻底移除**，现在所有 MLT 组件都锁定在 **7.42.0**，且有失败闭合的哈希门禁。最终证据见 [phase0_report.json](evidence/phase0_report.json)、[phase0_environment.json](evidence/phase0_environment.json)、[runtime-manifest-7.42.0.json](evidence/runtime-manifest-7.42.0.json)。
 
@@ -9,8 +9,8 @@
 | 操作系统 | Microsoft Windows 11 家庭版 中文版，10.0.26300，x64 |
 | 硬件 | 16 逻辑处理器，15.8 GB RAM，RTX 3060 Laptop GPU（本阶段仍未用 GPU 合成） |
 | Python | CPython **3.11.9** x64（项目 `.venv`；未用默认 PATH 的 3.14） |
-| GUI | **PySide6-Essentials 6.12.1**；原生证据 `qt_platform=windows` |
-| 测试/像素对照 | pytest 9.2.0，numpy 2.4.6（仅测试/验收脚本；运行时不需要） |
+| GUI | **PySide6-Essentials 6.12.1**（旧窗口）；**PySide6-Addons 6.12.1 + PySide6-WebEngine 6.12.1.140**（Phase 1.3.1 React 时间轴嵌在真实 Qt WebEngine）；原生证据 `qt_platform=windows` |
+| 测试/像素对照 / 前端 | pytest 9.2.0，numpy 2.4.6（仅测试/验收脚本）；Node v24.21.0 / npm 11.19.0；React 19.3.1、TypeScript 7.1.2、Vite 8.4.5、Vitest 5.1.2（`frontend/package-lock.json` 锁定） |
 | 编译器（只构建绑定） | MSVC 19.51.36260 x64 / Windows SDK 10.0.26100.0（VS BuildTools 18，经 `vcvars64.bat`） |
 | SWIG | 4.5.1；PyPI `swig` wheel 里的 `swig.exe`（仅构建用） |
 | **MLT 原生运行时** | **7.42.0**，MSYS2 UCRT64 包 `mingw-w64-ucrt-x86_64-mlt 7.42.0-3` |
@@ -19,7 +19,7 @@
 | MSYS2 基线 | `msys2-base-x86_64-20261120.tar.zst`，SHA-256 `adde59fcb53760bd0fd2aa3c3e8da516f03159b771dc62b77c340e4ac187fcdd` |
 | 系统 FFmpeg（公开 PATH） | 8.1 essentials build：只用于 `make_fixtures.py`、验收 `ffprobe` 与独立解码导出片；**不是** MLT avformat 的运行时（MLT 用的是 staged 的 FFmpeg 9.1） |
 
-本机 `pip` 的 TLS 证书链校验失败（自签根链），所以 PySide6/pytest/numpy/SWIG/wheel 的 wheel 是 `curl` 从 PyPI 下载并核对 SHA-256 后离线安装进 `.venv`。这属于本机下载环境问题；普通机器可正常 `pip install -e ".[dev]"`。
+本机 `pip` 的 TLS 证书链校验失败（自签根链），所以 PySide6/pytest/numpy/SWIG/wheel 的 wheel 是 `curl` 从 PyPI 下载并核对 SHA-256 后离线安装进 `.venv`。这属于本机下载环境问题；普通机器可正常 `pip install -e ".[dev]"`。Phase 1.3.1 的 Addons（40,544,147 B，SHA-256 `14c5264550e47d0a0647cee989bb1568021c37c8cec976c39a492a14e9ca2bb7`）与 WebEngine（131,976,157 B，SHA-256 `53e48784eb270d75e2f6551bcb7285a9774f2a645c75d9be1f001d45caea65b6`）wheel 也由 PyPI JSON 直链下载校验后 `pip install --no-deps` 本地安装；普通 pip resolver 在本机卡住，所以绕开 resolver。锁定版本已写入 `pyproject.toml`。
 
 ## 2. Phase 0.1 最终方案：一个版本，来源可追溯
 
@@ -179,7 +179,7 @@ mingw-w64-ucrt-x86_64-libebur128   1.2.6-2
 - **交互**：通过真实 QSlider 改 X=12、Y=56、宽=26、高=26、不透明度=55，五个控件全部 `frame_updated=true`；位置保持同一帧；截图 `ui_overlay_adjusted.png`。
 - **反复 Seek**：162 次全部合法，总耗时 9.880 s，平均 **60.99 ms/次**；重复到 frame77 的 RGB 字节确定；越界夹到 239/0。
 - **导出（同源 7.42.0 工具链）**：经 GUI `start_export` → worker `avformat consumer.run()` 得到 999,985 字节 H.264 MP4；ffprobe 解码计数：codec h264、1280×720、r_frame_rate 30/1、**nb_read_frames=240**、pix_fmt yuv420p、duration 8.000000 s。导出墙钟 **4.512 s**，期间 Qt 事件循环获得 **533** 个切片，最大单个 `processEvents` **7.32 ms**，50 ms QTimer 72 次、最大间隔 75.64 ms。输出文件 SHA-256 `b0c0a43957051956cc9e549b8c710e1817a6ae9788d865c596fb27b0d5d33931`（相较 Phase 0 的 FFmpeg 9.0 编码结果字节变化，帧数/规格/像素验收不变）。
-- **自动化测试**：Phase 0.1 交付时为 **22 passed**（31.06 s）：legacy 模型 4 + runtime 3 + composition 8 + engine 4 + GUI 3。Phase 1.1 加入 29 项规范模型契约测试后为 51 项；Phase 1.2 再加入 14 项编译器/混音/导出/异步引擎测试，当前全量为 **65 passed**（43.33 s）。模型见 [project-model.md](project-model.md)，编译后端见 [phase12-mlt-compiler.md](phase12-mlt-compiler.md)；运行时版本/哈希锁定本身未变。
+- **自动化测试**：Phase 0.1 交付时为 **22 passed**（31.06 s）：legacy 模型 4 + runtime 3 + composition 8 + engine 4 + GUI 3。Phase 1.1 加入 29 项规范模型契约测试后为 51 项；Phase 1.2 再加入 14 项编译器/混音/导出/异步引擎测试为 65 项；Phase 1.3.1 加入 8 项 snapshot/preview host 测试，当前 Python 全量 **73 passed**（40.32 s），另有前端 **Vitest 10 passed** 与真实 Qt WebEngine **20/20** 验收。模型见 [project-model.md](project-model.md)，编译后端见 [phase12-mlt-compiler.md](phase12-mlt-compiler.md)，UI 见 [phase13-timeline-ui.md](phase13-timeline-ui.md)；运行时版本/哈希锁定本身未变。
 
 ## 5. 仍未改变的限制与边界
 

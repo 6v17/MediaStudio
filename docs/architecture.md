@@ -1,4 +1,4 @@
-# MediaStudio 架构说明（Phase 0 → Phase 1.2）
+# MediaStudio 架构说明（Phase 0 → Phase 1.3.1）
 
 ## 1. 阶段目标与边界
 
@@ -8,7 +8,7 @@ Phase 0 是媒体引擎可行性验证，不是剪辑产品架构定稿。要回
 2. 官方 SWIG 接口能否在本机生成可导入、可调用的 `mlt7`；
 3. 同一棵 MLT Tractor 是否能稳定输出两路合成帧、支持多次 Seek、并由 Qt 窗口实时呈现与导出。
 
-Phase 0 的代码实现一条竖直闭环：**PySide6 窗口 → 引擎接口 → MLT 适配器/工作线程 → MLT 图 → RGBA 帧/MP4 → 窗口**。Phase 0.1 已把该路径的 MLT 栈锁定为 7.42.0。Phase 1.1 新增规范剪辑数据模型；Phase 1.2 新增 `MltProjectCompiler` / `MltProjectSession` / `MltProjectEngine`，规范 Project/Sequence 现在可直接驱动 MLT 多视频层合成、音频轨混音、播放/Seek/导出。**旧 Phase 0 路径和 UI 保持原样**继续读 legacy scenario，作为回归保护；仍**没有** React 时间轴 UI，也没有更改窗口为规范引擎。
+Phase 0 的代码实现一条竖直闭环：**PySide6 窗口 → 引擎接口 → MLT 适配器/工作线程 → MLT 图 → RGBA 帧/MP4 → 窗口**。Phase 0.1 已把该路径的 MLT 栈锁定为 7.42.0。Phase 1.1 新增规范剪辑数据模型；Phase 1.2 新增 `MltProjectCompiler` / `MltProjectSession` / `MltProjectEngine`，规范 Project/Sequence 现在可直接驱动 MLT 多视频层合成、音频轨混音、播放/Seek/导出。**Phase 1.3.1 新增真正的 React+Canvas 只读时间轴窗口**：PySide6 `TimelineWindow` 用 `QWebEngineView` 装载前端构建、通过 `QWebChannel` 发规范 Project snapshot；`TimelineHost` 用规范 compile/render 发真实 PNG 预览，Host 的只读 playhead 更新能实时驱动 React/预览。本阶段**只有视口交互**（zoom/scroll），**没有编辑/撤销/播放 transport**；旧 Phase 0 路径和 PIP 窗口保持原样继续做回归保护。
 
 ## 2. 分层与依赖方向
 
@@ -54,7 +54,7 @@ Phase 0 的代码实现一条竖直闭环：**PySide6 窗口 → 引擎接口 �
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
-依赖方向单向：`ui → core ← engines.mlt`。只有 `engines/mlt/runtime.py` 直接导入 `mlt7`，compiler/adapter 通过它取得模块；`MainWindow`、`PreviewWidget` 和 `core` 没有任何 MLT 对象变量或方法调用。Phase 1.2 的规范引擎是 Qt-free 的，当前由测试/验收脚本使用，尚无规范 UI。
+依赖方向单向：`ui → core ← engines.mlt`。只有 `engines/mlt/runtime.py` 直接导入 `mlt7`，compiler/adapter 通过它取得模块；React/Chromium 侧没有 MLT 或 Python 对象，只通过版本化 JSON snapshot/preview 与 `TimelineHost` 交互。旧 `MainWindow`/`PreviewWidget` 保持 legacy；新 `TimelineWindow` 只读，使用 `TimelineHost` 的规范 compile/render 输出。`MltProjectEngine` 的异步 playback transport 尚未接进新 TimelineWindow。
 
 ## 3. 项目模型（JSON 真源，不是 MLT XML）
 
@@ -85,7 +85,13 @@ MLT 的 Tractor/Playlist/Transition 仅由 `MltCompositionSession` 在 worker �
 - **MLT track 顺序**：所有 enabled 且非空 audio tracks 先进入（index `0..A-1`, `hide=1`），随后是裁剪到 sequence 时长的合成黑底（index `A`, `hide=2`），最后是 enabled 且非空 video tracks（`hide=2`，保持 canonical 相对顺序，靠后=上层）。audio track 以第一条为 MLT mix bus；每个额外音频轨用 `mix(a=0,b=i, always_active=1,sum=1,accepts_blanks=1)` 线性相加。video/audio 按 `Track.kind` 互相隐藏另一种媒体，因此视频轨上资产的内嵌音频不会串进混音。
 - **输出**：`MltProjectSession.render(position,w,h)` 返回 RGBA `FramePacket`；`export(path)` 生成 H.264 MP4，有活动 audio tracks 时加 AAC 192k / sequence 采样率，无音频时 `an=1`；导出前 `set_speed(1.0)` 复位确保先预览到 EOF 或重复导出仍能写完整文件。`CompiledProjectInfo` 暴露轨道映射、混音 transition 数、被忽略的 reserved transition IDs 和 disabled/empty tracks。
 - **引擎**：`MltProjectEngine` 以 `MediaStudio-MLT-Project` 单 worker 线程拥有 compiler/session，队列命令 `start/play/pause/stop/seek/export_video/close` 立即返回；加载回调发射 `CompiledProjectInfo`，帧/状态/导出沿用 `FramePacket` / `PlaybackState` / `ExportResult`。播放是视频帧拉取；音频由 MLT 解码混音用于导出，**尚无实时声卡监听**。`update_overlay()` 不支持（旧 PIP 仍属 legacy）。
-- **保留的边界**：canonical `Transition` 仍不渲染；黑底保证空隙不会出现 MLT 白测试卡；opaque 多层优先级/回退已验证，alpha、逐轨 opacity/transform 仍未建模。`MltProjectEngine` 未接入现有 PySide6 窗口，旧 `MltMediaEngine`/`MltCompositionSession`/UI 没变。
+- **保留的边界**：canonical `Transition` 仍不渲染；黑底保证空隙不会出现 MLT 白测试卡；opaque 多层优先级/回退已验证，alpha、逐轨 opacity/transform 仍未建模。`MltProjectEngine` 未接入新 TimelineWindow 的播放按钮（本阶段没有播放 transport）；旧 `MltMediaEngine`/`MltCompositionSession`/PIP UI 没变。
+
+### 3.4 Phase 1.3.1 React 时间轴 UI 与 Qt WebChannel 宿主
+
+详细契约见 [phase13-timeline-ui.md](phase13-timeline-ui.md)。新的桌面入口 `timeline_app.py` → `TimelineWindow(QMainWindow)`：`QWebEngineView` 从本机随机端口 localhost 静态服务加载 `frontend/dist`，`QWebChannel.registerObject("mediastudio", TimelineHost)` 并在 load 前 `setWebChannel`。Host 持有 canonical Project 副本/`revision`/playhead（不写回 JSON），`getSnapshot()` 返回 `{schema:"mediastudio.timeline-ui",schema_version:1,mode:"read-only-preview",revision,project:project.to_dict(),sequence_id,playhead_frame}` 字符串；`getPreview()` 返回由 `MltProjectCompiler(...).compile(...).render(frame)` 转成 PNG data URL 的实时编译帧；`set_playhead_frame(int)` 仅做只读导航并发 `snapshotChanged`/`previewChanged`。无编辑 slots。
+
+React 19+TS 从 wrapper 解析 canonical Project，`model.ts` 呈现适配把 video tracks 逆序显示（顶层在上）后接 audio，保留 `sourceIndex/layerIndex`；`timelineMath.ts` 用整数 frame 推导 pixel、tick、timecode、row/clip 矩形。Canvas 2D 高 DPI 画 ruler/track header/Clip/playhead。视口 zoom/scroll 只在 React state 中，不修改 snapshot；真实 QWebEngine 20/20 checks 与 native 截图见 [phase13_report.json](evidence/phase13_report.json)。前端依赖/构建/测试在 `frontend/`；旧 Phase 0 窗口、MLT 锁、Phase 1.2 编译器/引擎测试不变（全量 73 passed）。
 
 ## 4. MLT 图与画中画
 
@@ -178,5 +184,6 @@ worker 的 `PlaybackState` 只有 `STOPPED / PAUSED / PLAYING`（导出是 `MltM
 - 版本锁已在本阶段解决：所有 MLT 组件 semver 7.42.0、可追溯到 MSYS2 包/官方源码，且哈希门禁失败闭合。后续生产化若升级 MLT，必须同步更新源码哈希、绑定、运行时包版本与 manifest，再重跑全部验收；不要回到“DLL 一换就算升级”。
 - **Phase 1.1 已交付**：规范 `Project/MediaAsset/Sequence/Track/Clip/Transition` + `FrameRate` + 严格 JSON 编码/版本检查/校验，完整契约见 [project-model.md](project-model.md)。
 - **Phase 1.2 已交付**：`MltProjectCompiler` 将规范 Project/Sequence 编译为多视频层 + 音频混音 MLT graph；`MltProjectSession` 与异步 `MltProjectEngine` 完成预览、Seek、H.264/AAC 导出。37/37 真实媒体验收与 [phase12 report](evidence/phase12_report.json) 已入库；legacy Phase 0 engine/UI/测试保留不动。
-- 下一段才是 React + TypeScript + Canvas 时间轴编辑器/规范引擎 UI 接线：UI 必须通过命令层修改 canonical Project，不能直接改 MLT 对象或把 MLT XML 当项目。当前 `MltProjectEngine` 尚无规范 UI；旧 PySide6 窗口仍是 legacy PIP 工作台。
+- **Phase 1.3.1 已交付**：React 19 + TS + Canvas 2D 只读时间轴窗口 + Qt WebEngine/WebChannel 宿主 + 真实规范 MLT preview + Fit/zoom/scroll，20/20 真实交互验收、Vitest 10 passed、Python 新增8项、全量73 passed。旧 PIP 窗口仍是 legacy；`MltProjectEngine` 的实时播放 transport 尚未接入。
+- 下一段是 **Phase 1.3.2** 编辑交互：选择、拖动、左右裁切、移动播放头（鼠标/transport）、撤销/重做；先做纯命令/reducer 测试，仍不可直接改 MLT 对象。随后 **1.3.3** 把编辑命令经 WebChannel 发给 Python 校验/应用、更新 canonical Project/revision 并重编译预览；UI 永远不把 MLT XML 当项目。
 - 仍未实现：实时声卡监听、音量/削波控制、逐轨 opacity/transform/alpha、canonical Transition 渲染、GPU、打包、混合帧率/VFR/变速与上游 CI。当前规范预览只拉视频帧；音频解码/混音已验证到导出。

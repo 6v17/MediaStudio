@@ -1,0 +1,199 @@
+{
+  "schema": "mediastudio.phase13.evidence.v1",
+  "generated_at": "2026-12-21T18:51:53+08:00",
+  "phase": "1.3.1 — React + TypeScript + Canvas read-only timeline skeleton over Qt WebChannel",
+  "initial_ui": {
+    "ready": "true",
+    "connection": "connected",
+    "revision": "1",
+    "projectId": "project_phase12_demo",
+    "sequenceId": "seq_phase12_demo",
+    "appPlayhead": "75",
+    "appTotalFrames": "240",
+    "appTracks": "5",
+    "appVideoTracks": "3",
+    "appAudioTracks": "2",
+    "appClipCount": "5",
+    "stageReady": "true",
+    "playhead": "75",
+    "totalFrames": "240",
+    "tracks": "5",
+    "videoTracks": "3",
+    "audioTracks": "2",
+    "clips": "5",
+    "pxPerFrame": 4.7417,
+    "scrollFrame": 0,
+    "scrollY": 0,
+    "viewportWidth": 1394,
+    "viewportHeight": 377,
+    "readout": "00:00:02:15",
+    "frameChip": "frame 75",
+    "fitActive": true,
+    "zoomValue": "4.74 px/f",
+    "scrollDisabled": true,
+    "connectionTitle": "Python connected",
+    "connectionSubtitle": "Qt WebChannel · live read-only snapshot",
+    "previewLength": 2394,
+    "previewAlt": "Canonical MLT preview at sequence frame 75",
+    "previewComplete": true,
+    "previewNatural": [
+      640,
+      360
+    ],
+    "dpr": 1.25,
+    "canvas": [
+      1743,
+      471,
+      1394,
+      377
+    ]
+  },
+  "canvas_pixels": {
+    "v3": [
+      86,
+      54,
+      174,
+      255
+    ],
+    "v2": [
+      19,
+      102,
+      114,
+      255
+    ],
+    "v1": [
+      26,
+      89,
+      167,
+      255
+    ],
+    "lane": [
+      16,
+      29,
+      46,
+      255
+    ]
+  },
+  "live_playhead_update": {
+    "from_frame": 75,
+    "to_frame": 120,
+    "revision": "2",
+    "readout": "00:00:04:00",
+    "preview_length_before": 2394,
+    "preview_length_after": 2426
+  },
+  "zoom_scroll": {
+    "initial_px_per_frame": 4.7417,
+    "three_zoom_in_px_per_frame": 11.6663,
+    "zoom_factor": 2.4603623173123563,
+    "expected_factor": 2.4603750000000004,
+    "end_scroll_frame": 142.454,
+    "max_scroll_frame": 142.4540771281383,
+    "ctrl_wheel_px_per_frame": 14.6111,
+    "fit_restored_px_per_frame": 4.7417
+  },
+  "artifacts": {
+    "screenshot": "docs/evidence/phase13_timeline.png",
+    "screenshot_sha256": "6655448b70a2429c22cd105e196e9fbc5e3c23826bbcabbaab4c7d1007db0196",
+    "zoomed_screenshot": "docs/evidence/phase13_timeline_zoomed.png",
+    "zoomed_sha256": "1677651957abd64cc26f99a06fa757bd49beaf5fd45b462127281ffd3c05f5c7",
+    "screenshot_physical_size": {
+      "width": 1800,
+      "height": 1055
+    }
+  },
+  "versions": {
+    "mediastudio": "0.4.0a0",
+    "PySide6-Essentials": "6.12.1",
+    "PySide6-Addons": "6.12.1",
+    "PySide6-WebEngine": "6.12.1.140",
+    "node": "v24.21.0"
+  },
+  "frontend": {
+    "source": "frontend/src (React 19.3.1 + TypeScript + Canvas 2D + Vite 8.4.5)",
+    "tests": "vitest: 10 passed",
+    "qwebchannel_client": "vendored from qtwebchannel v6.8.0 examples, original license header preserved"
+  },
+  "checks": [
+    {
+      "name": "Qt WebChannel connects Python host to React",
+      "ok": true
+    },
+    {
+      "name": "snapshot shows 5 canonical tracks/5 clips/240 frames",
+      "ok": true
+    },
+    {
+      "name": "project/sequence ids and 75 playhead are live",
+      "ok": true
+    },
+    {
+      "name": "integer-frame readout matches 30 fps timecode",
+      "ok": true
+    },
+    {
+      "name": "all five rows fit the viewport at initial fit zoom",
+      "ok": true
+    },
+    {
+      "name": "real canonical MLT preview is rendered in <img>",
+      "ok": true
+    },
+    {
+      "name": "Canvas backing store follows device pixel ratio and viewport",
+      "ok": true
+    },
+    {
+      "name": "Canvas draws V3/V2/V1 layers at their canonical frame spans",
+      "ok": true
+    },
+    {
+      "name": "Canvas paints empty lane behind clips in V3 before frame 60",
+      "ok": true
+    },
+    {
+      "name": "Python playhead update flows live to React + preview",
+      "ok": true
+    },
+    {
+      "name": "host preview changed to real MLT blue frame 120",
+      "ok": true
+    },
+    {
+      "name": "Zoom in button increases px/frame around viewport centre",
+      "ok": true
+    },
+    {
+      "name": "fit vs zoom scale label stays frame-derived",
+      "ok": true
+    },
+    {
+      "name": "End keyboard scroll reaches clamped exclusive sequence end",
+      "ok": true
+    },
+    {
+      "name": "zoomed/scrolled native window screenshot saved",
+      "ok": true
+    },
+    {
+      "name": "Home keyboard scroll returns to frame zero",
+      "ok": true
+    },
+    {
+      "name": "Ctrl+wheel over Canvas zooms without editing project",
+      "ok": true
+    },
+    {
+      "name": "FIT restores fit scale and horizontal origin",
+      "ok": true
+    },
+    {
+      "name": "actual Qt WebEngine window screenshot saved",
+      "ok": true
+    },
+    {
+      "name": "final UI unchanged canonical project and read-only mode",
+      "ok": true
+    }
+  ]
+}

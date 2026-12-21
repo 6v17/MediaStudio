@@ -11,6 +11,9 @@ pytest-of-*/
 *.spec
 .idea/
 .vscode/
+node_modules/
+frontend/.vite/
+*.tsbuildinfo
 
 # Phase 0 local runtime, downloads and native build products
 .cache/
@@ -27,3 +30,4 @@ exports/*
 htmlcov/
 dist/
 build/
+!frontend/dist/

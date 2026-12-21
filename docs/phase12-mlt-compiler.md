@@ -4,7 +4,7 @@
 
 - 编译器与会话：[`src/mediastudio/engines/mlt/compiler.py`](../src/mediastudio/engines/mlt/compiler.py)（`MltProjectCompiler`, `MltProjectSession`, `CompiledProjectInfo`, `CompiledTrack`, `ProjectCompileError`）
 - 新异步引擎：[`src/mediastudio/engines/mlt/project_engine.py`](../src/mediastudio/engines/mlt/project_engine.py)（`MltProjectEngine`，worker 线程 `MediaStudio-MLT-Project`）
-- 本阶段依然**没有** React / TypeScript / Canvas 时间轴 UI、没有实时音频监听设备、没有转场/画中画变换编辑器、没有重写 legacy Phase 0 窗口。
+- Phase 1.2 本阶段**没有** React / TypeScript / Canvas 时间轴 UI、没有实时音频监听设备、没有转场/画中画变换编辑器、没有重写 legacy Phase 0 窗口。（后续 [Phase 1.3.1](phase13-timeline-ui.md) 已新增只读 React 时间轴并通过 `TimelineHost` 调用本 compiler 输出真实预览；编辑/写回与异步 transport 仍未接入。）
 
 证据：[phase12_report.json](evidence/phase12_report.json)（37/37 checks）· [phase12_contact_sheet.png](evidence/phase12_contact_sheet.png) · [Phase 1.2 样例导出](../exports/mediastudio_phase12_multitrack_demo.mp4)
 
@@ -121,7 +121,7 @@ A1 从序列 `[0,240)` 播放 440 Hz；A2 从 `[30,150)` 播放 660 Hz。重叠�
 
 ## 6. 明确未实现 / 后续
 
-- **没有** React/TS/Canvas 时间轴 UI、Python↔浏览器模型同步、撤销/重做、拖拽/裁切命令层；下一步才做编辑器。
+- Phase 1.2 当时**没有** React/TS/Canvas 时间轴 UI、Python↔浏览器模型同步、撤销/重做、拖拽/裁切命令层；其中只读时间轴/WebChannel 快照现已由 [Phase 1.3.1](phase13-timeline-ui.md) 接上，编辑命令层仍未做。
 - 没有 real-time audio monitoring、音轨增益/静音/pan、音频淡化、音频波形采样级切分；当前只有整帧级轨道开关与 MLT 加法混音。
 - 没有把 canonical `Transition` 编译成效果、交叉淡化或缩短时长；它们仍只是被验证的预留描述，`info.ignored_transition_ids` 明示未参与渲染。
 - 没有逐轨 opacity/transform/PIP、alpha 混合、混合帧率/VFR/变速/时间重映射；模型 v1 的 CFR 同帧率约束与 Phase 1.1 一致。
