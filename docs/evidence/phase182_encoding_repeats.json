@@ -1,0 +1,558 @@
+{
+  "schema": "mediastudio.phase182.encoding-repeats.v1",
+  "status": "complete",
+  "description": "Two independent full 300s repetitions per new Step5 mode, sequential real window; run1 files preserved with _run1 suffix, run2 files are canonical phase182_step5_*.json. Step4 baselines are separate earlier single runs.",
+  "modes": {
+    "png_fast_data_url": {
+      "runs": [
+        {
+          "fps": 30.002,
+          "wall_s": 300.099,
+          "accepted": 9000,
+          "displayed": 9000,
+          "heartbeat_p95_ms": 20.737,
+          "heartbeat_max_ms": 28.154,
+          "request_to_react_display_ms": {
+            "count": 9000,
+            "min": 26.866,
+            "mean": 33.19,
+            "p50": 32.827,
+            "p95": 39.166,
+            "p99": 53.342,
+            "max": 77.99
+          },
+          "worker_render_ms": {
+            "count": 9000,
+            "min": 11.563,
+            "mean": 14.022,
+            "p50": 13.641,
+            "p95": 16.186,
+            "p99": 19.151,
+            "max": 60.133
+          },
+          "worker_png_encode_ms": {
+            "count": 9000,
+            "min": 2.487,
+            "mean": 3.862,
+            "p50": 3.838,
+            "p95": 5.18,
+            "p99": 5.704,
+            "max": 10.27
+          },
+          "worker_base64_ms": {
+            "count": 9000,
+            "min": 0.11,
+            "mean": 0.251,
+            "p50": 0.252,
+            "p95": 0.386,
+            "p99": 0.475,
+            "max": 1.293
+          },
+          "worker_total_ms": {
+            "count": 9000,
+            "min": 14.995,
+            "mean": 18.722,
+            "p50": 18.422,
+            "p95": 21.513,
+            "p99": 24.764,
+            "max": 63.865
+          },
+          "react_decode_ms": {
+            "count": 9000,
+            "min": 0.8,
+            "mean": 1.389,
+            "p50": 1.3,
+            "p95": 1.8,
+            "p99": 2.7,
+            "max": 12.2
+          },
+          "react_http_fetch_ms": null,
+          "react_receive_to_display_callback_ms": {
+            "count": 9000,
+            "min": 7.978,
+            "mean": 11.464,
+            "p50": 11.27,
+            "p95": 13.596,
+            "p99": 18.414,
+            "max": 30.552
+          },
+          "cpu_percent": 130.1,
+          "cpu_seconds": 390.281,
+          "rss_start_mb": 262.13,
+          "rss_peak_mb": 597.85,
+          "react_rejections": {},
+          "react_rejections_count": 0,
+          "accepted_not_displayed": 0,
+          "main_rejections_count": 0,
+          "pixel_rgba_ok": true,
+          "pixel_raw_ok": null,
+          "pixel_data_png_ok": true
+        },
+        {
+          "fps": 30.003,
+          "wall_s": 300.092,
+          "accepted": 9000,
+          "displayed": 9000,
+          "heartbeat_p95_ms": 20.775,
+          "heartbeat_max_ms": 39.475,
+          "request_to_react_display_ms": {
+            "count": 9000,
+            "min": 27.046,
+            "mean": 33.024,
+            "p50": 32.702,
+            "p95": 38.558,
+            "p99": 52.194,
+            "max": 91.765
+          },
+          "worker_render_ms": {
+            "count": 9000,
+            "min": 11.289,
+            "mean": 13.921,
+            "p50": 13.544,
+            "p95": 15.807,
+            "p99": 19.527,
+            "max": 62.645
+          },
+          "worker_png_encode_ms": {
+            "count": 9000,
+            "min": 2.488,
+            "mean": 3.857,
+            "p50": 3.848,
+            "p95": 5.174,
+            "p99": 5.664,
+            "max": 9.229
+          },
+          "worker_base64_ms": {
+            "count": 9000,
+            "min": 0.111,
+            "mean": 0.25,
+            "p50": 0.252,
+            "p95": 0.384,
+            "p99": 0.482,
+            "max": 1.53
+          },
+          "worker_total_ms": {
+            "count": 9000,
+            "min": 14.775,
+            "mean": 18.614,
+            "p50": 18.341,
+            "p95": 21.209,
+            "p99": 24.961,
+            "max": 67.829
+          },
+          "react_decode_ms": {
+            "count": 9000,
+            "min": 0.7,
+            "mean": 1.387,
+            "p50": 1.3,
+            "p95": 1.8,
+            "p99": 2.6,
+            "max": 11.2
+          },
+          "react_http_fetch_ms": null,
+          "react_receive_to_display_callback_ms": {
+            "count": 9000,
+            "min": 8.941,
+            "mean": 11.421,
+            "p50": 11.218,
+            "p95": 13.528,
+            "p99": 18.551,
+            "max": 26.991
+          },
+          "cpu_percent": 120.9,
+          "cpu_seconds": 362.688,
+          "rss_start_mb": 262.73,
+          "rss_peak_mb": 586.91,
+          "react_rejections": {},
+          "react_rejections_count": 0,
+          "accepted_not_displayed": 0,
+          "main_rejections_count": 0,
+          "pixel_rgba_ok": true,
+          "pixel_raw_ok": null,
+          "pixel_data_png_ok": true
+        }
+      ],
+      "baseline_step4_data_url": {
+        "fps": 28.131,
+        "wall_s": 300.108,
+        "accepted": 8439,
+        "displayed": 8439,
+        "heartbeat_p95_ms": 20.729,
+        "heartbeat_max_ms": 33.494,
+        "request_to_react_display_ms": {
+          "count": 8439,
+          "min": 34.501,
+          "mean": 55.007,
+          "p50": 51.143,
+          "p95": 83.423,
+          "p99": 91.072,
+          "max": 112.863
+        },
+        "worker_render_ms": {
+          "count": 8439,
+          "min": 11.447,
+          "mean": 13.762,
+          "p50": 13.393,
+          "p95": 15.89,
+          "p99": 17.94,
+          "max": 64.828
+        },
+        "worker_png_encode_ms": {
+          "count": 8439,
+          "min": 9.675,
+          "mean": 17.046,
+          "p50": 16.493,
+          "p95": 26.362,
+          "p99": 29.148,
+          "max": 38.273
+        },
+        "worker_base64_ms": {
+          "count": 8439,
+          "min": 0.074,
+          "mean": 0.154,
+          "p50": 0.149,
+          "p95": 0.238,
+          "p99": 0.299,
+          "max": 0.834
+        },
+        "worker_total_ms": {
+          "count": 8439,
+          "min": 22.453,
+          "mean": 31.64,
+          "p50": 31.173,
+          "p95": 41.394,
+          "p99": 45.172,
+          "max": 78.19
+        },
+        "react_decode_ms": {
+          "count": 8439,
+          "min": 0.6,
+          "mean": 1.147,
+          "p50": 1.1,
+          "p95": 1.7,
+          "p99": 2.0,
+          "max": 3.9
+        },
+        "react_http_fetch_ms": null,
+        "react_receive_to_display_callback_ms": {
+          "count": 8439,
+          "min": 5.085,
+          "mean": 12.339,
+          "p50": 11.857,
+          "p95": 17.031,
+          "p99": 18.85,
+          "max": 43.99
+        },
+        "cpu_percent": 150.7,
+        "cpu_seconds": 452.344,
+        "rss_start_mb": 262.66,
+        "rss_peak_mb": 548.26,
+        "react_rejections": {},
+        "react_rejections_count": 0,
+        "accepted_not_displayed": 0,
+        "main_rejections_count": 1,
+        "pixel_rgba_ok": true,
+        "pixel_raw_ok": null,
+        "pixel_data_png_ok": true
+      }
+    },
+    "raw_rgba": {
+      "runs": [
+        {
+          "fps": 29.975,
+          "wall_s": 300.003,
+          "accepted": 9000,
+          "displayed": 8992,
+          "heartbeat_p95_ms": 20.701,
+          "heartbeat_max_ms": 22.24,
+          "request_to_react_display_ms": {
+            "count": 8992,
+            "min": 19.68,
+            "mean": 23.767,
+            "p50": 21.451,
+            "p95": 37.104,
+            "p99": 50.589,
+            "max": 80.446
+          },
+          "worker_render_ms": {
+            "count": 8992,
+            "min": 11.543,
+            "mean": 12.981,
+            "p50": 12.689,
+            "p95": 14.28,
+            "p99": 16.391,
+            "max": 55.268
+          },
+          "worker_png_encode_ms": {
+            "count": 8992,
+            "min": 0.0,
+            "mean": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0
+          },
+          "worker_base64_ms": {
+            "count": 8992,
+            "min": 0.0,
+            "mean": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0
+          },
+          "worker_total_ms": {
+            "count": 8992,
+            "min": 12.092,
+            "mean": 13.541,
+            "p50": 13.244,
+            "p95": 14.85,
+            "p99": 16.964,
+            "max": 55.911
+          },
+          "react_decode_ms": {
+            "count": 8992,
+            "min": 0.0,
+            "mean": 0.029,
+            "p50": 0.0,
+            "p95": 0.1,
+            "p99": 0.1,
+            "max": 2.8
+          },
+          "react_http_fetch_ms": {
+            "count": 8992,
+            "min": 5.3,
+            "mean": 6.957,
+            "p50": 6.0,
+            "p95": 15.2,
+            "p99": 20.0,
+            "max": 40.7
+          },
+          "react_receive_to_display_callback_ms": {
+            "count": 8992,
+            "min": 5.983,
+            "mean": 8.833,
+            "p50": 6.742,
+            "p95": 21.668,
+            "p99": 32.605,
+            "max": 52.504
+          },
+          "cpu_percent": 125.7,
+          "cpu_seconds": 377.109,
+          "rss_start_mb": 442.79,
+          "rss_peak_mb": 663.51,
+          "react_rejections": {
+            "duplicate_or_older_frame": 8
+          },
+          "react_rejections_count": 8,
+          "accepted_not_displayed": 8,
+          "main_rejections_count": 0,
+          "pixel_rgba_ok": true,
+          "pixel_raw_ok": true,
+          "pixel_data_png_ok": null
+        },
+        {
+          "fps": 29.992,
+          "wall_s": 300.1,
+          "accepted": 9000,
+          "displayed": 8997,
+          "heartbeat_p95_ms": 20.761,
+          "heartbeat_max_ms": 23.604,
+          "request_to_react_display_ms": {
+            "count": 8997,
+            "min": 19.705,
+            "mean": 24.324,
+            "p50": 21.872,
+            "p95": 39.227,
+            "p99": 49.545,
+            "max": 76.785
+          },
+          "worker_render_ms": {
+            "count": 8997,
+            "min": 11.54,
+            "mean": 13.197,
+            "p50": 12.79,
+            "p95": 14.977,
+            "p99": 18.228,
+            "max": 63.491
+          },
+          "worker_png_encode_ms": {
+            "count": 8997,
+            "min": 0.0,
+            "mean": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0
+          },
+          "worker_base64_ms": {
+            "count": 8997,
+            "min": 0.0,
+            "mean": 0.0,
+            "p50": 0.0,
+            "p95": 0.0,
+            "p99": 0.0,
+            "max": 0.0
+          },
+          "worker_total_ms": {
+            "count": 8997,
+            "min": 12.105,
+            "mean": 13.764,
+            "p50": 13.352,
+            "p95": 15.568,
+            "p99": 18.834,
+            "max": 64.095
+          },
+          "react_decode_ms": {
+            "count": 8997,
+            "min": 0.0,
+            "mean": 0.029,
+            "p50": 0.0,
+            "p95": 0.1,
+            "p99": 0.1,
+            "max": 3.7
+          },
+          "react_http_fetch_ms": {
+            "count": 8997,
+            "min": 5.4,
+            "mean": 6.925,
+            "p50": 6.1,
+            "p95": 15.1,
+            "p99": 18.8,
+            "max": 39.7
+          },
+          "react_receive_to_display_callback_ms": {
+            "count": 8997,
+            "min": 6.046,
+            "mean": 9.117,
+            "p50": 6.916,
+            "p95": 22.826,
+            "p99": 31.22,
+            "max": 44.613
+          },
+          "cpu_percent": 123.0,
+          "cpu_seconds": 369.188,
+          "rss_start_mb": 432.5,
+          "rss_peak_mb": 601.24,
+          "react_rejections": {
+            "duplicate_or_older_frame": 3
+          },
+          "react_rejections_count": 3,
+          "accepted_not_displayed": 3,
+          "main_rejections_count": 0,
+          "pixel_rgba_ok": true,
+          "pixel_raw_ok": true,
+          "pixel_data_png_ok": null
+        }
+      ],
+      "baseline_step4_http_binary_png": {
+        "fps": 29.063,
+        "wall_s": 300.094,
+        "accepted": 8719,
+        "displayed": 8719,
+        "heartbeat_p95_ms": 20.766,
+        "heartbeat_max_ms": 22.349,
+        "request_to_react_display_ms": {
+          "count": 8719,
+          "min": 37.924,
+          "mean": 55.495,
+          "p50": 49.872,
+          "p95": 82.699,
+          "p99": 89.068,
+          "max": 101.568
+        },
+        "worker_render_ms": {
+          "count": 8719,
+          "min": 11.176,
+          "mean": 12.723,
+          "p50": 12.424,
+          "p95": 14.124,
+          "p99": 15.942,
+          "max": 53.785
+        },
+        "worker_png_encode_ms": {
+          "count": 8719,
+          "min": 9.436,
+          "mean": 16.776,
+          "p50": 16.778,
+          "p95": 25.533,
+          "p99": 28.368,
+          "max": 30.51
+        },
+        "worker_base64_ms": {
+          "count": 8719,
+          "min": 0.001,
+          "mean": 0.002,
+          "p50": 0.002,
+          "p95": 0.002,
+          "p99": 0.003,
+          "max": 0.106
+        },
+        "worker_total_ms": {
+          "count": 8719,
+          "min": 21.819,
+          "mean": 30.153,
+          "p50": 30.146,
+          "p95": 39.338,
+          "p99": 42.064,
+          "max": 66.455
+        },
+        "react_decode_ms": {
+          "count": 8719,
+          "min": 2.4,
+          "mean": 3.201,
+          "p50": 3.2,
+          "p95": 3.7,
+          "p99": 4.1,
+          "max": 10.8
+        },
+        "react_http_fetch_ms": {
+          "count": 8719,
+          "min": 3.7,
+          "mean": 4.91,
+          "p50": 4.9,
+          "p95": 5.9,
+          "p99": 6.7,
+          "max": 9.4
+        },
+        "react_receive_to_display_callback_ms": {
+          "count": 8719,
+          "min": 14.273,
+          "mean": 16.553,
+          "p50": 16.336,
+          "p95": 18.928,
+          "p99": 22.048,
+          "max": 31.176
+        },
+        "cpu_percent": 154.4,
+        "cpu_seconds": 463.359,
+        "rss_start_mb": 404.52,
+        "rss_peak_mb": 585.68,
+        "react_rejections": {},
+        "react_rejections_count": 0,
+        "accepted_not_displayed": 0,
+        "main_rejections_count": 1,
+        "pixel_rgba_ok": true,
+        "pixel_raw_ok": null,
+        "pixel_data_png_ok": null
+      }
+    }
+  },
+  "png_size_tradeoff": {
+    "sample_frames": 30,
+    "source": "phase12 640x360 RGBA frames every8 in240",
+    "qt_png_bytes_mean": 25011.4,
+    "fast_zlib_png_bytes_mean": 42312.1,
+    "size_factor_mean": 1.692,
+    "qt_bytes_min_max": [
+      1777,
+      75191
+    ],
+    "fast_bytes_min_max": [
+      5380,
+      127435
+    ],
+    "all_fast_decoded_rgba_equal_worker": true,
+    "note": "size tradeoff measured on30 sample frames; full-run throughput/latency in modes above."
+  }
+}

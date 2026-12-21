@@ -10,9 +10,11 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import struct
 import threading
 import time
 from typing import Any
+import zlib
 
 from PySide6.QtCore import QBuffer, QIODevice, QObject, QThread, Signal, Slot
 from PySide6.QtGui import QImage
@@ -22,13 +24,25 @@ from ..engines.mlt.compiler import MltProjectCompiler
 from ..engines.mlt.runtime import initialize_mlt, RuntimeLayout
 
 
+def encode_png_fast_rgba(rgba: bytes, width: int, height: int, level: int = 1) -> bytes:
+    """Minimal RGBA8 PNG: filter-none rows + zlib compression (standard library only)."""
+    if len(rgba) != width * height * 4:
+        raise ValueError("RGBA byte length does not match width*height*4")
+    stride = width * 4
+    scanlines = b"".join(b"\x00" + rgba[y * stride:(y + 1) * stride] for y in range(height))
+    compressed = zlib.compress(scanlines, level)
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)) + chunk(b"IDAT", compressed) + chunk(b"IEND", b"")
+
+
 class _Worker(QObject):
     ready = Signal(str)
     rendered = Signal(str)
     renderedObject = Signal(object)
     failed = Signal(str)
 
-    def __init__(self, snapshot_json: str, base_dir: str, sequence_id: str, preview_width: int, layout: RuntimeLayout | None, include_data_url: bool = False, binary_transport: bool = False) -> None:
+    def __init__(self, snapshot_json: str, base_dir: str, sequence_id: str, preview_width: int, layout: RuntimeLayout | None, include_data_url: bool = False, binary_transport: bool = False, raw_rgba_transport: bool = False, png_encoder: str = "qt") -> None:
         super().__init__()
         self._snapshot_json = snapshot_json
         self._base_dir = base_dir
@@ -37,6 +51,8 @@ class _Worker(QObject):
         self._layout = layout
         self._include_data_url = include_data_url
         self._binary_transport = binary_transport
+        self._raw_rgba_transport = raw_rgba_transport
+        self._png_encoder = png_encoder
         self._session = None
         self._owner_thread_id: int | None = None
         self._closed = False
@@ -88,14 +104,29 @@ class _Worker(QObject):
             t1 = time.perf_counter_ns()
             rgba_hash = hashlib.sha256(packet.rgba).hexdigest()
             t_after_hash = time.perf_counter_ns()
-            image = QImage(packet.rgba, packet.width, packet.height, packet.width * 4, QImage.Format_RGBA8888).copy()
+            if self._raw_rgba_transport:
+                payload = {
+                    "frame": packet.position, "width": packet.width, "height": packet.height,
+                    "rgba_sha256": rgba_hash, "raw_bytes": len(packet.rgba),
+                    "render_ms": (t1 - t0) / 1e6, "hash_ms": (t_after_hash - t1) / 1e6,
+                    "png_encode_ms": 0.0, "base64_ms": 0.0, "encode_ms": 0.0,
+                    "total_worker_ms": (t_after_hash - t0) / 1e6,
+                    "worker_thread_id": threading.get_native_id(), "worker_thread_name": threading.current_thread().name,
+                    "_rgba_bytes_data": packet.rgba,
+                }
+                self.renderedObject.emit(payload)
+                return
             t_png_start = time.perf_counter_ns()
-            buffer = QBuffer()
-            buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-            if not image.save(buffer, "PNG"):
-                raise RuntimeError("QImage PNG encoding failed")
-            png = bytes(buffer.data())
-            buffer.close()
+            if self._png_encoder == "fast_zlib":
+                png = encode_png_fast_rgba(packet.rgba, packet.width, packet.height, 1)
+            else:
+                image = QImage(packet.rgba, packet.width, packet.height, packet.width * 4, QImage.Format_RGBA8888).copy()
+                buffer = QBuffer()
+                buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+                if not image.save(buffer, "PNG"):
+                    raise RuntimeError("QImage PNG encoding failed")
+                png = bytes(buffer.data())
+                buffer.close()
             t_png_end = time.perf_counter_ns()
             encoded = "" if self._binary_transport else base64.b64encode(png).decode("ascii")
             t2 = time.perf_counter_ns()
@@ -165,13 +196,13 @@ class PreviewWorkerSpike(QObject):
     _renderRequested = Signal(int)
     _shutdownRequested = Signal()
 
-    def __init__(self, project: Project, *, base_dir: str, sequence_id: str, preview_width: int = 640, layout: RuntimeLayout | None = None, include_data_url: bool = False, binary_transport: bool = False, parent: QObject | None = None) -> None:
+    def __init__(self, project: Project, *, base_dir: str, sequence_id: str, preview_width: int = 640, layout: RuntimeLayout | None = None, include_data_url: bool = False, binary_transport: bool = False, raw_rgba_transport: bool = False, png_encoder: str = "qt", parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.main_thread_id: int = threading.get_native_id()
         self.snapshot_json = json.dumps(project.to_dict())  # plain data only; no MLT objects cross threads
         self._thread = QThread()
         self._thread.setObjectName("MediaStudio-PreviewWorkerSpike")
-        self._worker = _Worker(self.snapshot_json, base_dir, sequence_id, preview_width, layout, include_data_url, binary_transport)
+        self._worker = _Worker(self.snapshot_json, base_dir, sequence_id, preview_width, layout, include_data_url, binary_transport, raw_rgba_transport, png_encoder)
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.initialize)
         self._renderRequested.connect(self._worker.render)

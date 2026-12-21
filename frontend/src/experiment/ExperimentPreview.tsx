@@ -4,10 +4,11 @@ interface Ticket {
   job_id: number; generation: number; sequence_id: string; revision: number; epoch: number; frame: number; requested_at: number;
 }
 interface Context { generation: number; sequence_id: string; revision: number; epoch: number; mode: string }
-interface FrameMessage { ticket: Ticket; data_url?: string; binary_url?: string; width: number; height: number; verify_pixels?: boolean }
+interface FrameMessage { ticket: Ticket; data_url?: string; binary_url?: string; raw_url?: string; width: number; height: number; verify_pixels?: boolean }
 interface DisplayedDataUrl { ticket: Ticket; data_url: string; width: number; height: number }
 interface DisplayedBitmap { ticket: Ticket; bitmap: ImageBitmap; width: number; height: number }
-type Displayed = DisplayedDataUrl | DisplayedBitmap;
+interface DisplayedRaw { ticket: Ticket; image_data: ImageData; width: number; height: number; verify: boolean }
+type Displayed = DisplayedDataUrl | DisplayedBitmap | DisplayedRaw;
 
 function validationReason(ticket: Ticket, context: Context, last: { epoch: number; frame: number } | null): string | null {
   if (ticket.generation !== context.generation) return "wrong_generation";
@@ -55,6 +56,19 @@ export function ExperimentPreview() {
       const canvas = canvasRef.current; const ctx = canvas.getContext("2d");
       if (ctx) { canvas.width = displayed.width; canvas.height = displayed.height; ctx.drawImage(displayed.bitmap, 0, 0, displayed.width, displayed.height); }
     }
+    if (displayed && "image_data" in displayed && canvasRef.current) {
+      const canvas = canvasRef.current; const ctx = canvas.getContext("2d", { willReadFrequently: displayed.verify });
+      if (ctx) {
+        canvas.width = displayed.width; canvas.height = displayed.height;
+        ctx.putImageData(displayed.image_data, 0, 0);
+        if (displayed.verify) {
+          const pixels = ctx.getImageData(0, 0, displayed.width, displayed.height).data;
+          void digestHex(pixels.buffer as ArrayBuffer).then((rgba_sha256) => {
+            hostRef.current?.reportReactPixelHash(JSON.stringify({ ticket: displayed.ticket, rgba_sha256 }));
+          }).catch(() => undefined);
+        }
+      }
+    }
   }, [displayed]);
 
   useEffect(() => {
@@ -77,7 +91,7 @@ export function ExperimentPreview() {
         contextRef.current = next;
         setContext(next);
       };
-      const accept = (ticket: Ticket, next: Displayed, transportName: string, jsReceived: number, jsDecoded: number, displayReporting: Record<string, unknown>, pixelSource: CanvasImageSource, fetchedPngSha?: string) => {
+      const accept = (ticket: Ticket, next: Displayed, transportName: string, jsReceived: number, jsDecoded: number, displayReporting: Record<string, unknown>, pixelSource: CanvasImageSource | null, fetchedPngSha?: string) => {
         lastRef.current = { epoch: ticket.epoch, frame: ticket.frame };
         setDisplayed(next);
         setAcceptedCount((count) => count + 1);
@@ -87,7 +101,7 @@ export function ExperimentPreview() {
           if (!active) return;
           host.reportReactDisplayed(JSON.stringify({ ticket, js_received_ms: jsReceived, js_decoded_ms: jsDecoded, js_displayed_ms: jsDisplayed, transport: transportName, ...displayReporting }));
         });
-        reportDecodedPixels(host, ticket, pixelSource, next.width, next.height, fetchedPngSha);
+        if (pixelSource) reportDecodedPixels(host, ticket, pixelSource, next.width, next.height, fetchedPngSha);
       };
       const onFrame = (raw: string) => {
         const jsReceived = performance.now();
@@ -98,6 +112,28 @@ export function ExperimentPreview() {
         if (!current) { reject(ticket, "no_context"); return; }
         const reason = validationReason(ticket, current, lastRef.current);
         if (reason) { reject(ticket, reason); return; }
+        if (message.raw_url) {
+          const fetchStart = performance.now();
+          void fetch(message.raw_url, { cache: "no-store" }).then(async (response) => {
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const buffer = await response.arrayBuffer();
+            const bytesReceived = performance.now();
+            if (message.verify_pixels) {
+              const fetchedHash = await digestHex(buffer);
+              host.reportReactPixelHash(JSON.stringify({ ticket, fetched_raw_sha256: fetchedHash }));
+            }
+            const decodeStart = performance.now();
+            const imageData = new ImageData(new Uint8ClampedArray(buffer), message.width, message.height);
+            const decodedAt = performance.now();
+            if (!active) return;
+            const latest = contextRef.current;
+            const lateReason = latest ? validationReason(ticket, latest, lastRef.current) : "no_context";
+            if (lateReason) { reject(ticket, lateReason); return; }
+            accept(ticket, { ticket, image_data: imageData, width: message.width, height: message.height, verify: Boolean(message.verify_pixels) }, "raw_rgba", jsReceived, decodedAt,
+              { js_fetch_start_ms: fetchStart, js_bytes_received_ms: bytesReceived, js_decode_start_ms: decodeStart }, null);
+          }).catch(() => { if (active) reject(ticket, "raw_fetch_or_decode_failed"); });
+          return;
+        }
         if (message.binary_url) {
           const fetchStart = performance.now();
           void fetch(message.binary_url, { cache: "no-store" }).then(async (response) => {
@@ -166,9 +202,9 @@ export function ExperimentPreview() {
             <dt>Transport</dt><dd>{lastTransport || "—"}</dd>
             <dt>Accepted / rejected</dt><dd data-testid="counts">{acceptedCount} / {rejectedCount}</dd>
             <dt>Last rejection</dt><dd>{lastReject || "—"}</dd>
-            <dt>Payload</dt><dd>{displayed ? `${displayed.width}×${displayed.height} PNG · ${lastTransport === "http_binary" ? "local HTTP binary" : "WebChannel data URL"}` : "—"}</dd>
+            <dt>Payload</dt><dd>{displayed ? `${displayed.width}×${displayed.height} ${lastTransport === "raw_rgba" ? "raw RGBA · local HTTP binary · Canvas ImageData" : `${lastTransport === "http_binary" ? "PNG · local HTTP binary" : "PNG · WebChannel data URL"}`}` : "—"}</dd>
           </dl>
-          <p>Experimental page only. Frames arrive through real Qt WebChannel (data URL or binary URL metadata); React validates generation, sequence, revision, epoch and monotonic frame before decode and again before display.</p>
+          <p>Experimental page only. Frames arrive through real Qt WebChannel (data URL or binary/raw URL metadata); React validates generation, sequence, revision, epoch and monotonic frame before decode and again before display.</p>
         </aside>
       </section>
     </main>

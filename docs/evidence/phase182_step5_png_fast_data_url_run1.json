@@ -1,0 +1,414 @@
+{
+  "experiment_mode": "png_fast_data_url",
+  "transport_mode": "data_url",
+  "png_encoder": "fast_zlib",
+  "profile": {
+    "sequence_width": 1920,
+    "sequence_height": 1080,
+    "fps": 30,
+    "preview_width": 640,
+    "preview_payload": {
+      "width": 640,
+      "height": 360
+    },
+    "tracks": 2,
+    "clips_total": 76
+  },
+  "window_ready_seconds_including_first_webengine_render": 1.219,
+  "playback": {
+    "expected_seconds": 299.967,
+    "wall_seconds_request_to_final_react_display": 300.099,
+    "wall_minus_expected_ms": 132.72,
+    "final_frame": 8999,
+    "final_dom": {
+      "uiReady": "true",
+      "connected": "true",
+      "displayedFrame": "8999",
+      "displayedJob": "8999",
+      "displayedEpoch": "3",
+      "acceptedCount": "9000",
+      "rejectedCount": "0",
+      "lastReject": "",
+      "lastTransport": "data_url"
+    },
+    "react_displayed_count": 9000,
+    "main_accepted_count": 9000,
+    "effective_react_displayed_fps": 30.002,
+    "main_accepted_per_second": 29.99,
+    "displayed_interval_ms": {
+      "count": 8999,
+      "min": 14.486,
+      "mean": 33.331,
+      "p50": 33.977,
+      "p95": 37.858,
+      "p99": 43.864,
+      "max": 80.409
+    },
+    "displayed_clock_lag_frames": {
+      "count": 9000,
+      "min": 0.0,
+      "mean": 0.39,
+      "p50": 0.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "max": 2.0
+    }
+  },
+  "gui_heartbeat_20ms_qtimer": {
+    "ticks": 15004,
+    "interval_ms": {
+      "count": 15003,
+      "min": 12.003,
+      "mean": 20.0,
+      "p50": 19.997,
+      "p95": 20.737,
+      "p99": 21.043,
+      "max": 28.154
+    }
+  },
+  "latency": {
+    "request_to_dispatch_ms": {
+      "count": 9000,
+      "min": 0.05,
+      "mean": 0.26,
+      "p50": 0.092,
+      "p95": 0.139,
+      "p99": 1.728,
+      "max": 35.547
+    },
+    "dispatch_to_main_accept_ms": {
+      "count": 9000,
+      "min": 15.687,
+      "mean": 19.868,
+      "p50": 19.612,
+      "p95": 22.951,
+      "p99": 26.502,
+      "max": 64.859
+    },
+    "worker_render_ms": {
+      "count": 9000,
+      "min": 11.563,
+      "mean": 14.022,
+      "p50": 13.641,
+      "p95": 16.186,
+      "p99": 19.151,
+      "max": 60.133
+    },
+    "worker_hash_ms": {
+      "count": 9000,
+      "min": 0.514,
+      "mean": 0.584,
+      "p50": 0.559,
+      "p95": 0.719,
+      "p99": 0.858,
+      "max": 3.35
+    },
+    "worker_png_encode_ms": {
+      "count": 9000,
+      "min": 2.487,
+      "mean": 3.862,
+      "p50": 3.838,
+      "p95": 5.18,
+      "p99": 5.704,
+      "max": 10.27
+    },
+    "worker_base64_ms": {
+      "count": 9000,
+      "min": 0.11,
+      "mean": 0.251,
+      "p50": 0.252,
+      "p95": 0.386,
+      "p99": 0.475,
+      "max": 1.293
+    },
+    "worker_total_render_to_encoded_ms": {
+      "count": 9000,
+      "min": 14.995,
+      "mean": 18.722,
+      "p50": 18.422,
+      "p95": 21.513,
+      "p99": 24.764,
+      "max": 63.865
+    },
+    "worker_encode_ms_legacy_includes_hash_png_base64": {
+      "count": 9000,
+      "min": 3.15,
+      "mean": 4.7,
+      "p50": 4.677,
+      "p95": 6.165,
+      "p99": 6.78,
+      "max": 11.813
+    },
+    "main_accept_to_emit_started_ms": {
+      "count": 9000,
+      "min": 0.007,
+      "mean": 0.011,
+      "p50": 0.01,
+      "p95": 0.017,
+      "p99": 0.026,
+      "max": 0.384
+    },
+    "main_emit_call_ms": {
+      "count": 9000,
+      "min": 0.247,
+      "mean": 0.508,
+      "p50": 0.499,
+      "p95": 0.755,
+      "p99": 0.898,
+      "max": 22.789
+    },
+    "main_accept_to_emit_returned_inclusive_ms": {
+      "count": 9000,
+      "min": 0.256,
+      "mean": 0.519,
+      "p50": 0.511,
+      "p95": 0.769,
+      "p99": 0.918,
+      "max": 22.802
+    },
+    "webchannel_emit_returned_to_react_receive_callback_ms": {
+      "count": 9000,
+      "min": 0.667,
+      "mean": 1.079,
+      "p50": 1.031,
+      "p95": 1.582,
+      "p99": 2.256,
+      "max": 5.958
+    },
+    "react_receive_to_decode_start_ms": {
+      "count": 9000,
+      "min": 0.0,
+      "mean": 0.149,
+      "p50": 0.1,
+      "p95": 0.3,
+      "p99": 0.4,
+      "max": 3.0
+    },
+    "react_image_decode_or_fetch_plus_decode_ms": {
+      "count": 9000,
+      "min": 0.8,
+      "mean": 1.389,
+      "p50": 1.3,
+      "p95": 1.8,
+      "p99": 2.7,
+      "max": 12.2
+    },
+    "react_decode_to_state_commit_ms": {
+      "count": 9000,
+      "min": 0.0,
+      "mean": 0.025,
+      "p50": 0.0,
+      "p95": 0.1,
+      "p99": 0.1,
+      "max": 0.3
+    },
+    "react_receive_to_display_callback_ms": {
+      "count": 9000,
+      "min": 7.978,
+      "mean": 11.464,
+      "p50": 11.27,
+      "p95": 13.596,
+      "p99": 18.414,
+      "max": 30.552
+    },
+    "request_to_react_display_callback_ms": {
+      "count": 9000,
+      "min": 26.866,
+      "mean": 33.19,
+      "p50": 32.827,
+      "p95": 39.166,
+      "p99": 53.342,
+      "max": 77.99
+    },
+    "request_to_main_accept_ms": {
+      "count": 9000,
+      "min": 15.802,
+      "mean": 20.127,
+      "p50": 19.74,
+      "p95": 23.374,
+      "p99": 35.541,
+      "max": 64.963
+    },
+    "display_lag_clock_frames": {
+      "count": 9000,
+      "min": 0.0,
+      "mean": 0.39,
+      "p50": 0.0,
+      "p95": 1.0,
+      "p99": 1.0,
+      "max": 2.0
+    },
+    "react_data_url_image_load_decode_ms": {
+      "count": 9000,
+      "min": 0.8,
+      "mean": 1.389,
+      "p50": 1.3,
+      "p95": 1.8,
+      "p99": 2.7,
+      "max": 12.2
+    }
+  },
+  "pixel_integrity": {
+    "checked": 4,
+    "all_rgba_match": true,
+    "all_binary_png_match": null,
+    "all_raw_rgba_match": null,
+    "all_data_url_python_png_match": true,
+    "samples": [
+      {
+        "frame": 2250,
+        "transport": "data_url",
+        "rgba_match": true,
+        "client_rgba_sha256": "45786bc878825878317f9c410638dd393bab44b67623d94266ca9ce44bc60c2e",
+        "worker_rgba_sha256": "45786bc878825878317f9c410638dd393bab44b67623d94266ca9ce44bc60c2e",
+        "data_url_python_decoded_png_match": true
+      },
+      {
+        "frame": 4500,
+        "transport": "data_url",
+        "rgba_match": true,
+        "client_rgba_sha256": "792c2cf3761beda2d179001ce8a1ffc971f968a5f412a977e9a3c7c82d6c9af0",
+        "worker_rgba_sha256": "792c2cf3761beda2d179001ce8a1ffc971f968a5f412a977e9a3c7c82d6c9af0",
+        "data_url_python_decoded_png_match": true
+      },
+      {
+        "frame": 6750,
+        "transport": "data_url",
+        "rgba_match": true,
+        "client_rgba_sha256": "a8e3c7c3797f4c95b6de84b09784eb897038da75c2c07e4dbf6e61cbad5fe85d",
+        "worker_rgba_sha256": "a8e3c7c3797f4c95b6de84b09784eb897038da75c2c07e4dbf6e61cbad5fe85d",
+        "data_url_python_decoded_png_match": true
+      },
+      {
+        "frame": 8999,
+        "transport": "data_url",
+        "rgba_match": true,
+        "client_rgba_sha256": "adbe1ae12a5e9efbe03f1421bb82126e439587d5ec4b0e57cd2746ebb4a0b537",
+        "worker_rgba_sha256": "adbe1ae12a5e9efbe03f1421bb82126e439587d5ec4b0e57cd2746ebb4a0b537",
+        "data_url_python_decoded_png_match": true
+      }
+    ]
+  },
+  "scheduler": {
+    "counters": {
+      "requests_enqueued": 9000,
+      "requests_dispatched": 9000,
+      "results_accepted": 9000,
+      "pause_settled": 1
+    },
+    "max_in_flight_observed": 1,
+    "max_pending_latest_observed": 1,
+    "main_rejections": {},
+    "main_rejections_count": 0,
+    "react_rejections": {},
+    "react_rejections_count": 0,
+    "react_duplicate_receives": 0,
+    "accepted_but_not_react_displayed": 0
+  },
+  "resources": {
+    "process_cpu_seconds_delta": 390.281,
+    "process_cpu_utilization_percent": 130.1,
+    "rss_start": {
+      "working_set_mb": 262.13,
+      "peak_working_set_mb": 262.92
+    },
+    "rss_peak_working_set_mb": 597.85,
+    "rss_samples_max_working_set_mb": 596.93,
+    "rss_samples": [
+      {
+        "t": 0.24757489992771298,
+        "cpu_s": 0.3125,
+        "working_set_mb": 345.2,
+        "peak_working_set_mb": 348.11,
+        "frame": 7
+      },
+      {
+        "t": 37.749439999926835,
+        "cpu_s": 49.015625,
+        "working_set_mb": 528.01,
+        "peak_working_set_mb": 531.6,
+        "frame": 1132
+      },
+      {
+        "t": 75.24818599992432,
+        "cpu_s": 97.96875,
+        "working_set_mb": 505.87,
+        "peak_working_set_mb": 541.41,
+        "frame": 2257
+      },
+      {
+        "t": 112.7497321999399,
+        "cpu_s": 147.0625,
+        "working_set_mb": 523.88,
+        "peak_working_set_mb": 541.41,
+        "frame": 3382
+      },
+      {
+        "t": 150.24769200000446,
+        "cpu_s": 195.9375,
+        "working_set_mb": 542.79,
+        "peak_working_set_mb": 546.42,
+        "frame": 4507
+      },
+      {
+        "t": 187.74937189999036,
+        "cpu_s": 244.953125,
+        "working_set_mb": 526.19,
+        "peak_working_set_mb": 551.49,
+        "frame": 5632
+      },
+      {
+        "t": 225.24768769997172,
+        "cpu_s": 292.875,
+        "working_set_mb": 544.61,
+        "peak_working_set_mb": 551.49,
+        "frame": 6757
+      },
+      {
+        "t": 262.7456346999388,
+        "cpu_s": 341.453125,
+        "working_set_mb": 573.58,
+        "peak_working_set_mb": 577.16,
+        "frame": 7882
+      },
+      {
+        "t": 300.09942039998714,
+        "cpu_s": 390.28125,
+        "working_set_mb": 594.21,
+        "peak_working_set_mb": 597.85,
+        "frame": 8999
+      }
+    ],
+    "scope": "Host Python process only (main Qt thread + worker QThread); excludes QtWebEngine renderer/GPU child process and any ffplay. time.process_time includes all threads in this process."
+  },
+  "lifecycle": {
+    "worker_info": {
+      "owner_thread_id": 35768,
+      "python_thread_name": "Dummy-6",
+      "init_ms": 165.19,
+      "compile_ms": 404.89,
+      "total_frames": 9000,
+      "preview_width": 640,
+      "preview_height": 360,
+      "sequence_id": "sequence_10fc8e3bb99c4dec8a5127cd3819ed8c",
+      "has_audio": true
+    },
+    "main_thread_id": 13952,
+    "screenshot": "docs/evidence/phase182_step5_png_fast_data_url.png",
+    "host_closed": true,
+    "session_closed": true,
+    "same_thread_as_create": true,
+    "worker_thread_finished": true,
+    "worker_thread_running": false,
+    "scheduler_closed": true,
+    "final_main_inflight": false,
+    "final_pending": false,
+    "close_ms": 79.938
+  },
+  "scope": {
+    "schema": "mediastudio.phase182.encoding-mode.v1",
+    "experiment_mode": "png_fast_data_url",
+    "real_window": true,
+    "same_project": true
+  }
+}

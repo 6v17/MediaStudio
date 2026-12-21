@@ -1,10 +1,10 @@
-# MediaStudio — Phase 1.8.2 · Step 4：PNG data URL vs 二进制传输专项性能实验
+# MediaStudio — Phase 1.8.2 · Step 5：fast PNG 编码 vs raw RGBA→Canvas 重复实验
 
-> **主瓶颈是PNG编码/渲染，不是Base64。** 保留QThread+Scheduler，在独立真实窗口分别完整跑300s data URL与local HTTP binary PNG。PNG编码mean≈17ms占worker主要成本，Base64仅≈0.15ms；WebChannel大字符串增量≈0.5ms。data URL显示28.13fps、binary29.06fps，GUI心跳p95均≈20.7ms；binary平均请求→React显示≈55.5ms vs data≈55.0ms（未明显改善），React fetch+decode≈8.1ms vs data解码≈1.15ms且CPU/RSS不更低。两个模式像素RGBA/PNG hash抽检4/4一致、帧序/暂停settle/关闭清理通过。**仍低于30fps、实验未合入正式播放，PNG/base64算法未优化，1.8.3未动。** 详见 [phase182-step4-transport.md](docs/phase182-step4-transport.md) · [汇总数据](docs/evidence/phase182_transport_ab.json) · [binary实验截图](docs/evidence/phase182_step4_http_binary.png)。
+> **确认PNG编码是主要可优化成本。** 保留实验QThread+Scheduler/真实窗口，两个单变量模式各重复两轮300s：fast zlib PNG仍走data URL，编码**17.05→3.86ms**，两轮均显示9000/9000、约**30.00fps**，请求→React显示p95约**83.4→38.9ms**；raw RGBA直写Canvas两轮显示8992/8997、约**29.98fps**，平均延迟约**24.0ms**，但有8/3个旧帧因HTTP异步晚到被React门丢弃（未倒灌）。GUI心跳两方案p95仍≈20.7ms；fast PNG文件约大69%、RSS峰值上升，raw原始帧921,600B且峰值内存更高。**仅实验证据，未合入正式播放，未动音频1.8.3。** 详见 [phase182-step5-encoding.md](docs/phase182-step5-encoding.md) · [两轮证据](docs/evidence/phase182_encoding_repeats.json) · [raw实验截图](docs/evidence/phase182_step5_raw_rgba.png)。
 
-![Phase 1.8.2 Step 4 binary transport experiment: loopback HTTP PNG bytes decoded into React canvas](docs/evidence/phase182_step4_http_binary.png)
+![Phase 1.8.2 Step 5 raw RGBA experiment: loopback HTTP RGBA bytes written directly into Canvas ImageData](docs/evidence/phase182_step5_raw_rgba.png)
 
-Phase 1.8.2 Step 4 传输/成本实验：[docs/phase182-step4-transport.md](docs/phase182-step4-transport.md) · [汇总数据](docs/evidence/phase182_transport_ab.json) · [data URL 分项](docs/evidence/phase182_step4_data_url.json) · [binary 分项](docs/evidence/phase182_step4_http_binary.json) · Step3真窗口A/B：[docs/phase182-window-ab.md](docs/phase182-window-ab.md)
+Phase 1.8.2 Step 5 编码/交付实验：[docs/phase182-step5-encoding.md](docs/phase182-step5-encoding.md) · [两轮汇总](docs/evidence/phase182_encoding_repeats.json) · [fast PNG分项](docs/evidence/phase182_step5_png_fast_data_url.json) · [raw RGBA分项](docs/evidence/phase182_step5_raw_rgba.json) · Step4传输/成本：[docs/phase182-step4-transport.md](docs/phase182-step4-transport.md)
 
 ## 现在就能启动
 
