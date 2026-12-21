@@ -212,6 +212,11 @@ button { color: inherit; }
 .asset-missing-badge { position: absolute; left: 5px; top: 5px; padding: 2px 5px; border-radius: 3px; background: rgba(125, 37, 46, .94); color: #ffd5d8; font-size: 7px; font-weight: 780; letter-spacing: .5px; }
 .asset-use-badge.is-missing { background: rgba(143, 42, 48, .8); color: #ffd2d4; }
 .asset-detail-actions button.relink { border-color: rgba(255, 180, 106, .56); background: rgba(149, 80, 32, .6); color: #ffe8c8; }
+.audio-monitor-badge { position: absolute; z-index: 5; right: 12px; bottom: 42px; height: 25px; display: inline-flex; align-items: center; padding: 0 8px; border-radius: 7px; border: 1px solid rgba(124, 185, 220, .3); background: rgba(9, 24, 38, .84); color: #b9dcf4; font-size: 8px; font-weight: 760; letter-spacing: .55px; white-space: nowrap; backdrop-filter: blur(4px); }
+.audio-monitor-badge.is-playing { color: #b8ffe1; border-color: rgba(111, 228, 180, .55); background: rgba(27, 108, 84, .5); box-shadow: 0 0 14px rgba(65, 206, 156, .15); }
+.audio-monitor-badge.is-preparing { color: #ffe2ae; border-color: rgba(235, 186, 105, .45); background: rgba(103, 73, 32, .47); }
+.audio-monitor-badge.is-unavailable, .audio-monitor-badge.is-error { color: #ffc5ca; border-color: rgba(246, 134, 143, .42); background: rgba(117, 42, 54, .46); }
+.audio-monitor-badge.is-silent { opacity: .6; }
 .save-button.is-dirty { border-color: rgba(255, 165, 110, .58); background: rgba(157, 75, 36, .48); color: #ffe0b4; box-shadow: 0 0 16px rgba(255, 137, 76, .16); }
 .save-button.is-error { border-color: rgba(255, 112, 130, .65); background: rgba(130, 39, 55, .55); color: #ffd3d9; }
 .save-button:disabled { opacity: .55; cursor: default; }

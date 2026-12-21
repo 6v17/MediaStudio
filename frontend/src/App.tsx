@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { addTrackCommand, cancelExport, chooseMediaFiles, connectWebChannel, createSequence, exportMp4Dialog, getAssetThumbnail, hasQtTransport, newProjectDialog, openProjectDialog, relinkMediaAssetDialog, removeMediaAsset, removeTrackCommand, revealMediaAsset, saveProjectAsDialog, selectSequence, sendClipEdit, sendDiscardRecovery, sendPlayback, sendRecoverAutosave, sendRedo, sendSaveProject, sendUndo, type BridgeStatus, type CommandResponse, type ExportStatus, type MediaImportStatus, type PlaybackStateInfo, type ThumbnailResponse } from "./bridge";
+import { addTrackCommand, cancelExport, chooseMediaFiles, connectWebChannel, createSequence, exportMp4Dialog, getAssetThumbnail, hasQtTransport, newProjectDialog, openProjectDialog, relinkMediaAssetDialog, removeMediaAsset, removeTrackCommand, revealMediaAsset, saveProjectAsDialog, selectSequence, sendClipEdit, sendDiscardRecovery, sendPlayback, sendRecoverAutosave, sendRedo, sendSaveProject, sendUndo, type AudioMonitorStatus, type BridgeStatus, type CommandResponse, type ExportStatus, type MediaImportStatus, type PlaybackStateInfo, type ThumbnailResponse } from "./bridge";
 import { AssetLibrary } from "./AssetLibrary";
 import demoRaw from "./fixtures/demoSnapshot.json";
 import {
@@ -49,6 +49,7 @@ export function App() {
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [managedTrackId, setManagedTrackId] = useState<string | null>(null);
   const [exportStatus, setExportStatus] = useState<ExportStatus | null>(null);
+  const [audioMonitor, setAudioMonitor] = useState<AudioMonitorStatus>({ state: "idle" });
   const requestedThumbnails = useRef<Set<string>>(new Set());
 
   useEffect(() => connectWebChannel({
@@ -95,6 +96,9 @@ export function App() {
     },
     onExport(raw) {
       try { setExportStatus(JSON.parse(raw) as ExportStatus); } catch { /* ignore malformed export status */ }
+    },
+    onAudioMonitor(raw) {
+      try { setAudioMonitor(JSON.parse(raw) as AudioMonitorStatus); } catch { /* ignore malformed audio monitor status */ }
     },
   }), []);
 
@@ -351,6 +355,7 @@ export function App() {
       data-interaction={editor.interaction ? "true" : "false"}
       data-playback-state={playback.state}
       data-playback-frame={playback.frame}
+      data-audio-monitor={audioMonitor.state}
     >
       <header className="topbar">
         <div className="brand-lockup">
@@ -374,7 +379,7 @@ export function App() {
             </div>
           </div>
           <div className="phase-badge">
-            <span>PHASE 1.7.8 · AUDIO-ONLY ASSETS</span>
+            <span>PHASE 1.7.9 · LIVE AUDIO MONITOR</span>
             <b>{editor.dirty ? "LOCAL DRAG" : unsaved ? "UNSAVED CHANGES" : "SAVED TO DISK"}</b>
           </div>
           {authoritative && (
@@ -435,6 +440,11 @@ export function App() {
                 </div>
               )}
               <div className="preview-topline"><span>PROGRAM</span><span className="monitor-badge">{emptyPreview ? "EMPTY TIMELINE" : previewStale ? "SAVED SNAPSHOT" : "CANONICAL"}</span></div>
+              {authoritative && audioMonitor.state !== "idle" && (
+                <span className={`audio-monitor-badge is-${audioMonitor.state}`} data-testid="audio-monitor-badge" data-state={audioMonitor.state} title={audioMonitor.message ?? (audioMonitor.state === "playing" ? `Real mixed audio monitor · offset ${audioMonitor.audio_offset_seconds ?? 0}s` : audioMonitor.state === "ready" ? `Mixed audio ready · ${audioMonitor.duration_seconds?.toFixed(2) ?? ""}s` : "")} aria-label="Audio monitor status">
+                  {audioMonitor.state === "preparing" ? "AUDIO BUFFER…" : audioMonitor.state === "playing" ? "AUDIO ON" : audioMonitor.state === "ready" ? "AUDIO READY" : audioMonitor.state === "silent" ? "NO AUDIO" : "AUDIO OFF"}
+                </span>
+              )}
               <div className="preview-bottomline">
                 <span className="preview-frame-tag">FRAME {String(previewFrame).padStart(3, "0")}</span>
                 <span>{formatFrameTimecode(previewFrame, timeline.fpsNum, timeline.fpsDen)}</span>

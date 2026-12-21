@@ -1,10 +1,10 @@
-# MediaStudio — Phase 1.7.8：纯音频素材导入、拖入音频轨、真实混音导出
+# MediaStudio — Phase 1.7.9：预览实时音频监听（真实混音 PCM + ffplay）
 
-> **配乐/旁白可以单独导入并混进成片了。** 后台 ffprobe 接受纯音频 WAV；素材库显示 audio-only 卡片；拖到音频轨按项目帧率生成 Clip，Python 校验不能放视频轨/重叠/fps；MLT 编译为黑底真实音频序列，桌面 Export MP4 写出含非静音 AAC 的真实成片（验收 tone 440Hz，volumedetect −24.2dB）。旧视频资产 JSON 保持 v1 原形状，新音频条目增加 `kind:"audio"`。真实 UI **13/13**、Python **101 passed**、Vitest **24**。实时声卡监听、图片/VFR 与转场仍冻结。
+> **预览不再静音：Play 现在会真的把混音送进系统音频输出。** 后台独立 worker 从当前权威时间线生成真实 MLT stereo PCM WAV（8s demo=384000 samples），Host 启动真实 `ffplay` 进程；视频时钟推进同时进程存活，Pause 停声、seek 从新偏移重启、缓存 resume 不重算。预览覆盖 `AUDIO ON / READY / BUFFER… / OFF`；无音频轨 video-only 显式 `silent`，ffplay 不可用则诚实降级视频继续。真实 UI **10/10**、Python **103 passed**、Vitest **24**。自动化验证真实进程/非静音 PCM/偏移，但未做声学麦克风回采；图片/VFR/转场仍冻结。
 
 ![Phase 1.5 playing: real MLT preview and shared timeline playhead advancing](docs/evidence/phase15_playing.png)
 
-纯音频素材契约：[docs/phase178-audio-only-assets.md](docs/phase178-audio-only-assets.md) · [真实 UI 报告](docs/evidence/phase178_report.json) · [音频素材库截图](docs/evidence/phase178_audio_import.png) · [真实混音导出样片](exports/mediastudio_phase178_audio_only.mp4) · 缺素材恢复：[docs/phase177-media-relink.md](docs/phase177-media-relink.md)
+实时监听契约：[docs/phase179-live-audio-monitor.md](docs/phase179-live-audio-monitor.md) · [真实 UI 报告](docs/evidence/phase179_report.json) · [AUDIO ON 截图](docs/evidence/phase179_audio_monitor.png) · 纯音频素材：[docs/phase178-audio-only-assets.md](docs/phase178-audio-only-assets.md) · 缺素材恢复：[docs/phase177-media-relink.md](docs/phase177-media-relink.md)
 
 ## 现在就能启动
 

@@ -227,6 +227,53 @@ class MltProjectSession:
             except OSError:
                 pass
 
+    def export_audio_wav(self, output_path: str | os.PathLike[str]) -> int:
+        """Render the same compiled audio mix as 16-bit PCM WAV for preview monitoring."""
+        if self.closed:
+            raise RuntimeError("MLT project session is closed")
+        if not self.info.has_audio:
+            raise ProjectCompileError("compiled sequence has no enabled audio tracks")
+        out = Path(output_path).expanduser().resolve()
+        if out.suffix.lower() != ".wav":
+            raise ProjectCompileError("preview monitor export supports .wav only")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        partial = out.with_name(f".{out.stem}.{os.getpid()}.partial.wav")
+        consumer = None
+        try:
+            if partial.exists():
+                partial.unlink()
+            consumer = self._mlt.Consumer(self._profile, "avformat")
+            if not consumer.is_valid():
+                raise ProjectCompileError("MLT avformat consumer is unavailable")
+            for key, value in {
+                "target": str(partial), "format": "wav", "acodec": "pcm_s16le",
+                "ar": str(self.audio_sample_rate), "ac": "2", "vn": "1", "real_time": "-1",
+            }.items():
+                if consumer.set(key, value) != 0:
+                    raise ProjectCompileError(f"MLT consumer rejected property {key}={value!r}")
+            self._tractor.set_speed(1.0)
+            self._tractor.seek(0)
+            if consumer.connect(self._tractor) != 0:
+                raise ProjectCompileError("avformat consumer could not connect to compiled tractor")
+            code = int(consumer.run())
+            if code != 0:
+                raise ProjectCompileError(f"MLT audio monitor export returned {code}")
+            if not partial.is_file() or partial.stat().st_size <= 44:
+                raise ProjectCompileError("audio monitor export produced no PCM samples")
+            os.replace(partial, out)
+            return code
+        except ProjectCompileError:
+            raise
+        except Exception as exc:
+            raise ProjectCompileError(f"canonical MLT monitor audio export failed: {exc}") from exc
+        finally:
+            consumer = None
+            try:
+                if partial.exists():
+                    partial.unlink()
+            except OSError:
+                pass
+
     def close(self) -> None:
         if self.closed:
             return

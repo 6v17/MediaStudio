@@ -16,11 +16,13 @@ import base64
 from copy import deepcopy
 from dataclasses import replace
 from functools import partial
+import hashlib
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
 import queue
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -70,6 +72,7 @@ class TimelineHost(QObject):
     mediaImportChanged = Signal(str)
     thumbnailChanged = Signal(str)
     exportChanged = Signal(str)
+    audioMonitorChanged = Signal(str)
 
     def __init__(
         self,
@@ -137,6 +140,21 @@ class TimelineHost(QObject):
         self._export_poll_timer = QTimer(self)
         self._export_poll_timer.setInterval(100)
         self._export_poll_timer.timeout.connect(self._poll_export)
+        self._monitor_cache_dir = Path(tempfile.gettempdir()) / "mediastudio-monitor-cache"
+        self._monitor_gen_proc: subprocess.Popen[bytes] | None = None
+        self._monitor_gen_status: Path | None = None
+        self._monitor_gen_tempdir: tempfile.TemporaryDirectory[str] | None = None
+        self._monitor_gen_key: str | None = None
+        self._monitor_gen_output: Path | None = None
+        self._monitor_ready_key: str | None = None
+        self._monitor_proc: subprocess.Popen[bytes] | None = None
+        self._monitor_proc_key: str | None = None
+        self._monitor_proc_frame: int | None = None
+        self._monitor_pending_play = False
+        self._monitor_status: dict[str, Any] = {"state": "idle", "backend": "ffplay", "message": None}
+        self._monitor_poll_timer = QTimer(self)
+        self._monitor_poll_timer.setInterval(80)
+        self._monitor_poll_timer.timeout.connect(self._poll_audio_monitor)
         self._undo_stack: list[Project] = []
         self._redo_stack: list[Project] = []
         self._playhead_frame = playhead_frame
@@ -255,6 +273,7 @@ class TimelineHost(QObject):
         self._refresh_persistence(True)
         if new_session is not None or not has_frames:
             self.preview_error = None
+        self._invalidate_audio_monitor()
         self._publish()
         return True
 
@@ -348,6 +367,7 @@ class TimelineHost(QObject):
         self._recovery_project = None
         self._thumbnail_cache_dir = thumbnail_cache_dir(path)
         self._discover_recovery()
+        self._invalidate_audio_monitor()
         self._publish()
         return _json({"ok": True, "snapshot": self._snapshot, "preview_error": error})
 
@@ -756,6 +776,198 @@ class TimelineHost(QObject):
             return _json({"frame": None, "data_url": "", "width": 0, "height": 0})
         return _json(self._preview)
 
+    @Slot(result=str)
+    def getAudioMonitorStatus(self) -> str:
+        return _json(dict(self._monitor_status))
+
+    def _monitor_emit(self) -> None:
+        self.audioMonitorChanged.emit(_json(dict(self._monitor_status)))
+
+    def _monitor_key(self) -> str:
+        raw = _json({"version": 1, "sequence_id": self._sequence_id, "project": self._project.to_json()})
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:40]
+
+    def _monitor_has_audio(self) -> bool:
+        sequence = self._project.get_sequence(self._sequence_id)
+        return any(track.kind.value == "audio" and track.enabled and track.clips for track in sequence.tracks)
+
+    def _monitor_cache_path(self, key: str) -> Path:
+        return self._monitor_cache_dir / f"{key}.wav"
+
+    def _monitor_status_set(self, state: str, **extra: Any) -> None:
+        self._monitor_status = {"state": state, "backend": "ffplay", "message": None, **extra}
+        self._monitor_emit()
+
+    def _stop_audio_proc(self, *, emit: bool = False) -> None:
+        proc = self._monitor_proc
+        self._monitor_proc = None
+        self._monitor_proc_key = None
+        self._monitor_proc_frame = None
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=0.4)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+        if emit and self._monitor_status.get("state") in ("playing", "paused"):
+            self._monitor_status_set("ready" if self._monitor_ready_key == self._monitor_key() else "idle")
+
+    def _cancel_monitor_generation(self) -> None:
+        proc = self._monitor_gen_proc
+        self._monitor_gen_proc = None
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=0.4)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+        if self._monitor_gen_tempdir is not None:
+            try:
+                self._monitor_gen_tempdir.cleanup()
+            except Exception:
+                pass
+        self._monitor_gen_tempdir = None
+        self._monitor_gen_status = None
+        self._monitor_gen_key = None
+        self._monitor_gen_output = None
+
+    def _invalidate_audio_monitor(self) -> None:
+        self._stop_audio_proc()
+        self._cancel_monitor_generation()
+        self._monitor_pending_play = False
+        self._monitor_ready_key = None
+        self._monitor_status = {"state": "idle", "backend": "ffplay", "message": None}
+        self._monitor_emit()
+
+    def _start_audio_proc(self, frame: int, key: str) -> bool:
+        exe = shutil.which("ffplay")
+        if exe is None:
+            self._monitor_status_set("unavailable", message="ffplay is not on PATH; video plays silently")
+            return False
+        path = self._monitor_cache_path(key)
+        if not path.is_file() or path.stat().st_size <= 44:
+            self._monitor_status_set("error", message="prepared mixed WAV is missing")
+            return False
+        self._stop_audio_proc()
+        sequence = self._project.get_sequence(self._sequence_id)
+        offset = max(0, frame) * sequence.frame_rate.den / sequence.frame_rate.num
+        command = [exe, "-nodisp", "-autoexit", "-loglevel", "error", "-ss", f"{offset:.6f}", "-i", str(path)]
+        try:
+            proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except Exception as exc:
+            self._monitor_status_set("unavailable", message=f"ffplay could not start: {exc}")
+            return False
+        self._monitor_proc = proc
+        self._monitor_proc_key = key
+        self._monitor_proc_frame = frame
+        self._monitor_status = {"state": "playing", "backend": "ffplay", "message": None, "audio_offset_seconds": round(offset, 4), "wav_path": str(path)}
+        self._monitor_emit()
+        if not self._monitor_poll_timer.isActive():
+            self._monitor_poll_timer.start()
+        return True
+
+    def _prepare_audio_monitor(self) -> str:
+        if not self._monitor_has_audio():
+            self._monitor_status_set("silent", message="no enabled audio-track clips")
+            return "no_audio"
+        if shutil.which("ffplay") is None:
+            self._monitor_status_set("unavailable", message="ffplay is not on PATH; video plays silently")
+            return "unavailable"
+        key = self._monitor_key()
+        path = self._monitor_cache_path(key)
+        if path.is_file() and path.stat().st_size > 44:
+            self._monitor_ready_key = key
+            return "ready"
+        if self._monitor_gen_proc is not None and self._monitor_gen_proc.poll() is None and self._monitor_gen_key == key:
+            self._monitor_pending_play = True
+            return "preparing"
+        self._cancel_monitor_generation()
+        self._monitor_cache_dir.mkdir(parents=True, exist_ok=True)
+        tempdir = tempfile.TemporaryDirectory(prefix="mediastudio-monitor-")
+        temp = Path(tempdir.name)
+        snapshot = temp / "snapshot.json"; status_file = temp / "status.json"
+        snapshot.write_text(self._project.to_json(), encoding="utf-8")
+        env = os.environ.copy(); source_root = str(Path(__file__).resolve().parents[2])
+        env["PYTHONPATH"] = source_root + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        command = [sys.executable, "-m", "mediastudio.monitor_worker", "--snapshot", str(snapshot), "--base-dir", str(self._project_path.parent if self._project_path is not None else Path(self._base_dir or Path.cwd())), "--sequence-id", self._sequence_id, "--output", str(path), "--status", str(status_file)]
+        try:
+            self._monitor_gen_proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+        except Exception as exc:
+            tempdir.cleanup()
+            self._monitor_status_set("error", message=f"audio mixdown worker could not start: {exc}")
+            return "unavailable"
+        self._monitor_gen_status = status_file; self._monitor_gen_tempdir = tempdir
+        self._monitor_gen_key = key; self._monitor_gen_output = path
+        self._monitor_pending_play = True
+        self._monitor_status_set("preparing", message="building mixed PCM audio for monitor")
+        if not self._monitor_poll_timer.isActive():
+            self._monitor_poll_timer.start()
+        return "preparing"
+
+    def _begin_video_playback(self) -> None:
+        self._playback_state = "playing"
+        rate = self._playback_payload()
+        self._due = time.perf_counter() + rate["fps_den"] / rate["fps_num"]
+        self._playback_timer.start()
+        self._emit_playback()
+
+    def _poll_audio_monitor(self) -> None:
+        gen = self._monitor_gen_proc
+        if gen is not None:
+            status = {}
+            if self._monitor_gen_status is not None and self._monitor_gen_status.is_file():
+                try:
+                    status = json.loads(self._monitor_gen_status.read_text(encoding="utf-8"))
+                except Exception:
+                    status = {}
+            if self._monitor_status.get("state") == "preparing" and status.get("stage") == "rendering":
+                self._monitor_status["stage"] = "rendering"; self._monitor_emit()
+            rc = gen.poll()
+            if rc is not None:
+                key = self._monitor_gen_key; output = self._monitor_gen_output
+                self._cancel_monitor_generation()
+                if key == self._monitor_key():
+                    if rc == 0 and status.get("stage") == "done" and output is not None and output.is_file():
+                        self._monitor_ready_key = key
+                        if self._monitor_pending_play and self._playback_state != "playing":
+                            self._monitor_pending_play = False
+                            self._monitor_status_set("ready", duration_seconds=status.get("duration_seconds"), wav_path=str(output))
+                            self._start_audio_proc(self._playhead_frame, key)
+                            self._begin_video_playback()
+                        else:
+                            self._monitor_status_set("ready", duration_seconds=status.get("duration_seconds"), wav_path=str(output))
+                    elif rc == 0 and status.get("stage") == "silent":
+                        self._monitor_pending_play = False
+                        self._monitor_status_set("silent", message=status.get("reason"))
+                        if self._monitor_pending_play:
+                            self._begin_video_playback()
+                    else:
+                        self._monitor_pending_play = False
+                        self._monitor_status_set("error", message=status.get("message") or f"audio mixdown worker exited with {rc}")
+        proc = self._monitor_proc
+        if proc is not None and proc.poll() is not None:
+            rc = proc.returncode; key = self._monitor_proc_key
+            self._monitor_proc = None
+            if rc != 0:
+                detail = ""
+                try:
+                    detail = (proc.stderr.read() or b"").decode("utf-8", "replace").strip()[:400] if proc.stderr is not None else ""
+                except Exception:
+                    pass
+                self._monitor_status_set("unavailable", message=detail or f"ffplay exited with code {rc}; no audio output device?")
+            elif self._playback_state == "playing" and self._playhead_frame < self._project.get_sequence(self._sequence_id).duration_frames - 1:
+                self._monitor_status_set("ready", message="audio device output ended")
+            else:
+                self._monitor_status_set("ready")
+        if self._monitor_gen_proc is None and self._monitor_proc is None and not self._monitor_pending_play:
+            self._monitor_poll_timer.stop()
+
     def _playback_payload(self) -> dict[str, Any]:
         sequence = self._project.get_sequence(self._sequence_id)
         return {"state": self._playback_state, "frame": self._playhead_frame, "total_frames": sequence.duration_frames, "fps_num": sequence.frame_rate.num, "fps_den": sequence.frame_rate.den, "revision": self._revision}
@@ -768,10 +980,12 @@ class TimelineHost(QObject):
         return _json(self._playback_payload())
 
     def _pause_playback(self) -> None:
+        self._monitor_pending_play = False
         if self._playback_state == "playing":
             self._playback_timer.stop()
             self._playback_state = "paused"
             self._emit_playback()
+        self._stop_audio_proc(emit=True)
 
     def _show_playback_frame(self, frame: int) -> None:
         self._playhead_frame = frame
@@ -799,6 +1013,7 @@ class TimelineHost(QObject):
             self._playback_timer.stop()
             self._playback_state = "paused"
             self._emit_playback()
+            self._stop_audio_proc(emit=True)
 
     @Slot(str, result=str)
     def playbackCommand(self, raw: str) -> str:
@@ -818,12 +1033,14 @@ class TimelineHost(QObject):
                     return _json({"ok": False, "code": "no_preview", "message": "canonical preview is unavailable"})
                 if self._playhead_frame >= total - 1:
                     self._show_playback_frame(0)
-                self._playback_state = "playing"
-                rate = self._playback_payload()
-                self._due = time.perf_counter() + rate["fps_den"] / rate["fps_num"]
-                self._playback_timer.start()
-                self._emit_playback()
-                return _json({"ok": True, "playback": self._playback_payload()})
+                audio_result = self._prepare_audio_monitor()
+                if audio_result == "preparing":
+                    return _json({"ok": True, "playback": self._playback_payload(), "audio_pending": True, "audio": self._monitor_status})
+                if audio_result == "ready":
+                    self._start_audio_proc(self._playhead_frame, self._monitor_key())
+                self._monitor_pending_play = False
+                self._begin_video_playback()
+                return _json({"ok": True, "playback": self._playback_payload(), "audio": self._monitor_status})
             if action == "seek":
                 frame = payload.get("frame")
                 if not isinstance(frame, int) or isinstance(frame, bool):
@@ -839,6 +1056,9 @@ class TimelineHost(QObject):
                 if self._playback_state == "playing":
                     rate = self._playback_payload()
                     self._due = time.perf_counter() + rate["fps_den"] / rate["fps_num"]
+                    key = self._monitor_key()
+                    if self._monitor_ready_key == key or self._monitor_cache_path(key).is_file():
+                        self._start_audio_proc(self._playhead_frame, key)
                 return _json({"ok": True, "playback": self._playback_payload()})
             return _json({"ok": False, "code": "invalid_action", "message": f"unknown playback action {action!r}"})
         except Exception as exc:
@@ -1174,6 +1394,10 @@ class TimelineHost(QObject):
             except Exception:
                 pass
             self._export_tempdir = None
+        self._monitor_poll_timer.stop()
+        self._monitor_pending_play = False
+        self._stop_audio_proc()
+        self._cancel_monitor_generation()
         if self._session is not None:
             self._session.close()
             self._session = None

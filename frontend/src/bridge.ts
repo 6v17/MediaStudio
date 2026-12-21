@@ -41,6 +41,8 @@ interface TimelineHostProxy {
   exportMp4Dialog(callback: (json: string) => void): void;
   cancelExport(callback: (json: string) => void): void;
   relinkMediaAssetDialog(raw: string, callback: (json: string) => void): void;
+  audioMonitorChanged: SignalLike;
+  getAudioMonitorStatus(callback: (json: string) => void): void;
 }
 
 let activeHost: TimelineHostProxy | null = null;
@@ -153,6 +155,7 @@ export function relinkMediaAssetDialog(assetId: string, baseRevision: number): P
     host.relinkMediaAssetDialog(JSON.stringify({ asset_id: assetId, base_revision: baseRevision }), (raw) => { try { resolve(JSON.parse(raw)); } catch (error) { reject(error); } });
   });
 }
+export interface AudioMonitorStatus { state: "idle" | "preparing" | "ready" | "playing" | "silent" | "unavailable" | "error"; backend?: string; message?: string | null; duration_seconds?: number; audio_offset_seconds?: number; stage?: string }
 
 interface WebChannelInstance {
   objects: { mediastudio?: TimelineHostProxy };
@@ -173,6 +176,7 @@ export interface BridgeHandlers {
   onMediaImport?(raw: string): void;
   onThumbnail?(raw: string): void;
   onExport?(raw: string): void;
+  onAudioMonitor?(raw: string): void;
 }
 
 export function hasQtTransport(): boolean {
@@ -213,6 +217,9 @@ export function connectWebChannel(handlers: BridgeHandlers): () => void {
       host.exportChanged.connect((raw) => {
         if (active) handlers.onExport?.(raw);
       });
+      host.audioMonitorChanged.connect((raw) => {
+        if (active) handlers.onAudioMonitor?.(raw);
+      });
       handlers.onStatus("connected", "Qt WebChannel · authoritative project sync");
       host.getSnapshot((raw) => {
         if (active) handlers.onSnapshot(raw);
@@ -225,6 +232,9 @@ export function connectWebChannel(handlers: BridgeHandlers): () => void {
       });
       host.getMediaImportStatus((raw) => {
         if (active) handlers.onMediaImport?.(raw);
+      });
+      host.getAudioMonitorStatus((raw) => {
+        if (active) handlers.onAudioMonitor?.(raw);
       });
     });
   } catch (error) {

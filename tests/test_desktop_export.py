@@ -46,7 +46,7 @@ def test_desktop_export_background_progress_real_h264_aac_and_no_authority_mutat
         assert started["status"]["total_frames"] == 30 and started["status"]["has_audio"] is True and started["status"]["progress"] is None
         assert json.loads(host.exportMp4At(json.dumps({"path": str(tmp_path / "other.mp4")})))["code"] == "export_in_progress"
         status = _wait_finished(host, 40)
-        assert status["state"] == "done" and status["progress"] == 100 and status["return_code"] == 0
+        assert status["state"] == "done" and status["progress"] == 100 and status["return_code"] == 0, {k: status.get(k) for k in ("state", "stage", "code", "message", "return_code")}
         assert Path(status["output_path"]) == out.resolve() and out.stat().st_size == status["size_bytes"] and out.stat().st_size > 5000
         assert events[-1]["state"] == "done" and any(e.get("state") == "running" for e in events)
         probe = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(out)], capture_output=True, text=True, encoding="utf-8", check=True).stdout)
