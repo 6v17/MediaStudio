@@ -70,7 +70,7 @@ def test_mlt_reports_media_metadata(full_session: MltCompositionSession) -> None
     assert info.fps == pytest.approx(30.0)
     assert info.total_frames == 240 and info.duration_ms == 8000
     assert (info.preview_width, info.preview_height) == (960, 540)
-    assert info.runtime_version == "7.43.0"
+    assert info.runtime_version == "7.42.0"
     assert info.binding_version == "7.42.0"
 
 
@@ -271,4 +271,3 @@ def test_export_is_full_length_composited_h264_mp4(
     pip_mean = exported[inside][:, :3].mean(axis=0)
     assert float(pip_mean.max()) > 110.0
     assert float(pip_mean.max() - pip_mean.min()) > 15.0
-

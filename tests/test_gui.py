@@ -51,8 +51,9 @@ def test_window_play_pause_scrub_overlay_export_and_close(
         assert window.btn_play.isEnabled() and not window.btn_pause.isEnabled()
         assert window.btn_stop.isEnabled() and window.btn_export.isEnabled()
         assert window._overlay_box.isEnabled()
-        assert "7.43.0" in window.runtime_label.text()
+        assert "7.43.0" not in window.runtime_label.text()
         assert "7.42.0" in window.runtime_label.text()
+        assert window.runtime_label.text().count("7.42.0") >= 2
         assert "affine" in window.runtime_label.text()
 
         # Resizing only changes the presentation surface; the same RGBA frame

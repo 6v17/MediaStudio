@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import hashlib
+import json
 from pathlib import Path
 
 from mediastudio.engines.mlt.runtime import (
+    RUNTIME_VERSION,
     REQUIRED_SERVICES,
     initialize_mlt,
     runtime_info,
@@ -16,13 +19,22 @@ def test_runtime_evidence_is_complete() -> None:
     assert info.platform == "Windows"
     assert info.machine.lower() in {"amd64", "x86_64"}
     assert info.python_version.startswith("3.11")
-    assert info.runtime_version == "7.43.0"
+    assert info.runtime_version == "7.42.0"
     assert info.binding_header_version == "7.42.0"
+    assert info.declared_mlt_version == "7.42.0"
+    assert info.versions_aligned is True
+    assert info.runtime_package_version == "7.42.0-3"
+    assert info.runtime_package_versions["mingw-w64-ucrt-x86_64-ffmpeg"] == "9.1-3"
+    assert RUNTIME_VERSION == "7.42.0"
+    assert len(info.verified_artifact_hashes) == 8
+    assert all(len(value) == 64 for value in info.verified_artifact_hashes.values())
+    assert any(key.endswith("bin/libmlt-7.dll") for key in info.verified_artifact_hashes)
+    assert any(key.endswith("python/_mlt7.pyd") for key in info.verified_artifact_hashes)
     assert info.missing_requirements == []
     assert info.service_counts == {
         "producers": 19,
         "transitions": 5,
-        "filters": 347,
+        "filters": 375,
         "consumers": 4,
     }
     for kind, wanted in REQUIRED_SERVICES.items():
@@ -46,3 +58,45 @@ def test_minimal_module_set_has_affine_but_not_a_second_qt_plugin() -> None:
         "libmltplus.dll",
     ]
 
+
+class _FakeLayout:
+    """Enough RuntimeLayout surface to exercise fail-closed manifest checks."""
+
+    def __init__(self, root: Path, manifest: dict) -> None:
+        self.root = root
+        root.mkdir(parents=True, exist_ok=True)
+        self.manifest_path = root / "runtime-manifest.json"
+        self.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        self.mlt_dir = root / "mlt-7.42.0"
+        self.bin_dir = self.mlt_dir / "bin"
+        self.modules_dir = self.mlt_dir / "modules"
+        self.data_dir = self.mlt_dir / "share" / "mlt"
+        self.python_dir = root / "python"
+
+
+def test_gate_fails_closed_on_version_mismatch_or_hash_mismatch(tmp_path: Path) -> None:
+    mlt, repository = initialize_mlt()
+    actual_info = runtime_info()
+    good_manifest = json.loads(Path(actual_info.manifest_path).read_text(encoding="utf-8"))
+
+    # Version mismatch: binding and loaded runtime are 7.42.0, manifest claims 7.43.0.
+    mismatched = dict(good_manifest)
+    mismatched["mlt_version"] = "7.43.0"
+    info = runtime_info(_FakeLayout(tmp_path / "version", mismatched), mlt=mlt, repository=repository)
+    assert not info.ok
+    assert info.versions_aligned is False
+    assert any(issue.startswith("version:") for issue in info.missing_requirements)
+
+    # Hash mismatch: manifest lists an artifact whose bytes do not match its sealed hash.
+    root = tmp_path / "hash"
+    root.mkdir()
+    (root / "tampered.dll").write_bytes(b"not the sealed bytes")
+    tampered = dict(good_manifest)
+    tampered["artifacts"] = {"tampered.dll": "0" * 64}
+    info = runtime_info(_FakeLayout(root, tampered), mlt=mlt, repository=repository)
+    assert info.versions_aligned is True
+    assert not info.ok
+    assert "hash:tampered.dll" in info.missing_requirements
+    assert info.verified_artifact_hashes == {
+        "tampered.dll": hashlib.sha256(b"not the sealed bytes").hexdigest()
+    }

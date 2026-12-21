@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
-"""Build a local Windows ``mlt7`` extension for MediaStudio Phase 0.
+"""Build a version-locked Windows MLT 7.42.0 runtime + ``mlt7`` extension.
 
 Why this script exists
 ----------------------
-The MLT project publishes source for 7.42.0 (no Windows binary or PyPI wheel),
-and ``pip install mlt7`` does not exist on PyPI.  Shotcut's official Windows
-ZIP, however, is a working MLT 7.43.0 runtime built with MinGW.  This script:
+The MLT project publishes source for 7.42.0 (no official Windows binary or
+PyPI wheel), and ``pip install mlt7`` does not exist on PyPI.  For Phase 0.1
+we take the native MLT runtime from MSYS2's binary package
+``mingw-w64-ucrt-x86_64-mlt 7.42.0-3``.  Its PKGBUILD builds from the official
+``mlt-7.42.0.tar.gz`` release asset.  This script:
 
-1. downloads + SHA-256 verifies the pinned Shotcut ZIP and MLT 7.42.0 source;
-2. copies only core/avformat/plus MLT modules (deliberately excluding qt6);
-3. generates an MSVC import library for the C core;
-4. compiles the MLT++ C++ wrapper as a private static library (avoiding the
-   MinGW Itanium C++ ABI of Shotcut's libmlt++ DLL);
+1. downloads + SHA-256 verifies a pinned MSYS2 base and MLT 7.42.0 source;
+2. installs pinned MSYS2 UCRT64 packages (MLT 7.42.0, FFmpeg, FFTW, libebur128);
+3. stages a self-contained runtime with MLT core/MLT++/melt 7.42.0 and the
+   core/avformat/plus modules (deliberately excluding the Qt module);
+4. generates an MSVC import library for the 7.42.0 C core and compiles the
+   7.42.0 MLT++ C++ wrapper as a private static library;
 5. runs MLT's own SWIG interface (with ``-threads`` so blocking MLT calls
-   release the Python GIL) and links ``_mlt7.pyd`` + ``mlt7.py``.
+   release the Python GIL) and links ``_mlt7.pyd`` + ``mlt7.py``;
+6. writes a SHA-256 runtime manifest checked by the environment gate.
 
 Requirements: Windows x64, CPython 3.11 x64 in the active venv, Visual Studio
 Build Tools with the MSVC x64 toolchain, curl.exe and tar.exe.  Run it with the
@@ -25,7 +29,9 @@ project virtualenv's Python from the repository root:
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -39,13 +45,6 @@ ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / ".cache"
 RUNTIME = ROOT / ".runtime"
 BUILD = CACHE / "build"
-
-SHOTCUT_VERSION = "26.11.15"
-SHOTCUT_URL = (
-    "https://github.com/mltframework/shotcut/releases/download/"
-    f"v{SHOTCUT_VERSION}/shotcut-win64-{SHOTCUT_VERSION}.zip"
-)
-SHOTCUT_SHA256 = "d704c12a8ce6d1fbe1a13155578ee5cf36b749a26503500cce38d8e68f900b0d"
 
 MLT_VERSION = "7.42.0"
 MLT_URL = (
@@ -62,6 +61,25 @@ SWIG_URL = (
     + SWIG_WHEEL_NAME
 )
 SWIG_SHA256 = "0e9218aacd2f221bc6c29282cf9e0546ec68b6aab826239f3d383ff975565914"
+
+MSYS2_BASE = "20261120"
+MSYS2_BASE_URL = (
+    "https://github.com/msys2/msys2-installer/releases/download/"
+    f"{MSYS2_BASE[:4]}-{MSYS2_BASE[4:6]}-{MSYS2_BASE[6:]}"
+    f"/msys2-base-x86_64-{MSYS2_BASE}.tar.zst"
+)
+MSYS2_BASE_SHA256 = "adde59fcb53760bd0fd2aa3c3e8da516f03159b771dc62b77c340e4ac187fcdd"
+
+# Exact direct package versions observed on 2026-12-21.  Pacman also installs
+# their transitive dependencies; those are not rebuilt, only copied.
+RUNTIME_PACKAGES = {
+    "mingw-w64-ucrt-x86_64-mlt": "7.42.0-3",
+    "mingw-w64-ucrt-x86_64-ffmpeg": "9.1-3",
+    "mingw-w64-ucrt-x86_64-fftw": "3.3.11-2",
+    "mingw-w64-ucrt-x86_64-libebur128": "1.2.6-2",
+}
+MLT_MODULES = ("libmltcore.dll", "libmltavformat.dll", "libmltplus.dll")
+RUNTIME_MANIFEST_SCHEMA = "mediastudio.mlt-runtime-manifest.v2"
 
 
 class BuildError(RuntimeError):
@@ -169,25 +187,116 @@ class Msvc:
         return subprocess.CompletedProcess(result.args, result.returncode, output, "")
 
 
-def ensure_shotcut() -> Path:
-    archive = download(SHOTCUT_URL, CACHE / f"shotcut-win64-{SHOTCUT_VERSION}.zip", SHOTCUT_SHA256)
-    dest = RUNTIME / "Shotcut"
-    if not (dest / "melt.exe").is_file():
-        log("extract official Shotcut Windows runtime")
-        RUNTIME.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["tar.exe", "-xf", str(archive), "-C", str(RUNTIME)], check=True)
-    if not (dest / "libmlt-7.dll").is_file():
-        raise BuildError("Shotcut extraction did not produce .runtime/Shotcut/libmlt-7.dll")
+def runtime_paths() -> dict[str, Path]:
+    mlt_dir = RUNTIME / f"mlt-{MLT_VERSION}"
+    return {
+        "mlt_dir": mlt_dir,
+        "bin_dir": mlt_dir / "bin",
+        "modules_dir": mlt_dir / "modules",
+        "data_dir": mlt_dir / "share" / "mlt",
+        "python_dir": RUNTIME / "python",
+        "manifest": RUNTIME / "runtime-manifest.json",
+    }
 
-    modules = RUNTIME / "mlt-modules"
-    modules.mkdir(parents=True, exist_ok=True)
-    for name in ("libmltcore.dll", "libmltavformat.dll", "libmltplus.dll"):
-        source = dest / "lib" / "mlt" / name
+
+def _run_msys(bash: Path, command: str, *, timeout: int = 1200) -> str:
+    env = os.environ.copy()
+    env["MSYSTEM"] = "UCRT64"
+    env["CHERE_INVOKING"] = "1"
+    result = subprocess.run(
+        [str(bash), "-lc", command],
+        env=env,
+        capture_output=True,
+        timeout=timeout,
+    )
+    output = (result.stdout + result.stderr).decode("utf-8", errors="replace")
+    if result.returncode != 0:
+        raise BuildError(f"MSYS2 command failed ({result.returncode}): {command}\n{output[-6000:]}")
+    return output
+
+
+def ensure_msys2_runtime() -> tuple[Path, dict[str, str]]:
+    """Provision the *same-version* native MLT runtime from MSYS2 packages."""
+
+    archive = download(
+        MSYS2_BASE_URL,
+        CACHE / f"msys2-base-x86_64-{MSYS2_BASE}.tar.zst",
+        MSYS2_BASE_SHA256,
+    )
+    extract_dir = CACHE / "msys64"
+    candidates = (extract_dir / "msys64", extract_dir)
+    msys_root = next((p for p in candidates if (p / "usr" / "bin" / "bash.exe").is_file()), None)
+    if msys_root is None:
+        log("extract pinned MSYS2 base (portable, under .cache)")
+        extract_dir.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["tar.exe", "-xf", str(archive), "-C", str(extract_dir)], check=True)
+        msys_root = next((p for p in candidates if (p / "usr" / "bin" / "bash.exe").is_file()), None)
+    if msys_root is None:
+        raise BuildError("MSYS2 base extraction did not produce usr/bin/bash.exe")
+    bash = msys_root / "usr" / "bin" / "bash.exe"
+    ucrt = msys_root / "ucrt64"
+    mlt_dll = ucrt / "bin" / "libmlt-7.dll"
+    packages = " ".join(RUNTIME_PACKAGES)
+    installed = False
+    if mlt_dll.is_file():
+        probe = subprocess.run(
+            [str(bash), "-lc", f"pacman -Q {packages}"],
+            env={**os.environ, "MSYSTEM": "UCRT64", "CHERE_INVOKING": "1"},
+            capture_output=True,
+        )
+        if probe.returncode == 0:
+            installed = True
+            log("cached  MSYS2 packages already installed")
+    if not installed:
+        log("synchronize MSYS2 package database and install MLT 7.42.0 runtime")
+        _run_msys(bash, "pacman -Sy --noconfirm")
+        _run_msys(bash, f"pacman -S --noconfirm --needed {packages}")
+
+    query = _run_msys(bash, f"pacman -Q {packages}")
+    versions: dict[str, str] = {}
+    for line in query.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0] in RUNTIME_PACKAGES:
+            versions[parts[0]] = parts[1]
+    mismatches = {
+        name: (versions.get(name), wanted)
+        for name, wanted in RUNTIME_PACKAGES.items()
+        if versions.get(name) != wanted
+    }
+    if mismatches:
+        raise BuildError(
+            "MSYS2 package versions differ from the pinned runtime lock "
+            f"(installed, expected): {mismatches}. The repo may have moved; update the lock deliberately."
+        )
+
+    paths = runtime_paths()
+    mlt_dir = paths["mlt_dir"]
+    if mlt_dir.exists():
+        shutil.rmtree(mlt_dir)  # generated runtime staging area only
+    paths["bin_dir"].mkdir(parents=True)
+    paths["modules_dir"].mkdir(parents=True)
+    paths["data_dir"].parent.mkdir(parents=True, exist_ok=True)
+    paths["python_dir"].mkdir(parents=True, exist_ok=True)
+    # Stage MLT core, its MLT++ wrapper, melt.exe and every DLL dependency from
+    # the UCRT64 package closure.  No PATH dependency on the MSYS2 tree remains.
+    dlls = sorted((ucrt / "bin").glob("*.dll"))
+    for dll in dlls:
+        shutil.copy2(dll, paths["bin_dir"] / dll.name)
+    melt = ucrt / "bin" / "melt.exe"
+    if not melt.is_file():
+        raise BuildError("MSYS2 MLT package did not install melt.exe")
+    shutil.copy2(melt, paths["bin_dir"] / "melt.exe")
+    for name in MLT_MODULES:
+        source = ucrt / "lib" / "mlt" / name
         if not source.is_file():
-            raise BuildError(f"missing bundled MLT module: {source}")
-        shutil.copy2(source, modules / name)
-    log("runtime ready: .runtime/Shotcut (MLT 7.43.0) + 3 isolated modules (core, avformat, plus)")
-    return dest
+            raise BuildError(f"MSYS2 MLT package did not install {name}")
+        shutil.copy2(source, paths["modules_dir"] / name)
+    shutil.copytree(ucrt / "share" / "mlt", paths["data_dir"], dirs_exist_ok=True)
+    log(
+        f"staged runtime: .runtime/mlt-{MLT_VERSION} "
+        f"({len(dlls)} DLLs, melt.exe, 3 modules, share/mlt); MSYS2 MLT {versions['mingw-w64-ucrt-x86_64-mlt']}"
+    )
+    return msys_root, versions
 
 
 def ensure_source() -> Path:
@@ -225,8 +334,8 @@ def ensure_swig() -> tuple[Path, Path]:
     return exe, swig_swg.parent
 
 
-def build_import_library(msvc: Msvc, shotcut: Path) -> Path:
-    dll = shotcut / "libmlt-7.dll"
+def build_import_library(msvc: Msvc) -> Path:
+    dll = runtime_paths()["bin_dir"] / "libmlt-7.dll"
     output = msvc.run(f'dumpbin /nologo /exports "{dll}"')
     names: list[str] = []
     for line in output.stdout.splitlines():
@@ -375,7 +484,7 @@ def build_extension(msvc: Msvc, source: Path, include: Path, import_lib: Path, m
     log("compile generated SWIG C++ wrapper")
     msvc.run(f'cd /d "{swig_out}" && cl @cl.rsp')
 
-    py_dir = RUNTIME / "python"
+    py_dir = runtime_paths()["python_dir"]
     py_dir.mkdir(parents=True, exist_ok=True)
     pyd = py_dir / "_mlt7.pyd"
     implib = BUILD / "mlt7_import.lib"
@@ -399,8 +508,53 @@ def build_extension(msvc: Msvc, source: Path, include: Path, import_lib: Path, m
     return pyd
 
 
+def write_runtime_manifest(versions: dict[str, str]) -> Path:
+    """Seal the staged runtime + binding with hashes checked by the gate."""
+
+    paths = runtime_paths()
+    key_files = [
+        paths["bin_dir"] / "libmlt-7.dll",
+        paths["bin_dir"] / "libmlt++-7.dll",
+        paths["bin_dir"] / "melt.exe",
+        *sorted(paths["modules_dir"].glob("*.dll")),
+        paths["python_dir"] / "mlt7.py",
+        paths["python_dir"] / "_mlt7.pyd",
+    ]
+    artifacts: dict[str, str] = {}
+    for path in key_files:
+        if not path.is_file():
+            raise BuildError(f"runtime artifact missing before sealing: {path}")
+        artifacts[path.relative_to(RUNTIME).as_posix()] = sha256(path)
+    manifest = {
+        "schema": RUNTIME_MANIFEST_SCHEMA,
+        "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "mlt_version": MLT_VERSION,
+        "binding_header_version": MLT_VERSION,
+        "source": {
+            "mlt_release": MLT_URL,
+            "mlt_sha256": MLT_SHA256,
+            "msys2_base": MSYS2_BASE,
+            "msys2_base_sha256": MSYS2_BASE_SHA256,
+            "runtime_packages": versions,
+            "msys2_recipe": "https://github.com/msys2/MINGW-packages/tree/master/mingw-w64-mlt",
+        },
+        "binding_build": {
+            "swig": SWIG_VERSION,
+            "swig_sha256": SWIG_SHA256,
+            "compiler": "MSVC x64",
+            "python": f"{sys.version_info.major}.{sys.version_info.minor}",
+            "gil_release": True,
+            "mltpp": "official MLT 7.42.0 source compiled as a private static library",
+        },
+        "artifacts": artifacts,
+    }
+    paths["manifest"].write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    log(f"sealed runtime manifest: .runtime/runtime-manifest.json ({len(artifacts)} hashed artifacts)")
+    return paths["manifest"]
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Build local mlt7 for MediaStudio Phase 0")
+    parser = argparse.ArgumentParser(description="Build the version-locked MLT 7.42.0 runtime and local mlt7 binding")
     parser.add_argument("--force", action="store_true", help="rebuild even if a pyd already exists")
     args = parser.parse_args(argv)
     if os.name != "nt" or sys.platform != "win32":
@@ -410,27 +564,28 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Expected CPython 3.11 x64 in the active venv, got {sys.version} ({sys.executable})", file=sys.stderr)
         return 2
 
-    pyd = RUNTIME / "python" / "_mlt7.pyd"
-    if pyd.is_file() and not args.force:
-        log(f"binding already exists: {pyd} (use --force to rebuild)")
-    else:
-        try:
-            shotcut = ensure_shotcut()
+    pyd = runtime_paths()["python_dir"] / "_mlt7.pyd"
+    try:
+        msys_root, versions = ensure_msys2_runtime()
+        if pyd.is_file() and not args.force:
+            log(f"binding already exists: {pyd} (use --force to rebuild)")
+        else:
             source = ensure_source()
             swig_exe, swig_library = ensure_swig()
             msvc = Msvc()
             log(f"MSVC environment: {msvc.vcvars}")
-            import_lib = build_import_library(msvc, shotcut)
+            import_lib = build_import_library(msvc)
             include = write_build_headers(source)
             mltpp_lib = build_mltpp(msvc, source, include)
             pyd = build_extension(msvc, source, include, import_lib, mltpp_lib, swig_exe, swig_library)
             log(f"built {pyd} ({pyd.stat().st_size:,} bytes)")
-        except subprocess.CalledProcessError as exc:
-            print(f"[build_mlt7] external command failed: {exc}", file=sys.stderr)
-            return 1
-        except BuildError as exc:
-            print(f"[build_mlt7] {exc}", file=sys.stderr)
-            return 1
+        write_runtime_manifest(versions)
+    except subprocess.CalledProcessError as exc:
+        print(f"[build_mlt7] external command failed: {exc}", file=sys.stderr)
+        return 1
+    except BuildError as exc:
+        print(f"[build_mlt7] {exc}", file=sys.stderr)
+        return 1
 
     check = subprocess.run([sys.executable, str(ROOT / "scripts" / "check_mlt.py")])
     return int(check.returncode)

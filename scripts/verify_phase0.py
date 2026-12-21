@@ -88,12 +88,33 @@ def main(argv: list[str] | None = None) -> int:
         overlay=str((ROOT / "samples" / "v2_pip.mp4").resolve()),
     )
     environment = check_mlt.collect()
+    shutil.copy2(environment["manifest_path"], evidence_dir / "runtime-manifest-7.42.0.json")
     report: dict = {
-        "schema": "mediastudio.phase0.evidence.v1",
+        "schema": "mediastudio.phase0.evidence.v2",
         "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "qt_platform": app.platformName(),
         "environment": environment,
     }
+    version_lock = {
+        "binding_header_version": environment.get("binding_header_version"),
+        "runtime_version": environment.get("runtime_version"),
+        "manifest_version": environment.get("declared_mlt_version"),
+        "melt_cli_version": environment.get("melt_cli_version_output"),
+        "runtime_package_version": environment.get("runtime_package_version"),
+        "runtime_packages": environment.get("runtime_package_versions", {}),
+        "versions_aligned": environment.get("versions_aligned"),
+        "hashed_artifacts_verified": environment.get("hashed_artifacts_verified"),
+        "passed": bool(
+            environment.get("ok")
+            and environment.get("versions_aligned") is True
+            and environment.get("binding_header_version") == "7.42.0"
+            and environment.get("runtime_version") == "7.42.0"
+            and environment.get("declared_mlt_version") == "7.42.0"
+            and environment.get("melt_cli_version_output") == "melt.exe 7.42.0"
+            and environment.get("hashed_artifacts_verified", 0) >= 8
+        ),
+    }
+    report["phase01_version_lock"] = version_lock
     measurements: dict = {}
     report["measurements"] = measurements
 
@@ -322,15 +343,15 @@ def main(argv: list[str] | None = None) -> int:
             "id": 1,
             "key": "windows_mlt_load",
             "title": "Windows 成功加载 MLT",
-            "passed": bool(environment.get("ok") and environment.get("runtime_version") == "7.43.0" and environment.get("melt_cli_version_output", "").find("7.43.0") >= 0),
-            "evidence": {"runtime_version": environment.get("runtime_version"), "melt_cli": environment.get("melt_cli_version_output"), "required_services": environment.get("required_services")},
+            "passed": bool(version_lock["passed"]),
+            "evidence": {"runtime_version": environment.get("runtime_version"), "melt_cli": environment.get("melt_cli_version_output"), "required_services": environment.get("required_services"), "runtime_package_version": environment.get("runtime_package_version")},
         },
         {
             "id": 2,
             "key": "python_mlt7",
             "title": "Python 成功调用 mlt7",
-            "passed": bool(environment.get("ok") and Path(m["composition_info"]["primary"]["path"]).is_file() and m["composition_info"]["runtime_version"] == "7.43.0"),
-            "evidence": {"binding_path": environment.get("binding_path"), "binding_header_version": environment.get("binding_header_version"), "runtime_version": environment.get("runtime_version"), "media_info": m["composition_info"]["primary"]},
+            "passed": bool(environment.get("ok") and Path(m["composition_info"]["primary"]["path"]).is_file() and m["composition_info"]["runtime_version"] == "7.42.0" and m["composition_info"]["binding_version"] == "7.42.0"),
+            "evidence": {"binding_path": environment.get("binding_path"), "binding_header_version": environment.get("binding_header_version"), "runtime_version": environment.get("runtime_version"), "media_info": m["composition_info"]["primary"], "declared_mlt_version": environment.get("declared_mlt_version")},
         },
         {
             "id": 3,
@@ -390,6 +411,13 @@ def main(argv: list[str] | None = None) -> int:
     report_path.write_text(json.dumps(public_report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     environment_path = evidence_dir / "phase0_environment.json"
     environment_path.write_text(json.dumps(public_environment, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(
+        f"Phase 0.1 version lock: binding {version_lock['binding_header_version']} / "
+        f"runtime {version_lock['runtime_version']} / manifest {version_lock['manifest_version']} / "
+        f"{version_lock['melt_cli_version']} / package {version_lock['runtime_package_version']} / "
+        f"{version_lock['hashed_artifacts_verified']} hashes => "
+        f"{'PASS' if version_lock['passed'] else 'FAIL'}"
+    )
     print(f"Phase 0 evidence: {report['passed_gates']}/{report['total_gates']} gates passed")
     for gate in gates:
         print(f"  [{'PASS' if gate['passed'] else 'FAIL'}] {gate['id']}. {gate['title']}")

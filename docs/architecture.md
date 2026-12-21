@@ -37,12 +37,13 @@ Phase 0 是媒体引擎可行性验证，不是剪辑产品架构定稿。要回
 └──────────────────────────────┬──────────────────────────────────────┘
                                │ SWIG generated mlt7.py + _mlt7.pyd
 ┌──────────────────────────────▼──────────────────────────────────────┐
-│ .runtime/Shotcut/ + .runtime/mlt-modules/（均不入库）                 │
-│  MSVC _mlt7.pyd ──C ABI──▶ libmlt-7.dll (7.43.0)                    │
-│                            ├─ libmltcore.dll                         │
-│                            ├─ libmltavformat.dll ─ Shotcut FFmpeg DLL │
-│                            └─ libmltplus.dll ─ affine CPU transition │
-│  .runtime/Shotcut/ share/mlt (profiles/presets/元数据) + melt.exe    │
+│ .runtime/mlt-7.42.0/ + .runtime/python/（均不入库）                    │
+│  MSVC _mlt7.pyd ──C ABI──▶ libmlt-7.dll (7.42.0)                    │
+│                            ├─ modules/libmltcore.dll                 │
+│                            ├─ modules/libmltavformat.dll ─ FFmpeg 9.1 │
+│                            └─ modules/libmltplus.dll ─ affine CPU    │
+│  bin/melt.exe 7.42.0 + share/mlt + MSYS2 UCRT64 依赖（bin/*.dll）     │
+│  .runtime/runtime-manifest.json：版本锁定 + 8 个产物 SHA-256 校验      │
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -71,7 +72,7 @@ MLT 的 Tractor/Playlist/Transition 仅由 `MltCompositionSession` 在 worker �
    - `distort=1`（允许分别调整宽、高），`fill=1`，`always_active=1`，`threads=2`；
    - `tractor.plant_transition(transition, 0, 1)` 接在 A=track0、B=track1。
 
-**为什么用 `affine` 而不是 `qtblend`**：Shotcut ZIP 自带 Qt 6.12.0 的 MLT `qt6` 模块，而 GUI 由 PySide6-Essentials 6.12.1 提供 Qt；把 `libmltqt6.dll` 载入同一进程会引入两套 Qt DLL 的混用风险。`affine` 位于纯 C/C++ 的 `plus` 模块，CPU 完成画中画/透明度，完全满足 Phase 0 的合成、Seek、导出验收。GPU 模块（qt6、movit、openfx、placebo 等）没有加载，也未宣称通过。Slim module 目录只复制 `libmltcore.dll`、`libmltavformat.dll`、`libmltplus.dll`。
+**为什么用 `affine` 而不是 `qtblend`**：GUI 由 PySide6-Essentials 6.12.1 提供自己的 Qt；MSYS2 MLT 包也可以带 Qt 相关插件，但本阶段不把第二个 Qt 运行时混入同一进程。`affine` 位于纯 C/C++ 的 `plus` 模块，CPU 完成画中画/透明度，完全满足 Phase 0 的合成、Seek、导出验收。GPU 模块（qt6、movit、openfx、placebo 等）没有加载，也未宣称通过。staged modules 目录只复制同一个 `mlt 7.42.0-3` 包中的 `libmltcore.dll`、`libmltavformat.dll`、`libmltplus.dll`；其余 DLL 只从其 `ucrt64/bin` 依赖闭包取用。
 
 本次关键属性含义均由运行时元数据/源码核对：`affine` 的 `rect` 支持 `X/Y:WxH[:opacity]` 且允许全百分比；`mlt_rect` 的第 5 个分量是 opacity，百分比会被除以 100。透明度滑块的像素实测（100/86/40/0% → 与 V1-only 的平均差 108.64/93.01/43.08/0.02）也独立确认了它生效。
 
@@ -82,7 +83,7 @@ MLT 的 Tractor/Playlist/Transition 仅由 `MltCompositionSession` 在 worker �
 - `MainWindow.__init__` 不碰 MLT。它调用 `engine.set_listener(bridge)` 后 `engine.start(project)`；`MltMediaEngine._submit` 只在首次提交时创建 `threading.Thread(name="MediaStudio-MLT", daemon=True)`。
 - UI 的方法（play/pause/stop/seek/update_overlay/export_video/start）只把命令入 `queue.Queue`，立即返回；任何 `mlt7` 调用都在 worker 的 `_run`。
 - 所有引擎监听回调从 worker 触发 `EngineBridge` 的 Qt `Signal`；Qt 自动排队到主线程。`PreviewWidget`/`MainWindow._on_frame` 在主线程才构造 `QImage`。
-- SWIG 用 `-threads` 重新生成：生成的包装对原生调用使用 `SWIG_PYTHON_THREAD_BEGIN_ALLOW/END_ALLOW`，所以 `Consumer.run()` 等长调用释放 GIL。实测约 4.4 s 导出期间，Python/Qt 事件循环被调度 520 个切片，最大单个 `processEvents` 8.09 ms，50 ms QTimer 持续触发 70 次（最大间隔 68.35 ms）。
+- SWIG 用 `-threads` 重新生成：生成的包装对原生调用使用 `SWIG_PYTHON_THREAD_BEGIN_ALLOW/END_ALLOW`，所以 `Consumer.run()` 等长调用释放 GIL。7.42.0 对齐栈实测约 4.5 s 导出期间，Python/Qt 事件循环被调度 533 个切片，最大单个 `processEvents` 7.32 ms，50 ms QTimer 持续触发 72 次（最大间隔 75.64 ms）。
 
 ### 5.2 墙钟驱动，慢时丢陈旧帧而不是拖慢时钟
 
@@ -124,7 +125,7 @@ worker 的 `PlaybackState` 只有 `STOPPED / PAUSED / PLAYING`（导出是 `MltM
 3. **先 `tractor.seek(0)` 再 `consumer.connect(tractor)` / `consumer.run()`**。这是实测发现的关键点：consumer 从 tractor 当前播放位置开始；不归零时在 frame200 之后导出会只剩 150 帧（5 s）。修正后无论之前 Seek 到哪里，输出均为完整 240 帧/8 s。
 4. 检查返回码 0、临时文件存在且非空 → 原子替换目标；worker 然后 `render(position)` 恢复暂停帧并发 `ExportResult(ok, elapsed, return_code, size_bytes)`。
 
-验收导出 `exports/mediastudio_phase0_demo.mp4`：H.264 / yuv420p / 1280×720 / 30 fps / 240 帧 / 8.000 s / 999,984 bytes，SHA-256 `f81c2f90b3828b4f498bb4f871f3e360c7c7c51a81185e08d1f811c52b8dc7a1`。独立 ffmpeg 解码 2.000 s 帧保存于 `docs/evidence/export_frame_at_2s.png`，眼见 V1、V2 同一时间码，且测试用像素对照确认 PIP 区确有 V2、区外为 V1。
+验收导出 `exports/mediastudio_phase0_demo.mp4`：H.264 / yuv420p / 1280×720 / 30 fps / 240 帧 / 8.000 s / 999,985 bytes，SHA-256 `b0c0a43957051956cc9e549b8c710e1817a6ae9788d865c596fb27b0d5d33931`。独立 ffmpeg 解码 2.000 s 帧保存于 `docs/evidence/export_frame_at_2s.png`，眼见 V1、V2 同一时间码，且测试用像素对照确认 PIP 区确有 V2、区外为 V1。编码器随 MSYS2 运行时从 FFmpeg 9.0 变为 9.1，输出字节/哈希因此变化，帧数/时长/像素验收不变。
 
 ## 8. Qt 集成方式与风格
 
@@ -134,9 +135,19 @@ worker 的 `PlaybackState` 只有 `STOPPED / PAUSED / PLAYING`（导出是 `MltM
 - 时间线是带 `QSignalBlocker` 的 QSlider（范围 0..total_frames-1）；拖动时进入 `_slider_down`，若原在播放先 pause，值变化只更新时间文案并发去抖 seek，释放后对最终值 seek 并按需恢复播放。
 - 导出按钮先开 `QFileDialog` 选 `.mp4`；实际测试调用按钮背后的 `start_export(path)`，与用户选择后的路径完全同一路径。无音轨/无进度百分比仅文案+禁用状态，符合 Phase 0 最小目标。
 
-## 9. 后续演进锚点（不在 Phase 0 实现）
+## 9. Phase 0.1 版本锁定实现
 
-- 生产化首先解决**版本锁**：用同一 MLT 版本的绑定与 libmlt，或上游官方 Windows Python wheels；再考虑替换当前的 7.42/7.43 混配。
+- **来源统一**：`build_mlt7.py` 固定 MSYS2 base `20261120`（SHA-256）与其 UCRT64 包 `mingw-w64-ucrt-x86_64-mlt 7.42.0-3`；MSYS2 PKGBUILD 的 source 指向官方 `mlt-7.42.0.tar.gz`。本阶段直接取 MSYS2 的原生运行时（`libmlt-7.dll`、`libmlt++-7.dll`、`melt.exe`、插件、profiles 数据），不再用 Shotcut 的 7.43.0。
+- **绑定同源**：仍从官方 `mlt-7.42.0.tar.gz` 编译 MLT++ 为私有静态库并运行 SWIG `-threads`；所以编译时 `LIBMLT_VERSION`、运行时 `mlt_version_get_string()`、manifest `mlt_version` 都是 7.42.0。构建时从 staged `libmlt-7.dll` 重新 dumpbin 导出表生成 import lib（7.42.0 为 588 个 C 导出）。
+- **隔离暂存**：`.runtime/mlt-7.42.0/bin` 放所有 UCRT64 DLL 依赖 + `melt.exe`，`modules` 只保留 core/avformat/plus，`share/mlt` 为同包数据；`.runtime/python` 为本机 CPython 3.11 的绑定。
+- **哈希封印**：构建结束写 `.runtime/runtime-manifest.json`，记录源 URL/源码 SHA-256、MSYS2 base 哈希、4 个直接包版本（MLT 7.42.0-3、FFmpeg 9.1-3、FFTW 3.3.11-2、libebur128 1.2.6-2）以及 8 个关键产物的 SHA-256。`runtime.py` 的 `runtime_info()` 每次读清单、核对每个文件哈希、比较三个版本来源和包版本；`check_mlt.py` 另核对 `melt.exe` 输出；失败项全部进入 `missing_requirements`/`ok=false`。
+- **失败闭合测试**：`tests/test_runtime.py` 的假布局分别注入 manifest 版本 7.43.0 与一个错误哈希，断言 `versions_aligned=false` / `ok=false` / 明确 `version:` 或 `hash:` 原因；不修改真实安装即可证明门禁不是“只打印版本”。
+- **真实门禁复检**：另对安装好的 manifest 临时写入版本 7.43.0，`check_mlt.py --json` 实际返回 exit=1、`versions_aligned=false`、`version:binding=7.42.0/runtime=7.42.0/manifest=7.43.0`；把 `libmlt-7.dll` 的 manifest 哈希改成全 0，返回 exit=1、`hash:mlt-7.42.0/bin/libmlt-7.dll`；逐字节恢复后 exit=0、8 哈希通过。记录在 `docs/evidence/version-lock-negative-checks.txt`。
+- **无回归**：同样 7 项像素/窗口/导出验收、22 项 pytest 全绿；UI、合成图、导出逻辑不改，只更新运行时来源与门禁。
+
+## 10. 后续演进锚点（不在本阶段实现）
+
+- 版本锁已在本阶段解决：所有 MLT 组件 semver 7.42.0、可追溯到 MSYS2 包/官方源码，且哈希门禁失败闭合。后续生产化若升级 MLT，必须同步更新源码哈希、绑定、运行时包版本与 manifest，再重跑全部验收；不要回到“DLL 一换就算升级”。
 - `MediaEngine` 已是 UI/业务与 MLT 的契约边界；未来换/扩展引擎不应改 UI 对 mlt7 的可见性。
 - 当前预览是主线程 `QImage` 绘制，实测 960×540 足够顺；若加高分辨率/多轨/效果，需再评估帧跨线程复制成本或引入原生呈现面，但不得绕过适配层。
 - 时间线编辑、音频、GPU、打包、更多格式与上游 CI 均等 Phase 0 结论被接受后再排期；本仓库没有提前铺开这些模块。

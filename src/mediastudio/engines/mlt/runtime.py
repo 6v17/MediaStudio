@@ -1,15 +1,19 @@
-"""Runtime discovery and isolation for the locally built ``mlt7`` binding.
+"""Runtime discovery and isolation for the version-locked MLT 7.42.0 stack.
 
-Phase 0 deliberately keeps MLT out of the default Python environment.  The
-official Shotcut ZIP supplies the Windows MLT runtime, while a locally built
-SWIG extension lives under ``.runtime/python``.  This module is the only place
-that knows how to put those pieces together.
+MLT is deliberately kept out of the default Python environment.  A seeded
+MSYS2 UCRT64 package stages the native MLT 7.42.0 runtime under
+``.runtime/mlt-7.42.0``; a locally built SWIG extension for CPython 3.11 lives
+under ``.runtime/python``.  ``.runtime/runtime-manifest.json`` seals their
+versions and SHA-256 hashes.  This module is the only place that knows how to
+put those pieces together and verify they belong to the same version.
 """
 
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
+import hashlib
 import importlib
+import json
 import os
 from pathlib import Path
 import platform
@@ -18,13 +22,17 @@ import threading
 from typing import Any
 
 
+RUNTIME_VERSION = "7.42.0"
+RUNTIME_MANIFEST_SCHEMA = "mediastudio.mlt-runtime-manifest.v2"
+
+
 class MltRuntimeUnavailable(RuntimeError):
-    """Raised when the Phase 0 MLT runtime cannot be loaded or initialised."""
+    """Raised when the pinned MLT runtime cannot be loaded or initialised."""
 
 
 @dataclass(frozen=True)
 class RuntimeLayout:
-    """Filesystem layout of the untracked local runtime."""
+    """Filesystem layout of the untracked, hash-sealed local runtime."""
 
     root: Path
 
@@ -36,12 +44,16 @@ class RuntimeLayout:
         return cls(Path(__file__).resolve().parents[4] / ".runtime")
 
     @property
-    def shotcut_dir(self) -> Path:
-        return self.root / "Shotcut"
+    def mlt_dir(self) -> Path:
+        return self.root / f"mlt-{RUNTIME_VERSION}"
+
+    @property
+    def bin_dir(self) -> Path:
+        return self.mlt_dir / "bin"
 
     @property
     def modules_dir(self) -> Path:
-        return self.root / "mlt-modules"
+        return self.mlt_dir / "modules"
 
     @property
     def python_dir(self) -> Path:
@@ -49,37 +61,49 @@ class RuntimeLayout:
 
     @property
     def data_dir(self) -> Path:
-        return self.shotcut_dir / "share" / "mlt"
+        return self.mlt_dir / "share" / "mlt"
+
+    @property
+    def manifest_path(self) -> Path:
+        return self.root / "runtime-manifest.json"
 
     def missing_paths(self) -> list[str]:
         required = [
-            self.shotcut_dir / "libmlt-7.dll",
-            self.shotcut_dir / "melt.exe",
-            self.shotcut_dir / "share" / "mlt" / "plus" / "transition_affine.yml",
+            self.bin_dir / "libmlt-7.dll",
+            self.bin_dir / "melt.exe",
+            self.data_dir / "plus" / "transition_affine.yml",
             self.modules_dir / "libmltcore.dll",
             self.modules_dir / "libmltavformat.dll",
             self.modules_dir / "libmltplus.dll",
             self.python_dir / "mlt7.py",
             self.python_dir / "_mlt7.pyd",
+            self.manifest_path,
         ]
         return [str(path) for path in required if not path.exists()]
 
 
 @dataclass(frozen=True)
 class RuntimeInfo:
-    """Evidence collected from the loaded native runtime."""
+    """Evidence collected from the loaded native runtime and its sealed manifest."""
 
     platform: str
     machine: str
     python_version: str
     python_executable: str
     runtime_root: str
-    shotcut_dir: str
+    mlt_dir: str
+    runtime_bin_dir: str
     modules_dir: str
     data_dir: str
+    manifest_path: str
     binding_path: str
     binding_header_version: str
     runtime_version: str
+    declared_mlt_version: str
+    versions_aligned: bool
+    runtime_package_version: str
+    runtime_package_versions: dict[str, str] = field(default_factory=dict)
+    verified_artifact_hashes: dict[str, str] = field(default_factory=dict)
     service_counts: dict[str, int] = field(default_factory=dict)
     required_services: dict[str, bool] = field(default_factory=dict)
     missing_requirements: list[str] = field(default_factory=list)
@@ -108,44 +132,49 @@ REQUIRED_SERVICES: dict[str, tuple[str, ...]] = {
 
 def _runtime_hint() -> str:
     return (
-        "本地 MLT 运行时未就绪。请在项目根目录运行 "
-        "`.\\.venv\\Scripts\\python.exe scripts\\build_mlt7.py`，"
-        "或查看 docs/environment.md 的手工复现步骤。"
+        "本地 MLT 7.42.0 锁定运行时未就绪。请在项目根目录运行 "
+        "`.\\.venv\\Scripts\\python.exe scripts\\build_mlt7.py --force` "
+        "以安装/校验运行时并重建绑定，或查看 docs/environment.md。"
     )
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def prepare_environment(layout: RuntimeLayout | None = None) -> RuntimeLayout:
     """Configure DLL search and MLT data paths without importing ``mlt7``.
 
-    The Qt-backed MLT modules are intentionally not part of ``mlt-modules``.
-    Shotcut embeds Qt 6.12.0 while PySide6 6.12.1 supplies the GUI's Qt; keeping
-    the Qt plugin out of this process avoids mixing two Qt runtime copies.
-    ``mlt.core`` and ``mlt.plus`` provide the CPU affine compositor used here.
+    The Qt-backed MLT module is intentionally not staged. PySide6 supplies the
+    GUI's Qt; keeping MLT's Qt plugin out of this process avoids mixing two Qt
+    runtime copies. ``mlt.core``, ``mlt.avformat`` and ``mlt.plus`` come from
+    the same MLT 7.42.0 package and include the CPU affine compositor.
     """
 
     layout = layout or RuntimeLayout.default()
     missing = layout.missing_paths()
     if missing:
-        raise MltRuntimeUnavailable(
-            _runtime_hint() + "\n缺少: " + "; ".join(missing)
-        )
+        raise MltRuntimeUnavailable(_runtime_hint() + "\n缺少: " + "; ".join(missing))
 
     with _LOCK:
-        shotcut = str(layout.shotcut_dir)
-        if hasattr(os, "add_dll_directory") and shotcut not in _CONFIGURED_DLL_DIRS:
+        bin_dir = str(layout.bin_dir)
+        if hasattr(os, "add_dll_directory") and bin_dir not in _CONFIGURED_DLL_DIRS:
             # Keep the cookie alive; closing it removes the DLL directory.
-            _DLL_DIRECTORY_HANDLES.append(os.add_dll_directory(shotcut))
-            _CONFIGURED_DLL_DIRS.add(shotcut)
+            _DLL_DIRECTORY_HANDLES.append(os.add_dll_directory(bin_dir))
+            _CONFIGURED_DLL_DIRS.add(bin_dir)
 
         path_parts = os.environ.get("PATH", "").split(os.pathsep)
-        if not path_parts or path_parts[0].casefold() != shotcut.casefold():
-            os.environ["PATH"] = shotcut + os.pathsep + os.environ.get("PATH", "")
+        if not path_parts or path_parts[0].casefold() != bin_dir.casefold():
+            os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
 
         os.environ["MLT_DATA"] = str(layout.data_dir)
         os.environ["MLT_PROFILES_PATH"] = str(layout.data_dir / "profiles")
         os.environ["MLT_PRESETS_PATH"] = str(layout.data_dir / "presets")
         os.environ["MLT_REPOSITORY"] = str(layout.modules_dir)
-        # MLT is chatty on Windows; keep test output deterministic and useful.
         os.environ.setdefault("MLT_LOG_LEVEL", "warning")
 
         python_dir = str(layout.python_dir)
@@ -205,7 +234,7 @@ def runtime_info(
     mlt: Any | None = None,
     repository: Any | None = None,
 ) -> RuntimeInfo:
-    """Load the runtime and build a serialisable, evidence-oriented report."""
+    """Load the runtime and enforce version + hash consistency as a gate."""
 
     layout = layout or RuntimeLayout.default()
     if mlt is None or repository is None:
@@ -223,22 +252,69 @@ def runtime_info(
             required[f"{kind}:{service}"] = present
             if not present:
                 missing.append(f"{kind}:{service}")
+
     try:
         runtime_version = str(mlt.mlt_version_get_string())
     except Exception:
         runtime_version = "unknown"
+    binding_header_version = str(getattr(mlt, "LIBMLT_VERSION", "unknown"))
+
+    manifest: dict[str, Any] = {}
+    try:
+        manifest = json.loads(layout.manifest_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        missing.append(f"manifest:unreadable ({exc})")
+    declared_version = str(manifest.get("mlt_version", "unknown")) if isinstance(manifest, dict) else "unknown"
+    if manifest and manifest.get("schema") != RUNTIME_MANIFEST_SCHEMA:
+        missing.append(f"manifest:schema={manifest.get('schema')!r}")
+
+    versions_aligned = binding_header_version == runtime_version == declared_version == RUNTIME_VERSION
+    if not versions_aligned:
+        missing.append(
+            "version:"
+            f"binding={binding_header_version}/runtime={runtime_version}/manifest={declared_version}"
+        )
+
+    artifacts = manifest.get("artifacts", {}) if isinstance(manifest, dict) else {}
+    if manifest and not isinstance(artifacts, dict):
+        missing.append("manifest:artifacts is not a mapping")
+        artifacts = {}
+    if manifest and not artifacts:
+        missing.append("manifest:no artifact hashes")
+    verified_hashes: dict[str, str] = {}
+    for relative, expected in artifacts.items():
+        path = (layout.root / relative).resolve()
+        try:
+            path.relative_to(layout.root.resolve())
+        except ValueError:
+            missing.append(f"manifest:path escapes runtime root: {relative}")
+            continue
+        actual = _sha256_file(path) if path.is_file() else ""
+        verified_hashes[str(relative)] = actual
+        if actual != expected:
+            missing.append(f"hash:{relative}")
+
+    source = manifest.get("source", {}) if isinstance(manifest, dict) else {}
+    runtime_packages = dict(source.get("runtime_packages", {})) if isinstance(source, dict) else {}
     return RuntimeInfo(
         platform=platform.system(),
         machine=platform.machine(),
         python_version=platform.python_version(),
         python_executable=sys.executable,
         runtime_root=str(layout.root),
-        shotcut_dir=str(layout.shotcut_dir),
+        mlt_dir=str(layout.mlt_dir),
+        runtime_bin_dir=str(layout.bin_dir),
         modules_dir=str(layout.modules_dir),
         data_dir=str(layout.data_dir),
+        manifest_path=str(layout.manifest_path),
         binding_path=str(binding_path),
-        binding_header_version=str(getattr(mlt, "LIBMLT_VERSION", "unknown")),
+        binding_header_version=binding_header_version,
         runtime_version=runtime_version,
+        declared_mlt_version=declared_version,
+        versions_aligned=versions_aligned,
+        runtime_package_version=str(runtime_packages.get("mingw-w64-ucrt-x86_64-mlt", "unknown")),
+        runtime_package_versions=runtime_packages,
+        verified_artifact_hashes=verified_hashes,
         service_counts=counts,
         required_services=required,
         missing_requirements=missing,

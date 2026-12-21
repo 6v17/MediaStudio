@@ -1,226 +1,202 @@
-# Windows + Python + PySide6 + MLT 环境说明（Phase 0 实测）
+# Windows + Python + PySide6 + MLT 环境说明（Phase 0.1 / 版本锁定）
 
-本文件记录 **2026-12-21** 在目标 Windows 机器上实际发生的调查、构建、运行和限制。它不是对 MLT 官方支持范围的推断；机器可读证据见 [phase0_environment.json](evidence/phase0_environment.json) 与 [phase0_report.json](evidence/phase0_report.json)。
+本文件记录 **2026-12-21** 的最终实测环境与复现方法。Phase 0 先证明了可行性；**Phase 0.1 把当时发现的 7.42 绑定源码 ↔ 7.43 Shotcut 运行时混配彻底移除**，现在所有 MLT 组件都锁定在 **7.42.0**，且有失败闭合的哈希门禁。最终证据见 [phase0_report.json](evidence/phase0_report.json)、[phase0_environment.json](evidence/phase0_environment.json)、[runtime-manifest-7.42.0.json](evidence/runtime-manifest-7.42.0.json)。
 
-## 1. 实测机器与软件
+## 1. 最终实测机器与软件
 
 | 项目 | 实际值 |
 |---|---|
 | 操作系统 | Microsoft Windows 11 家庭版 中文版，10.0.26300，x64 |
-| 硬件 | 16 个逻辑处理器，15.8 GB RAM，NVIDIA GeForce RTX 3060 Laptop GPU（本阶段**未**使用 GPU 合成） |
-| Python | CPython **3.11.9** x64（`Windows` 路径下的 `.venv`；未用默认 PATH 上的 3.14） |
-| GUI | **PySide6-Essentials 6.12.1**（提供 `PySide6` 模块、QtCore/Gui/Widgets；不是完整 addons 包） |
-| Qt 实际平台（最终证据） | `windows`（原生）；另跑过 `offscreen` 用于自动化测试 |
-| 测试/像素对照 | pytest 9.2.0，numpy 2.4.6（只在测试/验证脚本使用；运行时不需要 numpy） |
-| MSVC Build Tools | Visual Studio BuildTools 18 下的 MSVC 19.51.36260 x64 + Windows SDK 10.0.26100.0（存在，不在默认 PATH，经 `vcvars64.bat` 使用） |
-| SWIG | 4.5.1，PyPI `swig` wheel 中的 `swig.exe`（仅构建用） |
-| FFmpeg（公开 PATH） | 8.1 essentials build，用于生成合成素材、ffprobe 与独立解码验收；**不是** MLT avformat 运行时依赖 |
-| MLT 原生运行时 | **7.43.0**，来自官方 Shotcut v26.11.15 的 `shotcut-win64-26.11.15.zip` |
-| `mlt7` Python 绑定 | 用 MLT **7.42.0** 官方源码中的 `src/swig/mlt.i` + MLT++ 源码、SWIG 4.5.1、MSVC 本地生成 `_mlt7.pyd`（789,504 字节） |
+| 硬件 | 16 逻辑处理器，15.8 GB RAM，RTX 3060 Laptop GPU（本阶段仍未用 GPU 合成） |
+| Python | CPython **3.11.9** x64（项目 `.venv`；未用默认 PATH 的 3.14） |
+| GUI | **PySide6-Essentials 6.12.1**；原生证据 `qt_platform=windows` |
+| 测试/像素对照 | pytest 9.2.0，numpy 2.4.6（仅测试/验收脚本；运行时不需要） |
+| 编译器（只构建绑定） | MSVC 19.51.36260 x64 / Windows SDK 10.0.26100.0（VS BuildTools 18，经 `vcvars64.bat`） |
+| SWIG | 4.5.1；PyPI `swig` wheel 里的 `swig.exe`（仅构建用） |
+| **MLT 原生运行时** | **7.42.0**，MSYS2 UCRT64 包 `mingw-w64-ucrt-x86_64-mlt 7.42.0-3` |
+| **mlt7 绑定** | 官方 `mlt-7.42.0.tar.gz` 的 SWIG 接口 + 同源 MLT++，SWIG 4.5.1 + MSVC，生成 CPython 3.11 `_mlt7.pyd`（789,504 字节） |
+| 原生运行依赖（同包管理器锁定） | `mingw-w64-ucrt-x86_64-ffmpeg 9.1-3`、`fftw 3.3.11-2`、`libebur128 1.2.6-2`，另有 pacman 自动装入的传递依赖 |
+| MSYS2 基线 | `msys2-base-x86_64-20261120.tar.zst`，SHA-256 `adde59fcb53760bd0fd2aa3c3e8da516f03159b771dc62b77c340e4ac187fcdd` |
+| 系统 FFmpeg（公开 PATH） | 8.1 essentials build：只用于 `make_fixtures.py`、验收 `ffprobe` 与独立解码导出片；**不是** MLT avformat 的运行时（MLT 用的是 staged 的 FFmpeg 9.1） |
 
-本机 `pip` 的 TLS 证书链校验失败（自签根链），所以本次 PySide6/pytest/numpy/SWIG 的 wheel 是用 `curl` 从 PyPI 下载、对照 PyPI SHA-256 后离线安装进 `.venv`；这属于这台机器的下载环境问题，不是 MediaStudio 的运行时依赖。普通机器可正常 `pip install -e ".[dev]"`。
+本机 `pip` 的 TLS 证书链校验失败（自签根链），所以 PySide6/pytest/numpy/SWIG/wheel 的 wheel 是 `curl` 从 PyPI 下载并核对 SHA-256 后离线安装进 `.venv`。这属于本机下载环境问题；普通机器可正常 `pip install -e ".[dev]"`。
 
-## 2. 官方资产调查：先证明“到底有什么”
+## 2. Phase 0.1 最终方案：一个版本，来源可追溯
 
-### 2.1 MLT 官方 7.42.0
+### 2.1 为什么之前混配、以及怎么消除
 
-- 官方发布说明：<https://www.mltframework.org/blog/v7.42.0_released/>（2026-10-03）。
-- GitHub Release `v7.42.0` 的 expanded assets 只列出 **`mlt-7.42.0.tar.gz`**（源码包，6,819,514 字节）；没有 Windows `.zip/.exe`、没有 Python wheel。
-- 下载源码包 SHA-256：`8800e343f43aaa885bd5d9d23553030fa220aa3e2f0c94d9fd6a936d41638cdd`。
-- 官方 Doxygen 的 Python Bindings 页说明：绑定通过 SWIG 包装 MLT C++ API，生成模块名为 **`mlt7`**，镜像 `Mlt::` 命名空间。
-- 源码中确有 `src/swig/mlt.i`、`src/swig/python/CMakeLists.txt` 和 PySide6 官方示例 `play_pyside6.py`。这证明源码路径存在；**不**证明 Win 上已有可直接安装的产物。
+Phase 0 的原始调查事实：MLT 官方 `v7.42.0` Release 只有源码资产，没有官方 Windows 二进制/Python wheel；PyPI `/pypi/mlt7/json` 返回 404，`pip install mlt7` 不可行。当时为了先验证可行性，临时用 Shotcut 26.11.15 的官方 Windows 运行时（自报 **7.43.0**）搭配从官方 7.42.0 源码编出的绑定，因而存在版本混配。
 
-### 2.2 PyPI
+Phase 0.1 实际核查：
 
-- `https://pypi.org/pypi/mlt7/json` 返回 **HTTP 404**；`https://pypi.org/simple/mlt7/` 同样 404。
-- `pip install mlt7` 不可能作为本环境可复现方案，也不能假定它会装任何 DLL。
-- PyPI 上另有一个 `mlt-python` 0.1.0（纯 Python wheel），但它不是 MLT 官方 SWIG `mlt7`，本阶段**没有安装也没有把它冒充成功**。
+- Shotcut 26.10.30、26.11.15 官方 zip 的 `melt.exe -version` 都是 **7.43.0**（前者 SHA-256 也核对过）；不能用来配 7.42 绑定。
+- MLT 官方上游 `v7.42.0` 仍只有源码；其 MSVC 完整构建需要整套依赖，不适合作为模型项目本机复现入口。
+- **MSYS2 当前 UCRT64 MLT 包是 `7.42.0-3`**。其 [PKGBUILD](https://github.com/msys2/MINGW-packages/tree/master/mingw-w64-mlt) 的 source 明确是 `https://github.com/mltframework/mlt/releases/download/v7.42.0/mlt-7.42.0.tar.gz`（加 MSYS2 打包补丁），包内同时有 `libmlt-7.dll`、`libmlt++-7.dll`、`melt.exe`、25 个模块 DLL、`share/mlt` 数据和头文件。因此选用它作为**锁定原生运行时**。
 
-### 2.3 官方 Shotcut Windows ZIP（提供可工作的原生运行时）
-
-- 发布：<https://github.com/mltframework/shotcut/releases/tag/v26.11.15>。
-- 资产：`shotcut-win64-26.11.15.zip`，196,097,953 字节；`sha256sums.txt` 与下载后哈希一致：
-  `d704c12a8ce6d1fbe1a13155578ee5cf36b749a26503500cce38d8e68f900b0d`。
-- ZIP 共 5027 条目，顶层 `Shotcut/`。与 MLT 直接相关的是：
-  - `Shotcut/libmlt-7.dll`（460,999 字节）、`Shotcut/libmlt++-7.dll`；
-  - `Shotcut/lib/mlt/libmltavformat.dll`、`libmltcore.dll`、`libmltplus.dll` 等 **26 个模块 DLL**；
-  - `Shotcut/share/mlt/`（profiles、presets、avformat/qt6/core/plus 等 YAML 元数据）；
-  - `Shotcut/melt.exe`（运行 `melt.exe -version` 输出 **`melt.exe 7.43.0`**）；
-  - FFmpeg 运行库 `avcodec-63.dll`、`avformat-63.dll`、`avutil-61.dll`、`swscale-10.dll`、`swresample-7.dll` 等，以及 Qt 6.12.0 的 DLL。
-- ZIP 中 **没有**：`include/` 头文件、`.lib` import library、`swig`、`mlt7.py`、`_mlt7.pyd` 或 Python 扩展。只有运行所需的二进制/数据。
-- 因此：Shotcut ZIP 是合法、可复现的原生运行时来源，但不是 `mlt7` 的安装包；要 Python 调用必须另建绑定。
-
-### 2.4 为什么不能直接把官方 MLT++ DLL 拿给 MSVC 包装用
-
-`dumpbin /exports .runtime/Shotcut/libmlt++-7.dll`：733 个导出，形如 `_ZN3Mlt10TransitionC1ERNS_7ProfileEPKcS4_` —— Itanium C++ ABI 修饰名，说明该 DLL 由 MinGW/GCC 工具链构建。用 MSVC 编译的 SWIG 包装会引用 MSVC C++ 修饰名，不能直接链接这个 C++ DLL。
-
-而 `libmlt-7.dll` 的 **590 个 C ABI 导出** 是普通 `mlt_*` 名字（如 `mlt_factory_init`、`mlt_producer_get_frame`），Windows x64 下 MSVC `cl` 可经标准 import library 调用。于是选择：
-
-1. 用 MSVC 把官方 7.42.0 源码中的 `src/mlt++/*.cpp`（26 个）编成私有静态 `mltpp.lib` —— 与 SWIG 包装同一个 MSVC C++ ABI；
-2. 用 `dumpbin /exports` + `lib /def` 为 Shotcut 的 `libmlt-7.dll` 生成 `mlt.lib`；
-3. SWIG 4.5.1 生成 `mlt7_wrap.cxx`/`mlt7.py`，MSVC 编译并链接 `_mlt7.pyd`，只从 Shotcut 导入 C 核心；
-4. 最终 `_mlt7.pyd` 的动态依赖是 `libmlt-7.dll`、`python311.dll`、VC/UCRT 系统库；它**不依赖** Shotcut 的 `libmlt++-7.dll`。
-
-构建需要两个**仅编译期**兼容 shim（写在 `.cache/build/include`，不是运行时替换库）：
-
-- `mlt_export.h`：正常由 MLT CMake `generate_export_header()` 生成，这里给 MSVC 声明空导出宏（导入由 `.lib` 负责）；
-- `pthread.h`：`mlt_types.h` 在 Windows 下包含它，`mlt_transition_s` 有一个 `pthread_mutex_t` 字段声明；MLT++ 包装不直接访问该字段，因此只需 `typedef void *pthread_mutex_t`，不链接 pthread 实现。
-
-SWIG 生成时传了 **`-threads`**（源码接口原本没写线程选项）。检查生成 C++ 可见 `_wrap_Consumer_run` 等调用被 `SWIG_PYTHON_THREAD_BEGIN_ALLOW/END_ALLOW` 包住；否则在 worker 线程里 `consumer.run()` 会一直持 GIL，冻结整个 Python/Qt 主线程。复现时不要省略该选项。
-
-### 2.5 必须诚实标注的版本事实
-
-本机最终实际被 Python 调用的是 **Shotcut 26.11.15 自带的 libmlt 7.43.0**；而 SWIG 头文件里的 `LIBMLT_VERSION` 是构建它的源码版本 **7.42.0**（`mlt_version_get_string()` 在运行时返回 7.43.0，验证了这一点）。这是“7.42 绑定源码/私有 MLT++ 静态库 + 7.43 官方 Shotcut C 核心运行时”的**混配**。
-
-为什么这么做：官方 MLT 7.42.0 在此次调查中没有 Windows 二进制；Shotcut 最新官方 Windows 包已带 7.43.0。为了不把 200 MB 的运行时/整棵 MLT 构建提交进仓库，也不把 DLL 重新分发，我们使用官方运行时 + 固定源码绑定的本地验证路线。**这不是 MLT 官方支持的 ABI 组合**；Phase 0 的 21 项测试（含 162 次随机 Seek、240 帧编码、GUI 导出、线程创建关闭循环）证明它足以验证技术路线，但生产化应锁定同版本运行时与绑定或等待/推动官方 Windows Python 发行支持。
-
-### 2.6 为什么隔离成 3 个模块
-
-Shotcut 包内 Qt6Core.dll 版本为 6.12.0.0，PySide6-Essentials 6.12.1 带 6.12.1.0；Shotcut 的 `libmltqt6.dll` 依赖 `Qt6Core/Gui/Widgets/Svg/Xml`、`libmlt++-7.dll` 等，而 `libmltavformat.dll`/`libmltplus.dll` 只依赖系统库、GNU runtime、FFmpeg/FFTW 和 `libmlt-7.dll`。
-
-为了让 PySide6 使用自己的 Qt 且不混载 Shotcut 的第二个 Qt / GCC C++ 运行时，本阶段只复制：
+最终版本证据（机器可读于 [phase0_environment.json](evidence/phase0_environment.json)）：
 
 ```text
-.runtime/mlt-modules/libmltcore.dll
-.runtime/mlt-modules/libmltavformat.dll
-.runtime/mlt-modules/libmltplus.dll
+binding_header_version            7.42.0   (LIBMLT_VERSION compiled into mlt7)
+runtime_version                   7.42.0   (mlt_version_get_string() from loaded libmlt)
+declared_mlt_version              7.42.0   (.runtime/runtime-manifest.json)
+melt.exe -version                 melt.exe 7.42.0
+runtime_package_version           7.42.0-3 (mingw-w64-ucrt-x86_64-mlt)
+versions_aligned                  true
+verified_artifact_hashes          8 / 8
+gate                               [OK]
 ```
 
-并把 `Factory.init()` 的仓库目录指定为该精简目录；`MLT_DATA`/profiles/presets 指向 Shotcut 的只读数据目录，Shotcut 根目录通过 `os.add_dll_directory()` 与 PATH 供 FFmpeg/FFTW/GNU runtime 解析。结果：无 `qtblend`，有 `affine`/`composite`、`avformat` producer/consumer、`brightness` filter 等。服务统计（精简模块）：producer 19、transition 5、filter 347、consumer 4。
+### 2.2 锁定并封印的 8 个关键产物
 
-## 3. 从零复现
+见 [runtime-manifest-7.42.0.json](evidence/runtime-manifest-7.42.0.json)；`.runtime/runtime-manifest.json` 是运行时副本，不入库，构建脚本 `--force` 重新生成。
 
-以下命令在仓库根目录 PowerShell 中执行。`.runtime/` 与 `.cache/` 已在 `.gitignore`，克隆后为空。
+| 相对 `.runtime/` | SHA-256 |
+|---|---|
+| `mlt-7.42.0/bin/libmlt-7.dll` | `1e38d840b004339b0a186d6cbeaa42523fa99be95190c46fc21d04540d745dc7` |
+| `mlt-7.42.0/bin/libmlt++-7.dll` | `34005d1ec8b0f138680ac8147cd027d0775c2d19cb5438ece0fb18174a12c642` |
+| `mlt-7.42.0/bin/melt.exe` | `549eac484a9ebc51bb91f16d55701d84a0cd628f71fe6f1bf9bd1a992a6f82ca` |
+| `mlt-7.42.0/modules/libmltcore.dll` | `474f07f0e4df8388042eef650d3d7ef26424ed2cd35262acba322d2db1e4073e` |
+| `mlt-7.42.0/modules/libmltavformat.dll` | `07a8d3c7c36a451177627d7831cafa219af84327a13fa33f538ccd5bfcdfb8ad` |
+| `mlt-7.42.0/modules/libmltplus.dll` | `0b8f182d1ac6dabec27946aaf738214e6db456dabac95cc38b50ec82653a5a04` |
+| `python/mlt7.py` | `4b933a84faef13dde0d11a75624b0187cf24573aa3fcd61ede7cdc2382387599` |
+| `python/_mlt7.pyd` | `10f70d3d370810bb37406ade1d99d9cc1a837faa49816b4eca20fff0ec64442e` |
 
-### 3.1 基础 Python 环境
+manifest 还保存官方源码 URL/哈希（源码 SHA-256 `8800e343f43aaa885bd5d9d23553030fa220aa3e2f0c94d9fd6a936d41638cdd`）、MSYS2 base 哈希、4 个直接包版本、SWIG 版本/哈希与构建说明。
 
-需要 64 位 CPython **3.11.9**（脚本明确检查 3.11 + 64 位）、联网、`git`、`curl.exe`、`tar.exe`。
+### 2.3 为什么绑定仍要本地构建
+
+MSYS2 MLT 包其实还顺带带了用 UCRT64 Python 3.14 构建的 `mlt7.py`/`_mlt7.pyd`；本项目是 CPython 3.11 x64 MSVC + PySide6，不能导入那个 3.14 ABI 的 `.pyd`，也不应把 Python 升级偷偷带进版本对齐范围。
+
+旧方案的关键工程经验仍适用：
+
+- MSYS2 的 `libmlt++-7.dll` 是 MinGW GCC C++ ABI；本机 MSVC 编的 SWIG 包装不能直接链接它。因此把官方 7.42.0 `src/mlt++/*.cpp`（26 个）用 MSVC 编成私有静态 `mltpp.lib`，与包装同 ABI。
+- `libmlt-7.dll` 提供稳定 C ABI；MSVC `dumpbin /exports` 得 **588** 个 7.42.0 导出，脚本用 `lib /def` 生成 import library，`_mlt7.pyd` 只通过 C ABI 调用该 DLL，**不依赖** MSYS2 的 `libmlt++-7.dll`（它仍随 runtime staged，供 `melt.exe` 等使用）。
+- SWIG 4.5.1 以 `-threads` 生成：`_wrap_Consumer_run` 等被 `SWIG_PYTHON_THREAD_BEGIN_ALLOW/END_ALLOW` 包住，worker 中耗时 MLT 调用释放 GIL，Qt 主线程才能保持响应。
+- 仅构建期使用的 `.cache/build/include/mlt_export.h`、`pthread.h` 是导出宏/pthread 类型 shim，不替换任何运行时库。
+
+### 2.4 隔离与哈希门禁
+
+`runtime.py` 的 `RuntimeLayout`：
+
+```text
+.runtime/
+├── mlt-7.42.0/
+│   ├── bin/             # 211 个 UCRT64 DLL + melt.exe；含 libmlt-7.dll / libmlt++-7.dll / FFmpeg9.1 等
+│   ├── modules/         # 只放同包的 libmltcore.dll / libmltavformat.dll / libmltplus.dll
+│   └── share/mlt/       # 同包 profiles/presets/模块 YAML（378 文件）
+├── python/
+│   ├── mlt7.py
+│   └── _mlt7.pyd
+└── runtime-manifest.json
+```
+
+整个 staged runtime 约 316 MB + 绑定约 1 MB，均在 `.gitignore`。不加载 `libmltqt6.dll` 等其它插件（包中虽存在），只使用 CPU `affine`；把 MSYS2 `ucrt64/bin` 的全部 DLL 依赖闭包 staged 到 `bin/` 后，运行时不再需要 PATH 指向 `.cache` 的 MSYS2 树。
+
+`prepare_environment()` 的加载顺序：检查必需文件（含 manifest）→ `os.add_dll_directory(bin)` 并保留 cookie → PATH 前置 `bin` → 设 `MLT_DATA/MLT_PROFILES_PATH/MLT_PRESETS_PATH/MLT_REPOSITORY` → 把 `.runtime/python` 插入 `sys.path` → `import mlt7` → `Factory.init(.runtime/mlt-7.42.0/modules)`。
+
+`runtime_info()` 每次执行：
+
+1. 从加载的 `mlt7` 取 `LIBMLT_VERSION`；从已加载 `libmlt` 调 `mlt_version_get_string()`；
+2. 读 manifest 的 `mlt_version`，要求三者与 pin 的 `RUNTIME_VERSION="7.42.0"` 完全相等；
+3. 校验 `schema=="mediastudio.mlt-runtime-manifest.v2"`，遍历 `artifacts` 计算 SHA-256（并阻止路径逃逸），任何缺失/不一致写入 `missing_requirements`；
+4. 核对必需服务（avformat producer/consumer、brightness filter、affine transition）；`ok = not missing_requirements`。
+
+`check_mlt.py` 还在 `bin` 内运行 `melt.exe -version`，要求输出精确 `melt.exe 7.42.0`；否则 `ok=false`、退出码 1。**不是只打印版本**：`tests/test_runtime.py::test_gate_fails_closed_on_version_mismatch_or_hash_mismatch` 用一个声明 7.43.0 的假 manifest 与一个篡改哈希的假 artifact 分别验证门禁失败并返回明确原因。
+
+另外对真实安装做了一次失败闭合复检（临时篡改后逐字节恢复；见 [version-lock-negative-checks.txt](evidence/version-lock-negative-checks.txt)）：
+
+```text
+version-mismatch: exit=1 ok=False versions_aligned=False
+  reasons=version:binding=7.42.0/runtime=7.42.0/manifest=7.43.0
+hash-tamper: exit=1 ok=False versions_aligned=True
+  reasons=hash:mlt-7.42.0/bin/libmlt-7.dll
+restored: exit=0 ok=True versions_aligned=True hashes=8
+```
+
+最终注册服务计数（3 个 staged 模块）：producer **19**、transition **5**、filter **375**、consumer **4**；含 affine、composite、brightness、avformat，无 qtblend。
+
+## 3. 从零复现（Windows PowerShell）
+
+`.runtime/`、`.cache/`、`.venv/` 都在 `.gitignore`；克隆后为空。需要 Windows x64、CPython 3.11.9 x64、联网、`curl.exe`、`tar.exe`（Windows 自带 bsdtar 支持 zstd）、MSVC x64 Build Tools。脚本会自己下载并解压 MSYS2（无需安装全局 MSYS2/管理员权限）。
 
 ```powershell
+# 3.1 基础虚拟环境
 py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install PySide6-Essentials==6.12.1 pytest==9.2.0 numpy==2.4.6
-# 如果网络/TLS 正常，也可安装本项目元数据（可选）：
-# .\.venv\Scripts\python.exe -m pip install -e . --no-deps
-```
+.\.venv\Scripts\python.exe -m pip install PySide6-Essentials==6.12.1 pytest==9.2.0 numpy==2.4.6 wheel==0.48.0
 
-SWIG 不需要手动安装到 PATH：构建脚本会从 `.cache/wheels` 的固定 wheel 解到 `.cache/tools/swig`。
+# （可选）把本项目装成 editable；离线/受限环境需已装 wheel
+.\.venv\Scripts\python.exe -m pip install --no-deps --no-build-isolation -e .
 
-### 3.2 构建本地 `mlt7`（需要 MSVC x64 C++ Build Tools）
-
-```powershell
+# 3.2 一键引导锁定运行时 + 编译 mlt7 + 写 manifest + 自动跑门禁
 $env:PYTHONUTF8 = "1"
 .\.venv\Scripts\python.exe scripts\build_mlt7.py --force
-```
 
-脚本只从 `.cache/` 复用哈希匹配的下载；如果不存在会 `curl -fL --retry 3` 获取并用固定 SHA-256 验证：
-
-| 输入 | 固定版本/URL | SHA-256 |
-|---|---|---|
-| Shotcut 官方 ZIP | `mltframework/shotcut` `v26.11.15` 的 `shotcut-win64-26.11.15.zip` | `d704c12a8ce6d1fbe1a13155578ee5cf36b749a26503500cce38d8e68f900b0d` |
-| MLT 官方源码 | `mltframework/mlt` `v7.42.0` 的 `mlt-7.42.0.tar.gz` | `8800e343f43aaa885bd5d9d23553030fa220aa3e2f0c94d9fd6a936d41638cdd` |
-| SWIG wheel | PyPI `swig==4.5.1` 的 `swig-4.5.1-py3-none-win_amd64.whl` | `0e9218aacd2f221bc6c29282cf9e0546ec68b6aab826239f3d383ff975565914` |
-
-构建产物：
-
-```text
-.runtime/Shotcut/                 # 官方 ZIP 解压（运行库、melt.exe、share/mlt）
-.runtime/mlt-modules/             # 仅 core、avformat、plus 三个 MLT 模块
-.runtime/python/mlt7.py           # SWIG 生成代理（82,597 字节）
-.runtime/python/_mlt7.pyd         # MSVC 链接的原生扩展（789,504 字节）
-```
-
-构建脚本额外做了两件本机踩坑后的稳健化：
-
-- Windows `lib.exe` 的 `.def`/response 文件用 CRLF 写；DEF 列表直接来自 `dumpbin` 的导出表。
-- 在 DSH 受限 shell 里 `link.exe` 需要 `%TEMP%` 临时文件；脚本把 MSVC 子进程的 `TEMP/TMP` 指向工作区 `.cache/tmp`，否则会出现 `LNK1104 无法打开 ...lnk{GUID}.tmp`。普通桌面终端通常不需要，但脚本保留这一设置。
-
-本脚本已从已有缓存完整 `--force` 重建并自行调用环境门禁，最终输出 `[OK]`（重建后的 `_mlt7.pyd` 与后续 21 项测试/7 项验收全部通过）。
-
-### 3.3 环境门禁
-
-```powershell
+# 3.3 后续单独复检
 .\.venv\Scripts\python.exe scripts\check_mlt.py
-# 机器可读：
 .\.venv\Scripts\python.exe scripts\check_mlt.py --json
+
+# 3.4 素材（仓库已有，可省）、GUI、测试、原生验收
+.\.venv\Scripts\python.exe scripts\make_fixtures.py
+.\scripts\run_app.cmd
+.\scripts\run_tests.cmd
+.\.venv\Scripts\python.exe scripts\verify_phase0.py --native
 ```
 
-实际输出摘要：
+`build_mlt7.py` 的输入 pin / 哈希：
+
+| 输入 | 来源 | SHA-256 |
+|---|---|---|
+| MSYS2 base 20261120 | `msys2/msys2-installer` release 的 `msys2-base-x86_64-20261120.tar.zst` | `adde59fcb53760bd0fd2aa3c3e8da516f03159b771dc62b77c340e4ac187fcdd` |
+| MLT 源码 | `mltframework/mlt` `v7.42.0` 的 `mlt-7.42.0.tar.gz` | `8800e343f43aaa885bd5d9d23553030fa220aa3e2f0c94d9fd6a936d41638cdd` |
+| SWIG | PyPI `swig==4.5.1` win_amd64 wheel | `0e9218aacd2f221bc6c29282cf9e0546ec68b6aab826239f3d383ff975565914` |
+
+脚本通过 MSYS2 `pacman -Sy` 同步，然后 `pacman -S --noconfirm --needed` 安装并 **`pacman -Q` 严格核对版本**：
 
 ```text
-Platform            : Windows AMD64
-Python              : 3.11.9 x64
-PySide6             : 6.12.1
-Binding build header: 7.42.0
-Runtime libmlt API  : 7.43.0
-melt.exe -version   : melt.exe 7.43.0
-Services registered : producers=19, transitions=5, filters=347, consumers=4
-[OK] producers:avformat   [OK] transitions:affine
-[OK] filters:brightness   [OK] consumers:avformat
+mingw-w64-ucrt-x86_64-mlt          7.42.0-3
+mingw-w64-ucrt-x86_64-ffmpeg       9.1-3
+mingw-w64-ucrt-x86_64-fftw         3.3.11-2
+mingw-w64-ucrt-x86_64-libebur128   1.2.6-2
 ```
 
-`runtime.py` 的关键动作顺序（不可把 import mlt7 放最前）：先核对 `.runtime` 文件 → `os.add_dll_directory(Shotcut)` 并保留 cookie → 设置 PATH 前置 Shotcut → 设 `MLT_DATA`、`MLT_PROFILES_PATH`、`MLT_PRESETS_PATH`、`MLT_REPOSITORY` → 把 `.runtime/python` 插入 `sys.path` → 仅此时 `import mlt7` → `Factory.init(.runtime/mlt-modules)` → 用 `Repository.producers()/transitions()/filters()/consumers()` 返回的 Properties `count()/get_name(i)` 核对服务。SWIG 绑定没有包装 `mlt_properties_get_name` 而用 `Properties.get_name(index)`；绑定也未包装 `mlt_log` 级别设置，故没有依赖它。
+这些是 2026-12-21 MSYS2 仓库解析到的版本；如上游包更新，脚本会因版本与 pin 不一致而失败并要求显式更新锁定，而不是静默换库。传递依赖由 pacman 按当时仓库解析（已安装的 199 个包）；关键产物字节由 manifest SHA-256 锁住。MSYS2 的包/仓库内容会随镜像时间变化，若需多年后可重建，建议将本次 `.cache/msys64/var/cache/pacman/pkg` 里的包归档另行保存（不属于本仓库）。
 
-### 3.4 合成测试素材
+构建脚本的关键细节：
 
-仓库已含生成好的两段（总计约 0.9 MB），也可重新生成：
+- MSYS2 解压后实际根是 `.cache/msys64/msys64`；脚本兼容这一层嵌套。
+- `staged runtime` 在 `.runtime/mlt-7.42.0` 生成：`ucrt64/bin/*.dll`（7.42 包闭包）→`bin/`，`bin/melt.exe`→`bin/`，`lib/mlt/` 中只复制 core/avformat/plus 三个模块→`modules/`，`share/mlt` 原样→`share/mlt`。每次重建先清空这个生成目录再复制。
+- MSVC `lib.exe` 的 `.def`/response 文件用 CRLF；在受限/可移植 shell 中 `link.exe` 需要写 `%TEMP%`，脚本把 MSVC 子进程的 `TEMP/TMP` 指到 `.cache/tmp`，避免 `LNK1104 ...lnk{GUID}.tmp`。
+- 构建完 `write_runtime_manifest()` 才写 manifest；随后脚本调用 `check_mlt.py`，实际重建输出 `[OK]`：binding/runtime/manifest/melt/包版本全 7.42.0，8 个哈希验证。
 
-```powershell
-.\.venv\Scripts\python.exe scripts\make_fixtures.py
-```
+## 4. 对齐后的实测结果（最终原生验收）
 
-`scripts/make_fixtures.py` 用系统 FFmpeg 8.1 的 `gradients` + `drawtext` 生成：
+完整数据见 [phase0_report.json](evidence/phase0_report.json)，`generated_at=2026-12-21T17:21:12+08:00`，`qt_platform=windows`，`schema=mediastudio.phase0.evidence.v2`。
 
-| 文件 | 规格 | 用途 |
-|---|---|---|
-| `samples/v1_base.mp4` | 1280×720，30 fps，8.0 s=240 帧，H.264 yuv420p，无音轨，整幅深蓝→青/紫螺旋渐变 | V1 基础层；左下有 `V1 BASE \| 毫秒时间码` |
-| `samples/v2_pip.mp4` | 640×360，30 fps，8.0 s=240 帧，H.264 yuv420p，无音轨，橙/黄/青/紫圆形旋转渐变 | V2 画中画；左下有 `V2 PIP \| 毫秒时间码` |
+- **Phase 0.1 版本锁**：`phase01_version_lock.passed=true`；binding 7.42.0 / runtime 7.42.0 / manifest 7.42.0 / `melt.exe 7.42.0` / 包 7.42.0-3 / 8 个哈希。
+- **元数据**：V1 1280×720、V2 640×360，均 30 fps、240 帧、8000 ms，codec h264、service avformat；合成 total_frames=240；预览 960×540 RGBA、alpha 全 255。
+- **像素级合成（960×540，第 60 帧）**：默认 PIP 内相对 V1-only 平均绝对 RGB 差 **93.012**，区外 **0.0104**；V1 底层 30→60 帧变化量 **7.178**，V2 PIP 内变化量 **69.164**；单轨 V1 第 0→60 帧变化量 15.048。不透明度 100/86/40/0% 的 PIP 差值 108.641/93.012/43.083/0.020；PIP 移到 (12%,56%)、26%×26%、80%：新区域内差 98.881，旧 PIP 区平均差 0.0205/最大 2（回到 V1，仅有舍入）。
+- **原生窗口实时播放**：`btn_play.click()` 后 0.629 s 内观察到 0→18 共 19 个连续位置，预览约 **28.6 fps**（项目 30 fps）；截图 `ui_playing.png` 中 V1/V2 烧录时间码同为 `00:00:00.600`，右侧运行时/绑定均显示 7.42.0。暂停后 PAUSED，250 ms 内帧不推进。
+- **交互**：通过真实 QSlider 改 X=12、Y=56、宽=26、高=26、不透明度=55，五个控件全部 `frame_updated=true`；位置保持同一帧；截图 `ui_overlay_adjusted.png`。
+- **反复 Seek**：162 次全部合法，总耗时 9.880 s，平均 **60.99 ms/次**；重复到 frame77 的 RGB 字节确定；越界夹到 239/0。
+- **导出（同源 7.42.0 工具链）**：经 GUI `start_export` → worker `avformat consumer.run()` 得到 999,985 字节 H.264 MP4；ffprobe 解码计数：codec h264、1280×720、r_frame_rate 30/1、**nb_read_frames=240**、pix_fmt yuv420p、duration 8.000000 s。导出墙钟 **4.512 s**，期间 Qt 事件循环获得 **533** 个切片，最大单个 `processEvents` **7.32 ms**，50 ms QTimer 72 次、最大间隔 75.64 ms。输出文件 SHA-256 `b0c0a43957051956cc9e549b8c710e1817a6ae9788d865c596fb27b0d5d33931`（相较 Phase 0 的 FFmpeg 9.0 编码结果字节变化，帧数/规格/像素验收不变）。
+- **自动化测试**：**22 passed**（31.06 s）：模型 4 + runtime 3 + composition 8 + engine 4 + GUI 3。新增的 runtime 测试为版本不匹配/哈希篡改失败闭合。
 
-两段都是程序合成、无版权外部素材；时间码逐帧跟 `pts` 变化，使截图可直接核对两路是否同一时刻。
+## 5. 仍未改变的限制与边界
 
-### 3.5 运行窗口与自动化
+1. **不是官方 MLT Windows 安装器**：运行时 DLL/插件是 MSYS2 的 7.42.0-3 二进制包（PKGBUILD 从 MLT 官方 7.42.0 源构建并含打包补丁）；绑定是本地同源构建。两端语义版本一致、字节哈希被封印，但不等于 MLT 上游官方支持矩阵中的 Windows Python 发行物；后续若 MSYS2 包退库/更新，应归档包或改自建同源运行时。
+2. **不是 pip 可安装的公开 wheel**：克隆后仍需运行 `build_mlt7.py`（MSVC x64 Build Tools、联网拉取 MSYS2 包、约数分钟）；`.runtime/` 与 `.cache/` 不入库。
+3. **仅 CPU `affine`**：staged runtime 隔离了 core/avformat/plus，不加载 Qt/OpenGL/Movit/OpenFX/placebo GPU 模块（即便 MSYS2 包含它们）；无 GPU 合成/硬件编码结论。
+4. **导出仍无音轨**：`an=1`，素材无音轨；音频混合/同步未测。
+5. **固定规格**：项目默认 1280×720@30，预览 960×540；任意源分辨率/帧率、VFR、旋转、不同时长组合等未纳入本轮（也刻意不在本轮扩 scope）。
+6. **不是剪辑器**：没有时间线编辑器/效果/撤销/音频控件/取消导出；本轮没有新增 UI 功能。
+7. **平台**：只实测 Windows 11 x64 + CPython 3.11.9 + PySide6-Essentials 6.12.1；`pyproject.toml` 明确 `requires-python >=3.11,<3.12`。
+8. **未做长期泄漏/数小时压力**：验证了 162 次 Seek、3 轮创建/加载/关闭 worker、损坏文件恢复、导出事件循环响应与正常关闭；不等同长期播出认证。
+9. **Phase 0 历史记录**：Phase 0 曾用 Shotcut 7.43.0 运行时 + 7.42.0 绑定并被如实标注为技术债；Phase 0.1 起当前代码/文档/证据均改为上述单一 7.42.0 栈，旧运行时已从 `.runtime` 清除。
 
-```powershell
-.\scripts\run_app.cmd                          # V1 + V2 默认画中画
-.\scripts\run_app.cmd --single                 # 只 V1
-.\scripts\run_app.cmd --primary C:\path\a.mp4 --overlay C:\path\b.mp4
-.\scripts\run_tests.cmd                        # 21 项 pytest（约半分钟）
-.\.venv\Scripts\python.exe scripts\verify_phase0.py --native   # 原生 Qt 证据+导出演示片，约 15 s
-```
+## 6. 本项目文件入口
 
-`run_app.cmd` 只设置 `PYTHONPATH=<repo>/src` 后用 `.venv` Python 运行 `-m mediastudio`。也可 `.\.venv\Scripts\python.exe -m pip install -e . --no-deps` 后直接 `mediastudio`。
-
-`verify_phase0.py --native` 在本机真实 Windows Qt 平台运行了一次；证据报告 `qt_platform="windows"`、7/7 gates PASS；`ui_playing.png` 是它的窗口 `grab()` 截图（并非网页模拟/设计稿）。默认不带 `--native` 时用 `QT_QPA_PLATFORM=offscreen`，便于无桌面 CI。
-
-## 4. 实测结果摘要与测试覆盖
-
-最终证据（[phase0_report.json](evidence/phase0_report.json)）：
-
-- **运行时**：`melt.exe 7.43.0`，Python `mlt_version_get_string()` 7.43.0，`LIBMLT_VERSION` 7.42.0；必需服务无缺失。
-- **元数据**：两路源均被 MLT avformat 正确解析：V1 1280×720、V2 640×360，二者 30 fps、240 帧、8000 ms；合成 `total_frames=240`，预览输出 960×540 RGBA（alpha 全 255）。
-- **合成/画中画（960×540，第 60 帧）**：默认 PIP 内相对 V1-only 的平均绝对 RGB 差 **93.012**，区外 **0.0104**；V1 底层在 30→60 帧变化量 7.178，V2 PIP 内变化量 69.164；透明度假值单调：1.0→108.641，0.86→93.012，0.4→43.083，0→0.020。移动 PIP 到 (12%,56%)、宽高 26%、透明度 80%：新矩形内差 98.881，旧 PIP 内相对 V1-only 的平均差 0.0205/最大 2（回到 V1 背景，少量编码舍入）。
-- **实时播放**：原生 Qt 平台，`btn_play.click()` 后 0.622 s 内观察到 0→18 共 19 个位置，预览有效约 **29.0 fps**（项目 30 fps）；最后一个预览帧的快照时间文本 `00:00:00.700 / 00:08.000`，V1/V2 画面烧录时间码一致。暂停后状态收到 PAUSED，位置保持。
-- **交互**：通过真实 QSlider 依次改 X=12、Y=56、宽=26、高=26、不透明度=55；每次 `frame_updated=true`，帧位置保持不跳；截图保存了移动/缩小/半透明后的画面。
-- **反复 Seek**：162 次（12 个边界/重复/规划值 + 150 个固定种子随机值）全部合法；帧均为 960×540×4 字节，alpha 哨兵 255；总耗时 9.480 s，平均 58.52 ms/次；重复到 frame77 的 RGB 与首次一致；上越界夹到 239、下越界夹到 0。
-- **导出**：经 GUI `start_export` → worker `avformat consumer.run()` 生成 999,984 字节 MP4；ffprobe `-count_frames`：codec h264、1280×720、`r_frame_rate=30/1`、`nb_read_frames=240`、pix_fmt yuv420p、duration 8.000000 s。GUI 导出墙钟约 4.393 s；期间事件循环 520 个切片，最大 `processEvents` 8.09 ms、QTimer 70 次、最大间隔 68.35 ms，证明没有把 4 s 的编码阻塞塞进 UI 线程。
-
-21 项 pytest（`tests/`）：
-
-- `test_project.py`（4）：归一化/越界、JSON 往返非 XML、缺失与非法参数校验。
-- `test_runtime.py`（2）：运行时版本/服务/文件证据；精简模块确含 affine/composite、不带第二个 qtblend。
-- `test_composition.py`（8）：MLT 元数据、单轨运动性/alpha、双轨合成与区外不干扰、两路运动、透明度/几何运行时可改、162 次 Seek/边界/确定性、损坏/缺失文件异常、H.264 导出完整 240 帧且解码帧确有 PIP、原子替换。
-- `test_engine.py`（4）：worker 线程归属/回调线程名、播放推进/暂停稳定/暂停下 Seek/改 PIP/停止/播放中 Seek/播放中切换片段、异步导出完成并恢复暂停帧、损坏文件恢复、三轮创建/加载/关闭线程释放。
-- `test_gui.py`（3）：窗口加载、缩放、播放/暂停、所有 PIP 滑块实时更新、真实 QSlider 拖动、导出期间事件循环响应、关闭释放；单视频模式、禁用叠加控件且可播放/停止；损坏素材错误态不崩。
-
-注：pytest 的 `tmp_path` 在本机默认落在工作区 `pytest-of-liuwe`；`pyproject.toml` 用 `--basetemp=.cache/pytest-tmp` 将其固定进已忽略的 `.cache`，验证脚本产物在 `docs/evidence/` 与 `exports/`。
-
-## 已知限制与边界
-
-1. **版本混配风险（首要）**：本地绑定头文件/MLT++ 来自 7.42.0，实际核心是 Shotcut 26.11.15 的 7.43.0；API `mlt_version_get_string()` 自报 7.43.0。没有官方 ABI 保证。建议生产前锁到同版本或官方分发的 Windows 绑定；Phase 0 不把这一验证性组合包装成长期依赖方案。
-2. **不是 pip 可安装的公开发行物**：`.runtime/` 不入库，克隆后必须运行 `build_mlt7.py`。需要 MSVC x64 Build Tools、SWIG wheel（脚本下载）与固定官方 ZIP/源码；未提供 PyPI 包/wheel 发布。
-3. **CPU only**：只隔离加载 core/avformat/plus；没有加载或验证 Qt/OpenGL/Movit/OpenFX/placebo GPU 功能，也不声称 `qtblend` 可用（故意不加载以避开 Qt 6.12.0 vs 6.12.1 的双运行时）。无硬件编码测试。
-4. **导出视频无音轨**：`an=1`；源素材本身也无音轨。音频混合/同步/音频导出未验证。
-5. **固定规格**：项目 canvas 默认 1280×720@30，预览 960×540；读取显示源元数据，但没有 UI 新建不同规格项目/任意帧率适配/旋转/非方形像素/VFR 的验证；源片段不同长度、不同帧率的行为也未纳入验收（当前两段等长 30 fps）。
-6. **GUI Phase 0 极简**：不能打开任意新素材（需命令行 `--primary/--overlay`），没有时间线编辑、撤销、多轨 UI、进度百分比、取消导出、音频控件、主题、国际化；已足够验证引擎但不具备产品级交互。
-7. **平台**：只在本机 Windows 11 x64 + CPython 3.11.9 + PySide6-Essentials 6.12.1 实测。Python 3.12/ARM64/Windows 10/多 DPI 显示器组合未测（本次 Qt 抓图为 125% 缩放下 1650×1025 像素，显示正常）。`pyproject.toml` 明确 `requires-python >=3.11,<3.12`。
-8. **非官方支持**：`mlt7.pyd` 是本地构建；`mlt7.py` 为 SWIG 生成，`.gitignore` 不提交二进制。构建脚本中的 `mlt_export.h`/`pthread.h` shim、TEMP 指向工作区仅为本地构建鲁棒性措施；上游未来改变导出/ABI 时脚本可能需更新。
-9. **未做长期资源泄漏剖析**：验证了 3 轮创建/加载/关闭后 worker 线程退出、162 次 Seek 后仍稳定、窗口关闭正常；没有用 ETW/ASAN/连续数小时压力或内存增长曲线，不能把 Phase 0 稳定性结果当作长时间播出认证。
+- 七项验收 + 版本锁证据：[docs/evidence/phase0_report.json](evidence/phase0_report.json)
+- 环境门禁证据：[docs/evidence/phase0_environment.json](evidence/phase0_environment.json)
+- 封印清单副本：[docs/evidence/runtime-manifest-7.42.0.json](evidence/runtime-manifest-7.42.0.json)
+- 构建/门禁/复现脚本：[scripts/build_mlt7.py](../scripts/build_mlt7.py)、[scripts/check_mlt.py](../scripts/check_mlt.py)、[scripts/verify_phase0.py](../scripts/verify_phase0.py)
+- 设计说明：[docs/architecture.md](architecture.md)；项目总览：[README.md](../README.md)

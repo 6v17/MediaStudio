@@ -1,0 +1,4 @@
+Actual check_mlt.py --json on the installed runtime with a temporarily tampered manifest (restored byte-for-byte):
+version-mismatch: exit=1 ok=False versions_aligned=False reasons=version:binding=7.42.0/runtime=7.42.0/manifest=7.43.0
+hash-tamper: exit=1 ok=False versions_aligned=True reasons=hash:mlt-7.42.0/bin/libmlt-7.dll
+restored: exit=0 ok=True versions_aligned=True hashes=8

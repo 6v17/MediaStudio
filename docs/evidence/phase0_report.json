@@ -1,6 +1,6 @@
 {
-  "schema": "mediastudio.phase0.evidence.v1",
-  "generated_at": "2026-12-21T16:37:37+08:00",
+  "schema": "mediastudio.phase0.evidence.v2",
+  "generated_at": "2026-12-21T17:21:12+08:00",
   "qt_platform": "windows",
   "environment": {
     "platform": "Windows",
@@ -8,16 +8,37 @@
     "python_version": "3.11.9",
     "python_executable": "<repo>\\.venv\\Scripts\\python.exe",
     "runtime_root": "<repo>\\.runtime",
-    "shotcut_dir": "<repo>\\.runtime\\Shotcut",
-    "modules_dir": "<repo>\\.runtime\\mlt-modules",
-    "data_dir": "<repo>\\.runtime\\Shotcut\\share\\mlt",
+    "mlt_dir": "<repo>\\.runtime\\mlt-7.42.0",
+    "runtime_bin_dir": "<repo>\\.runtime\\mlt-7.42.0\\bin",
+    "modules_dir": "<repo>\\.runtime\\mlt-7.42.0\\modules",
+    "data_dir": "<repo>\\.runtime\\mlt-7.42.0\\share\\mlt",
+    "manifest_path": "<repo>\\.runtime\\runtime-manifest.json",
     "binding_path": "<repo>\\.runtime\\python\\_mlt7.pyd",
     "binding_header_version": "7.42.0",
-    "runtime_version": "7.43.0",
+    "runtime_version": "7.42.0",
+    "declared_mlt_version": "7.42.0",
+    "versions_aligned": true,
+    "runtime_package_version": "7.42.0-3",
+    "runtime_package_versions": {
+      "mingw-w64-ucrt-x86_64-mlt": "7.42.0-3",
+      "mingw-w64-ucrt-x86_64-ffmpeg": "9.1-3",
+      "mingw-w64-ucrt-x86_64-fftw": "3.3.11-2",
+      "mingw-w64-ucrt-x86_64-libebur128": "1.2.6-2"
+    },
+    "verified_artifact_hashes": {
+      "mlt-7.42.0/bin/libmlt-7.dll": "1e38d840b004339b0a186d6cbeaa42523fa99be95190c46fc21d04540d745dc7",
+      "mlt-7.42.0/bin/libmlt++-7.dll": "34005d1ec8b0f138680ac8147cd027d0775c2d19cb5438ece0fb18174a12c642",
+      "mlt-7.42.0/bin/melt.exe": "549eac484a9ebc51bb91f16d55701d84a0cd628f71fe6f1bf9bd1a992a6f82ca",
+      "mlt-7.42.0/modules/libmltavformat.dll": "07a8d3c7c36a451177627d7831cafa219af84327a13fa33f538ccd5bfcdfb8ad",
+      "mlt-7.42.0/modules/libmltcore.dll": "474f07f0e4df8388042eef650d3d7ef26424ed2cd35262acba322d2db1e4073e",
+      "mlt-7.42.0/modules/libmltplus.dll": "0b8f182d1ac6dabec27946aaf738214e6db456dabac95cc38b50ec82653a5a04",
+      "python/mlt7.py": "4b933a84faef13dde0d11a75624b0187cf24573aa3fcd61ede7cdc2382387599",
+      "python/_mlt7.pyd": "10f70d3d370810bb37406ade1d99d9cc1a837faa49816b4eca20fff0ec64442e"
+    },
     "service_counts": {
       "producers": 19,
       "transitions": 5,
-      "filters": 347,
+      "filters": 375,
       "consumers": 4
     },
     "required_services": {
@@ -31,29 +52,34 @@
     "pyside6_version": "6.12.1",
     "files": {
       "mlt_core_dll": {
-        "path": "<repo>\\.runtime\\Shotcut\\libmlt-7.dll",
+        "path": "<repo>\\.runtime\\mlt-7.42.0\\bin\\libmlt-7.dll",
         "exists": true,
-        "size_bytes": 460999
+        "size_bytes": 387639
+      },
+      "mltpp_dll": {
+        "path": "<repo>\\.runtime\\mlt-7.42.0\\bin\\libmlt++-7.dll",
+        "exists": true,
+        "size_bytes": 176087
       },
       "mlt_cli": {
-        "path": "<repo>\\.runtime\\Shotcut\\melt.exe",
+        "path": "<repo>\\.runtime\\mlt-7.42.0\\bin\\melt.exe",
         "exists": true,
-        "size_bytes": 139632
+        "size_bytes": 76861
       },
       "avformat_module": {
-        "path": "<repo>\\.runtime\\mlt-modules\\libmltavformat.dll",
+        "path": "<repo>\\.runtime\\mlt-7.42.0\\modules\\libmltavformat.dll",
         "exists": true,
-        "size_bytes": 343970
+        "size_bytes": 278351
       },
       "core_module": {
-        "path": "<repo>\\.runtime\\mlt-modules\\libmltcore.dll",
+        "path": "<repo>\\.runtime\\mlt-7.42.0\\modules\\libmltcore.dll",
         "exists": true,
-        "size_bytes": 398928
+        "size_bytes": 360331
       },
       "plus_module": {
-        "path": "<repo>\\.runtime\\mlt-modules\\libmltplus.dll",
+        "path": "<repo>\\.runtime\\mlt-7.42.0\\modules\\libmltplus.dll",
         "exists": true,
-        "size_bytes": 471631
+        "size_bytes": 300644
       },
       "bindings_proxy": {
         "path": "<repo>\\.runtime\\python\\mlt7.py",
@@ -66,9 +92,26 @@
         "size_bytes": 789504
       }
     },
-    "melt_cli_version_output": "melt.exe 7.43.0",
+    "melt_cli_version_output": "melt.exe 7.42.0",
     "melt_cli_returncode": 0,
-    "version_note": "Local SWIG binding generated from MLT 7.42.0 headers/MLT++ source; native libmlt runtime and modules come from Shotcut 26.11.15 (MLT 7.43.0)."
+    "hashed_artifacts_verified": 8,
+    "version_note": "MLT 7.42.0 only: MSYS2 UCRT64 runtime package mingw-w64-ucrt-x86_64-mlt 7.42.0-3 (built from the official MLT 7.42.0 release source) + SWIG/MLT++ binding compiled locally from the same official 7.42.0 source. Version equality and all manifest SHA-256 hashes are enforced."
+  },
+  "phase01_version_lock": {
+    "binding_header_version": "7.42.0",
+    "runtime_version": "7.42.0",
+    "manifest_version": "7.42.0",
+    "melt_cli_version": "melt.exe 7.42.0",
+    "runtime_package_version": "7.42.0-3",
+    "runtime_packages": {
+      "mingw-w64-ucrt-x86_64-mlt": "7.42.0-3",
+      "mingw-w64-ucrt-x86_64-ffmpeg": "9.1-3",
+      "mingw-w64-ucrt-x86_64-fftw": "3.3.11-2",
+      "mingw-w64-ucrt-x86_64-libebur128": "1.2.6-2"
+    },
+    "versions_aligned": true,
+    "hashed_artifacts_verified": 8,
+    "passed": true
   },
   "measurements": {
     "composition_info": {
@@ -99,7 +142,7 @@
       "fps_num": 30,
       "fps_den": 1,
       "total_frames": 240,
-      "runtime_version": "7.43.0",
+      "runtime_version": "7.42.0",
       "binding_version": "7.42.0",
       "preview_width": 960,
       "preview_height": 540
@@ -140,8 +183,8 @@
     "repeat_seek": {
       "requests": 162,
       "valid_frames": 162,
-      "elapsed_seconds": 9.48,
-      "mean_ms_per_seek_render": 58.52,
+      "elapsed_seconds": 9.88,
+      "mean_ms_per_seek_render": 60.99,
       "frame77_repeat_is_byte_deterministic": true,
       "clamp_above_end": 239,
       "clamp_below_zero": 0
@@ -151,8 +194,8 @@
       "observed_unique_positions": 19,
       "start_position": 0,
       "end_position": 18,
-      "wall_seconds_to_capture": 0.622,
-      "observed_preview_fps_approx": 28.96,
+      "wall_seconds_to_capture": 0.629,
+      "observed_preview_fps_approx": 28.59,
       "frame_changed_from_initial": true,
       "time_text_while_playing": "00:00.700 / 00:08.000",
       "pause_acknowledged": true,
@@ -202,13 +245,13 @@
       "started": true,
       "ok_message": true,
       "path": "<repo>\\exports\\mediastudio_phase0_demo.mp4",
-      "size_bytes": 999984,
-      "wall_seconds": 4.393,
-      "event_loop_slices_observed": 520,
-      "max_process_events_slice_ms": 8.09,
-      "qt_timer_ticks": 70,
-      "max_timer_gap_ms": 68.35,
-      "status_message": "导出完成 · mediastudio_phase0_demo.mp4 · 0.95 MB · 4.35 s · MLT avformat / libx264"
+      "size_bytes": 999985,
+      "wall_seconds": 4.512,
+      "event_loop_slices_observed": 533,
+      "max_process_events_slice_ms": 7.32,
+      "qt_timer_ticks": 72,
+      "max_timer_gap_ms": 75.64,
+      "status_message": "导出完成 · mediastudio_phase0_demo.mp4 · 0.95 MB · 4.46 s · MLT avformat / libx264"
     },
     "gui_engine_worker_released": true,
     "export_probe": {
@@ -227,7 +270,7 @@
       "format": {
         "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
         "duration": "8.000000",
-        "size": "999984"
+        "size": "999985"
       },
       "checks": {
         "codec_h264": true,
@@ -246,14 +289,15 @@
       "title": "Windows 成功加载 MLT",
       "passed": true,
       "evidence": {
-        "runtime_version": "7.43.0",
-        "melt_cli": "melt.exe 7.43.0",
+        "runtime_version": "7.42.0",
+        "melt_cli": "melt.exe 7.42.0",
         "required_services": {
           "producers:avformat": true,
           "transitions:affine": true,
           "filters:brightness": true,
           "consumers:avformat": true
-        }
+        },
+        "runtime_package_version": "7.42.0-3"
       }
     },
     {
@@ -264,7 +308,7 @@
       "evidence": {
         "binding_path": "<repo>\\.runtime\\python\\_mlt7.pyd",
         "binding_header_version": "7.42.0",
-        "runtime_version": "7.43.0",
+        "runtime_version": "7.42.0",
         "media_info": {
           "path": "<repo>\\samples\\v1_base.mp4",
           "width": 1280,
@@ -275,7 +319,8 @@
           "duration_ms": 8000,
           "codec": "h264",
           "service": "avformat"
-        }
+        },
+        "declared_mlt_version": "7.42.0"
       }
     },
     {
@@ -316,8 +361,8 @@
           "observed_unique_positions": 19,
           "start_position": 0,
           "end_position": 18,
-          "wall_seconds_to_capture": 0.622,
-          "observed_preview_fps_approx": 28.96,
+          "wall_seconds_to_capture": 0.629,
+          "observed_preview_fps_approx": 28.59,
           "frame_changed_from_initial": true,
           "time_text_while_playing": "00:00.700 / 00:08.000",
           "pause_acknowledged": true,
@@ -402,8 +447,8 @@
       "evidence": {
         "requests": 162,
         "valid_frames": 162,
-        "elapsed_seconds": 9.48,
-        "mean_ms_per_seek_render": 58.52,
+        "elapsed_seconds": 9.88,
+        "mean_ms_per_seek_render": 60.99,
         "frame77_repeat_is_byte_deterministic": true,
         "clamp_above_end": 239,
         "clamp_below_zero": 0
@@ -419,13 +464,13 @@
           "started": true,
           "ok_message": true,
           "path": "<repo>\\exports\\mediastudio_phase0_demo.mp4",
-          "size_bytes": 999984,
-          "wall_seconds": 4.393,
-          "event_loop_slices_observed": 520,
-          "max_process_events_slice_ms": 8.09,
-          "qt_timer_ticks": 70,
-          "max_timer_gap_ms": 68.35,
-          "status_message": "导出完成 · mediastudio_phase0_demo.mp4 · 0.95 MB · 4.35 s · MLT avformat / libx264"
+          "size_bytes": 999985,
+          "wall_seconds": 4.512,
+          "event_loop_slices_observed": 533,
+          "max_process_events_slice_ms": 7.32,
+          "qt_timer_ticks": 72,
+          "max_timer_gap_ms": 75.64,
+          "status_message": "导出完成 · mediastudio_phase0_demo.mp4 · 0.95 MB · 4.46 s · MLT avformat / libx264"
         },
         "export_probe": {
           "programs": [],
@@ -443,7 +488,7 @@
           "format": {
             "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
             "duration": "8.000000",
-            "size": "999984"
+            "size": "999985"
           },
           "checks": {
             "codec_h264": true,

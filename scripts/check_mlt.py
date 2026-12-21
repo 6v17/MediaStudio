@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""Phase 0 environment gate: inspect the real Windows MLT + mlt7 runtime.
+"""Phase 0.1 environment gate: require one aligned, hash-sealed MLT 7.42.0 stack.
 
-Exit status is 0 only when the runtime, native binding, factory and required
-services (avformat producer/consumer, brightness filter, affine transition)
-are all usable.  Use --json for machine-readable evidence.
+Exit status is 0 only when:
+  * Windows x64 + CPython 3.11 + PySide6 are importable;
+  * mlt7 imports, Factory.init succeeds, and the required services exist;
+  * the binding's compile-time version, runtime API version, manifest version
+    and melt.exe version are all the pinned 7.42.0;
+  * every critical runtime/binding artifact matches its SHA-256 in
+    .runtime/runtime-manifest.json.
+
+Use --json for machine-readable evidence.
 """
 
 from __future__ import annotations
@@ -38,34 +44,54 @@ def collect() -> dict:
         except Exception as exc:  # pragma: no cover - environment dependent
             report["pyside6_version"] = f"unavailable: {exc}"
 
-    files = {}
+    files: dict[str, dict] = {}
     for label, path in (
-        ("mlt_core_dll", layout.shotcut_dir / "libmlt-7.dll"),
-        ("mlt_cli", layout.shotcut_dir / "melt.exe"),
+        ("mlt_core_dll", layout.bin_dir / "libmlt-7.dll"),
+        ("mltpp_dll", layout.bin_dir / "libmlt++-7.dll"),
+        ("mlt_cli", layout.bin_dir / "melt.exe"),
         ("avformat_module", layout.modules_dir / "libmltavformat.dll"),
         ("core_module", layout.modules_dir / "libmltcore.dll"),
         ("plus_module", layout.modules_dir / "libmltplus.dll"),
         ("bindings_proxy", layout.python_dir / "mlt7.py"),
         ("bindings_native", layout.python_dir / "_mlt7.pyd"),
     ):
-        files[label] = {"path": str(path), "exists": path.is_file(), "size_bytes": path.stat().st_size if path.is_file() else None}
+        files[label] = {
+            "path": str(path),
+            "exists": path.is_file(),
+            "size_bytes": path.stat().st_size if path.is_file() else None,
+        }
     report["files"] = files
 
+    cli_version_ok = False
     try:
         result = subprocess.run(
-            [str(layout.shotcut_dir / "melt.exe"), "-version"],
-            cwd=str(layout.shotcut_dir),
+            [str(layout.bin_dir / "melt.exe"), "-version"],
+            cwd=str(layout.bin_dir),
             capture_output=True,
             timeout=15,
         )
         first_line = (result.stdout or result.stderr).decode("utf-8", errors="replace").splitlines()
         report["melt_cli_version_output"] = first_line[0].strip() if first_line else ""
         report["melt_cli_returncode"] = result.returncode
+        cli_version_ok = (
+            result.returncode == 0
+            and report["melt_cli_version_output"] == f"melt.exe {info.runtime_version}"
+        )
     except Exception as exc:
         report["melt_cli_version_output"] = f"unavailable: {exc}"
+        report["melt_cli_returncode"] = None
+    if not cli_version_ok:
+        report["missing_requirements"].append(
+            "version:melt-cli="
+            f"{report.get('melt_cli_version_output', '')!r}, expected 'melt.exe {info.runtime_version}'"
+        )
+    report["ok"] = bool(info.ok and cli_version_ok)
+    report["hashed_artifacts_verified"] = len(info.verified_artifact_hashes)
     report["version_note"] = (
-        "Local SWIG binding generated from MLT 7.42.0 headers/MLT++ source; "
-        "native libmlt runtime and modules come from Shotcut 26.11.15 (MLT 7.43.0)."
+        "MLT 7.42.0 only: MSYS2 UCRT64 runtime package "
+        "mingw-w64-ucrt-x86_64-mlt 7.42.0-3 (built from the official MLT 7.42.0 release source) "
+        "+ SWIG/MLT++ binding compiled locally from the same official 7.42.0 source. "
+        "Version equality and all manifest SHA-256 hashes are enforced."
     )
     return report
 
@@ -87,23 +113,27 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
         status = "OK" if report.get("ok") else "FAIL"
-        print(f"MediaStudio Phase 0 / MLT environment gate: [{status}]")
-        print(f"  Platform            : {report['platform']} {report['machine']}")
-        print(f"  Python              : {report['python_version']} x64 @ {report['python_executable']}")
-        print(f"  PySide6             : {report.get('pyside6_version', 'unknown')}")
-        print(f"  Binding (mlt7)      : {report['binding_path']}")
-        print(f"  Binding build header: {report['binding_header_version']}")
-        print(f"  Runtime libmlt API  : {report['runtime_version']}")
-        print(f"  melt.exe -version   : {report.get('melt_cli_version_output', '')}")
-        print(f"  Shotcut runtime     : {report['shotcut_dir']}")
-        print(f"  Isolated MLT modules: {report['modules_dir']}")
-        print(f"  MLT_DATA            : {report['data_dir']}")
-        print(f"  Services registered : {report['service_counts']}")
+        print(f"MediaStudio Phase 0.1 / aligned MLT environment gate: [{status}]")
+        print(f"  Platform             : {report['platform']} {report['machine']}")
+        print(f"  Python               : {report['python_version']} x64 @ {report['python_executable']}")
+        print(f"  PySide6              : {report.get('pyside6_version', 'unknown')}")
+        print(f"  Binding (mlt7)       : {report['binding_path']}")
+        print(f"  Binding build header : {report['binding_header_version']}")
+        print(f"  Runtime libmlt API   : {report['runtime_version']}")
+        print(f"  Manifest version     : {report['declared_mlt_version']}")
+        print(f"  melt.exe -version    : {report.get('melt_cli_version_output', '')}")
+        print(f"  Versions aligned     : {report['versions_aligned']}")
+        print(f"  Runtime package      : {report['runtime_package_version']}")
+        print(f"  Sealed artifacts OK  : {report['hashed_artifacts_verified']} SHA-256 hashes verified")
+        print(f"  Staged MLT runtime   : {report['mlt_dir']}")
+        print(f"  Isolated MLT modules : {report['modules_dir']}")
+        print(f"  MLT_DATA             : {report['data_dir']}")
+        print(f"  Services registered  : {report['service_counts']}")
         print("  Required services:")
         for name, present in report["required_services"].items():
             print(f"    [{'OK' if present else 'MISSING'}] {name}")
         if report["missing_requirements"]:
-            print("  Missing requirements: " + ", ".join(report["missing_requirements"]))
+            print("  Gate failures: " + ", ".join(report["missing_requirements"]))
         print("  Note: " + report["version_note"])
     return 0 if report.get("ok") else 1
 
