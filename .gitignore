@@ -1,0 +1,28 @@
+# Python / editors
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.pytest_cache/
+pytest-of-*/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+*.spec
+.idea/
+.vscode/
+
+# Phase 0 local runtime, downloads and native build products
+.cache/
+.runtime/
+*.pyd
+*.pdb
+
+# Generated run outputs (sample media and evidence are kept explicitly)
+exports/*
+!exports/mediastudio_phase0_demo.mp4
+*.partial.mp4
+.coverage
+htmlcov/
+dist/
+build/

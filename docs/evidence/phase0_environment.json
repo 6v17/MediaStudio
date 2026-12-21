@@ -1,0 +1,68 @@
+{
+  "platform": "Windows",
+  "machine": "AMD64",
+  "python_version": "3.11.9",
+  "python_executable": "<repo>\\.venv\\Scripts\\python.exe",
+  "runtime_root": "<repo>\\.runtime",
+  "shotcut_dir": "<repo>\\.runtime\\Shotcut",
+  "modules_dir": "<repo>\\.runtime\\mlt-modules",
+  "data_dir": "<repo>\\.runtime\\Shotcut\\share\\mlt",
+  "binding_path": "<repo>\\.runtime\\python\\_mlt7.pyd",
+  "binding_header_version": "7.42.0",
+  "runtime_version": "7.43.0",
+  "service_counts": {
+    "producers": 19,
+    "transitions": 5,
+    "filters": 347,
+    "consumers": 4
+  },
+  "required_services": {
+    "producers:avformat": true,
+    "transitions:affine": true,
+    "filters:brightness": true,
+    "consumers:avformat": true
+  },
+  "missing_requirements": [],
+  "ok": true,
+  "pyside6_version": "6.12.1",
+  "files": {
+    "mlt_core_dll": {
+      "path": "<repo>\\.runtime\\Shotcut\\libmlt-7.dll",
+      "exists": true,
+      "size_bytes": 460999
+    },
+    "mlt_cli": {
+      "path": "<repo>\\.runtime\\Shotcut\\melt.exe",
+      "exists": true,
+      "size_bytes": 139632
+    },
+    "avformat_module": {
+      "path": "<repo>\\.runtime\\mlt-modules\\libmltavformat.dll",
+      "exists": true,
+      "size_bytes": 343970
+    },
+    "core_module": {
+      "path": "<repo>\\.runtime\\mlt-modules\\libmltcore.dll",
+      "exists": true,
+      "size_bytes": 398928
+    },
+    "plus_module": {
+      "path": "<repo>\\.runtime\\mlt-modules\\libmltplus.dll",
+      "exists": true,
+      "size_bytes": 471631
+    },
+    "bindings_proxy": {
+      "path": "<repo>\\.runtime\\python\\mlt7.py",
+      "exists": true,
+      "size_bytes": 82597
+    },
+    "bindings_native": {
+      "path": "<repo>\\.runtime\\python\\_mlt7.pyd",
+      "exists": true,
+      "size_bytes": 789504
+    }
+  },
+  "melt_cli_version_output": "melt.exe 7.43.0",
+  "melt_cli_returncode": 0,
+  "version_note": "Local SWIG binding generated from MLT 7.42.0 headers/MLT++ source; native libmlt runtime and modules come from Shotcut 26.11.15 (MLT 7.43.0)."
+}

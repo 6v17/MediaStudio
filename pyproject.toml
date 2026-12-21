@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mediastudio"
+version = "0.1.0a0"
+description = "MediaStudio Phase 0 — Windows MLT 7.x + mlt7 + PySide6 feasibility workbench"
+readme = "README.md"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "PySide6-Essentials>=6.10,<7",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "numpy>=2.0",
+]
+
+[project.scripts]
+mediastudio = "mediastudio.app:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-ra --basetemp=.cache/pytest-tmp"
