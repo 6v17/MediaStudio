@@ -1,0 +1,252 @@
+{
+  "schema": "mediastudio.phase182.worker-spike.v1",
+  "scope": "Step 1 only: isolated QThread MLT init/compile/render/PNG-encode/close spike. No production playback, scheduler, WebChannel A/B, audio changes or merge.",
+  "environment": {
+    "python": "3.11.9",
+    "qt": "6.12.1",
+    "main_thread_id": 23896,
+    "platform": "win32"
+  },
+  "fresh_process_mlt_factory_uninitialized_before_worker": true,
+  "isolated_worker": {
+    "ready": {
+      "owner_thread_id": 21568,
+      "python_thread_name": "Dummy-1",
+      "init_ms": 43.5,
+      "compile_ms": 34.379,
+      "total_frames": 240,
+      "preview_width": 640,
+      "preview_height": 360,
+      "sequence_id": "seq_phase12_demo",
+      "has_audio": true
+    },
+    "frames": [
+      {
+        "frame": 0,
+        "width": 640,
+        "height": 360,
+        "rgba_sha256": "de1651336f4435ad33162f7b5d07095558d2641dece68215e973821e09adbd81",
+        "png_sha256": "99983631042c6320767a04a5c27b885bbf70a09bfa4bd275c03915421732afc4",
+        "png_bytes": 36191,
+        "base64_chars": 48256,
+        "render_ms": 44.4869,
+        "encode_ms": 20.3724,
+        "worker_thread_id": 21568,
+        "worker_thread_name": "Dummy-1"
+      },
+      {
+        "frame": 75,
+        "width": 640,
+        "height": 360,
+        "rgba_sha256": "75e78f3fcb6c30bf3872c15603eeb9d89d593ee37fda6ff5d40551b6ba79c791",
+        "png_sha256": "f6457ccb733a84fb6afe9e00d56e6447a3fa68b51085316451edd4399ad0ebe2",
+        "png_bytes": 1777,
+        "base64_chars": 2372,
+        "render_ms": 24.7463,
+        "encode_ms": 8.2072,
+        "worker_thread_id": 21568,
+        "worker_thread_name": "Dummy-1"
+      },
+      {
+        "frame": 239,
+        "width": 640,
+        "height": 360,
+        "rgba_sha256": "911a75762c985cbdd1d7437341fa8088f74f93ce8995edee9233c5a9329cdaa6",
+        "png_sha256": "772d49ac31108cc5f7048fb9c30337f32c0c0468a55a33c61bdf61631cbdbb94",
+        "png_bytes": 26678,
+        "base64_chars": 35572,
+        "render_ms": 96.1443,
+        "encode_ms": 11.9443,
+        "worker_thread_id": 21568,
+        "worker_thread_name": "Dummy-1"
+      }
+    ],
+    "close": {
+      "session_present": true,
+      "session_closed": true,
+      "was_already_closed": false,
+      "close_ms": 28.766,
+      "close_thread_id": 21568,
+      "owner_thread_id": 21568,
+      "same_thread_as_create": true,
+      "thread_finished": true,
+      "thread_running_after_wait": false,
+      "main_thread_id": 23896
+    },
+    "signal_handler_threads": {
+      "ready": [
+        23896
+      ],
+      "rendered": [
+        23896,
+        23896,
+        23896
+      ],
+      "failed": []
+    },
+    "all_results_from_same_worker_thread": true,
+    "owner_is_not_main_thread": true,
+    "all_signal_handlers_ran_on_main_thread": true
+  },
+  "pixel_parity": {
+    "frames": [
+      {
+        "frame": 0,
+        "main_rgba_sha256": "de1651336f4435ad33162f7b5d07095558d2641dece68215e973821e09adbd81",
+        "worker_rgba_sha256": "de1651336f4435ad33162f7b5d07095558d2641dece68215e973821e09adbd81",
+        "match": true,
+        "width": 640,
+        "height": 360
+      },
+      {
+        "frame": 75,
+        "main_rgba_sha256": "75e78f3fcb6c30bf3872c15603eeb9d89d593ee37fda6ff5d40551b6ba79c791",
+        "worker_rgba_sha256": "75e78f3fcb6c30bf3872c15603eeb9d89d593ee37fda6ff5d40551b6ba79c791",
+        "match": true,
+        "width": 640,
+        "height": 360
+      },
+      {
+        "frame": 239,
+        "main_rgba_sha256": "911a75762c985cbdd1d7437341fa8088f74f93ce8995edee9233c5a9329cdaa6",
+        "worker_rgba_sha256": "911a75762c985cbdd1d7437341fa8088f74f93ce8995edee9233c5a9329cdaa6",
+        "match": true,
+        "width": 640,
+        "height": 360
+      }
+    ],
+    "all_rgba_match": true,
+    "note": "Baseline main-thread session compiled only after isolated worker was shut down. RGBA SHA-256 is the correctness oracle; PNG byte size varies with frame content."
+  },
+  "worker_first_rgba_match": true,
+  "lifecycle_cycles": {
+    "count": 10,
+    "cycles": [
+      {
+        "index": 0,
+        "frame": 0,
+        "owner_thread_id": 20720,
+        "same_thread_close": true,
+        "session_closed": true,
+        "thread_finished": true,
+        "close_ms": 16.649,
+        "cycle_ms": 121.01
+      },
+      {
+        "index": 1,
+        "frame": 23,
+        "owner_thread_id": 22304,
+        "same_thread_close": true,
+        "session_closed": true,
+        "thread_finished": true,
+        "close_ms": 18.802,
+        "cycle_ms": 122.16
+      },
+      {
+        "index": 2,
+        "frame": 46,
+        "owner_thread_id": 29608,
+        "same_thread_close": true,
+        "session_closed": true,
+        "thread_finished": true,
+        "close_ms": 19.516,
+        "cycle_ms": 123.48
+      },
+      {
+        "index": 3,
+        "frame": 69,
+        "owner_thread_id": 11240,
+        "same_thread_close": true,
+        "session_closed": true,
+        "thread_finished": true,
+        "close_ms": 21.199,
+        "cycle_ms": 126.11
+      },
+      {
+        "index": 4,
+        "frame": 92,
+        "owner_thread_id": 9272,
+        "same_thread_close": true,
+        "session_closed": true,
+        "thread_finished": true,
+        "close_ms": 19.026,
+        "cycle_ms": 122.33
+      },
+      {
+        "index": 5,
+        "frame": 115,
+        "owner_thread_id": 22164,
+        "same_thread_close": true,
+        "session_closed": true,
+        "thread_finished": true,
+        "close_ms": 18.873,
+        "cycle_ms": 122.84
+      },
+      {
+        "index": 6,
+        "frame": 138,
+        "owner_thread_id": 30592,
+        "same_thread_close": true,
+        "session_closed": true,
+        "thread_finished": true,
+        "close_ms": 17.48,
+        "cycle_ms": 120.49
+      },
+      {
+        "index": 7,
+        "frame": 161,
+        "owner_thread_id": 33300,
+        "same_thread_close": true,
+        "session_closed": true,
+        "thread_finished": true,
+        "close_ms": 17.715,
+        "cycle_ms": 186.46
+      },
+      {
+        "index": 8,
+        "frame": 184,
+        "owner_thread_id": 25316,
+        "same_thread_close": true,
+        "session_closed": true,
+        "thread_finished": true,
+        "close_ms": 15.85,
+        "cycle_ms": 185.71
+      },
+      {
+        "index": 9,
+        "frame": 207,
+        "owner_thread_id": 24680,
+        "same_thread_close": true,
+        "session_closed": true,
+        "thread_finished": true,
+        "close_ms": 16.233,
+        "cycle_ms": 182.33
+      }
+    ],
+    "all_owner_threads_distinct_from_main": true,
+    "all_closed_in_owner_thread": true,
+    "all_sessions_closed": true,
+    "all_threads_finished": true,
+    "close_ms": {
+      "min": 15.85,
+      "max": 21.199,
+      "mean": 18.134
+    }
+  },
+  "not_done_here": [
+    "scheduler / bounded latest-wins queue",
+    "view_epoch and stale frame rejection",
+    "real window A/B vs baseline",
+    "GIL / GUI heartbeat impact",
+    "WebChannel/React latency attribution",
+    "merge into TimelineHost",
+    "audio progressive preparation 1.8.3"
+  ],
+  "limitations": [
+    "Spike only proves dedicated-QThread MLT session ownership/lifecycle and deterministic pixels on this run.",
+    "MLT runtime repository is deliberately initialized in the first worker in this fresh process, but runtime.initialize_mlt itself caches a process-global repository; this spike does not prove isolation of multiple concurrent factory initializations.",
+    "Single outstanding request only; no queue/clock/A-B performance claim.",
+    "No audio/export/concurrent edit activity is involved."
+  ],
+  "status": "pass"
+}

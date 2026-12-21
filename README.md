@@ -1,10 +1,10 @@
-# MediaStudio — Phase 1.8.1：预览性能与音画同步基准
+# MediaStudio — Phase 1.8.2 · Step 1：独立 MLT QThread Worker Spike
 
-> **先量再优化。** 5分钟真实1920×1080@30项目、桌面默认预览640×360：完整播完、名义墙钟偏差max80.4ms且全部≤100ms、40轮Seek+8轮暂停恢复0失败无残留；但预览有效更新率仅27.57fps、播放期间GUI心跳max126ms、5分钟首次PCM需83.278s、全尺寸1080p预览约8.1fps。结论：尚不能称1080p30稳定；先优化预览帧路径/首播PCM等待。本轮还修复了venv launcher导致的worker孤儿/partial泄漏。Python **104 passed**、Vitest24。完整数据与口径见 [phase181-preview-stability.md](docs/phase181-preview-stability.md)。
+> **先验证线程归属，不直接重构播放。** 独立实验模块在专属 QThread 内完成 MLT factory初始化→从纯JSON快照编译独占 Session→渲染→PNG/base64→同线程关闭；主线程仅收 queued信号/JSON元数据。新鲜进程首次初始化在worker；0/75/239三帧RGBA哈希与主线程基线一致；10次重复生命周期全部session_closed、同线程close、thread finished。**尚未接入TimelineHost/WebChannel/React，未测FPS/GUI心跳/GIL/CPU，不能说已更快。** 详见 [phase182-worker-spike.md](docs/phase182-worker-spike.md)。
 
 ![Phase 1.5 playing: real MLT preview and shared timeline playhead advancing](docs/evidence/phase15_playing.png)
 
-Phase 1.8.1 基准：[docs/phase181-preview-stability.md](docs/phase181-preview-stability.md) · [原始数据 JSON](docs/evidence/phase181_benchmark.json) · 实时监听：[docs/phase179-live-audio-monitor.md](docs/phase179-live-audio-monitor.md) · 纯音频素材：[docs/phase178-audio-only-assets.md](docs/phase178-audio-only-assets.md)
+Phase 1.8.2 Step 1 Spike：[docs/phase182-worker-spike.md](docs/phase182-worker-spike.md) · [Spike原始数据](docs/evidence/phase182_worker_spike.json) · 1.8.1 基准：[docs/phase181-preview-stability.md](docs/phase181-preview-stability.md) · 实时监听：[docs/phase179-live-audio-monitor.md](docs/phase179-live-audio-monitor.md)
 
 ## 现在就能启动
 
