@@ -1,10 +1,10 @@
-# MediaStudio — Phase 1.7.9：预览实时音频监听（真实混音 PCM + ffplay）
+# MediaStudio — Phase 1.8.1：预览性能与音画同步基准
 
-> **预览不再静音：Play 现在会真的把混音送进系统音频输出。** 后台独立 worker 从当前权威时间线生成真实 MLT stereo PCM WAV（8s demo=384000 samples），Host 启动真实 `ffplay` 进程；视频时钟推进同时进程存活，Pause 停声、seek 从新偏移重启、缓存 resume 不重算。预览覆盖 `AUDIO ON / READY / BUFFER… / OFF`；无音频轨 video-only 显式 `silent`，ffplay 不可用则诚实降级视频继续。真实 UI **10/10**、Python **103 passed**、Vitest **24**。自动化验证真实进程/非静音 PCM/偏移，但未做声学麦克风回采；图片/VFR/转场仍冻结。
+> **先量再优化。** 5分钟真实1920×1080@30项目、桌面默认预览640×360：完整播完、名义墙钟偏差max80.4ms且全部≤100ms、40轮Seek+8轮暂停恢复0失败无残留；但预览有效更新率仅27.57fps、播放期间GUI心跳max126ms、5分钟首次PCM需83.278s、全尺寸1080p预览约8.1fps。结论：尚不能称1080p30稳定；先优化预览帧路径/首播PCM等待。本轮还修复了venv launcher导致的worker孤儿/partial泄漏。Python **104 passed**、Vitest24。完整数据与口径见 [phase181-preview-stability.md](docs/phase181-preview-stability.md)。
 
 ![Phase 1.5 playing: real MLT preview and shared timeline playhead advancing](docs/evidence/phase15_playing.png)
 
-实时监听契约：[docs/phase179-live-audio-monitor.md](docs/phase179-live-audio-monitor.md) · [真实 UI 报告](docs/evidence/phase179_report.json) · [AUDIO ON 截图](docs/evidence/phase179_audio_monitor.png) · 纯音频素材：[docs/phase178-audio-only-assets.md](docs/phase178-audio-only-assets.md) · 缺素材恢复：[docs/phase177-media-relink.md](docs/phase177-media-relink.md)
+Phase 1.8.1 基准：[docs/phase181-preview-stability.md](docs/phase181-preview-stability.md) · [原始数据 JSON](docs/evidence/phase181_benchmark.json) · 实时监听：[docs/phase179-live-audio-monitor.md](docs/phase179-live-audio-monitor.md) · 纯音频素材：[docs/phase178-audio-only-assets.md](docs/phase178-audio-only-assets.md)
 
 ## 现在就能启动
 

@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import time
 import pytest
+import ctypes
 from PySide6.QtCore import QEventLoop, QTimer
 from mediastudio.core.project import Clip, FrameRate, MediaAsset, Project, ProjectSettings, Sequence, Track, TrackKind
 from mediastudio.ui.timeline_window import TimelineHost
@@ -32,6 +33,19 @@ def _wait_finished(host: TimelineHost, timeout: float = 30.0) -> dict:
         if status.get("state") not in ("running", "cancelling"):
             return status
     raise AssertionError(f"export timeout: {status}")
+
+
+def _pid_alive(pid: int) -> bool:
+    kernel32 = ctypes.windll.kernel32
+    handle = kernel32.OpenProcess(0x00100000 | 0x1000, False, int(pid))
+    if not handle:
+        return False
+    code = ctypes.c_ulong()
+    try:
+        kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+        return code.value == 259
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 def test_desktop_export_background_progress_real_h264_aac_and_no_authority_mutation(qapp, tmp_path: Path) -> None:
@@ -84,10 +98,12 @@ def test_export_validation_and_cancel_preserves_existing_target(qapp, tmp_path: 
         try:
             started = json.loads(long_host.exportMp4At(json.dumps({"path": str(target)})))
             assert started["ok"]
+            worker_pid = long_host._export_proc.pid
             cancelled = json.loads(long_host.cancelExport())
             assert cancelled["ok"] is True and cancelled["state"] == "cancelling"
             final = _wait_finished(long_host, 20)
             assert final["state"] == "cancelled" and target.read_bytes() == b"existing-target-must-survive"
+            assert not _pid_alive(worker_pid), "export worker process survived cancellation"
             assert not list(tmp_path.glob(".existing.*.partial.mp4"))
             assert json.loads(long_host.cancelExport())["code"] == "no_active_export"
             assert long_host._session is not None and json.loads(long_host.getPreview())["frame"] == 0

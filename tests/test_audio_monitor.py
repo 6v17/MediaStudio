@@ -117,3 +117,36 @@ def test_monitor_silent_without_audio_and_unavailable_backend_degrades_gracefull
         host2.playbackCommand(json.dumps({"action": "pause"}))
     finally:
         host2.close(); monkeypatch.setattr(window_module.shutil, "which", original_which)
+
+
+def test_cancel_monitor_generation_kills_worker_tree_and_removes_partial(qapp, tmp_path: Path) -> None:
+    import copy
+    import ctypes
+    from mediastudio.core.project import Project
+    path = _audio_project(tmp_path)
+    project = Project.load(path, check_files=True)
+    seq = project.active_sequence
+    original = seq.audio_tracks[0].clips[0]
+    seq.audio_tracks[0].clips = []
+    for index in range(80):  # 120 s: long enough that close lands during PCM rendering
+        clip = copy.deepcopy(original); clip.id = f"clip_long_{index:03d}"; clip.timeline_start = index * 45
+        seq.audio_tracks[0].clips.append(clip)
+    long_path = tmp_path / "long_monitor.project.json"; project.save(long_path)
+    host = TimelineHost(Project.load(long_path, check_files=True), project_path=long_path, preview_width=240)
+    try:
+        started = json.loads(host.playbackCommand(json.dumps({"action": "play"})))
+        assert started["ok"] and started.get("audio_pending") is True
+        _wait(lambda: host._monitor_gen_proc is not None, 3)
+        worker_pid = host._monitor_gen_proc.pid
+        cache_dir = long_path.parent / ".mediastudio-cache" / "monitor"
+        _wait(lambda: any(p.name.endswith(".partial.wav") for p in cache_dir.glob("*")), 5)
+        host.close()
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.OpenProcess(0x00100000 | 0x1000, False, worker_pid)
+        if handle:
+            code = ctypes.c_ulong(); kernel32.GetExitCodeProcess(handle, ctypes.byref(code)); kernel32.CloseHandle(handle)
+            assert code.value != 259, f"monitor worker {worker_pid} survived host close"
+        assert not [p for p in cache_dir.glob("*") if p.name.endswith(".partial.wav")], "partial monitor WAV left behind"
+        assert host._monitor_gen_tempdir is None and host._monitor_gen_proc is None
+    finally:
+        host.close()

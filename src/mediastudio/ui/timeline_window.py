@@ -25,6 +25,7 @@ import queue
 import shutil
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import threading
 import time
@@ -151,6 +152,8 @@ class TimelineHost(QObject):
         self._monitor_proc: subprocess.Popen[bytes] | None = None
         self._monitor_proc_key: str | None = None
         self._monitor_proc_frame: int | None = None
+        self._monitor_proc_started_at: float | None = None
+        self._playback_started_at: float | None = None
         self._monitor_pending_play = False
         self._monitor_status: dict[str, Any] = {"state": "idle", "backend": "ffplay", "message": None}
         self._monitor_poll_timer = QTimer(self)
@@ -598,8 +601,9 @@ class TimelineHost(QObject):
             snapshot.write_text(self._project.to_json(), encoding="utf-8")
             env = os.environ.copy()
             source_root = str(Path(__file__).resolve().parents[2])
-            env["PYTHONPATH"] = source_root + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-            command = [sys.executable, "-m", "mediastudio.export_worker", "--snapshot", str(snapshot), "--base-dir", str(base_dir), "--sequence-id", self._sequence_id, "--output", str(output), "--status", str(status_file)]
+            env["PYTHONPATH"] = os.pathsep.join([source_root, sysconfig.get_path("purelib")] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
+            worker_python = getattr(sys, "_base_executable", sys.executable)
+            command = [worker_python, "-m", "mediastudio.export_worker", "--snapshot", str(snapshot), "--base-dir", str(base_dir), "--sequence-id", self._sequence_id, "--output", str(output), "--status", str(status_file)]
             self._export_proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
             self._export_status_file = status_file
             self._export_output = output
@@ -628,10 +632,7 @@ class TimelineHost(QObject):
         self._export_cancel_requested = True
         self._export_status["state"] = "cancelling"
         self.exportChanged.emit(_json(self._export_status))
-        try:
-            proc.terminate()
-        except Exception:
-            pass
+        self._terminate_process_tree(proc)
         return _json({"ok": True, "state": "cancelling"})
 
     def _poll_export(self) -> None:
@@ -804,6 +805,7 @@ class TimelineHost(QObject):
         self._monitor_proc = None
         self._monitor_proc_key = None
         self._monitor_proc_frame = None
+        self._monitor_proc_started_at = None
         if proc is not None and proc.poll() is None:
             try:
                 proc.terminate()
@@ -818,15 +820,15 @@ class TimelineHost(QObject):
 
     def _cancel_monitor_generation(self) -> None:
         proc = self._monitor_gen_proc
+        output = self._monitor_gen_output
         self._monitor_gen_proc = None
         if proc is not None and proc.poll() is None:
-            try:
-                proc.terminate()
-                proc.wait(timeout=0.4)
-            except Exception:
+            self._terminate_process_tree(proc)
+        if output is not None:
+            for partial in output.parent.glob(f".{output.stem}.*.partial.wav"):
                 try:
-                    proc.kill()
-                except Exception:
+                    partial.unlink()
+                except OSError:
                     pass
         if self._monitor_gen_tempdir is not None:
             try:
@@ -837,6 +839,31 @@ class TimelineHost(QObject):
         self._monitor_gen_status = None
         self._monitor_gen_key = None
         self._monitor_gen_output = None
+
+    def _terminate_process_tree(self, proc: subprocess.Popen[bytes], timeout: float = 5.0) -> None:
+        if proc.poll() is not None:
+            return
+        try:
+            if os.name == "nt":
+                subprocess.run(
+                    ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    timeout=timeout, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+            else:
+                proc.terminate()
+        except Exception:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+        try:
+            proc.wait(timeout=2.0)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
 
     def _invalidate_audio_monitor(self) -> None:
         self._stop_audio_proc()
@@ -867,6 +894,7 @@ class TimelineHost(QObject):
         self._monitor_proc = proc
         self._monitor_proc_key = key
         self._monitor_proc_frame = frame
+        self._monitor_proc_started_at = time.perf_counter()
         self._monitor_status = {"state": "playing", "backend": "ffplay", "message": None, "audio_offset_seconds": round(offset, 4), "wav_path": str(path)}
         self._monitor_emit()
         if not self._monitor_poll_timer.isActive():
@@ -895,8 +923,9 @@ class TimelineHost(QObject):
         snapshot = temp / "snapshot.json"; status_file = temp / "status.json"
         snapshot.write_text(self._project.to_json(), encoding="utf-8")
         env = os.environ.copy(); source_root = str(Path(__file__).resolve().parents[2])
-        env["PYTHONPATH"] = source_root + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-        command = [sys.executable, "-m", "mediastudio.monitor_worker", "--snapshot", str(snapshot), "--base-dir", str(self._project_path.parent if self._project_path is not None else Path(self._base_dir or Path.cwd())), "--sequence-id", self._sequence_id, "--output", str(path), "--status", str(status_file)]
+        env["PYTHONPATH"] = os.pathsep.join([source_root, sysconfig.get_path("purelib")] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
+        worker_python = getattr(sys, "_base_executable", sys.executable)
+        command = [worker_python, "-m", "mediastudio.monitor_worker", "--snapshot", str(snapshot), "--base-dir", str(self._project_path.parent if self._project_path is not None else Path(self._base_dir or Path.cwd())), "--sequence-id", self._sequence_id, "--output", str(path), "--status", str(status_file)]
         try:
             self._monitor_gen_proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
         except Exception as exc:
@@ -914,7 +943,9 @@ class TimelineHost(QObject):
     def _begin_video_playback(self) -> None:
         self._playback_state = "playing"
         rate = self._playback_payload()
-        self._due = time.perf_counter() + rate["fps_den"] / rate["fps_num"]
+        now = time.perf_counter()
+        self._playback_started_at = now
+        self._due = now + rate["fps_den"] / rate["fps_num"]
         self._playback_timer.start()
         self._emit_playback()
 
@@ -1374,11 +1405,7 @@ class TimelineHost(QObject):
         if self._export_proc is not None:
             try:
                 if self._export_proc.poll() is None:
-                    self._export_proc.terminate()
-                    try:
-                        self._export_proc.wait(timeout=3)
-                    except Exception:
-                        self._export_proc.kill()
+                    self._terminate_process_tree(self._export_proc)
                 output = self._export_output
                 if output is not None:
                     for partial in output.parent.glob(f".{output.stem}.*.partial.mp4"):
