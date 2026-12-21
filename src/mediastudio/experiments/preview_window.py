@@ -7,7 +7,11 @@ The only preview path in this experiment is:
 PNG/base64 transport is intentionally unchanged.
 """
 from __future__ import annotations
+import base64
 from copy import deepcopy
+from functools import partial
+import hashlib
+from http.server import ThreadingHTTPServer
 import json
 from pathlib import Path
 import sys
@@ -21,7 +25,7 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QMainWindow
 
 from ..core.project import Project
-from ..ui.timeline_window import _serve_dist
+from ..ui.timeline_window import _QuietHandler
 from .preview_scheduler_spike import PreviewRequest, PreviewSchedulerSpike
 from .preview_worker_spike import PreviewWorkerSpike
 
@@ -39,7 +43,7 @@ class PreviewExperimentHost(QObject):
     workerError = Signal(str)
     clientReady = Signal()
 
-    def __init__(self, project: Project, *, base_dir: str | Path, sequence_id: str | None = None, preview_width: int = 640, revision: int = 1, max_lag_frames: int | None = None, parent: QObject | None = None) -> None:
+    def __init__(self, project: Project, *, base_dir: str | Path, sequence_id: str | None = None, preview_width: int = 640, revision: int = 1, max_lag_frames: int | None = None, transport_mode: str = "data_url", frame_store: dict[int, bytes] | None = None, frame_lock: threading.Lock | None = None, frame_base_url: str | None = None, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.project = deepcopy(project)
         self.project.validate()
@@ -64,6 +68,13 @@ class PreviewExperimentHost(QObject):
         self._client_ready = False
         self._closed = False
         self._last_emitted_payload: dict[str, Any] | None = None
+        if transport_mode not in ("data_url", "http_binary"):
+            raise ValueError("transport_mode must be data_url or http_binary")
+        self.transport_mode = transport_mode
+        self._frame_store = frame_store if frame_store is not None else {}
+        self._frame_lock = frame_lock or threading.Lock()
+        self._frame_base_url = frame_base_url
+        self._binary_results: dict[int, bytes] = {}
         self._records: dict[int, dict[str, Any]] = {}
         self._react_rejected: list[dict[str, Any]] = []
         self._react_duplicate_receives: list[dict[str, Any]] = []
@@ -72,14 +83,20 @@ class PreviewExperimentHost(QObject):
         self._clock_timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._clock_timer.setInterval(5)
         self._clock_timer.timeout.connect(self._tick)
-        self.worker = PreviewWorkerSpike(self.project, base_dir=self.base_dir, sequence_id=self.sequence_id, preview_width=preview_width, include_data_url=True)
+        self.worker = PreviewWorkerSpike(self.project, base_dir=self.base_dir, sequence_id=self.sequence_id, preview_width=preview_width, include_data_url=transport_mode == "data_url", binary_transport=transport_mode == "http_binary")
         self.scheduler = PreviewSchedulerSpike(self._send_request, sequence_id=self.sequence_id, revision=revision, max_lag_frames=max_lag_frames, retain_results=False)
         self.worker.ready.connect(self._on_worker_ready)
-        self.worker.rendered.connect(self._on_worker_rendered)
+        if transport_mode == "http_binary":
+            self.worker.renderedBinary.connect(self._on_worker_rendered_binary)
+        else:
+            self.worker.rendered.connect(self._on_worker_rendered)
         self.worker.failed.connect(self._on_worker_failed)
         self.scheduler.accepted.connect(self._on_scheduler_accepted)
         self.scheduler.pauseSettled.connect(self._on_pause_settled)
         self.worker.start()
+        verify_set = {max(0, min(self.total_frames - 1, int(self.total_frames * fraction))) for fraction in (0.25, 0.5, 0.75)}
+        verify_set.add(self.total_frames - 1)
+        self._verify_frames = verify_set
 
     # -- worker/scheduler glue (main thread only) ---------------------------
     def _send_request(self, request: PreviewRequest) -> None:
@@ -108,6 +125,19 @@ class PreviewExperimentHost(QObject):
         result = json.loads(raw)
         self.scheduler.on_result(active.ticket(), result)
 
+    @Slot(object)
+    def _on_worker_rendered_binary(self, result: dict[str, Any]) -> None:
+        active = self.scheduler.in_flight
+        if active is None:
+            return
+        png = result.pop("_png_bytes_data", None)
+        if not isinstance(png, (bytes, bytearray)):
+            self._worker_error = {"stage": "binary_transport", "message": "worker did not return PNG bytes"}
+            self.scheduler.on_backend_error(active.ticket(), "binary transport result had no PNG bytes")
+            return
+        self._binary_results[active.job_id] = bytes(png)
+        self.scheduler.on_result(active.ticket(), result)
+
     @Slot(str)
     def _on_scheduler_accepted(self, raw: str) -> None:
         envelope = json.loads(raw)
@@ -117,14 +147,41 @@ class PreviewExperimentHost(QObject):
         record.update({
             "accepted_at": accepted_at,
             "render_ms": result.get("render_ms"), "encode_ms": result.get("encode_ms"),
+            "hash_ms": result.get("hash_ms"), "png_encode_ms": result.get("png_encode_ms"), "base64_ms": result.get("base64_ms"), "total_worker_ms": result.get("total_worker_ms"),
+            "rgba_sha256": result.get("rgba_sha256"), "png_sha256_expected": result.get("png_sha256"),
             "png_bytes": result.get("png_bytes"), "base64_chars": result.get("base64_chars"),
             "worker_thread_id": result.get("worker_thread_id"),
             "frame": result.get("frame"), "width": result.get("width"), "height": result.get("height"),
         })
-        payload = {"ticket": ticket, "data_url": result["data_url"], "width": result["width"], "height": result["height"]}
+        verify = ticket["frame"] in self._verify_frames
+        record["verify_pixels"] = verify
+        if self.transport_mode == "http_binary":
+            png = self._binary_results.pop(job_id, None)
+            if png is None:
+                self._worker_error = {"stage": "binary_transport", "message": "accepted frame has no stored PNG bytes"}
+                return
+            with self._frame_lock:
+                self._frame_store[job_id] = png
+                for old in sorted(self._frame_store)[:-8]:
+                    self._frame_store.pop(old, None)
+            if self._frame_base_url is None:
+                raise RuntimeError("http_binary transport requires frame_base_url")
+            payload = {"ticket": ticket, "binary_url": f"{self._frame_base_url}/frame/{job_id}.png", "width": result["width"], "height": result["height"], "verify_pixels": verify}
+            record["transport"] = "http_binary"
+            record["http_png_bytes"] = len(png)
+        else:
+            data_url = result["data_url"]
+            payload = {"ticket": ticket, "data_url": data_url, "width": result["width"], "height": result["height"], "verify_pixels": verify}
+            record["transport"] = "data_url"
+            record["data_url_chars"] = len(data_url)
+            if verify:
+                raw = base64.b64decode(data_url.split(",", 1)[1])
+                record["main_decoded_png_sha256"] = hashlib.sha256(raw).hexdigest()
+                record["data_url_matches_worker_png"] = record["main_decoded_png_sha256"] == result.get("png_sha256")
         self._last_emitted_payload = payload
         record["emitted_at"] = time.perf_counter()
         self.experimentFrameChanged.emit(json.dumps(payload))
+        record["emit_returned_at"] = time.perf_counter()
 
     @Slot(str)
     def _on_pause_settled(self, raw: str) -> None:
@@ -231,12 +288,28 @@ class PreviewExperimentHost(QObject):
         record["react_displayed_on_main_thread"] = threading.get_native_id() == self.main_thread_id
         record["js_displayed_ms"] = data.get("js_displayed_ms"); record["js_received_ms"] = data.get("js_received_ms")
         record["clock_frame_at_display"] = self._frame
+        for key, value in data.items():
+            if key.startswith("js_") and key not in record:
+                record[key] = value
 
     @Slot(str)
     def reportReactRejected(self, raw: str) -> None:
         data = json.loads(raw)
         entry = {"ticket": data.get("ticket"), "reason": data.get("reason"), "context": self._context_payload()}
         self._react_rejected.append(entry)
+
+    @Slot(str)
+    def reportReactPixelHash(self, raw: str) -> None:
+        data = json.loads(raw)
+        ticket = data.get("ticket"); job_id = ticket.get("job_id") if isinstance(ticket, dict) else None
+        record = self._records.get(job_id)
+        if record is None:
+            return
+        record["react_decoded_rgba_sha256"] = data.get("rgba_sha256")
+        record["react_decoded_rgba_matches_worker"] = data.get("rgba_sha256") == record.get("rgba_sha256")
+        if "fetched_png_sha256" in data:
+            record["react_fetched_png_sha256"] = data.get("fetched_png_sha256")
+            record["http_binary_matches_worker_png"] = data.get("fetched_png_sha256") == record.get("png_sha256_expected")
 
     def inject_experiment_frame(self, payload: dict[str, Any]) -> None:
         """Test-only bypass of main-thread scheduler to exercise React's second gate."""
@@ -248,29 +321,61 @@ class PreviewExperimentHost(QObject):
         self._closed = True
         self._clock_timer.stop()
         self.scheduler.close()
-        return self.worker.shutdown(8000)
+        info = self.worker.shutdown(8000)
+        with self._frame_lock:
+            self._frame_store.clear()
+        return info
 
     def snapshot(self) -> dict[str, Any]:
-        return {"state": self._state, "frame": self._frame, "total_frames": self.total_frames, "worker_ready": self._worker_ready, "worker_error": self._worker_error, "worker_info": self._worker_info, "client_ready": self._client_ready, "scheduler": self.scheduler.snapshot(), "records": list(self._records.values()), "react_rejected": self._react_rejected, "react_duplicate_receives": self._react_duplicate_receives, "clock_ticks": self._clock_ticks, "last_emitted_payload": self._last_emitted_payload}
+        self._last_emitted_payload = None if self.transport_mode == "http_binary" else self._last_emitted_payload
+        return {"state": self._state, "frame": self._frame, "total_frames": self.total_frames, "transport_mode": self.transport_mode, "worker_ready": self._worker_ready, "worker_error": self._worker_error, "worker_info": self._worker_info, "client_ready": self._client_ready, "scheduler": self.scheduler.snapshot(), "records": list(self._records.values()), "react_rejected": self._react_rejected, "react_duplicate_receives": self._react_duplicate_receives, "clock_ticks": self._clock_ticks, "last_emitted_payload": self._last_emitted_payload}
+
+
+def _serve_experiment_bundle(dist: Path, frame_store: dict[int, bytes], frame_lock: threading.Lock):
+    class ExperimentHandler(_QuietHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            path = self.path.split("?", 1)[0]
+            if path.startswith("/frame/") and path.endswith(".png"):
+                try:
+                    job_id = int(path[len("/frame/"):-4])
+                except ValueError:
+                    job_id = -1
+                with frame_lock:
+                    png = frame_store.get(job_id)
+                if png is None:
+                    self.send_error(404, "Experiment frame not available")
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(png)))
+                self.end_headers()
+                self.wfile.write(png)
+                return
+            super().do_GET()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(ExperimentHandler, directory=str(dist)))
+    thread = threading.Thread(target=server.serve_forever, name="MediaStudio-Experiment-HTTP", daemon=True)
+    thread.start()
+    return server, thread, f"http://127.0.0.1:{server.server_address[1]}"
 
 
 class PreviewExperimentWindow(QMainWindow):
-    def __init__(self, project: Project, *, base_dir: str | Path, sequence_id: str | None = None, preview_width: int = 640, revision: int = 1, max_lag_frames: int | None = None, width: int = 1280, height: int = 780) -> None:
+    def __init__(self, project: Project, *, base_dir: str | Path, sequence_id: str | None = None, preview_width: int = 640, revision: int = 1, max_lag_frames: int | None = None, transport_mode: str = "data_url", width: int = 1280, height: int = 780) -> None:
         super().__init__()
         self.setWindowTitle("MediaStudio — Phase 1.8.2 Preview Experiment")
         self.resize(width, height)
         self.view = QWebEngineView(self)
         self.setCentralWidget(self.view)
-        self.host = PreviewExperimentHost(project, base_dir=base_dir, sequence_id=sequence_id, preview_width=preview_width, revision=revision, max_lag_frames=max_lag_frames, parent=self)
-        self.channel = QWebChannel(self.view.page())
-        self.channel.registerObject("mediastudio", self.host)
-        self.view.page().setWebChannel(self.channel)
         dist = experiment_dist_dir()
         if not (dist / "experiment-preview.html").is_file():
             raise FileNotFoundError(f"Experiment React build missing at {dist}; run npm run build:experiment in frontend/")
-        self._server, self._server_thread, url = _serve_dist(dist)
-        # _serve_dist returns the index.html URL; the experiment HTML is explicit.
-        self.view.load(QUrl(url.rsplit("/", 1)[0] + "/experiment-preview.html"))
+        self._frame_store: dict[int, bytes] = {}
+        self._frame_lock = threading.Lock()
+        self._server, self._server_thread, base_url = _serve_experiment_bundle(dist, self._frame_store, self._frame_lock)
+        self.host = PreviewExperimentHost(project, base_dir=base_dir, sequence_id=sequence_id, preview_width=preview_width, revision=revision, max_lag_frames=max_lag_frames, transport_mode=transport_mode, frame_store=self._frame_store, frame_lock=self._frame_lock, frame_base_url=base_url, parent=self)
+        self.channel = QWebChannel(self.view.page())
+        self.channel.registerObject("mediastudio", self.host)
+        self.view.page().setWebChannel(self.channel)
+        self.view.load(QUrl(base_url + "/experiment-preview.html"))
         self._closed = False
 
     def closeEvent(self, event: Any) -> None:  # noqa: N802

@@ -25,9 +25,10 @@ from ..engines.mlt.runtime import initialize_mlt, RuntimeLayout
 class _Worker(QObject):
     ready = Signal(str)
     rendered = Signal(str)
+    renderedObject = Signal(object)
     failed = Signal(str)
 
-    def __init__(self, snapshot_json: str, base_dir: str, sequence_id: str, preview_width: int, layout: RuntimeLayout | None, include_data_url: bool = False) -> None:
+    def __init__(self, snapshot_json: str, base_dir: str, sequence_id: str, preview_width: int, layout: RuntimeLayout | None, include_data_url: bool = False, binary_transport: bool = False) -> None:
         super().__init__()
         self._snapshot_json = snapshot_json
         self._base_dir = base_dir
@@ -35,6 +36,7 @@ class _Worker(QObject):
         self._preview_width = preview_width
         self._layout = layout
         self._include_data_url = include_data_url
+        self._binary_transport = binary_transport
         self._session = None
         self._owner_thread_id: int | None = None
         self._closed = False
@@ -85,14 +87,17 @@ class _Worker(QObject):
             packet = self._session.render(frame)
             t1 = time.perf_counter_ns()
             rgba_hash = hashlib.sha256(packet.rgba).hexdigest()
+            t_after_hash = time.perf_counter_ns()
             image = QImage(packet.rgba, packet.width, packet.height, packet.width * 4, QImage.Format_RGBA8888).copy()
+            t_png_start = time.perf_counter_ns()
             buffer = QBuffer()
             buffer.open(QIODevice.OpenModeFlag.WriteOnly)
             if not image.save(buffer, "PNG"):
                 raise RuntimeError("QImage PNG encoding failed")
             png = bytes(buffer.data())
             buffer.close()
-            encoded = base64.b64encode(png).decode("ascii")
+            t_png_end = time.perf_counter_ns()
+            encoded = "" if self._binary_transport else base64.b64encode(png).decode("ascii")
             t2 = time.perf_counter_ns()
             payload = {
                 "frame": packet.position,
@@ -103,10 +108,18 @@ class _Worker(QObject):
                 "png_bytes": len(png),
                 "base64_chars": len(encoded),
                 "render_ms": (t1 - t0) / 1e6,
+                "hash_ms": (t_after_hash - t1) / 1e6,
+                "png_encode_ms": (t_png_end - t_png_start) / 1e6,
+                "base64_ms": (t2 - t_png_end) / 1e6,
                 "encode_ms": (t2 - t1) / 1e6,
+                "total_worker_ms": (t2 - t0) / 1e6,
                 "worker_thread_id": threading.get_native_id(),
                 "worker_thread_name": threading.current_thread().name,
             }
+            if self._binary_transport:
+                payload["_png_bytes_data"] = png
+                self.renderedObject.emit(payload)
+                return
             if self._include_data_url:
                 payload["data_url"] = "data:image/png;base64," + encoded
             self.rendered.emit(json.dumps(payload))
@@ -148,16 +161,17 @@ class PreviewWorkerSpike(QObject):
     ready = Signal(str)
     rendered = Signal(str)
     failed = Signal(str)
+    renderedBinary = Signal(object)
     _renderRequested = Signal(int)
     _shutdownRequested = Signal()
 
-    def __init__(self, project: Project, *, base_dir: str, sequence_id: str, preview_width: int = 640, layout: RuntimeLayout | None = None, include_data_url: bool = False, parent: QObject | None = None) -> None:
+    def __init__(self, project: Project, *, base_dir: str, sequence_id: str, preview_width: int = 640, layout: RuntimeLayout | None = None, include_data_url: bool = False, binary_transport: bool = False, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.main_thread_id: int = threading.get_native_id()
         self.snapshot_json = json.dumps(project.to_dict())  # plain data only; no MLT objects cross threads
         self._thread = QThread()
         self._thread.setObjectName("MediaStudio-PreviewWorkerSpike")
-        self._worker = _Worker(self.snapshot_json, base_dir, sequence_id, preview_width, layout, include_data_url)
+        self._worker = _Worker(self.snapshot_json, base_dir, sequence_id, preview_width, layout, include_data_url, binary_transport)
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.initialize)
         self._renderRequested.connect(self._worker.render)
@@ -165,6 +179,7 @@ class PreviewWorkerSpike(QObject):
         self._worker.ready.connect(self.ready)
         self._worker.rendered.connect(self.rendered)
         self._worker.failed.connect(self.failed)
+        self._worker.renderedObject.connect(self.renderedBinary)
         self._started = False
 
     def start(self) -> None:

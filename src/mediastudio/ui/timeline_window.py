@@ -148,6 +148,7 @@ class TimelineHost(QObject):
         self._monitor_gen_tempdir: tempfile.TemporaryDirectory[str] | None = None
         self._monitor_gen_key: str | None = None
         self._monitor_gen_output: Path | None = None
+        self._monitor_gen_stderr: Path | None = None
         self._monitor_ready_key: str | None = None
         self._monitor_proc: subprocess.Popen[bytes] | None = None
         self._monitor_proc_key: str | None = None
@@ -839,6 +840,7 @@ class TimelineHost(QObject):
         self._monitor_gen_status = None
         self._monitor_gen_key = None
         self._monitor_gen_output = None
+        self._monitor_gen_stderr = None
 
     def _terminate_process_tree(self, proc: subprocess.Popen[bytes], timeout: float = 5.0) -> None:
         if proc.poll() is not None:
@@ -921,19 +923,22 @@ class TimelineHost(QObject):
         tempdir = tempfile.TemporaryDirectory(prefix="mediastudio-monitor-")
         temp = Path(tempdir.name)
         snapshot = temp / "snapshot.json"; status_file = temp / "status.json"
+        stderr_file = temp / "worker.stderr.log"
         snapshot.write_text(self._project.to_json(), encoding="utf-8")
         env = os.environ.copy(); source_root = str(Path(__file__).resolve().parents[2])
         env["PYTHONPATH"] = os.pathsep.join([source_root, sysconfig.get_path("purelib")] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
         worker_python = getattr(sys, "_base_executable", sys.executable)
         command = [worker_python, "-m", "mediastudio.monitor_worker", "--snapshot", str(snapshot), "--base-dir", str(self._project_path.parent if self._project_path is not None else Path(self._base_dir or Path.cwd())), "--sequence-id", self._sequence_id, "--output", str(path), "--status", str(status_file)]
         try:
-            self._monitor_gen_proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+            with open(stderr_file, "wb") as error_stream:
+                self._monitor_gen_proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=error_stream, env=env)
         except Exception as exc:
             tempdir.cleanup()
             self._monitor_status_set("error", message=f"audio mixdown worker could not start: {exc}")
             return "unavailable"
         self._monitor_gen_status = status_file; self._monitor_gen_tempdir = tempdir
         self._monitor_gen_key = key; self._monitor_gen_output = path
+        self._monitor_gen_stderr = stderr_file
         self._monitor_pending_play = True
         self._monitor_status_set("preparing", message="building mixed PCM audio for monitor")
         if not self._monitor_poll_timer.isActive():
@@ -963,6 +968,12 @@ class TimelineHost(QObject):
             rc = gen.poll()
             if rc is not None:
                 key = self._monitor_gen_key; output = self._monitor_gen_output
+                stderr_detail = ""
+                if self._monitor_gen_stderr is not None and self._monitor_gen_stderr.is_file():
+                    try:
+                        stderr_detail = self._monitor_gen_stderr.read_text(encoding="utf-8", errors="replace").strip()[-1200:]
+                    except OSError:
+                        stderr_detail = ""
                 self._cancel_monitor_generation()
                 if key == self._monitor_key():
                     if rc == 0 and status.get("stage") == "done" and output is not None and output.is_file():
@@ -981,7 +992,10 @@ class TimelineHost(QObject):
                             self._begin_video_playback()
                     else:
                         self._monitor_pending_play = False
-                        self._monitor_status_set("error", message=status.get("message") or f"audio mixdown worker exited with {rc}")
+                        message = status.get("message") or f"audio mixdown worker exited with {rc}"
+                        if stderr_detail:
+                            message += f" | stderr: {stderr_detail}"
+                        self._monitor_status_set("error", message=message)
         proc = self._monitor_proc
         if proc is not None and proc.poll() is not None:
             rc = proc.returncode; key = self._monitor_proc_key

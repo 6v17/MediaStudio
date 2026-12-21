@@ -59,3 +59,41 @@ def test_real_experiment_window_worker_to_react_token_gate_and_lifecycle(qapp, p
         assert host._closed and host.worker._thread.isFinished()
         closed = host.worker._worker.closed_info or {}
         assert closed.get("session_closed") and closed.get("same_thread_as_create") and host.worker._thread.isFinished()
+
+
+def test_real_experiment_window_http_binary_transport_pixels_match_worker(qapp, phase12_project) -> None:
+    root = Path(__file__).resolve().parents[1]
+    w = PreviewExperimentWindow(phase12_project, base_dir=root / "samples/phase12", preview_width=320, transport_mode="http_binary", width=1100, height=760)
+    host = w.host; w.show()
+    def dom() -> dict:
+        loop = QEventLoop(); out = {}
+        def done(value): out["v"] = value; loop.quit()
+        w.view.page().runJavaScript("JSON.stringify(document.querySelector('.experiment-root')?.dataset||{})", done)
+        QTimer.singleShot(2500, loop.quit); loop.exec()
+        return json.loads(out.get("v") or "{}")
+    def wait(pred, label: str, timeout: float = 30.0) -> None:
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            if host._worker_error: raise AssertionError(host._worker_error)
+            if pred(dom()): return
+            _pump(40)
+        raise AssertionError(f"timeout {label}: dom={dom()} error={host._worker_error}")
+    try:
+        wait(lambda d: host._client_ready and host._worker_ready and d.get("uiReady") == "true", "binary experiment ready", 60)
+        host.seek(120)  # one of the deterministic pixel-verification frames
+        wait(lambda d: d.get("displayedFrame") == "120" and d.get("lastTransport") == "http_binary", "React displayed binary-fetched frame120")
+        verified = None
+        end = time.monotonic() + 10
+        while time.monotonic() < end:
+            _pump(50)
+            verified = next((r for r in host._records.values() if r.get("frame") == 120), None)
+            if verified and verified.get("react_decoded_rgba_matches_worker") is True and verified.get("http_binary_matches_worker_png") is True: break
+        assert verified is not None and verified["react_fetched_png_sha256"] == verified["png_sha256_expected"]
+        assert verified["react_decoded_rgba_sha256"] == verified["rgba_sha256"] and verified["react_decoded_rgba_matches_worker"] is True
+        assert verified["transport"] == "http_binary" and "data_url" not in verified and "data_url_chars" not in verified
+        assert verified["http_png_bytes"] > 0 and verified["png_encode_ms"] > 0 and verified["base64_ms"] < 1.0
+        assert dom()["acceptedCount"] == "1"
+    finally:
+        w.close(); _pump(250)
+        closed = host.worker._worker.closed_info or {}
+        assert closed.get("session_closed") and closed.get("same_thread_as_create") and host.worker._thread.isFinished()

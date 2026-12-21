@@ -1,10 +1,10 @@
-# MediaStudio — Phase 1.8.2 · Step 3：独立真实窗口 Worker Preview A/B 实验
+# MediaStudio — Phase 1.8.2 · Step 4：PNG data URL vs 二进制传输专项性能实验
 
-> **解耦让主线程顺了，但还没到30fps。** 独立真实窗口实验用真实Qt时钟→Scheduler→QThread MLT Worker→真实WebChannel PNG/base64→独立React token二次过滤，跑完300s/1080p30-profile/640预览。对比1.8.1基线：GUI心跳p95 **80.0→20.7ms**、max **126.0→23.4ms**，但有效React显示 **28.03fps**（基线27.57，目标30仍未达）；请求→React显示回调p95≈79.6ms，主进程CPU147.9%单核、RSS峰值560.9MB（无基线同口径可比）。旧帧注入被React拒绝、无残留worker/session。**实验未合入正式播放，PNG/Base64/音频1.8.3未改。** 详见 [phase182-window-ab.md](docs/phase182-window-ab.md) · [原始数据](docs/evidence/phase182_window_ab.json) · [实验截图](docs/evidence/phase182_experiment_window.png)。
+> **主瓶颈是PNG编码/渲染，不是Base64。** 保留QThread+Scheduler，在独立真实窗口分别完整跑300s data URL与local HTTP binary PNG。PNG编码mean≈17ms占worker主要成本，Base64仅≈0.15ms；WebChannel大字符串增量≈0.5ms。data URL显示28.13fps、binary29.06fps，GUI心跳p95均≈20.7ms；binary平均请求→React显示≈55.5ms vs data≈55.0ms（未明显改善），React fetch+decode≈8.1ms vs data解码≈1.15ms且CPU/RSS不更低。两个模式像素RGBA/PNG hash抽检4/4一致、帧序/暂停settle/关闭清理通过。**仍低于30fps、实验未合入正式播放，PNG/base64算法未优化，1.8.3未动。** 详见 [phase182-step4-transport.md](docs/phase182-step4-transport.md) · [汇总数据](docs/evidence/phase182_transport_ab.json) · [binary实验截图](docs/evidence/phase182_step4_http_binary.png)。
 
-![Phase 1.8.2 Step 3 experiment window: real WebChannel worker preview and React token gate](docs/evidence/phase182_experiment_window.png)
+![Phase 1.8.2 Step 4 binary transport experiment: loopback HTTP PNG bytes decoded into React canvas](docs/evidence/phase182_step4_http_binary.png)
 
-Phase 1.8.2 Step 3 真窗口 A/B：[docs/phase182-window-ab.md](docs/phase182-window-ab.md) · [原始数据](docs/evidence/phase182_window_ab.json) · [实验截图](docs/evidence/phase182_experiment_window.png) · Step2 Scheduler：[docs/phase182-scheduler-spike.md](docs/phase182-scheduler-spike.md) · Step1：[docs/phase182-worker-spike.md](docs/phase182-worker-spike.md)
+Phase 1.8.2 Step 4 传输/成本实验：[docs/phase182-step4-transport.md](docs/phase182-step4-transport.md) · [汇总数据](docs/evidence/phase182_transport_ab.json) · [data URL 分项](docs/evidence/phase182_step4_data_url.json) · [binary 分项](docs/evidence/phase182_step4_http_binary.json) · Step3真窗口A/B：[docs/phase182-window-ab.md](docs/phase182-window-ab.md)
 
 ## 现在就能启动
 

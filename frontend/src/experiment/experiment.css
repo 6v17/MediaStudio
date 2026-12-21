@@ -10,6 +10,7 @@ h1 { margin: 5px 0 0; font-size: 25px; font-weight: 620; }
 .body { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 22px; }
 .stage { position: relative; aspect-ratio: 16/9; background: #03070d; border: 1px solid #28445e; border-radius: 14px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .stage img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.stage canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
 .waiting { color: #6483a2; font-size: 16px; }
 .badge { position: absolute; left: 14px; bottom: 14px; padding: 6px 9px; border-radius: 6px; background: rgba(5, 17, 28, .86); color: #a5ddff; font: 600 10px Consolas, monospace; letter-spacing: .5px; }
 aside { padding: 18px; border: 1px solid #294761; border-radius: 14px; background: rgba(12, 29, 47, .88); }
