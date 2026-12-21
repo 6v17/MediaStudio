@@ -1,0 +1,63 @@
+{
+  "schema": "mediastudio.phase176.evidence.v1",
+  "checks": [
+    {
+      "name": "real UI exposes Export MP4 and current saved demo timeline",
+      "ok": true
+    },
+    {
+      "name": "Export button opens Qt save dialog, returns promptly and shows background export panel",
+      "ok": true
+    },
+    {
+      "name": "export dialog filter is MP4",
+      "ok": true
+    },
+    {
+      "name": "UI reports real completed MP4 and export button re-enabled",
+      "ok": true
+    },
+    {
+      "name": "exported file is real H.264/AAC MP4 at canonical 1280×720, 8 seconds",
+      "ok": true
+    },
+    {
+      "name": "authority project/revision and preview untouched by export",
+      "ok": true
+    },
+    {
+      "name": "export panel reports size, frames and elapsed",
+      "ok": true
+    },
+    {
+      "name": "native export-complete panel screenshot saved",
+      "ok": true
+    },
+    {
+      "name": "second UI export reaches cancellable running state",
+      "ok": true
+    },
+    {
+      "name": "UI cancel terminates export worker and reports cancelled",
+      "ok": true
+    },
+    {
+      "name": "cancel preserves pre-existing target bytes and removes partial files",
+      "ok": true
+    }
+  ],
+  "screenshot": "docs/evidence/phase176_export_done.png",
+  "export": {
+    "file": "exports/mediastudio_phase176_desktop_export.mp4",
+    "size_bytes": 633836,
+    "codecs": {
+      "video": "h264",
+      "audio": "aac"
+    },
+    "frames": 240,
+    "width": 1280,
+    "height": 720,
+    "duration_seconds": 8.0
+  },
+  "description": "real Qt WebEngine click on Export MP4, actual Qt save dialog return mocked to test path, real isolated MLT worker wrote H264/AAC; cancellation preserves existing target. Progress is stage+elapsed indeterminate (MLT consumer.run gives no reliable percent)."
+}

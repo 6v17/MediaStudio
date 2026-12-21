@@ -187,6 +187,25 @@ button { color: inherit; }
 .skeleton-group button:disabled { opacity: .38; cursor: default; }
 .skeleton-divider { width: 1px; height: 20px; background: rgba(131, 166, 205, .2); }
 .skeleton-meta { margin-left: auto; color: #7893b1; font-family: "Cascadia Code", Consolas, monospace; font-size: 8.5px; white-space: nowrap; }
+.export-button { height: 32px; padding: 0 11px; border-radius: 8px; border: 1px solid rgba(121, 218, 181, .42); background: rgba(31, 105, 82, .45); color: #c7ffe7; font-size: 10px; font-weight: 680; cursor: pointer; white-space: nowrap; }
+.export-button:hover:not(:disabled) { background: rgba(37, 133, 101, .57); border-color: rgba(149, 238, 203, .7); }
+.export-button:disabled { opacity: .42; cursor: default; }
+.export-panel { position: absolute; z-index: 24; right: 24px; bottom: 24px; width: 385px; padding: 13px 14px; display: flex; flex-direction: column; gap: 8px; border-radius: 12px; border: 1px solid rgba(111, 212, 172, .44); background: rgba(9, 25, 38, .975); color: #def2ef; box-shadow: 0 24px 55px rgba(0,0,0,.55); }
+.export-panel.export-failed, .export-panel.export-cancelled { border-color: rgba(244, 147, 143, .46); }
+.export-panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.export-panel-head strong { display: block; margin-top: 4px; font-size: 14px; font-weight: 650; }
+.export-panel-head > button { width: 24px; height: 24px; border-radius: 6px; border: 1px solid rgba(137, 170, 207, .24); background: rgba(39, 63, 91, .6); color: #bad3ee; cursor: pointer; font-size: 16px; line-height: 1; }
+.export-file { font-family: "Cascadia Code", Consolas, monospace; color: #92b6c5; font-size: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.export-progress { height: 6px; border-radius: 6px; background: rgba(90, 147, 140, .19); overflow: hidden; }
+.export-progress i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #42b68f, #80d8f4); transition: width .2s ease; }
+.export-progress.is-indeterminate i { width: 38%; animation: export-scan 1.15s ease-in-out infinite; }
+@keyframes export-scan { 0% { margin-left: -38%; } 100% { margin-left: 100%; } }
+.export-meta { color: #8eb3bf; font-family: "Cascadia Code", Consolas, monospace; font-size: 8.5px; }
+.export-done-meta { color: #9ee7c4; font-size: 10px; }
+.export-message { padding: 6px 7px; border-radius: 5px; background: rgba(120, 42, 45, .33); color: #ffc7c9; font-size: 10px; line-height: 1.4; }
+.export-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #7e9fae; font-size: 8.5px; }
+.export-actions button { height: 27px; padding: 0 9px; border-radius: 6px; border: 1px solid rgba(249, 151, 151, .35); background: rgba(119, 48, 55, .48); color: #ffd3d3; font-size: 9.5px; cursor: pointer; white-space: nowrap; }
+.export-actions button:disabled { opacity: .5; cursor: default; }
 .save-button.is-dirty { border-color: rgba(255, 165, 110, .58); background: rgba(157, 75, 36, .48); color: #ffe0b4; box-shadow: 0 0 16px rgba(255, 137, 76, .16); }
 .save-button.is-error { border-color: rgba(255, 112, 130, .65); background: rgba(130, 39, 55, .55); color: #ffd3d9; }
 .save-button:disabled { opacity: .55; cursor: default; }

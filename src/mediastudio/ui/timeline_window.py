@@ -22,6 +22,8 @@ import os
 from pathlib import Path
 import queue
 import subprocess
+import sys
+import tempfile
 import threading
 import time
 from typing import Any
@@ -67,6 +69,7 @@ class TimelineHost(QObject):
     playbackChanged = Signal(str)
     mediaImportChanged = Signal(str)
     thumbnailChanged = Signal(str)
+    exportChanged = Signal(str)
 
     def __init__(
         self,
@@ -123,6 +126,17 @@ class TimelineHost(QObject):
         self._thumbnail_poll_timer = QTimer(self)
         self._thumbnail_poll_timer.setInterval(50)
         self._thumbnail_poll_timer.timeout.connect(self._poll_thumbnails)
+        self._export_proc: subprocess.Popen[bytes] | None = None
+        self._export_status_file: Path | None = None
+        self._export_output: Path | None = None
+        self._export_tempdir: tempfile.TemporaryDirectory[str] | None = None
+        self._export_cancel_requested = False
+        self._export_started = 0.0
+        self._export_last_emit = 0.0
+        self._export_status: dict[str, Any] = {"state": "idle", "elapsed_seconds": 0.0, "items": []}
+        self._export_poll_timer = QTimer(self)
+        self._export_poll_timer.setInterval(100)
+        self._export_poll_timer.timeout.connect(self._poll_export)
         self._undo_stack: list[Project] = []
         self._redo_stack: list[Project] = []
         self._playhead_frame = playhead_frame
@@ -335,6 +349,8 @@ class TimelineHost(QObject):
     def newProjectAt(self, raw: str) -> str:
         if self._import_busy:
             return _json({"ok": False, "code": "import_in_progress", "message": "wait for media probing to finish"})
+        if self._export_proc is not None:
+            return _json({"ok": False, "code": "export_in_progress", "message": "wait for export to finish or cancel it"})
         try:
             payload = json.loads(raw)
             path = Path(str(payload.get("path") or "")).expanduser().resolve()
@@ -357,6 +373,8 @@ class TimelineHost(QObject):
     def openProjectAt(self, raw: str) -> str:
         if self._import_busy:
             return _json({"ok": False, "code": "import_in_progress", "message": "wait for media probing to finish"})
+        if self._export_proc is not None:
+            return _json({"ok": False, "code": "export_in_progress", "message": "wait for export to finish or cancel it"})
         try:
             payload = json.loads(raw)
             path = Path(str(payload.get("path") or "")).expanduser().resolve()
@@ -376,6 +394,8 @@ class TimelineHost(QObject):
     def saveProjectAsAt(self, raw: str) -> str:
         if self._import_busy:
             return _json({"ok": False, "code": "import_in_progress", "message": "wait for media probing to finish"})
+        if self._export_proc is not None:
+            return _json({"ok": False, "code": "export_in_progress", "message": "wait for export to finish or cancel it"})
         try:
             payload = json.loads(raw)
             path = Path(str(payload.get("path") or "")).expanduser().resolve()
@@ -504,6 +524,158 @@ class TimelineHost(QObject):
             return _json({"ok": True, "changed": True, "revision": self._revision, "snapshot": self._snapshot})
         except Exception as exc:
             return _json({"ok": False, "code": getattr(exc, "code", "track_failed"), "message": str(exc)})
+
+    @Slot(result=str)
+    def getExportStatus(self) -> str:
+        return _json(dict(self._export_status))
+
+    @Slot(result=str)
+    def exportMp4Dialog(self) -> str:
+        if self._export_proc is not None or self._import_busy:
+            return _json({"ok": False, "code": "export_in_progress" if self._export_proc is not None else "import_in_progress"})
+        from PySide6.QtWidgets import QFileDialog
+        start = str(self._project_path.parent / "exports" if self._project_path else Path.cwd() / "exports")
+        safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in self._project.name).strip("_") or "export"
+        path, _ = QFileDialog.getSaveFileName(self.parent(), "Export MP4", str(Path(start) / f"{safe}.mp4"), "MPEG-4 video (*.mp4)")
+        if not path:
+            return _json({"ok": False, "code": "cancelled"})
+        return self.exportMp4At(_json({"path": path}))
+
+    @Slot(str, result=str)
+    def exportMp4At(self, raw: str) -> str:
+        if self._export_proc is not None or self._import_busy:
+            return _json({"ok": False, "code": "export_in_progress" if self._export_proc is not None else "import_in_progress"})
+        try:
+            payload = json.loads(raw)
+            if payload.get("base_revision") is not None and payload.get("base_revision") != self._revision:
+                return _json({"ok": False, "code": "stale_revision", "revision": self._revision})
+            output = Path(str(payload.get("path") or "")).expanduser().resolve()
+            if not str(output) or output.suffix.lower() != ".mp4" or output.is_dir():
+                return _json({"ok": False, "code": "invalid_output_path", "message": "export requires a .mp4 file path"})
+            base_dir = self._project_path.parent if self._project_path is not None else Path(self._base_dir or Path.cwd())
+            self._project.validate(check_files=True, base_dir=base_dir)
+            for asset in self._project.media_assets:
+                source = Path(asset.path).expanduser()
+                if not source.is_absolute():
+                    source = base_dir / source
+                if source.resolve() == output:
+                    return _json({"ok": False, "code": "output_is_source", "message": "export target must not overwrite an imported source file"})
+            sequence = self._project.get_sequence(self._sequence_id)
+            if sequence.duration_frames <= 0:
+                return _json({"ok": False, "code": "empty_timeline", "message": "add at least one Clip before exporting"})
+            self._pause_playback()
+            tempdir = tempfile.TemporaryDirectory(prefix="mediastudio-export-")
+            temp = Path(tempdir.name)
+            snapshot = temp / "snapshot.json"
+            status_file = temp / "status.json"
+            snapshot.write_text(self._project.to_json(), encoding="utf-8")
+            env = os.environ.copy()
+            source_root = str(Path(__file__).resolve().parents[2])
+            env["PYTHONPATH"] = source_root + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+            command = [sys.executable, "-m", "mediastudio.export_worker", "--snapshot", str(snapshot), "--base-dir", str(base_dir), "--sequence-id", self._sequence_id, "--output", str(output), "--status", str(status_file)]
+            self._export_proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+            self._export_status_file = status_file
+            self._export_output = output
+            self._export_tempdir = tempdir
+            self._export_cancel_requested = False
+            self._export_started = time.perf_counter()
+            self._export_last_emit = self._export_started
+            self._export_status = {"state": "running", "stage": "preparing", "output_path": str(output), "output_name": output.name, "total_frames": sequence.duration_frames, "has_audio": any(t.kind.value == "audio" and t.enabled and t.clips for t in sequence.tracks), "elapsed_seconds": 0.0, "progress": None}
+            self._export_poll_timer.start()
+            self.exportChanged.emit(_json(self._export_status))
+            return _json({"ok": True, "status": self._export_status})
+        except Exception as exc:
+            if self._export_tempdir is not None:
+                self._export_tempdir.cleanup()
+                self._export_tempdir = None
+            self._export_proc = None
+            self._export_status = {"state": "failed", "stage": "failed", "code": getattr(exc, "code", "export_failed"), "message": str(exc), "elapsed_seconds": 0.0, "items": []}
+            self.exportChanged.emit(_json(self._export_status))
+            return _json({"ok": False, "code": self._export_status["code"], "message": str(exc), "status": self._export_status})
+
+    @Slot(result=str)
+    def cancelExport(self) -> str:
+        proc = self._export_proc
+        if proc is None or proc.poll() is not None:
+            return _json({"ok": False, "code": "no_active_export"})
+        self._export_cancel_requested = True
+        self._export_status["state"] = "cancelling"
+        self.exportChanged.emit(_json(self._export_status))
+        try:
+            proc.terminate()
+        except Exception:
+            pass
+        return _json({"ok": True, "state": "cancelling"})
+
+    def _poll_export(self) -> None:
+        proc = self._export_proc
+        if proc is None:
+            self._export_poll_timer.stop()
+            return
+        elapsed = time.perf_counter() - self._export_started
+        status_file = self._export_status_file
+        changed = False
+        if status_file is not None and status_file.is_file():
+            try:
+                worker = json.loads(status_file.read_text(encoding="utf-8"))
+                stage = worker.get("stage")
+                if stage in ("compiling", "rendering", "done", "failed"):
+                    if self._export_status.get("stage") != stage:
+                        changed = True
+                        self._export_status["stage"] = stage
+                    for key in ("has_audio", "total_frames", "return_code", "size_bytes"):
+                        if key in worker and self._export_status.get(key) != worker[key]:
+                            self._export_status[key] = worker[key]
+                            changed = True
+                    if stage == "failed":
+                        self._export_status["worker_message"] = worker.get("message")
+            except Exception:
+                pass
+        returncode = proc.poll()
+        if returncode is None:
+            self._export_status["elapsed_seconds"] = round(elapsed, 2)
+            if changed or elapsed - self._export_last_emit >= 0.25:
+                self._export_last_emit = time.perf_counter()
+                self.exportChanged.emit(_json(self._export_status))
+            return
+        self._export_poll_timer.stop()
+        worker = {}
+        if status_file is not None and status_file.is_file():
+            try:
+                worker = json.loads(status_file.read_text(encoding="utf-8"))
+            except Exception:
+                pass
+        cancelled = self._export_cancel_requested
+        output = self._export_output
+        self._export_status["elapsed_seconds"] = round(elapsed, 2)
+        self._export_status["return_code"] = returncode
+        if cancelled:
+            self._export_status.update({"state": "cancelled", "stage": "cancelled", "message": "Export cancelled. Existing target files were not replaced."})
+        elif returncode == 0 and worker.get("stage") == "done" and output is not None and output.is_file() and output.stat().st_size > 0:
+            self._export_status.update({"state": "done", "stage": "done", "output_path": str(output), "output_name": output.name, "size_bytes": output.stat().st_size, "has_audio": worker.get("has_audio", self._export_status.get("has_audio")), "progress": 100})
+            self._export_status.pop("message", None)
+        else:
+            self._export_status.update({"state": "failed", "stage": "failed", "code": "export_failed", "message": worker.get("message") or f"MLT export worker exited with code {returncode}"})
+        if output is not None:
+            for partial in output.parent.glob(f".{output.stem}.*.partial.mp4"):
+                try:
+                    partial.unlink()
+                except OSError:
+                    pass
+        try:
+            proc.wait(timeout=2)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+        if self._export_tempdir is not None:
+            self._export_tempdir.cleanup()
+            self._export_tempdir = None
+        self._export_proc = None
+        self._export_status_file = None
+        self._export_output = None
+        self.exportChanged.emit(_json(self._export_status))
 
     @Slot(str, result=str)
     def saveProject(self, raw: str = "") -> str:
@@ -932,6 +1104,31 @@ class TimelineHost(QObject):
         if self._thumbnail_thread is not None and self._thumbnail_thread.is_alive():
             self._thumbnail_queue.put(None)
             self._thumbnail_thread.join(timeout=2.0)
+        self._export_poll_timer.stop()
+        if self._export_proc is not None:
+            try:
+                if self._export_proc.poll() is None:
+                    self._export_proc.terminate()
+                    try:
+                        self._export_proc.wait(timeout=3)
+                    except Exception:
+                        self._export_proc.kill()
+                output = self._export_output
+                if output is not None:
+                    for partial in output.parent.glob(f".{output.stem}.*.partial.mp4"):
+                        try:
+                            partial.unlink()
+                        except OSError:
+                            pass
+            except Exception:
+                pass
+            self._export_proc = None
+        if self._export_tempdir is not None:
+            try:
+                self._export_tempdir.cleanup()
+            except Exception:
+                pass
+            self._export_tempdir = None
         if self._session is not None:
             self._session.close()
             self._session = None

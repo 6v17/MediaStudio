@@ -36,6 +36,10 @@ interface TimelineHostProxy {
   selectSequence(raw: string, callback: (json: string) => void): void;
   addTrack(raw: string, callback: (json: string) => void): void;
   removeTrack(raw: string, callback: (json: string) => void): void;
+  exportChanged: SignalLike;
+  getExportStatus(callback: (json: string) => void): void;
+  exportMp4Dialog(callback: (json: string) => void): void;
+  cancelExport(callback: (json: string) => void): void;
 }
 
 let activeHost: TimelineHostProxy | null = null;
@@ -129,6 +133,19 @@ export const createSequence = (baseRevision: number) => structureCall("createSeq
 export const selectSequence = (sequenceId: string, baseRevision: number) => structureCall("selectSequence", { sequence_id: sequenceId, base_revision: baseRevision });
 export const addTrackCommand = (kind: "video" | "audio", baseRevision: number) => structureCall("addTrack", { kind, base_revision: baseRevision });
 export const removeTrackCommand = (trackId: string, baseRevision: number) => structureCall("removeTrack", { track_id: trackId, base_revision: baseRevision });
+export interface ExportStatus { state: "idle" | "running" | "cancelling" | "done" | "failed" | "cancelled"; stage?: string; output_path?: string; output_name?: string; total_frames?: number; has_audio?: boolean; size_bytes?: number; elapsed_seconds: number; progress?: number | null; code?: string; message?: string }
+export function exportMp4Dialog(): Promise<{ ok: boolean; code?: string; status?: ExportStatus; message?: string }> {
+  return new Promise((resolve, reject) => {
+    const host = activeHost; if (!host) { reject(new Error("Qt WebChannel host is not connected")); return; }
+    host.exportMp4Dialog((raw) => { try { resolve(JSON.parse(raw)); } catch (error) { reject(error); } });
+  });
+}
+export function cancelExport(): Promise<{ ok: boolean; code?: string }> {
+  return new Promise((resolve, reject) => {
+    const host = activeHost; if (!host) { reject(new Error("Qt WebChannel host is not connected")); return; }
+    host.cancelExport((raw) => { try { resolve(JSON.parse(raw)); } catch (error) { reject(error); } });
+  });
+}
 
 interface WebChannelInstance {
   objects: { mediastudio?: TimelineHostProxy };
@@ -148,6 +165,7 @@ export interface BridgeHandlers {
   onPlayback?(raw: string): void;
   onMediaImport?(raw: string): void;
   onThumbnail?(raw: string): void;
+  onExport?(raw: string): void;
 }
 
 export function hasQtTransport(): boolean {
@@ -184,6 +202,9 @@ export function connectWebChannel(handlers: BridgeHandlers): () => void {
       });
       host.thumbnailChanged.connect((raw) => {
         if (active) handlers.onThumbnail?.(raw);
+      });
+      host.exportChanged.connect((raw) => {
+        if (active) handlers.onExport?.(raw);
       });
       handlers.onStatus("connected", "Qt WebChannel · authoritative project sync");
       host.getSnapshot((raw) => {

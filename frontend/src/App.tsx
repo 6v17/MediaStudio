@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { addTrackCommand, chooseMediaFiles, connectWebChannel, createSequence, getAssetThumbnail, hasQtTransport, newProjectDialog, openProjectDialog, removeMediaAsset, removeTrackCommand, revealMediaAsset, saveProjectAsDialog, selectSequence, sendClipEdit, sendDiscardRecovery, sendPlayback, sendRecoverAutosave, sendRedo, sendSaveProject, sendUndo, type BridgeStatus, type CommandResponse, type MediaImportStatus, type PlaybackStateInfo, type ThumbnailResponse } from "./bridge";
+import { addTrackCommand, cancelExport, chooseMediaFiles, connectWebChannel, createSequence, exportMp4Dialog, getAssetThumbnail, hasQtTransport, newProjectDialog, openProjectDialog, removeMediaAsset, removeTrackCommand, revealMediaAsset, saveProjectAsDialog, selectSequence, sendClipEdit, sendDiscardRecovery, sendPlayback, sendRecoverAutosave, sendRedo, sendSaveProject, sendUndo, type BridgeStatus, type CommandResponse, type ExportStatus, type MediaImportStatus, type PlaybackStateInfo, type ThumbnailResponse } from "./bridge";
 import { AssetLibrary } from "./AssetLibrary";
 import demoRaw from "./fixtures/demoSnapshot.json";
 import {
@@ -48,6 +48,7 @@ export function App() {
   const [draggedAssetId, setDraggedAssetId] = useState<string | null>(null);
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [managedTrackId, setManagedTrackId] = useState<string | null>(null);
+  const [exportStatus, setExportStatus] = useState<ExportStatus | null>(null);
   const requestedThumbnails = useRef<Set<string>>(new Set());
 
   useEffect(() => connectWebChannel({
@@ -91,6 +92,9 @@ export function App() {
         const thumb = JSON.parse(raw) as ThumbnailResponse;
         if (thumb.asset_id) setThumbnails((previous) => ({ ...previous, [thumb.asset_id as string]: thumb }));
       } catch { /* ignore malformed thumbnail signal */ }
+    },
+    onExport(raw) {
+      try { setExportStatus(JSON.parse(raw) as ExportStatus); } catch { /* ignore malformed export status */ }
     },
   }), []);
 
@@ -209,6 +213,7 @@ export function App() {
     } catch (error) { setBridgeError(error instanceof Error ? error.message : String(error)); }
   };
   const importing = importStatus?.state === "probing";
+  const exporting = exportStatus?.state === "running" || exportStatus?.state === "cancelling";
   const onImportMedia = async () => {
     if (!authoritative || pendingCommand || importing) return;
     setPendingCommand("import"); setBridgeError("");
@@ -225,6 +230,18 @@ export function App() {
       const response = await revealMediaAsset(assetId);
       if (!response.ok) setLibraryError(`${response.code ?? "reveal_failed"}: ${response.message ?? "could not reveal file"}`);
     } catch (error) { setLibraryError(error instanceof Error ? error.message : String(error)); }
+  };
+  const onExportMp4 = async () => {
+    if (!authoritative || pendingCommand || importing || exporting) return;
+    setBridgeError("");
+    try {
+      const response = await exportMp4Dialog();
+      if (response.status) setExportStatus(response.status);
+      else if (!response.ok && response.code !== "cancelled") setBridgeError(`${response.code ?? "export_failed"}: ${response.message ?? "export could not start"}`);
+    } catch (error) { setBridgeError(error instanceof Error ? error.message : String(error)); }
+  };
+  const onCancelExport = async () => {
+    try { await cancelExport(); } catch (error) { setBridgeError(error instanceof Error ? error.message : String(error)); }
   };
   const onRemoveAsset = async (assetId: string) => {
     if (!authoritative || !snapshot || libraryBusy) return;
@@ -337,7 +354,7 @@ export function App() {
             </div>
           </div>
           <div className="phase-badge">
-            <span>PHASE 1.7.5 · PROJECT SKELETON</span>
+            <span>PHASE 1.7.6 · EXPORT MP4</span>
             <b>{editor.dirty ? "LOCAL DRAG" : unsaved ? "UNSAVED CHANGES" : "SAVED TO DISK"}</b>
           </div>
           {authoritative && (
@@ -366,6 +383,9 @@ export function App() {
             <button type="button" className={`play-button ${playback.state === "playing" ? "is-playing" : ""}`} disabled={importing} onClick={() => void onTogglePlayback()} aria-label={playback.state === "playing" ? "Pause playback" : "Play timeline"} title={playback.state === "playing" ? "Pause (Space on timeline)" : "Play from current playhead"}>
               {playback.state === "playing" ? "⏸ Pause" : "▶ Play"}
             </button>
+          )}
+          {authoritative && (
+            <button type="button" className="export-button" disabled={pendingCommand !== null || importing || exporting} onClick={() => void onExportMp4()} aria-label="Export MP4" title="Export the current canonical timeline as H.264/AAC MP4">⇩ Export MP4</button>
           )}
           {authoritative && persistence?.save_available && (
             <button type="button" className={`save-button ${unsaved ? "is-dirty" : ""} ${persistence.error ? "is-error" : ""}`} disabled={pendingCommand !== null || editor.dirty || importing} onClick={() => void onSave()} aria-label="Save project" title={persistence.error ?? `Atomic save to ${persistence.file_name} (Ctrl+S)`}>
@@ -496,6 +516,23 @@ export function App() {
         />
       )}
 
+      {exportStatus && exportStatus.state !== "idle" && (
+        <aside className={`export-panel export-${exportStatus.state}`} data-testid="export-panel" aria-live="polite">
+          <div className="export-panel-head">
+            <div>
+              <div className="eyebrow">EXPORT MP4</div>
+              <strong>{exportStatus.state === "done" ? "Export complete" : exportStatus.state === "failed" ? "Export failed" : exportStatus.state === "cancelled" ? "Export cancelled" : exportStatus.state === "cancelling" ? "Cancelling…" : exportStatus.stage === "rendering" ? "Rendering H.264 / AAC…" : "Preparing export…"}</strong>
+            </div>
+            {!exporting && <button type="button" onClick={() => setExportStatus(null)} aria-label="Dismiss export report">×</button>}
+          </div>
+          {exportStatus.output_name && <div className="export-file">{exportStatus.output_name}</div>}
+          {(exporting || exportStatus.state === "done") && <div className={`export-progress ${exporting ? "is-indeterminate" : ""}`}><i style={exportStatus.state === "done" ? { width: "100%" } : undefined} /></div>}
+          {exporting && <div className="export-meta">frame {exportStatus.total_frames ?? "…"} · {exportStatus.has_audio ? "video + audio" : "video"} · elapsed {Number(exportStatus.elapsed_seconds ?? 0).toFixed(1)}s</div>}
+          {exportStatus.state === "done" && <div className="export-done-meta">✓ MP4 saved · {((exportStatus.size_bytes ?? 0) / 1048576).toFixed(2)} MB · {exportStatus.total_frames} frames · {Number(exportStatus.elapsed_seconds).toFixed(1)}s</div>}
+          {exportStatus.message && <div className="export-message" role="alert">{exportStatus.message}</div>}
+          {exporting && <div className="export-actions"><span>Separate MLT process · editing stays available</span><button type="button" onClick={() => void onCancelExport()} disabled={exportStatus.state === "cancelling"} aria-label="Cancel export">{exportStatus.state === "cancelling" ? "Cancelling…" : "Cancel export"}</button></div>}
+        </aside>
+      )}
       {importStatus && importStatus.state !== "idle" && (
         <aside className={`import-panel import-${importStatus.state}`} data-testid="import-panel" aria-live="polite">
           <div className="import-panel-head">
