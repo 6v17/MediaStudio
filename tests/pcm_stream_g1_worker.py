@@ -32,24 +32,46 @@ def main() -> int:
     if mode == "fail_empty":
         _status(sp, {"stage": "failed", "pid": os.getpid(), "message": "G1 controlled empty terminal failure", "graph_closed": True})
         return 2
+    if mode == "hold_fail":
+        _status(sp, {**base, "stage": "running"})
+        marker = lease / "g1_fail_now"; deadline = time.monotonic() + 60
+        while not marker.exists():
+            if time.monotonic() > deadline: return 4
+            time.sleep(0.002)
+        _status(sp, {"stage": "failed", "pid": os.getpid(), "message": "G2 controlled blocking failure", "graph_closed": True})
+        return 2
     if mode == "blocked":
         _status(sp, {**base, "stage": "running"}); time.sleep(60); return 0
+    if mode == "hold_eof":
+        _status(sp, {**base, "stage": "running"})
+        out = sys.stdout.buffer; out.write(pattern(expected)); out.flush()
+        os.close(out.fileno())  # close the actual pipe write fd; keep process alive for held completion
+        (lease / "g1_eof_ready").write_text("ready", encoding="ascii")
+        release = lease / "g1_release_eof"; deadline = time.monotonic() + 60
+        while not release.exists():
+            if time.monotonic() > deadline: return 4
+            time.sleep(0.002)
+        _status(sp, {**base, "stage": "done"})
+        return 0
     if mode != "controlled":
         return 3
     _status(sp, {**base, "stage": "running"})
     out = sys.stdout.buffer; body = pattern(expected); offset = 0; command = lease / "g1_command.txt"
     while offset < expected:
+        processing = lease / "g1_command.processing"
         try:
-            text = command.read_text(encoding="ascii")
+            os.replace(command, processing)
         except FileNotFoundError:
             time.sleep(0.002); continue
-        try:
-            command.unlink()
-        except FileNotFoundError:
-            pass
+        text = processing.read_text(encoding="ascii"); processing.unlink()
         parts = text.strip().split()
         if len(parts) == 2 and parts[0] == "emit":
             n = min(max(0, int(parts[1])), expected - offset)
+            if n:
+                out.write(body[offset:offset + n]); out.flush(); offset += n
+        elif len(parts) == 3 and parts[0] == "later":
+            delay_ms = max(0, int(parts[1])); n = min(max(0, int(parts[2])), expected - offset)
+            time.sleep(delay_ms / 1000.0)
             if n:
                 out.write(body[offset:offset + n]); out.flush(); offset += n
     _status(sp, {**base, "stage": "done"})

@@ -1,0 +1,4669 @@
+{
+  "schema": "mediastudio.phase1847c3.stage_s5.g2_real_blocking.v1",
+  "stage": "S.5/G2",
+  "started_utc": "2026-12-22T12:17:47.089202+00:00",
+  "head_before_commit": "d668280",
+  "scope": "Short real MLT S1/S2 PCMStreamHandle blocking-read adapter verification only. Normal96k prebuffer NOT evaluated (minimal declared4 bypass); not realtime/StageS acceptance; no300s/StageC/G3.",
+  "clock_scope": "All event/diagnostic/wait-wrapper clock samples use S3-limited verification time.perf_counter_ns. read_chunk internal timeout uses its own Python monotonic seconds and is not a verifier event timestamp.",
+  "wait_observer_scope": "ConditionWaitObserver wraps only the verification-observed Condition INSTANCE wait to count Python-level wait invocations; restored after each epoch. Diagnostic only, adds verification perturbation, not exact OS wakeup/release timestamp and never used as DemandProbe verifier timestamps.",
+  "config": {
+    "start_frame": 0,
+    "max_buffer_bytes": 384000,
+    "read_chunk_bytes": 32768,
+    "stderr_tail_bytes": 16384
+  },
+  "frames": 30,
+  "expected_pcm_bytes": 192000,
+  "epochs_requested_per_kind": 3,
+  "modes": [
+    {
+      "kind": "s1_audio_only",
+      "cycle": 0,
+      "expected_bytes": 192000,
+      "expected_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "clock": "perf_counter_ns",
+      "prebuffer_evaluated": false,
+      "prebuffer_bypass_for_blocking_smoke": true,
+      "prebuffer_target_declared": 4,
+      "config": {
+        "start_frame": 0,
+        "max_buffer_bytes": 384000,
+        "read_chunk_bytes": 32768,
+        "stderr_tail_bytes": 16384
+      },
+      "failure": null,
+      "worker_pid": 33848,
+      "handle_type": "PCMStreamHandle",
+      "reader_type": "PCMChunkReader",
+      "condition_lock_type": "RLock",
+      "condition_lock_identity": 2571695720528,
+      "main_thread_id": 15896,
+      "t_handle_return_ns": 65196391354800,
+      "t_play_ns": 65196391354800,
+      "call_to_handle_return_ms": 79.7841,
+      "attempts": 10,
+      "blocking_continuations": 3,
+      "probes_with_actual_condition_wait": 3,
+      "total_condition_wait_calls": 3,
+      "probe_kinds": {
+        "bytes": 3,
+        "partial": 1,
+        "full": 6
+      },
+      "probes": [
+        {
+          "seq": 1,
+          "requested_bytes": 4,
+          "returned_bytes": 4,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 4,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65196391506900,
+              "returned_ns": 65196636395100,
+              "duration_ns": 244888200
+            }
+          ],
+          "scheduled_due_ns": 65196391375634,
+          "call_start_ns": 65196391461300,
+          "call_return_ns": 65196636487100,
+          "call_late_ns": 85666,
+          "read_duration_ns": 245025800,
+          "adapter_call_return_ns": 65196636479700,
+          "lock_before_ns": 65196391466900,
+          "lock_acquired_ns": 65196391467800,
+          "try_completed_ns": 65196391485900,
+          "lock_release_boundary_before_exit_ns": 65196391486100,
+          "blocking_start_ns": 65196391502400,
+          "blocking_end_ns": 65196636431100,
+          "before": [
+            0,
+            0,
+            0,
+            "streaming"
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            4,
+            6400,
+            6396,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695720528
+        },
+        {
+          "seq": 2,
+          "requested_bytes": 32768,
+          "returned_bytes": 6396,
+          "try_kind": "partial",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65196562042300,
+          "call_start_ns": 65196636661600,
+          "call_return_ns": 65196636729600,
+          "call_late_ns": 74619300,
+          "read_duration_ns": 68000,
+          "adapter_call_return_ns": 65196636727000,
+          "lock_before_ns": 65196636673100,
+          "lock_acquired_ns": 65196636674500,
+          "try_completed_ns": 65196636711400,
+          "lock_release_boundary_before_exit_ns": 65196636711800,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            4,
+            6400,
+            6396,
+            "streaming"
+          ],
+          "after": [
+            6400,
+            6400,
+            0,
+            "streaming"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695720528
+        },
+        {
+          "seq": 3,
+          "requested_bytes": 32768,
+          "returned_bytes": 6400,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 6400,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65196636885300,
+              "returned_ns": 65196638153700,
+              "duration_ns": 1268400
+            }
+          ],
+          "scheduled_due_ns": 65196595354800,
+          "call_start_ns": 65196636845900,
+          "call_return_ns": 65196638202800,
+          "call_late_ns": 41491100,
+          "read_duration_ns": 1356900,
+          "adapter_call_return_ns": 65196638199200,
+          "lock_before_ns": 65196636852400,
+          "lock_acquired_ns": 65196636853900,
+          "try_completed_ns": 65196636866500,
+          "lock_release_boundary_before_exit_ns": 65196636866900,
+          "blocking_start_ns": 65196636878200,
+          "blocking_end_ns": 65196638172200,
+          "before": [
+            6400,
+            6400,
+            0,
+            "streaming"
+          ],
+          "after": [
+            6400,
+            6400,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            12800,
+            12800,
+            0,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695720528
+        },
+        {
+          "seq": 4,
+          "requested_bytes": 32768,
+          "returned_bytes": 6400,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 6400,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65196638355400,
+              "returned_ns": 65196640006100,
+              "duration_ns": 1650700
+            }
+          ],
+          "scheduled_due_ns": 65196628688134,
+          "call_start_ns": 65196638313800,
+          "call_return_ns": 65196640044500,
+          "call_late_ns": 9625666,
+          "read_duration_ns": 1730700,
+          "adapter_call_return_ns": 65196640041400,
+          "lock_before_ns": 65196638320800,
+          "lock_acquired_ns": 65196638321700,
+          "try_completed_ns": 65196638338200,
+          "lock_release_boundary_before_exit_ns": 65196638338500,
+          "blocking_start_ns": 65196638350600,
+          "blocking_end_ns": 65196640023400,
+          "before": [
+            12800,
+            12800,
+            0,
+            "streaming"
+          ],
+          "after": [
+            12800,
+            12800,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            19200,
+            19200,
+            0,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695720528
+        },
+        {
+          "seq": 5,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65196662021467,
+          "call_start_ns": 65196662472300,
+          "call_return_ns": 65196662588000,
+          "call_late_ns": 450833,
+          "read_duration_ns": 115700,
+          "adapter_call_return_ns": 65196662583800,
+          "lock_before_ns": 65196662495000,
+          "lock_acquired_ns": 65196662497800,
+          "try_completed_ns": 65196662559600,
+          "lock_release_boundary_before_exit_ns": 65196662560100,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            19200,
+            89600,
+            70400,
+            "streaming"
+          ],
+          "after": [
+            51968,
+            89600,
+            37632,
+            "streaming"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695720528
+        },
+        {
+          "seq": 6,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65196832688134,
+          "call_start_ns": 65196832907800,
+          "call_return_ns": 65196833025900,
+          "call_late_ns": 219666,
+          "read_duration_ns": 118100,
+          "adapter_call_return_ns": 65196833021300,
+          "lock_before_ns": 65196832939300,
+          "lock_acquired_ns": 65196832944300,
+          "try_completed_ns": 65196832998900,
+          "lock_release_boundary_before_exit_ns": 65196832999200,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            51968,
+            192000,
+            140032,
+            "source_eof"
+          ],
+          "after": [
+            84736,
+            192000,
+            107264,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695720528
+        },
+        {
+          "seq": 7,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65197003354800,
+          "call_start_ns": 65197003867300,
+          "call_return_ns": 65197004025300,
+          "call_late_ns": 512500,
+          "read_duration_ns": 158000,
+          "adapter_call_return_ns": 65197004021600,
+          "lock_before_ns": 65197003895300,
+          "lock_acquired_ns": 65197003899500,
+          "try_completed_ns": 65197003984700,
+          "lock_release_boundary_before_exit_ns": 65197003985000,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            84736,
+            192000,
+            107264,
+            "source_eof"
+          ],
+          "after": [
+            117504,
+            192000,
+            74496,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695720528
+        },
+        {
+          "seq": 8,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65197174021467,
+          "call_start_ns": 65197174277500,
+          "call_return_ns": 65197174414300,
+          "call_late_ns": 256033,
+          "read_duration_ns": 136800,
+          "adapter_call_return_ns": 65197174409300,
+          "lock_before_ns": 65197174317800,
+          "lock_acquired_ns": 65197174323400,
+          "try_completed_ns": 65197174383500,
+          "lock_release_boundary_before_exit_ns": 65197174384000,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            117504,
+            192000,
+            74496,
+            "source_eof"
+          ],
+          "after": [
+            150272,
+            192000,
+            41728,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695720528
+        },
+        {
+          "seq": 9,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65197344688134,
+          "call_start_ns": 65197344921800,
+          "call_return_ns": 65197345043400,
+          "call_late_ns": 233666,
+          "read_duration_ns": 121600,
+          "adapter_call_return_ns": 65197345039300,
+          "lock_before_ns": 65197344945700,
+          "lock_acquired_ns": 65197344949600,
+          "try_completed_ns": 65197344999700,
+          "lock_release_boundary_before_exit_ns": 65197345000100,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            150272,
+            192000,
+            41728,
+            "source_eof"
+          ],
+          "after": [
+            183040,
+            192000,
+            8960,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695720528
+        },
+        {
+          "seq": 10,
+          "requested_bytes": 8960,
+          "returned_bytes": 8960,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65197391354800,
+          "call_start_ns": 65197391572800,
+          "call_return_ns": 65197391674400,
+          "call_late_ns": 218000,
+          "read_duration_ns": 101600,
+          "adapter_call_return_ns": 65197391670700,
+          "lock_before_ns": 65197391597200,
+          "lock_acquired_ns": 65197391601400,
+          "try_completed_ns": 65197391649400,
+          "lock_release_boundary_before_exit_ns": 65197391649700,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            183040,
+            192000,
+            8960,
+            "source_eof"
+          ],
+          "after": [
+            192000,
+            192000,
+            0,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695720528
+        }
+      ],
+      "data_bytes": 192000,
+      "data_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "bytes_equal_expected": true,
+      "all_probe_properties_ok": true,
+      "t_data_ns": 65197391773600,
+      "t_core_ns": 65197393966900,
+      "handle_return_to_data_ms": 1000.4188,
+      "core": {
+        "state": "completed",
+        "outcome": "completed",
+        "expected": 192000,
+        "delivered": 192000,
+        "consumed": 192000,
+        "discarded": 0,
+        "peak_buffer": 140032,
+        "observed_excess": 0,
+        "consumer_run_rc": 0,
+        "worker_returncode": 0,
+        "consumer_stop_called": true,
+        "worker_cleanup_verified": true,
+        "lease_cleanup_ok": true,
+        "worker_exited": true,
+        "reader_exited": true,
+        "pipe_closed": true
+      },
+      "verifier_result": {
+        "final_status": "FAIL_SUPPLY",
+        "passed": false,
+        "instrumentation_errors": [],
+        "finding_count": 10,
+        "findings": [
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            1,
+            0,
+            4,
+            false,
+            {
+              "event_id": 1,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 4,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            2,
+            26372,
+            6396,
+            false,
+            {
+              "event_id": 2,
+              "initial_try_kind": "partial",
+              "initial_gap_bytes": 26372,
+              "block_kind": "partial_immediate",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            3,
+            26368,
+            6400,
+            false,
+            {
+              "event_id": 3,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 32768,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            4,
+            26368,
+            6400,
+            false,
+            {
+              "event_id": 4,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 32768,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            5,
+            103,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 103,
+              "G_definite_zero": true,
+              "try_duration_ns": 61800,
+              "consumer_late_ns": 476333
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            6,
+            59,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 59,
+              "G_definite_zero": true,
+              "try_duration_ns": 54600,
+              "consumer_late_ns": 256166
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            7,
+            120,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 120,
+              "G_definite_zero": true,
+              "try_duration_ns": 85200,
+              "consumer_late_ns": 544700
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            8,
+            69,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 69,
+              "G_definite_zero": true,
+              "try_duration_ns": 60100,
+              "consumer_late_ns": 301933
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            9,
+            59,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 59,
+              "G_definite_zero": true,
+              "try_duration_ns": 50100,
+              "consumer_late_ns": 261466
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            10,
+            0,
+            8960,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 0,
+              "G_definite_zero": true,
+              "try_duration_ns": 48000,
+              "consumer_late_ns": 246600
+            }
+          ]
+        ],
+        "ring_events": 11,
+        "ring_capacity": 16384,
+        "ring_dropped": 0,
+        "demand_events": 10
+      },
+      "cleanup": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "worker_returncode": 0,
+        "lease_exists": false,
+        "pcm_threads_remaining": []
+      },
+      "ok": true
+    },
+    {
+      "kind": "s1_audio_only",
+      "cycle": 1,
+      "expected_bytes": 192000,
+      "expected_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "clock": "perf_counter_ns",
+      "prebuffer_evaluated": false,
+      "prebuffer_bypass_for_blocking_smoke": true,
+      "prebuffer_target_declared": 4,
+      "config": {
+        "start_frame": 0,
+        "max_buffer_bytes": 384000,
+        "read_chunk_bytes": 32768,
+        "stderr_tail_bytes": 16384
+      },
+      "failure": null,
+      "worker_pid": 29620,
+      "handle_type": "PCMStreamHandle",
+      "reader_type": "PCMChunkReader",
+      "condition_lock_type": "RLock",
+      "condition_lock_identity": 2571695726288,
+      "main_thread_id": 15896,
+      "t_handle_return_ns": 65197409524600,
+      "t_play_ns": 65197409524600,
+      "call_to_handle_return_ms": 11.7269,
+      "attempts": 11,
+      "blocking_continuations": 4,
+      "probes_with_actual_condition_wait": 4,
+      "total_condition_wait_calls": 4,
+      "probe_kinds": {
+        "bytes": 4,
+        "partial": 1,
+        "full": 6
+      },
+      "probes": [
+        {
+          "seq": 1,
+          "requested_bytes": 4,
+          "returned_bytes": 4,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 4,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65197409665600,
+              "returned_ns": 65197684674200,
+              "duration_ns": 275008600
+            }
+          ],
+          "scheduled_due_ns": 65197409545434,
+          "call_start_ns": 65197409624700,
+          "call_return_ns": 65197684760000,
+          "call_late_ns": 79266,
+          "read_duration_ns": 275135300,
+          "adapter_call_return_ns": 65197684752800,
+          "lock_before_ns": 65197409629200,
+          "lock_acquired_ns": 65197409630000,
+          "try_completed_ns": 65197409644800,
+          "lock_release_boundary_before_exit_ns": 65197409645100,
+          "blocking_start_ns": 65197409660300,
+          "blocking_end_ns": 65197684706200,
+          "before": [
+            0,
+            0,
+            0,
+            "streaming"
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            4,
+            6400,
+            6396,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695726288
+        },
+        {
+          "seq": 2,
+          "requested_bytes": 32768,
+          "returned_bytes": 6396,
+          "try_kind": "partial",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65197580212100,
+          "call_start_ns": 65197684878800,
+          "call_return_ns": 65197684912100,
+          "call_late_ns": 104666700,
+          "read_duration_ns": 33300,
+          "adapter_call_return_ns": 65197684910600,
+          "lock_before_ns": 65197684885000,
+          "lock_acquired_ns": 65197684885800,
+          "try_completed_ns": 65197684900900,
+          "lock_release_boundary_before_exit_ns": 65197684901200,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            4,
+            6400,
+            6396,
+            "streaming"
+          ],
+          "after": [
+            6400,
+            6400,
+            0,
+            "streaming"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695726288
+        },
+        {
+          "seq": 3,
+          "requested_bytes": 32768,
+          "returned_bytes": 6400,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 6400,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65197685029700,
+              "returned_ns": 65197686592600,
+              "duration_ns": 1562900
+            }
+          ],
+          "scheduled_due_ns": 65197613524600,
+          "call_start_ns": 65197684994900,
+          "call_return_ns": 65197686642700,
+          "call_late_ns": 71470300,
+          "read_duration_ns": 1647800,
+          "adapter_call_return_ns": 65197686638100,
+          "lock_before_ns": 65197685000100,
+          "lock_acquired_ns": 65197685001000,
+          "try_completed_ns": 65197685013300,
+          "lock_release_boundary_before_exit_ns": 65197685013500,
+          "blocking_start_ns": 65197685025300,
+          "blocking_end_ns": 65197686613300,
+          "before": [
+            6400,
+            6400,
+            0,
+            "streaming"
+          ],
+          "after": [
+            6400,
+            6400,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            12800,
+            12800,
+            0,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695726288
+        },
+        {
+          "seq": 4,
+          "requested_bytes": 32768,
+          "returned_bytes": 6400,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 6400,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65197686802500,
+              "returned_ns": 65197688492800,
+              "duration_ns": 1690300
+            }
+          ],
+          "scheduled_due_ns": 65197646857934,
+          "call_start_ns": 65197686769700,
+          "call_return_ns": 65197688527000,
+          "call_late_ns": 39911766,
+          "read_duration_ns": 1757300,
+          "adapter_call_return_ns": 65197688523800,
+          "lock_before_ns": 65197686775000,
+          "lock_acquired_ns": 65197686775800,
+          "try_completed_ns": 65197686787200,
+          "lock_release_boundary_before_exit_ns": 65197686787500,
+          "blocking_start_ns": 65197686798400,
+          "blocking_end_ns": 65197688508000,
+          "before": [
+            12800,
+            12800,
+            0,
+            "streaming"
+          ],
+          "after": [
+            12800,
+            12800,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            19200,
+            19200,
+            0,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695726288
+        },
+        {
+          "seq": 5,
+          "requested_bytes": 32768,
+          "returned_bytes": 6400,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 6400,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65197688665400,
+              "returned_ns": 65197690342800,
+              "duration_ns": 1677400
+            }
+          ],
+          "scheduled_due_ns": 65197680191267,
+          "call_start_ns": 65197688633700,
+          "call_return_ns": 65197690390700,
+          "call_late_ns": 8442433,
+          "read_duration_ns": 1757000,
+          "adapter_call_return_ns": 65197690386900,
+          "lock_before_ns": 65197688639000,
+          "lock_acquired_ns": 65197688639800,
+          "try_completed_ns": 65197688650200,
+          "lock_release_boundary_before_exit_ns": 65197688650400,
+          "blocking_start_ns": 65197688661400,
+          "blocking_end_ns": 65197690362400,
+          "before": [
+            19200,
+            19200,
+            0,
+            "streaming"
+          ],
+          "after": [
+            19200,
+            19200,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            25600,
+            25600,
+            0,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695726288
+        },
+        {
+          "seq": 6,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65197713524600,
+          "call_start_ns": 65197714006900,
+          "call_return_ns": 65197714108700,
+          "call_late_ns": 482300,
+          "read_duration_ns": 101800,
+          "adapter_call_return_ns": 65197714103700,
+          "lock_before_ns": 65197714021900,
+          "lock_acquired_ns": 65197714024200,
+          "try_completed_ns": 65197714081800,
+          "lock_release_boundary_before_exit_ns": 65197714082100,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            25600,
+            96000,
+            70400,
+            "streaming"
+          ],
+          "after": [
+            58368,
+            96000,
+            37632,
+            "streaming"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695726288
+        },
+        {
+          "seq": 7,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65197884191267,
+          "call_start_ns": 65197884562800,
+          "call_return_ns": 65197884710200,
+          "call_late_ns": 371533,
+          "read_duration_ns": 147400,
+          "adapter_call_return_ns": 65197884704400,
+          "lock_before_ns": 65197884608800,
+          "lock_acquired_ns": 65197884613200,
+          "try_completed_ns": 65197884674400,
+          "lock_release_boundary_before_exit_ns": 65197884674800,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            58368,
+            192000,
+            133632,
+            "source_eof"
+          ],
+          "after": [
+            91136,
+            192000,
+            100864,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695726288
+        },
+        {
+          "seq": 8,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65198054857934,
+          "call_start_ns": 65198055122400,
+          "call_return_ns": 65198055246900,
+          "call_late_ns": 264466,
+          "read_duration_ns": 124500,
+          "adapter_call_return_ns": 65198055242800,
+          "lock_before_ns": 65198055151200,
+          "lock_acquired_ns": 65198055156000,
+          "try_completed_ns": 65198055219600,
+          "lock_release_boundary_before_exit_ns": 65198055219900,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            91136,
+            192000,
+            100864,
+            "source_eof"
+          ],
+          "after": [
+            123904,
+            192000,
+            68096,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695726288
+        },
+        {
+          "seq": 9,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65198225524600,
+          "call_start_ns": 65198225893300,
+          "call_return_ns": 65198226032100,
+          "call_late_ns": 368700,
+          "read_duration_ns": 138800,
+          "adapter_call_return_ns": 65198226027800,
+          "lock_before_ns": 65198225935000,
+          "lock_acquired_ns": 65198225938800,
+          "try_completed_ns": 65198225988500,
+          "lock_release_boundary_before_exit_ns": 65198225988800,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            123904,
+            192000,
+            68096,
+            "source_eof"
+          ],
+          "after": [
+            156672,
+            192000,
+            35328,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695726288
+        },
+        {
+          "seq": 10,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65198396191267,
+          "call_start_ns": 65198396790500,
+          "call_return_ns": 65198396897800,
+          "call_late_ns": 599233,
+          "read_duration_ns": 107300,
+          "adapter_call_return_ns": 65198396893700,
+          "lock_before_ns": 65198396815100,
+          "lock_acquired_ns": 65198396819300,
+          "try_completed_ns": 65198396872000,
+          "lock_release_boundary_before_exit_ns": 65198396872300,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            156672,
+            192000,
+            35328,
+            "source_eof"
+          ],
+          "after": [
+            189440,
+            192000,
+            2560,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695726288
+        },
+        {
+          "seq": 11,
+          "requested_bytes": 2560,
+          "returned_bytes": 2560,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65198409524600,
+          "call_start_ns": 65198410052300,
+          "call_return_ns": 65198410151200,
+          "call_late_ns": 527700,
+          "read_duration_ns": 98900,
+          "adapter_call_return_ns": 65198410147100,
+          "lock_before_ns": 65198410073700,
+          "lock_acquired_ns": 65198410077100,
+          "try_completed_ns": 65198410128200,
+          "lock_release_boundary_before_exit_ns": 65198410128500,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            189440,
+            192000,
+            2560,
+            "source_eof"
+          ],
+          "after": [
+            192000,
+            192000,
+            0,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695726288
+        }
+      ],
+      "data_bytes": 192000,
+      "data_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "bytes_equal_expected": true,
+      "all_probe_properties_ok": true,
+      "t_data_ns": 65198410305300,
+      "t_core_ns": 65198412391100,
+      "handle_return_to_data_ms": 1000.7807,
+      "core": {
+        "state": "completed",
+        "outcome": "completed",
+        "expected": 192000,
+        "delivered": 192000,
+        "consumed": 192000,
+        "discarded": 0,
+        "peak_buffer": 133632,
+        "observed_excess": 0,
+        "consumer_run_rc": 0,
+        "worker_returncode": 0,
+        "consumer_stop_called": true,
+        "worker_cleanup_verified": true,
+        "lease_cleanup_ok": true,
+        "worker_exited": true,
+        "reader_exited": true,
+        "pipe_closed": true
+      },
+      "verifier_result": {
+        "final_status": "FAIL_SUPPLY",
+        "passed": false,
+        "instrumentation_errors": [],
+        "finding_count": 11,
+        "findings": [
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            1,
+            0,
+            4,
+            false,
+            {
+              "event_id": 1,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 4,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            2,
+            26372,
+            6396,
+            false,
+            {
+              "event_id": 2,
+              "initial_try_kind": "partial",
+              "initial_gap_bytes": 26372,
+              "block_kind": "partial_immediate",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            3,
+            26368,
+            6400,
+            false,
+            {
+              "event_id": 3,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 32768,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            4,
+            26368,
+            6400,
+            false,
+            {
+              "event_id": 4,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 32768,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            5,
+            26368,
+            6400,
+            false,
+            {
+              "event_id": 5,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 32768,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            6,
+            107,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 107,
+              "G_definite_zero": true,
+              "try_duration_ns": 57600,
+              "consumer_late_ns": 499600
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            7,
+            92,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 92,
+              "G_definite_zero": true,
+              "try_duration_ns": 61200,
+              "consumer_late_ns": 421933
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            8,
+            69,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 69,
+              "G_definite_zero": true,
+              "try_duration_ns": 63600,
+              "consumer_late_ns": 298066
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            9,
+            89,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 89,
+              "G_definite_zero": true,
+              "try_duration_ns": 49700,
+              "consumer_late_ns": 414200
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            10,
+            130,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 130,
+              "G_definite_zero": true,
+              "try_duration_ns": 52700,
+              "consumer_late_ns": 628033
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            11,
+            0,
+            2560,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 0,
+              "G_definite_zero": true,
+              "try_duration_ns": 51100,
+              "consumer_late_ns": 552500
+            }
+          ]
+        ],
+        "ring_events": 12,
+        "ring_capacity": 16384,
+        "ring_dropped": 0,
+        "demand_events": 11
+      },
+      "cleanup": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "worker_returncode": 0,
+        "lease_exists": false,
+        "pcm_threads_remaining": []
+      },
+      "ok": true
+    },
+    {
+      "kind": "s1_audio_only",
+      "cycle": 2,
+      "expected_bytes": 192000,
+      "expected_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "clock": "perf_counter_ns",
+      "prebuffer_evaluated": false,
+      "prebuffer_bypass_for_blocking_smoke": true,
+      "prebuffer_target_declared": 4,
+      "config": {
+        "start_frame": 0,
+        "max_buffer_bytes": 384000,
+        "read_chunk_bytes": 32768,
+        "stderr_tail_bytes": 16384
+      },
+      "failure": null,
+      "worker_pid": 34072,
+      "handle_type": "PCMStreamHandle",
+      "reader_type": "PCMChunkReader",
+      "condition_lock_type": "RLock",
+      "condition_lock_identity": 2571695729488,
+      "main_thread_id": 15896,
+      "t_handle_return_ns": 65198427841700,
+      "t_play_ns": 65198427841700,
+      "call_to_handle_return_ms": 11.7436,
+      "attempts": 10,
+      "blocking_continuations": 3,
+      "probes_with_actual_condition_wait": 3,
+      "total_condition_wait_calls": 3,
+      "probe_kinds": {
+        "bytes": 3,
+        "partial": 1,
+        "full": 6
+      },
+      "probes": [
+        {
+          "seq": 1,
+          "requested_bytes": 4,
+          "returned_bytes": 4,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 4,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65198427982900,
+              "returned_ns": 65198665018800,
+              "duration_ns": 237035900
+            }
+          ],
+          "scheduled_due_ns": 65198427862534,
+          "call_start_ns": 65198427943900,
+          "call_return_ns": 65198665088500,
+          "call_late_ns": 81366,
+          "read_duration_ns": 237144600,
+          "adapter_call_return_ns": 65198665083200,
+          "lock_before_ns": 65198427948300,
+          "lock_acquired_ns": 65198427949000,
+          "try_completed_ns": 65198427964200,
+          "lock_release_boundary_before_exit_ns": 65198427964600,
+          "blocking_start_ns": 65198427978500,
+          "blocking_end_ns": 65198665042800,
+          "before": [
+            0,
+            0,
+            0,
+            "streaming"
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            4,
+            6400,
+            6396,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695729488
+        },
+        {
+          "seq": 2,
+          "requested_bytes": 32768,
+          "returned_bytes": 6396,
+          "try_kind": "partial",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65198598529200,
+          "call_start_ns": 65198665176700,
+          "call_return_ns": 65198665204100,
+          "call_late_ns": 66647500,
+          "read_duration_ns": 27400,
+          "adapter_call_return_ns": 65198665202800,
+          "lock_before_ns": 65198665181600,
+          "lock_acquired_ns": 65198665182300,
+          "try_completed_ns": 65198665194600,
+          "lock_release_boundary_before_exit_ns": 65198665194900,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            4,
+            6400,
+            6396,
+            "streaming"
+          ],
+          "after": [
+            6400,
+            6400,
+            0,
+            "streaming"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695729488
+        },
+        {
+          "seq": 3,
+          "requested_bytes": 32768,
+          "returned_bytes": 6400,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 6400,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65198665312400,
+              "returned_ns": 65198666763900,
+              "duration_ns": 1451500
+            }
+          ],
+          "scheduled_due_ns": 65198631841700,
+          "call_start_ns": 65198665280100,
+          "call_return_ns": 65198666817500,
+          "call_late_ns": 33438400,
+          "read_duration_ns": 1537400,
+          "adapter_call_return_ns": 65198666792300,
+          "lock_before_ns": 65198665285100,
+          "lock_acquired_ns": 65198665285900,
+          "try_completed_ns": 65198665297500,
+          "lock_release_boundary_before_exit_ns": 65198665297700,
+          "blocking_start_ns": 65198665308700,
+          "blocking_end_ns": 65198666777000,
+          "before": [
+            6400,
+            6400,
+            0,
+            "streaming"
+          ],
+          "after": [
+            6400,
+            6400,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            12800,
+            12800,
+            0,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695729488
+        },
+        {
+          "seq": 4,
+          "requested_bytes": 32768,
+          "returned_bytes": 6400,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 6400,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65198667000600,
+              "returned_ns": 65198668873000,
+              "duration_ns": 1872400
+            }
+          ],
+          "scheduled_due_ns": 65198665175034,
+          "call_start_ns": 65198666965200,
+          "call_return_ns": 65198668905000,
+          "call_late_ns": 1790166,
+          "read_duration_ns": 1939800,
+          "adapter_call_return_ns": 65198668902800,
+          "lock_before_ns": 65198666969800,
+          "lock_acquired_ns": 65198666970600,
+          "try_completed_ns": 65198666980100,
+          "lock_release_boundary_before_exit_ns": 65198666980300,
+          "blocking_start_ns": 65198666997600,
+          "blocking_end_ns": 65198668887000,
+          "before": [
+            12800,
+            12800,
+            0,
+            "streaming"
+          ],
+          "after": [
+            12800,
+            12800,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            19200,
+            19200,
+            0,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695729488
+        },
+        {
+          "seq": 5,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65198698508367,
+          "call_start_ns": 65198699031500,
+          "call_return_ns": 65198699119300,
+          "call_late_ns": 523133,
+          "read_duration_ns": 87800,
+          "adapter_call_return_ns": 65198699114900,
+          "lock_before_ns": 65198699048900,
+          "lock_acquired_ns": 65198699050900,
+          "try_completed_ns": 65198699093200,
+          "lock_release_boundary_before_exit_ns": 65198699093500,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            19200,
+            115200,
+            96000,
+            "streaming"
+          ],
+          "after": [
+            51968,
+            115200,
+            63232,
+            "streaming"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695729488
+        },
+        {
+          "seq": 6,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65198869175034,
+          "call_start_ns": 65198869394100,
+          "call_return_ns": 65198869515000,
+          "call_late_ns": 219066,
+          "read_duration_ns": 120900,
+          "adapter_call_return_ns": 65198869511000,
+          "lock_before_ns": 65198869417000,
+          "lock_acquired_ns": 65198869420600,
+          "try_completed_ns": 65198869473700,
+          "lock_release_boundary_before_exit_ns": 65198869474000,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            51968,
+            192000,
+            140032,
+            "source_eof"
+          ],
+          "after": [
+            84736,
+            192000,
+            107264,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695729488
+        },
+        {
+          "seq": 7,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65199039841700,
+          "call_start_ns": 65199040223400,
+          "call_return_ns": 65199040353300,
+          "call_late_ns": 381700,
+          "read_duration_ns": 129900,
+          "adapter_call_return_ns": 65199040349300,
+          "lock_before_ns": 65199040246600,
+          "lock_acquired_ns": 65199040249900,
+          "try_completed_ns": 65199040328400,
+          "lock_release_boundary_before_exit_ns": 65199040328800,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            84736,
+            192000,
+            107264,
+            "source_eof"
+          ],
+          "after": [
+            117504,
+            192000,
+            74496,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695729488
+        },
+        {
+          "seq": 8,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65199210508367,
+          "call_start_ns": 65199210595000,
+          "call_return_ns": 65199210693500,
+          "call_late_ns": 86633,
+          "read_duration_ns": 98500,
+          "adapter_call_return_ns": 65199210689600,
+          "lock_before_ns": 65199210618000,
+          "lock_acquired_ns": 65199210621100,
+          "try_completed_ns": 65199210669900,
+          "lock_release_boundary_before_exit_ns": 65199210670200,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            117504,
+            192000,
+            74496,
+            "source_eof"
+          ],
+          "after": [
+            150272,
+            192000,
+            41728,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695729488
+        },
+        {
+          "seq": 9,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65199381175034,
+          "call_start_ns": 65199381568000,
+          "call_return_ns": 65199381676900,
+          "call_late_ns": 392966,
+          "read_duration_ns": 108900,
+          "adapter_call_return_ns": 65199381671800,
+          "lock_before_ns": 65199381590400,
+          "lock_acquired_ns": 65199381593600,
+          "try_completed_ns": 65199381652400,
+          "lock_release_boundary_before_exit_ns": 65199381652700,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            150272,
+            192000,
+            41728,
+            "source_eof"
+          ],
+          "after": [
+            183040,
+            192000,
+            8960,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695729488
+        },
+        {
+          "seq": 10,
+          "requested_bytes": 8960,
+          "returned_bytes": 8960,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65199427841700,
+          "call_start_ns": 65199428403300,
+          "call_return_ns": 65199428521500,
+          "call_late_ns": 561600,
+          "read_duration_ns": 118200,
+          "adapter_call_return_ns": 65199428517600,
+          "lock_before_ns": 65199428424300,
+          "lock_acquired_ns": 65199428427400,
+          "try_completed_ns": 65199428478800,
+          "lock_release_boundary_before_exit_ns": 65199428479100,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            183040,
+            192000,
+            8960,
+            "source_eof"
+          ],
+          "after": [
+            192000,
+            192000,
+            0,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695729488
+        }
+      ],
+      "data_bytes": 192000,
+      "data_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "bytes_equal_expected": true,
+      "all_probe_properties_ok": true,
+      "t_data_ns": 65199428606500,
+      "t_core_ns": 65199431484300,
+      "handle_return_to_data_ms": 1000.7648,
+      "core": {
+        "state": "completed",
+        "outcome": "completed",
+        "expected": 192000,
+        "delivered": 192000,
+        "consumed": 192000,
+        "discarded": 0,
+        "peak_buffer": 140032,
+        "observed_excess": 0,
+        "consumer_run_rc": 0,
+        "worker_returncode": 0,
+        "consumer_stop_called": true,
+        "worker_cleanup_verified": true,
+        "lease_cleanup_ok": true,
+        "worker_exited": true,
+        "reader_exited": true,
+        "pipe_closed": true
+      },
+      "verifier_result": {
+        "final_status": "FAIL_SUPPLY",
+        "passed": false,
+        "instrumentation_errors": [],
+        "finding_count": 10,
+        "findings": [
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            1,
+            0,
+            4,
+            false,
+            {
+              "event_id": 1,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 4,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            2,
+            26372,
+            6396,
+            false,
+            {
+              "event_id": 2,
+              "initial_try_kind": "partial",
+              "initial_gap_bytes": 26372,
+              "block_kind": "partial_immediate",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            3,
+            26368,
+            6400,
+            false,
+            {
+              "event_id": 3,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 32768,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            4,
+            26368,
+            6400,
+            false,
+            {
+              "event_id": 4,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 32768,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            5,
+            112,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 112,
+              "G_definite_zero": true,
+              "try_duration_ns": 42300,
+              "consumer_late_ns": 542533
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            6,
+            57,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 57,
+              "G_definite_zero": true,
+              "try_duration_ns": 53100,
+              "consumer_late_ns": 245566
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            7,
+            93,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 93,
+              "G_definite_zero": true,
+              "try_duration_ns": 78500,
+              "consumer_late_ns": 408200
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            8,
+            31,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 31,
+              "G_definite_zero": true,
+              "try_duration_ns": 48800,
+              "consumer_late_ns": 112733
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            9,
+            91,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 91,
+              "G_definite_zero": true,
+              "try_duration_ns": 58800,
+              "consumer_late_ns": 418566
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            10,
+            0,
+            8960,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 0,
+              "G_definite_zero": true,
+              "try_duration_ns": 51400,
+              "consumer_late_ns": 585700
+            }
+          ]
+        ],
+        "ring_events": 11,
+        "ring_capacity": 16384,
+        "ring_dropped": 0,
+        "demand_events": 10
+      },
+      "cleanup": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "worker_returncode": 0,
+        "lease_exists": false,
+        "pcm_threads_remaining": []
+      },
+      "ok": true
+    },
+    {
+      "kind": "s2_video_placeholder",
+      "cycle": 0,
+      "expected_bytes": 192000,
+      "expected_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "clock": "perf_counter_ns",
+      "prebuffer_evaluated": false,
+      "prebuffer_bypass_for_blocking_smoke": true,
+      "prebuffer_target_declared": 4,
+      "config": {
+        "start_frame": 0,
+        "max_buffer_bytes": 384000,
+        "read_chunk_bytes": 32768,
+        "stderr_tail_bytes": 16384
+      },
+      "failure": null,
+      "worker_pid": 14104,
+      "handle_type": "PCMStreamHandle",
+      "reader_type": "PCMChunkReader",
+      "condition_lock_type": "RLock",
+      "condition_lock_identity": 2571695732752,
+      "main_thread_id": 15896,
+      "t_handle_return_ns": 65199446015300,
+      "t_play_ns": 65199446015300,
+      "call_to_handle_return_ms": 11.1092,
+      "attempts": 12,
+      "blocking_continuations": 5,
+      "probes_with_actual_condition_wait": 5,
+      "total_condition_wait_calls": 5,
+      "probe_kinds": {
+        "bytes": 5,
+        "partial": 2,
+        "full": 5
+      },
+      "probes": [
+        {
+          "seq": 1,
+          "requested_bytes": 4,
+          "returned_bytes": 4,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 4,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65199446153000,
+              "returned_ns": 65199757539900,
+              "duration_ns": 311386900
+            }
+          ],
+          "scheduled_due_ns": 65199446036134,
+          "call_start_ns": 65199446114900,
+          "call_return_ns": 65199757629400,
+          "call_late_ns": 78766,
+          "read_duration_ns": 311514500,
+          "adapter_call_return_ns": 65199757624900,
+          "lock_before_ns": 65199446119000,
+          "lock_acquired_ns": 65199446119800,
+          "try_completed_ns": 65199446133400,
+          "lock_release_boundary_before_exit_ns": 65199446133700,
+          "blocking_start_ns": 65199446148600,
+          "blocking_end_ns": 65199757572700,
+          "before": [
+            0,
+            0,
+            0,
+            "streaming"
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            4,
+            6400,
+            6396,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695732752
+        },
+        {
+          "seq": 2,
+          "requested_bytes": 32768,
+          "returned_bytes": 6396,
+          "try_kind": "partial",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65199616702800,
+          "call_start_ns": 65199757728300,
+          "call_return_ns": 65199757757500,
+          "call_late_ns": 141025500,
+          "read_duration_ns": 29200,
+          "adapter_call_return_ns": 65199757756200,
+          "lock_before_ns": 65199757733700,
+          "lock_acquired_ns": 65199757734400,
+          "try_completed_ns": 65199757747600,
+          "lock_release_boundary_before_exit_ns": 65199757747900,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            4,
+            6400,
+            6396,
+            "streaming"
+          ],
+          "after": [
+            6400,
+            6400,
+            0,
+            "streaming"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695732752
+        },
+        {
+          "seq": 3,
+          "requested_bytes": 32768,
+          "returned_bytes": 6400,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 6400,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65199757851700,
+              "returned_ns": 65199761156900,
+              "duration_ns": 3305200
+            }
+          ],
+          "scheduled_due_ns": 65199650015300,
+          "call_start_ns": 65199757808000,
+          "call_return_ns": 65199761209400,
+          "call_late_ns": 107792700,
+          "read_duration_ns": 3401400,
+          "adapter_call_return_ns": 65199761205100,
+          "lock_before_ns": 65199757811200,
+          "lock_acquired_ns": 65199757812000,
+          "try_completed_ns": 65199757818300,
+          "lock_release_boundary_before_exit_ns": 65199757818600,
+          "blocking_start_ns": 65199757843700,
+          "blocking_end_ns": 65199761177100,
+          "before": [
+            6400,
+            6400,
+            0,
+            "streaming"
+          ],
+          "after": [
+            6400,
+            6400,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            12800,
+            12800,
+            0,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695732752
+        },
+        {
+          "seq": 4,
+          "requested_bytes": 32768,
+          "returned_bytes": 6400,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 6400,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65199761352100,
+              "returned_ns": 65199764579500,
+              "duration_ns": 3227400
+            }
+          ],
+          "scheduled_due_ns": 65199683348634,
+          "call_start_ns": 65199761315800,
+          "call_return_ns": 65199764625300,
+          "call_late_ns": 77967166,
+          "read_duration_ns": 3309500,
+          "adapter_call_return_ns": 65199764620000,
+          "lock_before_ns": 65199761321300,
+          "lock_acquired_ns": 65199761322100,
+          "try_completed_ns": 65199761335700,
+          "lock_release_boundary_before_exit_ns": 65199761336000,
+          "blocking_start_ns": 65199761348300,
+          "blocking_end_ns": 65199764598900,
+          "before": [
+            12800,
+            12800,
+            0,
+            "streaming"
+          ],
+          "after": [
+            12800,
+            12800,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            19200,
+            19200,
+            0,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695732752
+        },
+        {
+          "seq": 5,
+          "requested_bytes": 32768,
+          "returned_bytes": 6400,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 6400,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65199764744800,
+              "returned_ns": 65199767821700,
+              "duration_ns": 3076900
+            }
+          ],
+          "scheduled_due_ns": 65199716681967,
+          "call_start_ns": 65199764717200,
+          "call_return_ns": 65199767859700,
+          "call_late_ns": 48035233,
+          "read_duration_ns": 3142500,
+          "adapter_call_return_ns": 65199767856100,
+          "lock_before_ns": 65199764722100,
+          "lock_acquired_ns": 65199764722800,
+          "try_completed_ns": 65199764731900,
+          "lock_release_boundary_before_exit_ns": 65199764732100,
+          "blocking_start_ns": 65199764740600,
+          "blocking_end_ns": 65199767837700,
+          "before": [
+            19200,
+            19200,
+            0,
+            "streaming"
+          ],
+          "after": [
+            19200,
+            19200,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            25600,
+            25600,
+            0,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695732752
+        },
+        {
+          "seq": 6,
+          "requested_bytes": 32768,
+          "returned_bytes": 6400,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 6400,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65199767995800,
+              "returned_ns": 65199771712100,
+              "duration_ns": 3716300
+            }
+          ],
+          "scheduled_due_ns": 65199750015300,
+          "call_start_ns": 65199767962600,
+          "call_return_ns": 65199771772600,
+          "call_late_ns": 17947300,
+          "read_duration_ns": 3810000,
+          "adapter_call_return_ns": 65199771767800,
+          "lock_before_ns": 65199767968100,
+          "lock_acquired_ns": 65199767968900,
+          "try_completed_ns": 65199767980800,
+          "lock_release_boundary_before_exit_ns": 65199767981000,
+          "blocking_start_ns": 65199767992100,
+          "blocking_end_ns": 65199771739300,
+          "before": [
+            25600,
+            25600,
+            0,
+            "streaming"
+          ],
+          "after": [
+            25600,
+            25600,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            32000,
+            32000,
+            0,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695732752
+        },
+        {
+          "seq": 7,
+          "requested_bytes": 32768,
+          "returned_bytes": 19200,
+          "try_kind": "partial",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65199783348634,
+          "call_start_ns": 65199783821000,
+          "call_return_ns": 65199783900300,
+          "call_late_ns": 472366,
+          "read_duration_ns": 79300,
+          "adapter_call_return_ns": 65199783897000,
+          "lock_before_ns": 65199783836800,
+          "lock_acquired_ns": 65199783838800,
+          "try_completed_ns": 65199783877000,
+          "lock_release_boundary_before_exit_ns": 65199783877300,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            32000,
+            51200,
+            19200,
+            "streaming"
+          ],
+          "after": [
+            51200,
+            51200,
+            0,
+            "streaming"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695732752
+        },
+        {
+          "seq": 8,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65199883348634,
+          "call_start_ns": 65199883548700,
+          "call_return_ns": 65199883660300,
+          "call_late_ns": 200066,
+          "read_duration_ns": 111600,
+          "adapter_call_return_ns": 65199883657100,
+          "lock_before_ns": 65199883573500,
+          "lock_acquired_ns": 65199883578200,
+          "try_completed_ns": 65199883626600,
+          "lock_release_boundary_before_exit_ns": 65199883626900,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            51200,
+            192000,
+            140800,
+            "streaming"
+          ],
+          "after": [
+            83968,
+            192000,
+            108032,
+            "streaming"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695732752
+        },
+        {
+          "seq": 9,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65200054015300,
+          "call_start_ns": 65200054964900,
+          "call_return_ns": 65200055079100,
+          "call_late_ns": 949600,
+          "read_duration_ns": 114200,
+          "adapter_call_return_ns": 65200055075400,
+          "lock_before_ns": 65200054988400,
+          "lock_acquired_ns": 65200054991800,
+          "try_completed_ns": 65200055042200,
+          "lock_release_boundary_before_exit_ns": 65200055042400,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            83968,
+            192000,
+            108032,
+            "source_eof"
+          ],
+          "after": [
+            116736,
+            192000,
+            75264,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695732752
+        },
+        {
+          "seq": 10,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65200224681967,
+          "call_start_ns": 65200225021100,
+          "call_return_ns": 65200225309500,
+          "call_late_ns": 339133,
+          "read_duration_ns": 288400,
+          "adapter_call_return_ns": 65200225301600,
+          "lock_before_ns": 65200225091700,
+          "lock_acquired_ns": 65200225116400,
+          "try_completed_ns": 65200225245500,
+          "lock_release_boundary_before_exit_ns": 65200225248300,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            116736,
+            192000,
+            75264,
+            "source_eof"
+          ],
+          "after": [
+            149504,
+            192000,
+            42496,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695732752
+        },
+        {
+          "seq": 11,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65200395348634,
+          "call_start_ns": 65200395624900,
+          "call_return_ns": 65200395724200,
+          "call_late_ns": 276266,
+          "read_duration_ns": 99300,
+          "adapter_call_return_ns": 65200395720600,
+          "lock_before_ns": 65200395648100,
+          "lock_acquired_ns": 65200395652100,
+          "try_completed_ns": 65200395700300,
+          "lock_release_boundary_before_exit_ns": 65200395700600,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            149504,
+            192000,
+            42496,
+            "source_eof"
+          ],
+          "after": [
+            182272,
+            192000,
+            9728,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695732752
+        },
+        {
+          "seq": 12,
+          "requested_bytes": 9728,
+          "returned_bytes": 9728,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65200446015300,
+          "call_start_ns": 65200446537700,
+          "call_return_ns": 65200446688700,
+          "call_late_ns": 522400,
+          "read_duration_ns": 151000,
+          "adapter_call_return_ns": 65200446682200,
+          "lock_before_ns": 65200446570200,
+          "lock_acquired_ns": 65200446574400,
+          "try_completed_ns": 65200446648800,
+          "lock_release_boundary_before_exit_ns": 65200446649300,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            182272,
+            192000,
+            9728,
+            "source_eof"
+          ],
+          "after": [
+            192000,
+            192000,
+            0,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695732752
+        }
+      ],
+      "data_bytes": 192000,
+      "data_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "bytes_equal_expected": true,
+      "all_probe_properties_ok": true,
+      "t_data_ns": 65200446906400,
+      "t_core_ns": 65200449732200,
+      "handle_return_to_data_ms": 1000.8911,
+      "core": {
+        "state": "completed",
+        "outcome": "completed",
+        "expected": 192000,
+        "delivered": 192000,
+        "consumed": 192000,
+        "discarded": 0,
+        "peak_buffer": 140800,
+        "observed_excess": 0,
+        "consumer_run_rc": 0,
+        "worker_returncode": 0,
+        "consumer_stop_called": true,
+        "worker_cleanup_verified": true,
+        "lease_cleanup_ok": true,
+        "worker_exited": true,
+        "reader_exited": true,
+        "pipe_closed": true
+      },
+      "verifier_result": {
+        "final_status": "FAIL_SUPPLY",
+        "passed": false,
+        "instrumentation_errors": [],
+        "finding_count": 12,
+        "findings": [
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            1,
+            0,
+            4,
+            false,
+            {
+              "event_id": 1,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 4,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            2,
+            26372,
+            6396,
+            false,
+            {
+              "event_id": 2,
+              "initial_try_kind": "partial",
+              "initial_gap_bytes": 26372,
+              "block_kind": "partial_immediate",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            3,
+            26368,
+            6400,
+            false,
+            {
+              "event_id": 3,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 32768,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            4,
+            26368,
+            6400,
+            false,
+            {
+              "event_id": 4,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 32768,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            5,
+            26368,
+            6400,
+            false,
+            {
+              "event_id": 5,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 32768,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            6,
+            26368,
+            6400,
+            false,
+            {
+              "event_id": 6,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 32768,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            7,
+            13568,
+            19200,
+            false,
+            {
+              "event_id": 7,
+              "initial_try_kind": "partial",
+              "initial_gap_bytes": 13568,
+              "block_kind": "partial_immediate",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            8,
+            53,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 53,
+              "G_definite_zero": true,
+              "try_duration_ns": 48400,
+              "consumer_late_ns": 229566
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            9,
+            197,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 197,
+              "G_definite_zero": true,
+              "try_duration_ns": 50400,
+              "consumer_late_ns": 976500
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            10,
+            108,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 108,
+              "G_definite_zero": true,
+              "try_duration_ns": 129100,
+              "consumer_late_ns": 434433
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            11,
+            67,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 67,
+              "G_definite_zero": true,
+              "try_duration_ns": 48200,
+              "consumer_late_ns": 303466
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            12,
+            0,
+            9728,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 0,
+              "G_definite_zero": true,
+              "try_duration_ns": 74400,
+              "consumer_late_ns": 559100
+            }
+          ]
+        ],
+        "ring_events": 13,
+        "ring_capacity": 16384,
+        "ring_dropped": 0,
+        "demand_events": 12
+      },
+      "cleanup": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "worker_returncode": 0,
+        "lease_exists": false,
+        "pcm_threads_remaining": []
+      },
+      "ok": true
+    },
+    {
+      "kind": "s2_video_placeholder",
+      "cycle": 1,
+      "expected_bytes": 192000,
+      "expected_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "clock": "perf_counter_ns",
+      "prebuffer_evaluated": false,
+      "prebuffer_bypass_for_blocking_smoke": true,
+      "prebuffer_target_declared": 4,
+      "config": {
+        "start_frame": 0,
+        "max_buffer_bytes": 384000,
+        "read_chunk_bytes": 32768,
+        "stderr_tail_bytes": 16384
+      },
+      "failure": null,
+      "worker_pid": 23080,
+      "handle_type": "PCMStreamHandle",
+      "reader_type": "PCMChunkReader",
+      "condition_lock_type": "RLock",
+      "condition_lock_identity": 2571695789648,
+      "main_thread_id": 15896,
+      "t_handle_return_ns": 65200468449100,
+      "t_play_ns": 65200468449100,
+      "call_to_handle_return_ms": 14.3528,
+      "attempts": 12,
+      "blocking_continuations": 6,
+      "probes_with_actual_condition_wait": 6,
+      "total_condition_wait_calls": 6,
+      "probe_kinds": {
+        "bytes": 6,
+        "partial": 1,
+        "full": 5
+      },
+      "probes": [
+        {
+          "seq": 1,
+          "requested_bytes": 4,
+          "returned_bytes": 4,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 4,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65200468667500,
+              "returned_ns": 65200798770300,
+              "duration_ns": 330102800
+            }
+          ],
+          "scheduled_due_ns": 65200468469934,
+          "call_start_ns": 65200468603100,
+          "call_return_ns": 65200798829200,
+          "call_late_ns": 133166,
+          "read_duration_ns": 330226100,
+          "adapter_call_return_ns": 65200798824800,
+          "lock_before_ns": 65200468609800,
+          "lock_acquired_ns": 65200468611100,
+          "try_completed_ns": 65200468634300,
+          "lock_release_boundary_before_exit_ns": 65200468634800,
+          "blocking_start_ns": 65200468659800,
+          "blocking_end_ns": 65200798792900,
+          "before": [
+            0,
+            0,
+            0,
+            "streaming"
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            4,
+            6400,
+            6396,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789648
+        },
+        {
+          "seq": 2,
+          "requested_bytes": 32768,
+          "returned_bytes": 6396,
+          "try_kind": "partial",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65200639136600,
+          "call_start_ns": 65200798919500,
+          "call_return_ns": 65200798949900,
+          "call_late_ns": 159782900,
+          "read_duration_ns": 30400,
+          "adapter_call_return_ns": 65200798948600,
+          "lock_before_ns": 65200798925200,
+          "lock_acquired_ns": 65200798926000,
+          "try_completed_ns": 65200798939600,
+          "lock_release_boundary_before_exit_ns": 65200798939900,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            4,
+            6400,
+            6396,
+            "streaming"
+          ],
+          "after": [
+            6400,
+            6400,
+            0,
+            "streaming"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789648
+        },
+        {
+          "seq": 3,
+          "requested_bytes": 32768,
+          "returned_bytes": 6400,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 6400,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65200799069300,
+              "returned_ns": 65200802515600,
+              "duration_ns": 3446300
+            }
+          ],
+          "scheduled_due_ns": 65200672449100,
+          "call_start_ns": 65200799034400,
+          "call_return_ns": 65200802557200,
+          "call_late_ns": 126585300,
+          "read_duration_ns": 3522800,
+          "adapter_call_return_ns": 65200802553400,
+          "lock_before_ns": 65200799040000,
+          "lock_acquired_ns": 65200799041000,
+          "try_completed_ns": 65200799053000,
+          "lock_release_boundary_before_exit_ns": 65200799053300,
+          "blocking_start_ns": 65200799065000,
+          "blocking_end_ns": 65200802533300,
+          "before": [
+            6400,
+            6400,
+            0,
+            "streaming"
+          ],
+          "after": [
+            6400,
+            6400,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            12800,
+            12800,
+            0,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789648
+        },
+        {
+          "seq": 4,
+          "requested_bytes": 32768,
+          "returned_bytes": 6400,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 6400,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65200802692800,
+              "returned_ns": 65200806075000,
+              "duration_ns": 3382200
+            }
+          ],
+          "scheduled_due_ns": 65200705782434,
+          "call_start_ns": 65200802669200,
+          "call_return_ns": 65200806114300,
+          "call_late_ns": 96886766,
+          "read_duration_ns": 3445100,
+          "adapter_call_return_ns": 65200806110700,
+          "lock_before_ns": 65200802673300,
+          "lock_acquired_ns": 65200802674200,
+          "try_completed_ns": 65200802681200,
+          "lock_release_boundary_before_exit_ns": 65200802681500,
+          "blocking_start_ns": 65200802689300,
+          "blocking_end_ns": 65200806090400,
+          "before": [
+            12800,
+            12800,
+            0,
+            "streaming"
+          ],
+          "after": [
+            12800,
+            12800,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            19200,
+            19200,
+            0,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789648
+        },
+        {
+          "seq": 5,
+          "requested_bytes": 32768,
+          "returned_bytes": 6400,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 6400,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65200806248000,
+              "returned_ns": 65200809289500,
+              "duration_ns": 3041500
+            }
+          ],
+          "scheduled_due_ns": 65200739115767,
+          "call_start_ns": 65200806216000,
+          "call_return_ns": 65200809324500,
+          "call_late_ns": 67100233,
+          "read_duration_ns": 3108500,
+          "adapter_call_return_ns": 65200809321600,
+          "lock_before_ns": 65200806221300,
+          "lock_acquired_ns": 65200806222100,
+          "try_completed_ns": 65200806233000,
+          "lock_release_boundary_before_exit_ns": 65200806233300,
+          "blocking_start_ns": 65200806244200,
+          "blocking_end_ns": 65200809304100,
+          "before": [
+            19200,
+            19200,
+            0,
+            "streaming"
+          ],
+          "after": [
+            19200,
+            19200,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            25600,
+            25600,
+            0,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789648
+        },
+        {
+          "seq": 6,
+          "requested_bytes": 32768,
+          "returned_bytes": 6400,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 6400,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65200809456200,
+              "returned_ns": 65200813557700,
+              "duration_ns": 4101500
+            }
+          ],
+          "scheduled_due_ns": 65200772449100,
+          "call_start_ns": 65200809426800,
+          "call_return_ns": 65200813646600,
+          "call_late_ns": 36977700,
+          "read_duration_ns": 4219800,
+          "adapter_call_return_ns": 65200813639600,
+          "lock_before_ns": 65200809431800,
+          "lock_acquired_ns": 65200809432800,
+          "try_completed_ns": 65200809442400,
+          "lock_release_boundary_before_exit_ns": 65200809442600,
+          "blocking_start_ns": 65200809452600,
+          "blocking_end_ns": 65200813591100,
+          "before": [
+            25600,
+            25600,
+            0,
+            "streaming"
+          ],
+          "after": [
+            25600,
+            25600,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            32000,
+            32000,
+            0,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789648
+        },
+        {
+          "seq": 7,
+          "requested_bytes": 32768,
+          "returned_bytes": 6400,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 6400,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65200813865100,
+              "returned_ns": 65200817243900,
+              "duration_ns": 3378800
+            }
+          ],
+          "scheduled_due_ns": 65200805782434,
+          "call_start_ns": 65200813825300,
+          "call_return_ns": 65200817284300,
+          "call_late_ns": 8042866,
+          "read_duration_ns": 3459000,
+          "adapter_call_return_ns": 65200817280900,
+          "lock_before_ns": 65200813832100,
+          "lock_acquired_ns": 65200813832900,
+          "try_completed_ns": 65200813847200,
+          "lock_release_boundary_before_exit_ns": 65200813847400,
+          "blocking_start_ns": 65200813860700,
+          "blocking_end_ns": 65200817261000,
+          "before": [
+            32000,
+            32000,
+            0,
+            "streaming"
+          ],
+          "after": [
+            32000,
+            32000,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            38400,
+            38400,
+            0,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789648
+        },
+        {
+          "seq": 8,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65200839115767,
+          "call_start_ns": 65200839493800,
+          "call_return_ns": 65200839596600,
+          "call_late_ns": 378033,
+          "read_duration_ns": 102800,
+          "adapter_call_return_ns": 65200839591100,
+          "lock_before_ns": 65200839514200,
+          "lock_acquired_ns": 65200839517000,
+          "try_completed_ns": 65200839566200,
+          "lock_release_boundary_before_exit_ns": 65200839566500,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            38400,
+            76800,
+            38400,
+            "streaming"
+          ],
+          "after": [
+            71168,
+            76800,
+            5632,
+            "streaming"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789648
+        },
+        {
+          "seq": 9,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65201009782434,
+          "call_start_ns": 65201010145000,
+          "call_return_ns": 65201010303200,
+          "call_late_ns": 362566,
+          "read_duration_ns": 158200,
+          "adapter_call_return_ns": 65201010299400,
+          "lock_before_ns": 65201010187800,
+          "lock_acquired_ns": 65201010193000,
+          "try_completed_ns": 65201010273300,
+          "lock_release_boundary_before_exit_ns": 65201010273900,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            71168,
+            192000,
+            120832,
+            "source_eof"
+          ],
+          "after": [
+            103936,
+            192000,
+            88064,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789648
+        },
+        {
+          "seq": 10,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65201180449100,
+          "call_start_ns": 65201180966200,
+          "call_return_ns": 65201181124700,
+          "call_late_ns": 517100,
+          "read_duration_ns": 158500,
+          "adapter_call_return_ns": 65201181120700,
+          "lock_before_ns": 65201180999400,
+          "lock_acquired_ns": 65201181003200,
+          "try_completed_ns": 65201181084900,
+          "lock_release_boundary_before_exit_ns": 65201181085300,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            103936,
+            192000,
+            88064,
+            "source_eof"
+          ],
+          "after": [
+            136704,
+            192000,
+            55296,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789648
+        },
+        {
+          "seq": 11,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65201351115767,
+          "call_start_ns": 65201351544200,
+          "call_return_ns": 65201351692700,
+          "call_late_ns": 428433,
+          "read_duration_ns": 148500,
+          "adapter_call_return_ns": 65201351689100,
+          "lock_before_ns": 65201351571600,
+          "lock_acquired_ns": 65201351575200,
+          "try_completed_ns": 65201351646300,
+          "lock_release_boundary_before_exit_ns": 65201351646500,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            136704,
+            192000,
+            55296,
+            "source_eof"
+          ],
+          "after": [
+            169472,
+            192000,
+            22528,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789648
+        },
+        {
+          "seq": 12,
+          "requested_bytes": 22528,
+          "returned_bytes": 22528,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65201468449100,
+          "call_start_ns": 65201468574600,
+          "call_return_ns": 65201468706800,
+          "call_late_ns": 125500,
+          "read_duration_ns": 132200,
+          "adapter_call_return_ns": 65201468702900,
+          "lock_before_ns": 65201468615500,
+          "lock_acquired_ns": 65201468619800,
+          "try_completed_ns": 65201468670200,
+          "lock_release_boundary_before_exit_ns": 65201468670400,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            169472,
+            192000,
+            22528,
+            "source_eof"
+          ],
+          "after": [
+            192000,
+            192000,
+            0,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789648
+        }
+      ],
+      "data_bytes": 192000,
+      "data_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "bytes_equal_expected": true,
+      "all_probe_properties_ok": true,
+      "t_data_ns": 65201468905400,
+      "t_core_ns": 65201471007800,
+      "handle_return_to_data_ms": 1000.4563,
+      "core": {
+        "state": "completed",
+        "outcome": "completed",
+        "expected": 192000,
+        "delivered": 192000,
+        "consumed": 192000,
+        "discarded": 0,
+        "peak_buffer": 120832,
+        "observed_excess": 0,
+        "consumer_run_rc": 0,
+        "worker_returncode": 0,
+        "consumer_stop_called": true,
+        "worker_cleanup_verified": true,
+        "lease_cleanup_ok": true,
+        "worker_exited": true,
+        "reader_exited": true,
+        "pipe_closed": true
+      },
+      "verifier_result": {
+        "final_status": "FAIL_SUPPLY",
+        "passed": false,
+        "instrumentation_errors": [],
+        "finding_count": 12,
+        "findings": [
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            1,
+            0,
+            4,
+            false,
+            {
+              "event_id": 1,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 4,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            2,
+            26372,
+            6396,
+            false,
+            {
+              "event_id": 2,
+              "initial_try_kind": "partial",
+              "initial_gap_bytes": 26372,
+              "block_kind": "partial_immediate",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            3,
+            26368,
+            6400,
+            false,
+            {
+              "event_id": 3,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 32768,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            4,
+            26368,
+            6400,
+            false,
+            {
+              "event_id": 4,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 32768,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            5,
+            26368,
+            6400,
+            false,
+            {
+              "event_id": 5,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 32768,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            6,
+            26368,
+            6400,
+            false,
+            {
+              "event_id": 6,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 32768,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            7,
+            26368,
+            6400,
+            false,
+            {
+              "event_id": 7,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 32768,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            8,
+            86,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 86,
+              "G_definite_zero": true,
+              "try_duration_ns": 49200,
+              "consumer_late_ns": 401233
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            9,
+            94,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 94,
+              "G_definite_zero": true,
+              "try_duration_ns": 80300,
+              "consumer_late_ns": 410566
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            10,
+            122,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 122,
+              "G_definite_zero": true,
+              "try_duration_ns": 81700,
+              "consumer_late_ns": 554100
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            11,
+            101,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 101,
+              "G_definite_zero": true,
+              "try_duration_ns": 71100,
+              "consumer_late_ns": 459433
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            12,
+            0,
+            22528,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 0,
+              "G_definite_zero": true,
+              "try_duration_ns": 50400,
+              "consumer_late_ns": 170700
+            }
+          ]
+        ],
+        "ring_events": 13,
+        "ring_capacity": 16384,
+        "ring_dropped": 0,
+        "demand_events": 12
+      },
+      "cleanup": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "worker_returncode": 0,
+        "lease_exists": false,
+        "pcm_threads_remaining": []
+      },
+      "ok": true
+    },
+    {
+      "kind": "s2_video_placeholder",
+      "cycle": 2,
+      "expected_bytes": 192000,
+      "expected_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "clock": "perf_counter_ns",
+      "prebuffer_evaluated": false,
+      "prebuffer_bypass_for_blocking_smoke": true,
+      "prebuffer_target_declared": 4,
+      "config": {
+        "start_frame": 0,
+        "max_buffer_bytes": 384000,
+        "read_chunk_bytes": 32768,
+        "stderr_tail_bytes": 16384
+      },
+      "failure": null,
+      "worker_pid": 27032,
+      "handle_type": "PCMStreamHandle",
+      "reader_type": "PCMChunkReader",
+      "condition_lock_type": "RLock",
+      "condition_lock_identity": 2571695789712,
+      "main_thread_id": 15896,
+      "t_handle_return_ns": 65201486829300,
+      "t_play_ns": 65201486829300,
+      "call_to_handle_return_ms": 12.3371,
+      "attempts": 12,
+      "blocking_continuations": 5,
+      "probes_with_actual_condition_wait": 5,
+      "total_condition_wait_calls": 5,
+      "probe_kinds": {
+        "bytes": 5,
+        "partial": 2,
+        "full": 5
+      },
+      "probes": [
+        {
+          "seq": 1,
+          "requested_bytes": 4,
+          "returned_bytes": 4,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 4,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65201486993600,
+              "returned_ns": 65201798942000,
+              "duration_ns": 311948400
+            }
+          ],
+          "scheduled_due_ns": 65201486850134,
+          "call_start_ns": 65201486955800,
+          "call_return_ns": 65201799020900,
+          "call_late_ns": 105666,
+          "read_duration_ns": 312065100,
+          "adapter_call_return_ns": 65201799016400,
+          "lock_before_ns": 65201486960700,
+          "lock_acquired_ns": 65201486961700,
+          "try_completed_ns": 65201486975300,
+          "lock_release_boundary_before_exit_ns": 65201486975600,
+          "blocking_start_ns": 65201486989800,
+          "blocking_end_ns": 65201798983200,
+          "before": [
+            0,
+            0,
+            0,
+            "streaming"
+          ],
+          "after": [
+            0,
+            0,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            4,
+            6400,
+            6396,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789712
+        },
+        {
+          "seq": 2,
+          "requested_bytes": 32768,
+          "returned_bytes": 6396,
+          "try_kind": "partial",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65201657516800,
+          "call_start_ns": 65201799147600,
+          "call_return_ns": 65201799219900,
+          "call_late_ns": 141630800,
+          "read_duration_ns": 72300,
+          "adapter_call_return_ns": 65201799218300,
+          "lock_before_ns": 65201799157100,
+          "lock_acquired_ns": 65201799158500,
+          "try_completed_ns": 65201799204700,
+          "lock_release_boundary_before_exit_ns": 65201799205900,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            4,
+            6400,
+            6396,
+            "streaming"
+          ],
+          "after": [
+            6400,
+            6400,
+            0,
+            "streaming"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789712
+        },
+        {
+          "seq": 3,
+          "requested_bytes": 32768,
+          "returned_bytes": 6400,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 6400,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65201799396800,
+              "returned_ns": 65201803602200,
+              "duration_ns": 4205400
+            }
+          ],
+          "scheduled_due_ns": 65201690829300,
+          "call_start_ns": 65201799343600,
+          "call_return_ns": 65201803667300,
+          "call_late_ns": 108514300,
+          "read_duration_ns": 4323700,
+          "adapter_call_return_ns": 65201803661600,
+          "lock_before_ns": 65201799351200,
+          "lock_acquired_ns": 65201799352400,
+          "try_completed_ns": 65201799371300,
+          "lock_release_boundary_before_exit_ns": 65201799371500,
+          "blocking_start_ns": 65201799389800,
+          "blocking_end_ns": 65201803628000,
+          "before": [
+            6400,
+            6400,
+            0,
+            "streaming"
+          ],
+          "after": [
+            6400,
+            6400,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            12800,
+            12800,
+            0,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789712
+        },
+        {
+          "seq": 4,
+          "requested_bytes": 32768,
+          "returned_bytes": 6400,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 6400,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65201803822400,
+              "returned_ns": 65201807407200,
+              "duration_ns": 3584800
+            }
+          ],
+          "scheduled_due_ns": 65201724162634,
+          "call_start_ns": 65201803784800,
+          "call_return_ns": 65201807494800,
+          "call_late_ns": 79622166,
+          "read_duration_ns": 3710000,
+          "adapter_call_return_ns": 65201807486900,
+          "lock_before_ns": 65201803790700,
+          "lock_acquired_ns": 65201803791500,
+          "try_completed_ns": 65201803804700,
+          "lock_release_boundary_before_exit_ns": 65201803805000,
+          "blocking_start_ns": 65201803818100,
+          "blocking_end_ns": 65201807440900,
+          "before": [
+            12800,
+            12800,
+            0,
+            "streaming"
+          ],
+          "after": [
+            12800,
+            12800,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            19200,
+            19200,
+            0,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789712
+        },
+        {
+          "seq": 5,
+          "requested_bytes": 32768,
+          "returned_bytes": 6400,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 6400,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65201807733400,
+              "returned_ns": 65201811426600,
+              "duration_ns": 3693200
+            }
+          ],
+          "scheduled_due_ns": 65201757495967,
+          "call_start_ns": 65201807688600,
+          "call_return_ns": 65201811466900,
+          "call_late_ns": 50192633,
+          "read_duration_ns": 3778300,
+          "adapter_call_return_ns": 65201811462800,
+          "lock_before_ns": 65201807696800,
+          "lock_acquired_ns": 65201807697700,
+          "try_completed_ns": 65201807714200,
+          "lock_release_boundary_before_exit_ns": 65201807714400,
+          "blocking_start_ns": 65201807729100,
+          "blocking_end_ns": 65201811442200,
+          "before": [
+            19200,
+            19200,
+            0,
+            "streaming"
+          ],
+          "after": [
+            19200,
+            19200,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            25600,
+            25600,
+            0,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789712
+        },
+        {
+          "seq": 6,
+          "requested_bytes": 32768,
+          "returned_bytes": 6400,
+          "try_kind": "empty",
+          "block_kind": "bytes",
+          "block_returned_bytes": 6400,
+          "used_blocking_continuation": true,
+          "actually_entered_condition_wait": true,
+          "condition_wait_calls": [
+            {
+              "thread_id": 15896,
+              "timeout": 2.0,
+              "entered_ns": 65201811610100,
+              "returned_ns": 65201815372100,
+              "duration_ns": 3762000
+            }
+          ],
+          "scheduled_due_ns": 65201790829300,
+          "call_start_ns": 65201811568600,
+          "call_return_ns": 65201815425100,
+          "call_late_ns": 20739300,
+          "read_duration_ns": 3856500,
+          "adapter_call_return_ns": 65201815421300,
+          "lock_before_ns": 65201811572400,
+          "lock_acquired_ns": 65201811573100,
+          "try_completed_ns": 65201811581600,
+          "lock_release_boundary_before_exit_ns": 65201811581900,
+          "blocking_start_ns": 65201811606500,
+          "blocking_end_ns": 65201815395100,
+          "before": [
+            25600,
+            25600,
+            0,
+            "streaming"
+          ],
+          "after": [
+            25600,
+            25600,
+            0,
+            "streaming"
+          ],
+          "after_block": [
+            32000,
+            32000,
+            0,
+            "streaming"
+          ],
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789712
+        },
+        {
+          "seq": 7,
+          "requested_bytes": 32768,
+          "returned_bytes": 12800,
+          "try_kind": "partial",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65201824162634,
+          "call_start_ns": 65201824298300,
+          "call_return_ns": 65201824370900,
+          "call_late_ns": 135666,
+          "read_duration_ns": 72600,
+          "adapter_call_return_ns": 65201824367300,
+          "lock_before_ns": 65201824310600,
+          "lock_acquired_ns": 65201824312500,
+          "try_completed_ns": 65201824348900,
+          "lock_release_boundary_before_exit_ns": 65201824349100,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            32000,
+            44800,
+            12800,
+            "streaming"
+          ],
+          "after": [
+            44800,
+            44800,
+            0,
+            "streaming"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789712
+        },
+        {
+          "seq": 8,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65201890829300,
+          "call_start_ns": 65201891319000,
+          "call_return_ns": 65201891393200,
+          "call_late_ns": 489700,
+          "read_duration_ns": 74200,
+          "adapter_call_return_ns": 65201891389600,
+          "lock_before_ns": 65201891331700,
+          "lock_acquired_ns": 65201891333500,
+          "try_completed_ns": 65201891369800,
+          "lock_release_boundary_before_exit_ns": 65201891370100,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            44800,
+            166400,
+            121600,
+            "streaming"
+          ],
+          "after": [
+            77568,
+            166400,
+            88832,
+            "streaming"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789712
+        },
+        {
+          "seq": 9,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65202061495967,
+          "call_start_ns": 65202062055100,
+          "call_return_ns": 65202062156500,
+          "call_late_ns": 559133,
+          "read_duration_ns": 101400,
+          "adapter_call_return_ns": 65202062152400,
+          "lock_before_ns": 65202062077900,
+          "lock_acquired_ns": 65202062081900,
+          "try_completed_ns": 65202062132300,
+          "lock_release_boundary_before_exit_ns": 65202062132600,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            77568,
+            192000,
+            114432,
+            "source_eof"
+          ],
+          "after": [
+            110336,
+            192000,
+            81664,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789712
+        },
+        {
+          "seq": 10,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65202232162634,
+          "call_start_ns": 65202232254400,
+          "call_return_ns": 65202232371500,
+          "call_late_ns": 91766,
+          "read_duration_ns": 117100,
+          "adapter_call_return_ns": 65202232367700,
+          "lock_before_ns": 65202232281600,
+          "lock_acquired_ns": 65202232284900,
+          "try_completed_ns": 65202232347300,
+          "lock_release_boundary_before_exit_ns": 65202232347700,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            110336,
+            192000,
+            81664,
+            "source_eof"
+          ],
+          "after": [
+            143104,
+            192000,
+            48896,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789712
+        },
+        {
+          "seq": 11,
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65202402829300,
+          "call_start_ns": 65202403076800,
+          "call_return_ns": 65202403241600,
+          "call_late_ns": 247500,
+          "read_duration_ns": 164800,
+          "adapter_call_return_ns": 65202403237000,
+          "lock_before_ns": 65202403119100,
+          "lock_acquired_ns": 65202403125700,
+          "try_completed_ns": 65202403204300,
+          "lock_release_boundary_before_exit_ns": 65202403204600,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            143104,
+            192000,
+            48896,
+            "source_eof"
+          ],
+          "after": [
+            175872,
+            192000,
+            16128,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789712
+        },
+        {
+          "seq": 12,
+          "requested_bytes": 16128,
+          "returned_bytes": 16128,
+          "try_kind": "full",
+          "block_kind": null,
+          "block_returned_bytes": 0,
+          "used_blocking_continuation": false,
+          "actually_entered_condition_wait": false,
+          "condition_wait_calls": [],
+          "scheduled_due_ns": 65202486829300,
+          "call_start_ns": 65202487091400,
+          "call_return_ns": 65202487202000,
+          "call_late_ns": 262100,
+          "read_duration_ns": 110600,
+          "adapter_call_return_ns": 65202487198300,
+          "lock_before_ns": 65202487114600,
+          "lock_acquired_ns": 65202487118100,
+          "try_completed_ns": 65202487177300,
+          "lock_release_boundary_before_exit_ns": 65202487177600,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "before": [
+            175872,
+            192000,
+            16128,
+            "source_eof"
+          ],
+          "after": [
+            192000,
+            192000,
+            0,
+            "source_eof"
+          ],
+          "after_block": null,
+          "atomic_same_lock": true,
+          "block_snapshot_race_possible": false,
+          "consumer_owner_ok": true,
+          "attested": true,
+          "lock_identity": 2571695789712
+        }
+      ],
+      "data_bytes": 192000,
+      "data_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "bytes_equal_expected": true,
+      "all_probe_properties_ok": true,
+      "t_data_ns": 65202487376500,
+      "t_core_ns": 65202489491500,
+      "handle_return_to_data_ms": 1000.5472,
+      "core": {
+        "state": "completed",
+        "outcome": "completed",
+        "expected": 192000,
+        "delivered": 192000,
+        "consumed": 192000,
+        "discarded": 0,
+        "peak_buffer": 121600,
+        "observed_excess": 0,
+        "consumer_run_rc": 0,
+        "worker_returncode": 0,
+        "consumer_stop_called": true,
+        "worker_cleanup_verified": true,
+        "lease_cleanup_ok": true,
+        "worker_exited": true,
+        "reader_exited": true,
+        "pipe_closed": true
+      },
+      "verifier_result": {
+        "final_status": "FAIL_SUPPLY",
+        "passed": false,
+        "instrumentation_errors": [],
+        "finding_count": 12,
+        "findings": [
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            1,
+            0,
+            4,
+            false,
+            {
+              "event_id": 1,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 4,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            2,
+            26372,
+            6396,
+            false,
+            {
+              "event_id": 2,
+              "initial_try_kind": "partial",
+              "initial_gap_bytes": 26372,
+              "block_kind": "partial_immediate",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            3,
+            26368,
+            6400,
+            false,
+            {
+              "event_id": 3,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 32768,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            4,
+            26368,
+            6400,
+            false,
+            {
+              "event_id": 4,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 32768,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            5,
+            26368,
+            6400,
+            false,
+            {
+              "event_id": 5,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 32768,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            6,
+            26368,
+            6400,
+            false,
+            {
+              "event_id": 6,
+              "initial_try_kind": "empty",
+              "initial_gap_bytes": 32768,
+              "block_kind": "bytes",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "SUPPLY_SHORTFALL",
+            "INDETERMINATE_ATTRIBUTION",
+            7,
+            19968,
+            12800,
+            false,
+            {
+              "event_id": 7,
+              "initial_try_kind": "partial",
+              "initial_gap_bytes": 19968,
+              "block_kind": "partial_immediate",
+              "pipe_available_bytes": null,
+              "worker_alive": null
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            8,
+            103,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 103,
+              "G_definite_zero": true,
+              "try_duration_ns": 36300,
+              "consumer_late_ns": 504200
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            9,
+            122,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 122,
+              "G_definite_zero": true,
+              "try_duration_ns": 50400,
+              "consumer_late_ns": 585933
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            10,
+            35,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 35,
+              "G_definite_zero": true,
+              "try_duration_ns": 62400,
+              "consumer_late_ns": 122266
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            11,
+            72,
+            32768,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 72,
+              "G_definite_zero": true,
+              "try_duration_ns": 78600,
+              "consumer_late_ns": 296400
+            }
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            12,
+            0,
+            16128,
+            false,
+            {
+              "C_after_bracket_hi_bytes": 0,
+              "G_definite_zero": true,
+              "try_duration_ns": 59200,
+              "consumer_late_ns": 288800
+            }
+          ]
+        ],
+        "ring_events": 13,
+        "ring_capacity": 16384,
+        "ring_dropped": 0,
+        "demand_events": 12
+      },
+      "cleanup": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "worker_returncode": 0,
+        "lease_exists": false,
+        "pcm_threads_remaining": []
+      },
+      "ok": true
+    }
+  ],
+  "source_wav_sha256": "b3e239e5ec6b3c6395b9b3caa642ea57e07ec1e177ff727275b7fcd168157b3e",
+  "expected_pcm_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+  "placeholder_sha256": "2d198d1d9bd6fbe80472404253609da1eac35dce056191fae669686c1b0f0214",
+  "summary_by_kind": {
+    "s1_audio_only": {
+      "epochs": 3,
+      "ok_epochs": 3,
+      "all_pcm_bytes_sha_match": true,
+      "blocking_continuations_total": 10,
+      "probes_with_actual_condition_wait_total": 10,
+      "total_condition_wait_calls": 10,
+      "actual_wait_probes_by_epoch": [
+        3,
+        4,
+        3
+      ],
+      "first_request_blocked_by_epoch": [
+        true,
+        true,
+        true
+      ],
+      "final_statuses": [
+        "FAIL_SUPPLY",
+        "FAIL_SUPPLY",
+        "FAIL_SUPPLY"
+      ],
+      "instrumentation_errors": [],
+      "ring_dropped_total": 0
+    },
+    "s2_video_placeholder": {
+      "epochs": 3,
+      "ok_epochs": 3,
+      "all_pcm_bytes_sha_match": true,
+      "blocking_continuations_total": 16,
+      "probes_with_actual_condition_wait_total": 16,
+      "total_condition_wait_calls": 16,
+      "actual_wait_probes_by_epoch": [
+        5,
+        6,
+        5
+      ],
+      "first_request_blocked_by_epoch": [
+        true,
+        true,
+        true
+      ],
+      "final_statuses": [
+        "FAIL_SUPPLY",
+        "FAIL_SUPPLY",
+        "FAIL_SUPPLY"
+      ],
+      "instrumentation_errors": [],
+      "ring_dropped_total": 0
+    }
+  },
+  "all_epochs_ok": true,
+  "all_instrumentation_valid": true,
+  "all_kinds_have_actual_waits": true,
+  "status": "complete",
+  "finished_utc": "2026-12-22T12:17:53.351789+00:00"
+}

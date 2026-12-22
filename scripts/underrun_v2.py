@@ -819,6 +819,138 @@ class NonBlockingProductionReaderAdapter:
         return NonBlockingReadResult(data=data, probe=probe)
 
 
+@dataclass(frozen=True)
+class BlockingReadResult:
+    """G2 actual data plus complete initial-try/blocking-continuation evidence."""
+    data: bytes | None
+    probe: DemandProbe
+    used_blocking_continuation: bool
+    call_return_ns: int
+
+
+class BlockingProductionReaderAdapter:
+    """S.5/G2 verification-only blocking read adapter on the real handle.
+
+    Initial snapshot+try occur under the real Condition RLock. Only when that
+    try returns None/empty do we exit that lock, call the real public
+    reader.read_chunk(timeout=...) in the same consumer thread (its internal
+    Condition.wait is allowed to release/reacquire the lock), then reacquire
+    the same lock for after_block. The whole blocking interval is NOT atomic.
+    blocking_start/end are public API boundary samples, never claimed to be
+    exact Condition.wait release/wakeup timestamps.
+    """
+
+    def __init__(self, handle: Any, clock: Callable[[], int]) -> None:
+        self.handle = handle; self.reader = handle.reader; self.cv = handle._cv; self.clock = clock
+        self.nonblocking = NonBlockingProductionReaderAdapter(handle, clock)
+
+    def read_chunk(self, seq: int, *, scheduled_due_ns: int, requested_bytes: int, timeout: float | None = None) -> BlockingReadResult:
+        immediate = self.nonblocking.try_read(seq, scheduled_due_ns=scheduled_due_ns, requested_bytes=requested_bytes)
+        p = immediate.probe
+        if p.try_kind != "empty":
+            return BlockingReadResult(data=immediate.data, probe=p, used_blocking_continuation=False, call_return_ns=self.clock())
+        # Initial try was an atomic empty observation while owning the real RLock.
+        # It is intentionally not observed separately: one demand is represented
+        # by one complete Probe with its blocking continuation.
+        tid = threading.get_ident(); blocking_start = self.clock()
+        data: bytes | None = None; block_kind = ""; block_returned = 0
+        try:
+            actual = self.reader.read_chunk(max_bytes=requested_bytes, timeout=timeout)
+            if type(actual) is not bytes: raise TypeError("production read_chunk returned neither bytes nor None")
+            data = actual
+            if len(actual) == 0: block_kind = "eof"; block_returned = 0
+            else: block_kind = "bytes"; block_returned = len(actual)
+        except BaseException as exc:
+            name = type(exc).__name__
+            if name == "PCMStreamTimeout": data = None; block_kind = "timeout"; block_returned = 0
+            elif name == "PCMStreamFailure": data = None; block_kind = "failure"; block_returned = 0
+            elif name == "PCMStreamCancelled": data = None; block_kind = "cancelled"; block_returned = 0
+            else: raise
+        # Public read_chunk returned/raised before this sample (it is not a wait-internal timestamp).
+        blocking_end = self.clock()
+        # Reacquire the same real lock for a coherent after_block counter snapshot.
+        with self.cv:
+            after_block_obtained = bool(self.cv._is_owned())
+            after_block = self.nonblocking._snapshot_locked()
+            after_block_owned = bool(self.cv._is_owned()); owner_after_block = self.handle._consumer_owner
+        after_block_owned_after_exit = bool(self.cv._is_owned())
+        constraints_ok = bool(
+            after_block.X == p.after.X + block_returned
+            and after_block.Y >= p.after.Y
+            and after_block.Y == after_block.X + after_block.B
+        )
+        owner_ok = bool(owner_after_block == tid and after_block_obtained and after_block_owned and not after_block_owned_after_exit and id(self.cv) == p.lock_identity)
+        snapshot_race_possible = not bool(constraints_ok and owner_ok)
+        probe = _issue_demand_probe(
+            seq=p.seq, scheduled_due_ns=p.scheduled_due_ns, lock_before_ns=p.lock_before_ns, lock_acquired_ns=p.lock_acquired_ns, try_completed_ns=p.try_completed_ns,
+            lock_release_boundary_before_exit_ns=p.lock_release_boundary_before_exit_ns, before=p.before, after=p.after, requested_bytes=p.requested_bytes,
+            try_kind="empty", returned_bytes=p.returned_bytes, atomic_same_lock=p.atomic_same_lock, race_possible=p.race_possible, consumer_owner_ok=bool(p.consumer_owner_ok and owner_ok),
+            lock_identity=p.lock_identity, lock_owned_before=p.lock_owned_before, lock_owned_after=p.lock_owned_after,
+            blocking_start_ns=blocking_start, blocking_end_ns=blocking_end, block_kind=block_kind, block_returned_bytes=block_returned,
+            after_block=after_block, block_snapshot_race_possible=snapshot_race_possible,
+        )
+        return BlockingReadResult(data=data, probe=probe, used_blocking_continuation=True, call_return_ns=self.clock())
+
+
+class ConditionWaitObserver:
+    """Verification-only counter of Python-level Condition.wait calls.
+
+    Installs a delegating wrapper on the real Condition INSTANCE only for a
+    short G2 verification run, then restores the class method. It never changes
+    production source or the wait timeout/return semantics. It records only
+    calls from the selected consumer thread while ``record()`` is active.
+    These are diagnostic Python wrapper boundary samples, not precise OS
+    release/wakeup timestamps and not verifier DemandProbe event timestamps.
+    """
+
+    def __init__(self, condition: Any, clock: Callable[[], int]) -> None:
+        self.condition = condition; self.clock = clock; self.wait_entered = threading.Event()
+        self._had_instance_wait = "wait" in vars(condition); self._old_instance_wait = vars(condition).get("wait")
+        self._original_wait = condition.wait
+        self._state_lock = threading.Lock(); self._recording = False; self._target_ident: int | None = None; self.calls: list[dict[str, Any]] = []
+
+        def tracked_wait(timeout: float | None = None):
+            ident = threading.get_ident()
+            with self._state_lock:
+                active = self._recording and ident == self._target_ident
+                call = None
+                if active:
+                    entered = self.clock()
+                    call = {"thread_id": ident, "timeout": timeout, "entered_ns": entered, "returned_ns": None, "duration_ns": None}
+                    self.calls.append(call); self.wait_entered.set()
+            try:
+                return self._original_wait(timeout)
+            finally:
+                if active:
+                    returned = self.clock()
+                    with self._state_lock:
+                        call["returned_ns"] = returned; call["duration_ns"] = returned - call["entered_ns"]
+
+        self._tracked_wait = tracked_wait
+        condition.wait = tracked_wait
+
+    def __enter__(self) -> "ConditionWaitObserver":
+        with self._state_lock:
+            self.calls = []; self._target_ident = threading.get_ident(); self._recording = True; self.wait_entered.clear()
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        with self._state_lock:
+            self._recording = False; self._target_ident = None
+
+    @property
+    def count(self) -> int:
+        with self._state_lock: return len(self.calls)
+
+    def snapshot(self) -> list[dict[str, Any]]:
+        with self._state_lock: return [dict(x) for x in self.calls]
+
+    def restore(self) -> None:
+        with self._state_lock: self._recording = False; self._target_ident = None
+        if self._had_instance_wait: self.condition.wait = self._old_instance_wait
+        else: del self.condition.wait
+
+
 class ControlledMemoryStream:
     """Memory-only counters with a real RLock shared by producer/snapshot/try."""
     def __init__(self, *, expected_bytes: int, x: int = 0, y: int = 0, state: str = "streaming") -> None:
