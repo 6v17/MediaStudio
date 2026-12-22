@@ -1,0 +1,72 @@
+{
+  "schema": "mediastudio.phase1847c3.stage_s44.review_probes.v1",
+  "head": "9f83abc",
+  "scope": "Read-only probes, no code modifications; internal trusted-component boundary acknowledged.",
+  "findings": {
+    "unsupported_mutable_legacy_types": {
+      "status_pass": "INDETERMINATE",
+      "bytearray_same_object_in_result": true,
+      "bytearray_before": [
+        97,
+        98,
+        99,
+        100
+      ],
+      "bytearray_after_mutating_result": [
+        90,
+        98,
+        99,
+        100
+      ],
+      "to_dict_blob_same_object": true,
+      "result_after_to_dict_mutation": [
+        90,
+        89,
+        99,
+        100
+      ],
+      "custom_box_same_object": true,
+      "box_after_caller_mutation": 99,
+      "to_dict_json_serializable": true,
+      "meaning": "No evidence type whitelist. _freeze only handles Mapping/set/list/tuple; bytearray, memoryview, array, arbitrary custom mutable objects pass through by reference. to_dict is not an independent plain copy for these inputs.",
+      "to_dict_custom_json_result": "TypeError"
+    },
+    "finish_exception_cyclic_legacy": {
+      "first_exception": "RecursionError",
+      "state_after_exception": {
+        "finished": true,
+        "has_final_result": false,
+        "legacy_set": false
+      },
+      "second_finish_result": "FAIL_CORE",
+      "second_findings": [
+        "COMPLETED_BUT_UNDERCONSUMED"
+      ],
+      "second_exception": null,
+      "meaning": "finish sets _finished=True before freezing legacy. Cyclic/public unsupported input raises RecursionError, leaving _finishedTrue,_final_resultNone; a later finish with different args is accepted because finish only checks cached result. No exception-path INSTRUMENTATION_INVALID result was produced."
+    },
+    "mint_copy_copy": {
+      "original_attested": true,
+      "shallow_copy_attested": true,
+      "deepcopy_attested": false,
+      "shares_mint_object": true,
+      "public_copy_module_preserves_witness": true,
+      "meaning": "copy.copy copies __dict__/private witness; not a new forged event unless frozen fields are altered using reflection. dataclasses.replace loses witness as intended. Deepcopy yields a new object not identical to module token."
+    },
+    "private_symbols_importable": {
+      "issue_helper_type": "function",
+      "mint_symbol_accessible": true,
+      "reassigned_private_witness_attested": true,
+      "meaning": "Underscore names are module attributes; deliberate private access/reflection can mint evidence. Acknowledged out-of-scope vs malicious Python, but not a hard security boundary."
+    },
+    "post_finish_public_state_mutations": {
+      "ring_len_before": 2,
+      "ring_len_after_append": 3,
+      "cached_result_same_object": true,
+      "cached_result_ring_len": 2,
+      "internal_ring_last_kind": "after_finish_caller_injected",
+      "meaning": "finish guards are on verifier methods, but verifier.ring is public and FixedEventRing.append accepts events after finish. Cached result is immutable/unaffected, yet internal ring diverges from finalized evidence.",
+      "direct_attribute_expected_bytes_writable": 1
+    }
+  }
+}
