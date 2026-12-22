@@ -1,0 +1,69 @@
+{
+  "schema": "mediastudio.phase1847c3.m1_ssc1_checks.v1",
+  "status": "M1 pure verification module implemented and deterministic tests passed; no MLT/300/campaign/StageC; not Stage S/RT-CA acceptance",
+  "head_before_commit": "c66b577d380250f14d6be1a583c8dbb9f204113f",
+  "files": {
+    "scripts/s6_acceptance_ssc1.py": {
+      "size_bytes": 11000,
+      "sha256": "334a9170254201713d235460b27844d2a5e8b63e8a225118bd8a940e411d857c"
+    },
+    "tests/test_phase1847c3_m1_ssc1.py": {
+      "size_bytes": 13088,
+      "sha256": "3729149e3c0ec6a8df9ecd3f7d08f4b9c749404e68a6faff79600934bb00cf12"
+    },
+    "docs/phase1847c3-stage-s-m1-ssc1.md": {
+      "size_bytes": 6057,
+      "sha256": "e7a2eb2283b010eed00f19e4fa2487471f8c0e642fa4e73f9b5fe57fcd3654f9"
+    }
+  },
+  "module_scope": {
+    "stdlib_only": true,
+    "no_production_imports": true,
+    "not_implemented": [
+      "M2 full schema validator",
+      "snapshot collector/Windows file identity",
+      "runtime immutable executor",
+      "orchestrator/receipts/WORM",
+      "campaign runner",
+      "RS handle telemetry"
+    ],
+    "restricted_writer_no_json_dumps": true,
+    "strict_parser_hooks": [
+      "utf8 strict no BOM",
+      "no whitespace outside strings",
+      "duplicate decoded key reject",
+      "parse_float reject",
+      "parse_constant reject",
+      "parse_int signed64",
+      "lone surrogate postcheck"
+    ]
+  },
+  "vectors": {
+    "vector1": {
+      "canonical_bytes_length": 56,
+      "sha256": "8239b6770acc38636181933d79ff981b71ec59894dc9da27dc876044b84846dd"
+    },
+    "vector2": {
+      "canonical_bytes_length": 493,
+      "sha256": "598c9844941fa88ab74d185bba5c73f3c089bd133a61362d90bc57088b0ec779"
+    },
+    "match_document": true
+  },
+  "tests": {
+    "m1_unit": "82 passed in0.35s",
+    "full_suite": "615 passed in132.29s",
+    "exit_code": 0,
+    "logs": [
+      ".cache/pytest-phase1847c3-m1-ssc1.log",
+      ".cache/pytest-phase1847c3-m1-ssc1-full.log"
+    ]
+  },
+  "standard_ambiguities": [
+    "v1.3 says input RFC8259 JSON but also no extra whitespace/trailing newline; M1 follows stricter compact-input rule and rejects any whitespace outside strings; canonical output never has insignificant whitespace.",
+    "v1.3 requires shortest integer output but does not say whether valid noncanonical -0 input is rejected; M1 normalizes -0 to 0 and never emits -0.",
+    "M1 generic canonical_bytes handles any allowed JSON scalar/array for vectors; parse_object_bytes enforces top-level object for standard bodies; schema field restrictions belong M2."
+  ],
+  "not_acceptance": true,
+  "formal300_run": false,
+  "stage_c": false
+}
