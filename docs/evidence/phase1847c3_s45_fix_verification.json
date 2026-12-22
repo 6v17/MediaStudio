@@ -1,0 +1,89 @@
+{
+  "schema": "mediastudio.phase1847c3.stage_s45.fix_verification.v1",
+  "head_before_commit": "df34f92",
+  "scope": "Post-fix verification of S4.4 findings, trusted internal component; no production/realtime.",
+  "allowlist_supported": {
+    "field_types": {
+      "none": "NoneType",
+      "bool": "bool",
+      "int": "int",
+      "float": "float",
+      "str": "str",
+      "bytes": "bytes",
+      "bytearray": "bytes",
+      "enum": "str",
+      "list": "tuple",
+      "set": "frozenset"
+    },
+    "bytearray_copied_not_shared": true,
+    "enum_frozen_value": "S4_DETERMINISTIC_TEST_ONLY"
+  },
+  "allowlist_rejected": {
+    "memoryview": "EVIDENCE_TYPE_UNSUPPORTED",
+    "array": "EVIDENCE_TYPE_UNSUPPORTED",
+    "custom": "EVIDENCE_TYPE_UNSUPPORTED"
+  },
+  "transactional_cyclic_mapping": {
+    "error": "EVIDENCE_CYCLE",
+    "state_before": [
+      false,
+      true,
+      0,
+      2,
+      false
+    ],
+    "state_after_exception": [
+      false,
+      true,
+      0,
+      2,
+      false
+    ],
+    "retry_status": "PASS",
+    "retry_passed": true,
+    "sealed_after_commit": true,
+    "same_cached_on_repeat": true
+  },
+  "ring_terminal": {
+    "public_ring_attribute_exists": false,
+    "sealed_after_finish": true,
+    "snapshot_type": "tuple",
+    "cached_ring_len": 2,
+    "capacity": 4096,
+    "dropped": 0,
+    "append_after_finish": "RuntimeError"
+  },
+  "to_dict": {
+    "legacy_blob_type": "bytes",
+    "legacy_blob_value": "hi",
+    "to_dict_blob": {
+      "$evidence_type": "bytes",
+      "base64": "aGk="
+    },
+    "json_ok": true
+  },
+  "overhead_trials": {
+    "trials": 7,
+    "n_probes_per_trial": 50000,
+    "memory_only_median_ns": 550.648,
+    "enabled_median_ns": 27521.546,
+    "enabled_min_ns": 27150.98,
+    "enabled_max_ns": 29154.332,
+    "enabled_cpu_median_ns": 27500.0,
+    "enabled_ratio_to_memory_only": 49.980288678066565,
+    "all_enabled_pass": true,
+    "all_ring_events": [
+      50001
+    ],
+    "all_ring_dropped": [
+      0
+    ]
+  },
+  "deterministic_test_count": 47,
+  "test_result": "47 passed in 0.28s",
+  "full_regression": "347 passed in 108.49s",
+  "overhead_sha256": "d8db45354455b6b24f07b568861fd1a9b6e866ffe271a3308bd405a15525f6b2",
+  "deterministic_acceptance_sha256": "0789b14af7ee7376f843ef3700786ec0f04ebb3027c872a3d5608f2c53ef2d75",
+  "overhead_median_improvement_ns": 37544.424,
+  "overhead_median_reduction_percent": 57.702089125851806
+}

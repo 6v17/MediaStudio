@@ -7,34 +7,124 @@ S.3 limited authorization); no monotonic_ns arithmetic is mixed in.
 """
 from __future__ import annotations
 
+import base64
 from collections import deque
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from enum import Enum
+import math
 import threading
 import time
 from types import MappingProxyType
-from typing import Any, Callable, Mapping
+from typing import Any, Callable
 
 RATE = 192_000
+EVIDENCE_DEFAULT_MAX_DEPTH = 32
+EVIDENCE_DEFAULT_MAX_NODES = 50_000
 
 
-def _freeze(value: Any) -> Any:
-    """Recursively immutable returned/stored evidence (no shared mutable nested dict/list)."""
-    if isinstance(value, Mapping):
-        return MappingProxyType({k: _freeze(v) for k, v in value.items()})
-    if isinstance(value, (set, frozenset)):
-        return frozenset(_freeze(v) for v in value)
-    if isinstance(value, (list, tuple)):
-        return tuple(_freeze(v) for v in value)
-    return value
+class EvidenceBoundaryError(ValueError):
+    """A value cannot cross the recursive evidence-type allowlist."""
+    def __init__(self, reason: str, path: str = "$") -> None:
+        self.reason = reason; self.path = path
+        super().__init__(f"{reason} at {path}")
+
+
+def _freeze(value: Any, *, max_depth: int = EVIDENCE_DEFAULT_MAX_DEPTH, max_nodes: int = EVIDENCE_DEFAULT_MAX_NODES) -> Any:
+    """Freeze ONLY the explicit evidence allowlist; reject/copy everything else.
+
+    Supported immutable output: None, bool, int, finite float, str, bytes,
+    Enum value recursively, str-key Mapping, list/tuple, set/frozenset.
+    bytearray is explicitly copied to immutable bytes. memoryview, array.array
+    and arbitrary/custom objects are rejected rather than passed by reference.
+    Cycles, excessive depth and excessive node count are rejected.
+    """
+    if type(max_depth) is not int or max_depth < 0 or type(max_nodes) is not int or max_nodes <= 0: raise ValueError("invalid evidence limits")
+    nodes = 0; active: set[int] = set()
+
+    def visit(v: Any, depth: int, path: str) -> Any:
+        nonlocal nodes
+        nodes += 1
+        if nodes > max_nodes: raise EvidenceBoundaryError("EVIDENCE_NODE_LIMIT", path)
+        if depth > max_depth: raise EvidenceBoundaryError("EVIDENCE_DEPTH_LIMIT", path)
+        t = type(v)
+        if v is None or t is bool or t is int or t is str: return v
+        if t is float:
+            if not math.isfinite(v): raise EvidenceBoundaryError("EVIDENCE_FLOAT_NOT_FINITE", path)
+            return v
+        if t is bytes: return v
+        if t is bytearray: return bytes(v)
+        if isinstance(v, Enum): return visit(v.value, depth + 1, path + ".value")
+        if t is dict or t is MappingProxyType or isinstance(v, Mapping):
+            oid = id(v)
+            if oid in active: raise EvidenceBoundaryError("EVIDENCE_CYCLE", path)
+            if len(v) > max_nodes: raise EvidenceBoundaryError("EVIDENCE_NODE_LIMIT", path)
+            active.add(oid); out: dict[str, Any] = {}; nd = depth + 1
+            try:
+                for k, item in v.items():
+                    if not isinstance(k, str): raise EvidenceBoundaryError("EVIDENCE_MAPPING_KEY_NOT_STR", path + ".<key>")
+                    key = str(k); nodes += 1
+                    if nodes > max_nodes: raise EvidenceBoundaryError("EVIDENCE_NODE_LIMIT", path)
+                    it = type(item)
+                    if item is None or it is bool or it is int or it is str or it is bytes:
+                        nodes += 1
+                        if nodes > max_nodes: raise EvidenceBoundaryError("EVIDENCE_NODE_LIMIT", path)
+                        if nd > max_depth: raise EvidenceBoundaryError("EVIDENCE_DEPTH_LIMIT", f"{path}[{key!r}]")
+                        out[key] = item
+                    else: out[key] = visit(item, nd, f"{path}[{key!r}]")
+                return MappingProxyType(out)
+            finally: active.remove(oid)
+        if t is list or t is tuple or isinstance(v, (list, tuple)):
+            oid = id(v)
+            if oid in active: raise EvidenceBoundaryError("EVIDENCE_CYCLE", path)
+            if len(v) > max_nodes: raise EvidenceBoundaryError("EVIDENCE_NODE_LIMIT", path)
+            active.add(oid); items = []; nd = depth + 1
+            try:
+                for i, item in enumerate(v):
+                    it = type(item)
+                    if item is None or it is bool or it is int or it is str or it is bytes:
+                        nodes += 1
+                        if nodes > max_nodes: raise EvidenceBoundaryError("EVIDENCE_NODE_LIMIT", path)
+                        if nd > max_depth: raise EvidenceBoundaryError("EVIDENCE_DEPTH_LIMIT", f"{path}[{i}]")
+                        items.append(item)
+                    else: items.append(visit(item, nd, f"{path}[{i}]"))
+                return tuple(items)
+            finally: active.remove(oid)
+        if t is set or t is frozenset or isinstance(v, (set, frozenset)):
+            oid = id(v)
+            if oid in active: raise EvidenceBoundaryError("EVIDENCE_CYCLE", path)
+            active.add(oid); items = []; nd = depth + 1
+            try:
+                for item in v:
+                    it = type(item)
+                    if item is None or it is bool or it is int or it is str or it is bytes:
+                        nodes += 1
+                        if nodes > max_nodes: raise EvidenceBoundaryError("EVIDENCE_NODE_LIMIT", path)
+                        if nd > max_depth: raise EvidenceBoundaryError("EVIDENCE_DEPTH_LIMIT", path)
+                        items.append(item)
+                    else: items.append(visit(item, nd, path + "{set}"))
+                return frozenset(items)
+            finally: active.remove(oid)
+        raise EvidenceBoundaryError("EVIDENCE_TYPE_UNSUPPORTED", f"{path}<{t.__name__}>")
+
+    return visit(value, 0, "$")
 
 
 def _thaw(value: Any) -> Any:
-    if isinstance(value, Mapping):
-        return {k: _thaw(v) for k, v in value.items()}
+    """Return an independent JSON-safe plain-data copy of already-frozen evidence."""
+    if isinstance(value, Enum): return _thaw(value.value)
+    if type(value) is bytes:
+        return {"$evidence_type": "bytes", "base64": base64.b64encode(value).decode("ascii")}
+    if isinstance(value, Mapping): return {str(k): _thaw(v) for k, v in value.items()}
     if isinstance(value, (set, frozenset)): return [_thaw(v) for v in value]
     if isinstance(value, (list, tuple)): return [_thaw(v) for v in value]
-    return value
+    if value is None or type(value) in (bool, int, str): return value
+    if type(value) is float and math.isfinite(value): return value
+    raise EvidenceBoundaryError("EVIDENCE_TO_DICT_UNSUPPORTED", f"<{type(value).__name__}>")
+
+
+def _counters_plain(c: Counters) -> dict[str, Any]:
+    return {"X": c.X, "Y": c.Y, "B": c.B, "state": c.state}
 
 
 class EventClass(str, Enum):
@@ -228,14 +318,22 @@ class VerificationResult:
 
 class FixedEventRing:
     """Fixed-capacity event ring. Any eviction sets overflow and invalidates a run."""
-    def __init__(self, capacity: int) -> None:
+    def __init__(self, capacity: int, *, max_depth: int = EVIDENCE_DEFAULT_MAX_DEPTH, max_nodes: int = EVIDENCE_DEFAULT_MAX_NODES) -> None:
         if type(capacity) is not int or capacity <= 0: raise ValueError("ring capacity must be positive int")
-        self.capacity = capacity; self._items: deque[Any] = deque(maxlen=capacity); self.dropped = 0; self.overflowed = False; self.last_key: tuple[int, int] | None = None
+        self.capacity = capacity; self._max_depth = max_depth; self._max_nodes = max_nodes; self._items: deque[Any] = deque(maxlen=capacity); self.dropped = 0; self.overflowed = False; self.last_key: tuple[int, int] | None = None; self._sealed = False
+
+    @property
+    def sealed(self) -> bool:
+        return self._sealed
+
+    def seal(self) -> None:
+        self._sealed = True
 
     def append(self, event: dict[str, Any]) -> None:
+        if self._sealed: raise RuntimeError("event ring sealed")
         if len(self._items) == self.capacity:
             self.overflowed = True; self.dropped += 1
-        self._items.append(_freeze(event))
+        self._items.append(_freeze(event, max_depth=self._max_depth, max_nodes=self._max_nodes))
 
     def snapshot(self) -> list[Any]:
         return list(self._items)
@@ -244,15 +342,18 @@ class FixedEventRing:
 class RTUnderrunV2Verifier:
     def __init__(self, *, expected_bytes: int, prebuffer_target_bytes: int = 96_000, clock: Callable[[], int] = time.perf_counter_ns, clock_name: str = "perf_counter_ns",
                  authorization: ClockAuthorization | None = None, required_use: ClockUse = ClockUse.S3_LIMITED_VERIFICATION_EVENT_CANDIDATE,
-                 telemetry_enabled: bool = False, ring_capacity: int = 16_384, prebuffer_timeout_ns: int = 30_000_000_000, expected_lock_identity: int | None = None) -> None:
+                 telemetry_enabled: bool = False, ring_capacity: int = 16_384, prebuffer_timeout_ns: int = 30_000_000_000, expected_lock_identity: int | None = None,
+                 evidence_max_depth: int = EVIDENCE_DEFAULT_MAX_DEPTH, evidence_max_nodes: int = EVIDENCE_DEFAULT_MAX_NODES) -> None:
         if type(expected_bytes) is not int or expected_bytes <= 0 or expected_bytes % 4: raise ValueError("expected_bytes must be positive multiple of 4")
         if type(prebuffer_target_bytes) is not int or prebuffer_target_bytes <= 0 or prebuffer_target_bytes % 4: raise ValueError("prebuffer_target must be positive multiple of 4")
         self.expected_bytes = expected_bytes; self.prebuffer_target_bytes = prebuffer_target_bytes; self.effective_prebuffer_target = min(expected_bytes, prebuffer_target_bytes)
         self.clock = clock; self.clock_name = clock_name; self.authorization = authorization; self.required_use = required_use; self.telemetry_enabled = telemetry_enabled; self.prebuffer_timeout_ns = int(prebuffer_timeout_ns)
-        self.ring = FixedEventRing(ring_capacity); self._findings: list[Finding] = []; self._advisories: list[str] = []; self._instrumentation_errors: list[str] = []
+        if type(evidence_max_depth) is not int or evidence_max_depth < 0 or type(evidence_max_nodes) is not int or evidence_max_nodes <= 0: raise ValueError("invalid evidence limits")
+        self.evidence_max_depth = evidence_max_depth; self.evidence_max_nodes = evidence_max_nodes
+        self._ring = FixedEventRing(ring_capacity, max_depth=evidence_max_depth, max_nodes=evidence_max_nodes); self._findings: list[Finding] = []; self._advisories: list[str] = []; self._instrumentation_errors: list[str] = []
         self._last_seq = 0; self._last_monotonic_ns: int | None = None; self._started = False; self._playing = False; self._finished = False
         self._t_play_ns: int | None = None; self._b0 = 0; self._t_prebuffer_start_ns: int | None = None; self._last_state: Counters | None = None
-        self._open_supply: dict[str, Any] | None = None; self._next_event = 0; self._clock_failed = False; self._legacy: Any = None; self._pending_inflight = False; self._lock_identity: int | None = expected_lock_identity; self._final_result: VerificationResult | None = None
+        self._open_supply: dict[str, Any] | None = None; self._next_event = 0; self._clock_failed = False; self._legacy: Any = None; self._pending_inflight = False; self._lock_identity: int | None = expected_lock_identity; self._final_result: VerificationResult | None = None; self._finishing = False
         if expected_lock_identity is not None and (type(expected_lock_identity) is not int or expected_lock_identity <= 0): raise ValueError("expected_lock_identity must be positive int")
         if telemetry_enabled: self._check_authorization()
 
@@ -272,8 +373,12 @@ class RTUnderrunV2Verifier:
 
     def _record(self, kind: str, payload: dict[str, Any]) -> None:
         if not self.telemetry_enabled: return
-        self.ring.append({"kind": kind, **payload})
-        if self.ring.overflowed: self._invalidate("RING_OVERFLOW_EVENT_DROPPED")
+        self._ring.append({"kind": kind, **payload})
+        if self._ring.overflowed: self._invalidate("RING_OVERFLOW_EVENT_DROPPED")
+
+    def ring_snapshot(self) -> tuple[Any, ...]:
+        """Read-only external view; internal ring itself is private and may be sealed."""
+        return tuple(self._ring.snapshot())
 
     def _read_clock(self) -> int | None:
         try:
@@ -349,9 +454,9 @@ class RTUnderrunV2Verifier:
             self._record("unattested_demand_rejected", {"seq": getattr(p, "seq", None), "reason": "no module-private adapter mint"})
             return
         self._record("demand_probe", {"seq": p.seq, "scheduled_due_ns": p.scheduled_due_ns, "lock_before_ns": p.lock_before_ns, "lock_acquired_ns": p.lock_acquired_ns, "try_completed_ns": p.try_completed_ns,
-                                      "lock_released_ns": p.lock_released_ns, "before": asdict(p.before), "after": asdict(p.after), "requested_bytes": p.requested_bytes, "try_kind": p.try_kind, "returned_bytes": p.returned_bytes,
+                                      "lock_released_ns": p.lock_released_ns, "before": _counters_plain(p.before), "after": _counters_plain(p.after), "requested_bytes": p.requested_bytes, "try_kind": p.try_kind, "returned_bytes": p.returned_bytes,
                                       "atomic_same_lock": p.atomic_same_lock, "race_possible": p.race_possible, "consumer_owner_ok": p.consumer_owner_ok, "pipe_available_bytes": p.pipe_available_bytes, "worker_alive": p.worker_alive,
-                                      "blocking_start_ns": p.blocking_start_ns, "blocking_end_ns": p.blocking_end_ns, "block_kind": p.block_kind, "block_returned_bytes": p.block_returned_bytes, "after_block": None if p.after_block is None else asdict(p.after_block)})
+                                      "blocking_start_ns": p.blocking_start_ns, "blocking_end_ns": p.blocking_end_ns, "block_kind": p.block_kind, "block_returned_bytes": p.block_returned_bytes, "after_block": None if p.after_block is None else _counters_plain(p.after_block)})
         if self._instrumentation_errors: return
         # Structural and clock validation happens before any semantic use.
         times = (p.scheduled_due_ns, p.lock_before_ns, p.lock_acquired_ns, p.try_completed_ns, p.lock_released_ns)
@@ -471,39 +576,58 @@ class RTUnderrunV2Verifier:
 
     def finish(self, *, core_outcome: str | None = None, legacy: Mapping[str, Any] | None = None, consumed_bytes: int | None = None) -> VerificationResult:
         if self._final_result is not None: return self._final_result
-        if not self.telemetry_enabled:
-            self._final_result = VerificationResult(FinalStatus.DISABLED, False, (), (), (), (), self.ring.capacity, self.ring.dropped, None if legacy is None else _freeze(legacy), None if self.authorization is None else _freeze(asdict(self.authorization)), False)
-            return self._final_result
-        self._finished = True; self._legacy = None if legacy is None else _freeze(legacy)
-        if self.ring.overflowed: self._invalidate("RING_OVERFLOW_EVENT_DROPPED")
-        if self._open_supply is not None:
-            o = self._open_supply; self._findings.append(Finding(EventClass.SUPPLY_SHORTFALL, o["attribution"] + "_PENDING_AT_FINISH", o["start_ns"], None, None, o["requested_bytes"], o["returned_bytes"], o["gap_bytes"], o["peak_gap_bytes"], False, seq=o["seq"], details={"event_id": o["id"], "initial_try_kind": o["initial_kind"], "block_kind": None})); self._open_supply = None
-        if self._pending_inflight:
-            self._findings.append(Finding(EventClass.CONSUMER_LAG, "UNRESOLVED_INFLIGHT_CONSUMER_LAG", affects_verdict=True, details={"resolution": "no later fully-ready coherent observation caught X up to P_hi"}))
-        if self._t_play_ns is None and not any(f.classification is EventClass.PREBUFFER_TIMEOUT for f in self._findings) and not (self._legacy and self._legacy.get("positive") and not self._legacy.get("raw_available", False)):
-            if core_outcome not in ("completed",): self._invalidate("NO_PLAY_START_OR_TERMINAL_EVIDENCE")
-        x = consumed_bytes if consumed_bytes is not None else (self._last_state.X if self._last_state is not None else None)
-        if core_outcome == "completed":
-            if x is None or x < self.expected_bytes: self._findings.append(Finding(EventClass.CORE_FAILURE, "COMPLETED_BUT_UNDERCONSUMED", seq=None))
-        elif core_outcome not in (None, "completed"):
-            self._findings.append(Finding(EventClass.CORE_FAILURE, "CORE_" + core_outcome.upper()))
-        if self._legacy:
-            if self._legacy.get("positive") and not self._legacy.get("raw_available", False):
-                self._findings.append(Finding(EventClass.INDETERMINATE, "LEGACY_AMBIGUOUS_RAW_MISSING", affects_verdict=True, details={"legacy_preserved": dict(self._legacy)}))
-            elif self._legacy.get("positive") and self._legacy.get("post_return_only"):
-                self._findings.append(Finding(EventClass.PHASE_ONLY, "LEGACY_POST_RETURN_COARSE_TICK", affects_verdict=False, details={"legacy_preserved": dict(self._legacy)}))
-        # Invalid instrumentation dominates. Otherwise supply/core/consumer/indeterminate classify the result.
-        if self._instrumentation_errors: status = FinalStatus.INSTRUMENTATION_INVALID
-        elif any(f.classification is EventClass.PREBUFFER_TIMEOUT for f in self._findings): status = FinalStatus.PREBUFFER_TIMEOUT
-        elif any(f.classification is EventClass.CORE_FAILURE for f in self._findings): status = FinalStatus.FAIL_CORE
-        elif any(f.classification is EventClass.SUPPLY_SHORTFALL for f in self._findings): status = FinalStatus.FAIL_SUPPLY
-        elif any(f.classification is EventClass.CONSUMER_LAG and f.affects_verdict for f in self._findings): status = FinalStatus.NOT_PASS_CONSUMER
-        elif any(f.classification is EventClass.INDETERMINATE and f.affects_verdict for f in self._findings): status = FinalStatus.INDETERMINATE
-        elif core_outcome == "completed" and (x is None or x < self.expected_bytes): status = FinalStatus.FAIL_CORE
-        else: status = FinalStatus.PASS
-        self._final_result = VerificationResult(status, status is FinalStatus.PASS, tuple(self._findings), tuple(self._advisories), tuple(self._instrumentation_errors), tuple(self.ring.snapshot()), self.ring.capacity, self.ring.dropped,
-                                                self._legacy, None if self.authorization is None else _freeze(asdict(self.authorization)), True)
-        return self._final_result
+        if self._finishing: raise RuntimeError("finish already in progress")
+        if core_outcome is not None and type(core_outcome) is not str: raise TypeError("core_outcome must be str or None")
+        if legacy is not None and not isinstance(legacy, Mapping): raise EvidenceBoundaryError("EVIDENCE_LEGACY_NOT_MAPPING")
+        if consumed_bytes is not None and (type(consumed_bytes) is not int or consumed_bytes < 0): raise ValueError("consumed_bytes must be nonnegative int or None")
+        self._finishing = True
+        try:
+            # -------- validate/freeze every external input BEFORE any commit --------
+            legacy_clean = None if legacy is None else _freeze(legacy, max_depth=self.evidence_max_depth, max_nodes=self.evidence_max_nodes)
+            auth_clean = None if self.authorization is None else _freeze(asdict(self.authorization), max_depth=self.evidence_max_depth, max_nodes=self.evidence_max_nodes)
+            if not self.telemetry_enabled:
+                result = VerificationResult(FinalStatus.DISABLED, False, (), (), (), (), self._ring.capacity, self._ring.dropped, legacy_clean, auth_clean, False)
+                self._ring.seal(); self._final_result = result; self._finished = True
+                return result
+            findings = list(self._findings); advisories = list(self._advisories); errors = list(self._instrumentation_errors)
+            def invalid(reason: str) -> None:
+                if reason not in errors: errors.append(reason)
+            if self._ring.overflowed: invalid("RING_OVERFLOW_EVENT_DROPPED")
+            if self._open_supply is not None:
+                o = self._open_supply
+                findings.append(Finding(EventClass.SUPPLY_SHORTFALL, o["attribution"] + "_PENDING_AT_FINISH", o["start_ns"], None, None, o["requested_bytes"], o["returned_bytes"], o["gap_bytes"], o["peak_gap_bytes"], False, seq=o["seq"], details={"event_id": o["id"], "initial_try_kind": o["initial_kind"], "block_kind": None}))
+            if self._pending_inflight:
+                findings.append(Finding(EventClass.CONSUMER_LAG, "UNRESOLVED_INFLIGHT_CONSUMER_LAG", affects_verdict=True, details={"resolution": "no later fully-ready coherent observation caught X up to P_hi"}))
+            if self._t_play_ns is None and not any(f.classification is EventClass.PREBUFFER_TIMEOUT for f in findings) and not (legacy_clean and legacy_clean.get("positive") and not legacy_clean.get("raw_available", False)):
+                if core_outcome not in ("completed",): invalid("NO_PLAY_START_OR_TERMINAL_EVIDENCE")
+            x = consumed_bytes if consumed_bytes is not None else (self._last_state.X if self._last_state is not None else None)
+            if core_outcome == "completed":
+                if x is None or x < self.expected_bytes: findings.append(Finding(EventClass.CORE_FAILURE, "COMPLETED_BUT_UNDERCONSUMED", seq=None))
+            elif core_outcome not in (None, "completed"):
+                findings.append(Finding(EventClass.CORE_FAILURE, "CORE_" + core_outcome.upper()))
+            if legacy_clean:
+                if legacy_clean.get("positive") and not legacy_clean.get("raw_available", False):
+                    findings.append(Finding(EventClass.INDETERMINATE, "LEGACY_AMBIGUOUS_RAW_MISSING", affects_verdict=True, details={"legacy_preserved": dict(legacy_clean)}))
+                elif legacy_clean.get("positive") and legacy_clean.get("post_return_only"):
+                    findings.append(Finding(EventClass.PHASE_ONLY, "LEGACY_POST_RETURN_COARSE_TICK", affects_verdict=False, details={"legacy_preserved": dict(legacy_clean)}))
+            if errors: status = FinalStatus.INSTRUMENTATION_INVALID
+            elif any(f.classification is EventClass.PREBUFFER_TIMEOUT for f in findings): status = FinalStatus.PREBUFFER_TIMEOUT
+            elif any(f.classification is EventClass.CORE_FAILURE for f in findings): status = FinalStatus.FAIL_CORE
+            elif any(f.classification is EventClass.SUPPLY_SHORTFALL for f in findings): status = FinalStatus.FAIL_SUPPLY
+            elif any(f.classification is EventClass.CONSUMER_LAG and f.affects_verdict for f in findings): status = FinalStatus.NOT_PASS_CONSUMER
+            elif any(f.classification is EventClass.INDETERMINATE and f.affects_verdict for f in findings): status = FinalStatus.INDETERMINATE
+            elif core_outcome == "completed" and (x is None or x < self.expected_bytes): status = FinalStatus.FAIL_CORE
+            else: status = FinalStatus.PASS
+            # Construct the complete immutable result before publishing any terminal state.
+            result = VerificationResult(status, status is FinalStatus.PASS, tuple(findings), tuple(advisories), tuple(errors), tuple(self._ring.snapshot()), self._ring.capacity, self._ring.dropped,
+                                        legacy_clean, auth_clean, True)
+            # -------- transaction commit: pure assignments, no fallible input work after this point --------
+            self._findings = findings; self._advisories = advisories; self._instrumentation_errors = errors
+            self._legacy = legacy_clean; self._open_supply = None
+            self._ring.seal(); self._final_result = result; self._finished = True
+            return result
+        finally:
+            self._finishing = False
 
 
 def probe_from_atomic_memory(seq: int, clock: Callable[[], int], stream: "ControlledMemoryStream", *, scheduled_due_ns: int, requested_bytes: int, force_try: str | None = None,

@@ -6,10 +6,12 @@ real-time playback, legacy P0 result or production module is used or changed.
 from __future__ import annotations
 
 from dataclasses import replace
+from array import array
 import sys
 import threading
 import time
 import json
+import base64
 from types import SimpleNamespace
 from pathlib import Path
 
@@ -18,8 +20,9 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from underrun_v2 import (  # noqa: E402
     ClockAuthorization, ClockAuthorizationKind, ClockUse, ControlledMemoryStream, Counters, DemandProbe, EventClass, FinalStatus,
-    FixedEventRing, ReadOnlyProductionReaderContractAdapter, RTUnderrunV2Verifier, probe_from_atomic_memory,
+    EvidenceBoundaryError, EVIDENCE_DEFAULT_MAX_DEPTH, EVIDENCE_DEFAULT_MAX_NODES, FixedEventRing, ReadOnlyProductionReaderContractAdapter, RTUnderrunV2Verifier, probe_from_atomic_memory,
 )
+import underrun_v2 as underrun_v2_module  # noqa: E402
 from mediastudio.engines.mlt.pcm_stream import PCMChunkReader, PCMStreamCancelled, PCMStreamConfig, PCMStreamConsumerOwnershipError, PCMStreamFailure, PCMStreamState  # noqa: E402
 
 TBASE = 1_000_000_000
@@ -323,7 +326,7 @@ def test_t20_legacy_positive_without_raw_cannot_be_reinterpreted_or_pass_v2():
 
 def test_telemetry_is_default_off_and_fixed_ring_retains_exact_capacity_without_unbounded_history():
     v = RTUnderrunV2Verifier(expected_bytes=96_000); v.start_play(TBASE, buffered_bytes=96_000)
-    assert v.finish() .final_status is FinalStatus.DISABLED and v.ring.snapshot() == []
+    assert v.finish() .final_status is FinalStatus.DISABLED and v.ring_snapshot() == ()
     ring = FixedEventRing(3)
     for i in range(5): ring.append({"seq": i})
     snap = ring.snapshot(); assert ring.capacity == len(snap) == 3 and ring.overflowed and ring.dropped == 2 and [x["seq"] for x in snap] == [2, 3, 4]
@@ -569,7 +572,7 @@ def test_s43_audit_g_h_returned_ring_findings_legacy_are_deep_readonly_and_to_di
     p = _probe(clock, stream, 1, due=t, d=19200); v.observe(p); r = v.finish(core_outcome="completed"); assert r.final_status is FinalStatus.PASS and r.passed
     idx = next(i for i, e in enumerate(r.ring_events) if e.get("kind") == "demand_probe"); assert r.ring_events[idx]["before"]["X"] == 0
     with pytest.raises(TypeError): r.ring_events[idx]["before"]["X"] = 888888
-    assert r.ring_events[idx]["before"]["X"] == 0 and v.ring.snapshot()[idx]["before"]["X"] == 0
+    assert r.ring_events[idx]["before"]["X"] == 0 and v.ring_snapshot()[idx]["before"]["X"] == 0
     # details is an immutable mapping; frozen dataclass no longer exposes a mutable dict.
     vbad = _verifier(expected=19200); vbad.start_play(TBASE, buffered_bytes=19200); rb = vbad.finish(core_outcome="completed"); f = rb.findings[0]
     with pytest.raises(TypeError): f.details["tampered"] = "caller"
@@ -579,4 +582,118 @@ def test_s43_audit_g_h_returned_ring_findings_legacy_are_deep_readonly_and_to_di
     with pytest.raises(TypeError): rl.findings[0].details["legacy_preserved"]["records"][0] = "x"
     plain = r.to_dict(); assert json.loads(json.dumps(plain))["final_status"] == "PASS" and plain["ring_events"][idx]["before"]["X"] == 0
     # to_dict is an independent plain-data copy; mutating it cannot alter retained ring/finding evidence.
-    plain["ring_events"][idx]["before"]["X"] = 777; assert v.ring.snapshot()[idx]["before"]["X"] == 0
+    plain["ring_events"][idx]["before"]["X"] = 777; assert v.ring_snapshot()[idx]["before"]["X"] == 0
+
+
+def test_s45_evidence_allowlist_freezes_supported_types_and_json_to_dict_is_independent():
+    raw = bytearray(b"abc\x00"); value = {"none": None, "bool": True, "int": 7, "finite": 1.25, "s": "文字", "bytes": b"\x00\xff", "mutable": raw,
+                                           "enum": ClockUse.DETERMINISTIC_TEST_ONLY, "list": [1, {"x": [2]}], "tuple": (3,), "set": {4, 5}, "frozen": frozenset({6})}
+    frozen = underrun_v2_module._freeze(value)
+    assert frozen["none"] is None and frozen["bool"] is True and frozen["int"] == 7 and frozen["finite"] == 1.25 and frozen["s"] == "文字"
+    assert frozen["bytes"] == b"\x00\xff" and frozen["mutable"] == b"abc\x00" and type(frozen["mutable"]) is bytes and frozen["mutable"] is not raw
+    raw[0] = 90; assert frozen["mutable"] == b"abc\x00"  # explicit independent copy
+    assert frozen["enum"] == ClockUse.DETERMINISTIC_TEST_ONLY.value and frozen["list"][0] == 1 and frozen["list"][1]["x"] == (2,)
+    assert type(frozen) is type(underrun_v2_module.MappingProxyType({}))
+    assert isinstance(frozen["list"], tuple) and isinstance(frozen["tuple"], tuple) and isinstance(frozen["set"], frozenset) and isinstance(frozen["frozen"], frozenset)
+    with pytest.raises(TypeError): frozen["list"][1]["x"] = (9,)
+    plain = underrun_v2_module._thaw(frozen)
+    assert plain["bytes"] == {"$evidence_type": "bytes", "base64": base64.b64encode(b"\x00\xff").decode("ascii")}
+    assert plain["mutable"] == {"$evidence_type": "bytes", "base64": base64.b64encode(b"abc\x00").decode("ascii")}
+    assert plain["enum"] == ClockUse.DETERMINISTIC_TEST_ONLY.value and isinstance(plain["list"], list) and isinstance(plain["set"], list)
+    text = json.dumps(plain, ensure_ascii=False); assert json.loads(text)["bytes"]["$evidence_type"] == "bytes"
+    plan2 = json.loads(text); plan2["list"][1]["x"][0] = 999; assert frozen["list"][1]["x"] == (2,)
+
+
+@pytest.mark.parametrize("bad,reason", [
+    (memoryview(b"ab"), "EVIDENCE_TYPE_UNSUPPORTED"),
+    (array("b", [1, 2]), "EVIDENCE_TYPE_UNSUPPORTED"),
+    (object(), "EVIDENCE_TYPE_UNSUPPORTED"),
+])
+def test_s45_evidence_allowlist_rejects_nonallowlisted_mutable_or_unknown_objects(bad, reason):
+    with pytest.raises(EvidenceBoundaryError) as exc: underrun_v2_module._freeze({"bad": bad})
+    assert exc.value.reason == reason and "bad" in str(exc.value)
+
+
+def test_s45_evidence_allowlist_rejects_bad_keys_float_and_custom_mutable_class():
+    class Box:
+        def __init__(self): self.v = 1
+    for key in (1, b"k", ("k",)):
+        with pytest.raises(EvidenceBoundaryError) as exc: underrun_v2_module._freeze({key: 1})
+        assert exc.value.reason == "EVIDENCE_MAPPING_KEY_NOT_STR"
+    for f in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(EvidenceBoundaryError) as exc: underrun_v2_module._freeze(f)
+        assert exc.value.reason == "EVIDENCE_FLOAT_NOT_FINITE"
+    with pytest.raises(EvidenceBoundaryError) as exc: underrun_v2_module._freeze({"box": Box()})
+    assert exc.value.reason == "EVIDENCE_TYPE_UNSUPPORTED"
+
+
+def test_s45_evidence_cycles_depth_and_node_limits_are_rejected_without_state_mutation_or_finalization():
+    clock = ControlledClock(); stream = ControlledMemoryStream(expected_bytes=19200, y=19200); t = TBASE + PERIOD; clock.advance_to(t)
+    v = _verifier(expected=19200); v.start_play(TBASE, buffered_bytes=19200); v.observe(_probe(clock, stream, 1, due=t, d=19200))
+    before = (len(v._findings), len(v._instrumentation_errors), len(v._advisories), len(v.ring_snapshot()))
+    cyc_m = {}; cyc_m["self"] = cyc_m; cyc_l = []; cyc_l.append(cyc_l)
+    deep = 0
+    for _ in range(EVIDENCE_DEFAULT_MAX_DEPTH + 1): deep = [deep]
+    huge = list(range(EVIDENCE_DEFAULT_MAX_NODES + 1))
+    class Box:
+        def __init__(self): self.v = 7
+    with pytest.raises(EvidenceBoundaryError) as exc: underrun_v2_module._freeze(cyc_l)
+    assert exc.value.reason == "EVIDENCE_CYCLE"
+    bads = [(cyc_m, "EVIDENCE_CYCLE"), ({"list_cycle": cyc_l}, "EVIDENCE_CYCLE"), ({"deep": deep}, "EVIDENCE_DEPTH_LIMIT"), ({"huge": huge}, "EVIDENCE_NODE_LIMIT"), ({"box": Box()}, "EVIDENCE_TYPE_UNSUPPORTED")]
+    for bad, reason in bads:
+        with pytest.raises(EvidenceBoundaryError) as exc: v.finish(core_outcome="completed", legacy=bad)
+        assert exc.value.reason == reason
+        assert not v._finished and v._final_result is None and v._legacy is None and not v._finishing and not v._ring.sealed
+        assert (len(v._findings), len(v._instrumentation_errors), len(v._advisories), len(v.ring_snapshot())) == before
+    # The same verifier is safely retryable and then commits exactly once.
+    r = v.finish(core_outcome="completed"); r2 = v.finish(core_outcome="failed", legacy=cyc_m)
+    assert r is r2 and r.final_status is FinalStatus.PASS and r.ring_events[-1]["seq"] == 1 and v._ring.sealed
+
+
+def test_s45_finish_freeze_exception_leaves_no_half_final_state_and_safe_retry(monkeypatch):
+    clock = ControlledClock(); stream = ControlledMemoryStream(expected_bytes=19200, y=19200); t = TBASE + PERIOD; clock.advance_to(t)
+    v = _verifier(expected=19200); v.start_play(TBASE, buffered_bytes=19200); v.observe(_probe(clock, stream, 1, due=t, d=19200))
+    before = (len(v._findings), len(v._instrumentation_errors), len(v._advisories), len(v.ring_snapshot()))
+    real_freeze = underrun_v2_module._freeze
+    def explode(*args, **kwargs): raise RuntimeError("injected freeze process exception")
+    with monkeypatch.context() as m:
+        m.setattr(underrun_v2_module, "_freeze", explode)
+        with pytest.raises(RuntimeError, match="injected freeze"): v.finish(core_outcome="completed", legacy={"positive": False})
+        assert not v._finished and v._final_result is None and v._legacy is None and not v._finishing and not v._ring.sealed
+        assert (len(v._findings), len(v._instrumentation_errors), len(v._advisories), len(v.ring_snapshot())) == before
+    r = v.finish(core_outcome="completed"); assert r.final_status is FinalStatus.PASS and v._final_result is r and v._finished and v._ring.sealed
+
+
+def test_s45_finish_accepts_bytearray_as_bytes_copy_and_to_dict_is_json_safe_independent():
+    clock = ControlledClock(); stream = ControlledMemoryStream(expected_bytes=19200, y=19200); t = TBASE + PERIOD; clock.advance_to(t)
+    v = _verifier(expected=19200); v.start_play(TBASE, buffered_bytes=19200); v.observe(_probe(clock, stream, 1, due=t, d=19200))
+    original = bytearray(b"abc\x00"); legacy = {"blob": original, "enum": ClockUse.DETERMINISTIC_TEST_ONLY, "nested": [{"b": bytearray(b"xy")}]}
+    r = v.finish(core_outcome="completed", legacy=legacy); assert r.final_status is FinalStatus.PASS and r.passed
+    assert type(r.legacy["blob"]) is bytes and r.legacy["blob"] == b"abc\x00" and r.legacy["blob"] is not original
+    original[0] = 90
+    assert r.legacy["blob"] == b"abc\x00" and r.legacy["nested"][0]["b"] == b"xy" and type(r.legacy["nested"][0]["b"]) is bytes
+    plain = r.to_dict(); encoded = json.dumps(plain, ensure_ascii=False); decoded = json.loads(encoded)
+    assert decoded["legacy"]["blob"] == {"$evidence_type": "bytes", "base64": "YWJjAA=="} and decoded["legacy"]["enum"] == ClockUse.DETERMINISTIC_TEST_ONLY.value
+    assert plain["legacy"]["blob"] is not r.legacy["blob"]; plain["legacy"]["blob"]["base64"] = "changed"; plain["legacy"]["nested"][0]["b"] = 1
+    assert r.legacy["blob"] == b"abc\x00" and r.legacy["nested"][0]["b"] == b"xy"
+
+
+def test_s45_ring_is_private_sealed_readonly_snapshot_and_preserves_capacity_overflow_dropped():
+    # Standalone sealed ring: append after seal rejects without changing dropped/overflow.
+    ring = FixedEventRing(2); ring.append({"i": 1}); ring.append({"i": 2}); ring.seal(); assert ring.sealed and not ring.overflowed and ring.dropped == 0
+    with pytest.raises(RuntimeError, match="sealed"): ring.append({"i": 3})
+    assert ring.dropped == 0 and not ring.overflowed and [x["i"] for x in ring.snapshot()] == [1, 2]
+    # Verifier exposes no mutable ring attribute, only immutable snapshots and sealed internal ring after finish.
+    clock = ControlledClock(); stream = ControlledMemoryStream(expected_bytes=19200, y=19200); t = TBASE + PERIOD; clock.advance_to(t)
+    v = _verifier(expected=19200); v.start_play(TBASE, buffered_bytes=19200); v.observe(_probe(clock, stream, 1, due=t, d=19200))
+    snap = v.ring_snapshot(); assert isinstance(snap, tuple) and isinstance(snap[-1], type(underrun_v2_module.MappingProxyType({})))
+    with pytest.raises(TypeError): snap[-1]["before"]["X"] = 9
+    assert not hasattr(v, "ring") and not v._ring.sealed
+    r = v.finish(core_outcome="completed"); assert v._ring.sealed and r.ring_capacity == 4096 and r.ring_dropped == 0 and len(r.ring_events) == 2
+    with pytest.raises(RuntimeError, match="sealed"): v._ring.append({"kind": "after_finish"})
+    with pytest.raises(AttributeError): v.ring.append({"kind": "after_finish"})
+    assert len(v.ring_snapshot()) == len(v._ring.snapshot()) == 2 and r.ring_dropped == v._ring.dropped == 0
+    # Existing overflow behaviour remains fail-closed: capacity1 + start event triggers second-event eviction.
+    vo = _verifier(expected=19200, capacity=1); so = ControlledMemoryStream(expected_bytes=19200, y=19200); vo.start_play(TBASE, buffered_bytes=19200); vo.observe(_probe(clock, so, 1, due=t, d=19200)); ro = vo.finish()
+    assert ro.final_status is FinalStatus.INSTRUMENTATION_INVALID and ro.ring_dropped >= 1 and ro.ring_capacity == 1 and vo._ring.sealed
+    with pytest.raises(RuntimeError): vo._ring.append({"kind": "late"})
