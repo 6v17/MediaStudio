@@ -1,252 +1,288 @@
-# Phase 1.8.4-7C-2 — 连续 PCM stdout 接口与生命周期设计（待审查，尚未编码）
+# Phase 1.8.4-7C-2 — 连续 PCM stdout 接口与生命周期设计（设计审查修订，尚未编码）
 
-## 0. 状态
+## 0. 状态与审查修订
 
-本文件只提交接口/线程/进程/失败语义设计，供确认后再编码。没有新增连续流生产代码，没有修改现有7C-1 Session、Builder、Compiler、Host、TimelineWindow、Feeder、旧WAV、UI。
+本文件只修订接口/线程/进程/失败语义；**没有修改7C-1 `expected_pcm_sample_frames`、没有新增连续流生产代码/worker/测试，未改Builder/Compiler/Host/TimelineWindow/Feeder/旧WAV/UI。** 设计复审通过后才实现。
 
-推荐方案：**每个play/seek epoch由独立MLT生产者子进程持有全新Graph + AudioExportSession/Consumer，将raw s16le写到stdout；父进程专用有界reader线程只负责读pipe与容量限制，调用方工作线程只负责消费chunk。** 不把MLT Consumer放到Qt主线程或长期持久Session。
+相对上一稿的修订：
 
-结论依据：
-- 1841：raw `target=pipe:1`逐增到达；正常Consumer.run后必须Consumer.stop再释放，否则native heap可能崩；提前关读端时run/进程仍可能rc0，必须核验实际bytes；每个seek新建Session的suffix可精确。
-- 1842：独立子进程+专用reader线程+用户byte上限，反压/恢复/取消原型通过；取消阻塞写不能只等buffer满，因为MLT内部还继续约1.2s后RSS可到约250MB平台；直接终止MLT子进程+wait+join约15–30ms回收。并发性能曾失败，因此本轮仍不接预览/Feeder。
-- 7B-3：已声明范围的S1/S2 PCM exact，不等于7C-2流生命周期已经通过。
+1. 采样数统一为纯整数nearest-half-up仍只是**推荐候选**。在真实MLT S1/S2、非整数、恰好.5 half-up、WAV/stdout、Seek suffix证据完成前，不改7C-1，也不把公式正确当作MLT实际正确。
+2. 补充Windows模块级worker入口、显式fresh interpreter/subprocess、spawn禁用对象、MLT DLL/插件/环境/工作目录及未来打包验证。
+3. `PCMChunkReader`明确**单Reader单消费线程**；timeout不改状态；超出expected立即失败且绝不扩张buffer。
+4. 新增强制**唯一终态协调线程**：Reader只报告事实，消费者只取数据和等待；只有协调器可按完整条件一次性提交COMPLETED。明确finish/read_chunk/stop/close并发/idempotence规则。
 
-## 1. 为什么是“子进程生产者”，而不是在Qt进程里开线程跑Consumer
+推荐架构仍为：**每个play/seek epoch由独立MLT生产者子进程持有全新Graph + Session/Consumer，将raw s16le写到stdout；父进程专用有界reader线程、调用方消费工作线程、一个终态协调线程。** 不把MLT Consumer放进Qt主线程或持久Session。
 
-1. MLT Consumer/Graph native对象必须只由创建它的线程/进程拥有。崩溃/堆损坏不能拖垮UI。
-2. 阻塞在stdout write的MLT线程不能靠Python条件变量可靠取消；需要父进程终止整个生产者子进程，OS回收其native handle/pipe。
-3. 每个epoch全新Graph/Session/Consumer本来就需要重新建图。独立进程天然隔离旧epoch残余状态。
-4. 现有7C-1一次性WAV Session继续在原进程内使用；不会把它的native graph跨进程传递或偷偷改成子进程。
+依据：1841 raw stdout/强制stop清理与rc0不等完整；1842 55例精确长度、有界反压/取消原型；7B-3声明范围PCM exact；7C-1一次性Session与完整性缺口。
 
-## 2. 建议公共接口（待确认）
+## 1. 为什么是“子进程生产者”，不是Qt进程中的Consumer线程
+
+1. MLT native对象只能由创建它的线程/进程拥有，崩溃/堆损坏不能拖垮UI。
+2. 阻塞在stdout write的MLT线程不能靠Python条件变量可靠取消；父进程终止整个worker子进程，OS回收native资源/pipe。
+3. 每个epoch本应fresh Graph/Session/Consumer，独立进程天然隔离旧epoch。
+4. 7C-1一次性WAV Session继续原进程内使用；不把native graph跨进程传递。
+
+## 2. 公共接口（修订稿，待复审）
 
 ```python
 config = PCMStreamConfig(
     start_frame=0,
-    max_buffer_bytes=192_000,   # default ~1s stereo s16le, must multiple of4
-    read_chunk_bytes=65_536,    # default requested chunk bound, multiple of4 <= capacity
+    max_buffer_bytes=192_000,   # positive int, multiple4
+    read_chunk_bytes=65_536,    # positive int, multiple4 <= capacity
     stderr_tail_bytes=16_384,
 )
 stream = AudioExportSession.start_pcm_stream(
-    project,                         # parent snapshots canonical JSON; never shares mutable Project
-    decode_authorization=grant,      # same AudioDecodeAuthorization; no default
-    config=config,
-    sequence_id=None,
-    base_dir=None,
-    placeholder_path=None,           # required only for S2; caller-provided, never generated/cached here
-    policy=None,
-)                                   # spawns dedicated producer process; returns handle immediately
-reader = stream.reader              # PCMChunkReader bounded buffer
+    project, decode_authorization=grant, config=config,
+    sequence_id=None, base_dir=None, placeholder_path=None, policy=None,
+)  # classmethod launcher; spawns fresh worker, returns handle immediately
+reader = stream.reader        # bounded PCMChunkReader, single-consumer
 while (chunk := reader.read_chunk(timeout=...)):
-    consume(chunk)                  # BOUNDED chunk, max_chunk_bytes and multiple4; caller worker thread
-result = stream.finish(timeout=...) # PCMStreamResult; b"" only returned after verified normal COMPLETED
+    consume(chunk)            # ordinary consumer worker thread, never Qt GUI thread
+result = stream.finish(timeout=...)
 ```
 
-`start_pcm_stream`建议是`AudioExportSession`上的**classmethod launcher**。它不使用一个已经物化native graph的7C-1实例；它从Project快照启动新worker，worker内部重新plan/build/Session。这样每次调用都是全新Graph/Session/Consumer，旧实例继续只支持一次性WAV。不要提供绕过子进程的“用现有graph起stdout”捷径。
+`start_pcm_stream`建议为`AudioExportSession`**classmethod launcher**，不使用已有native graph的7C-1实例；worker从不可变快照重新plan/build，得到全新Graph/Session/Consumer。旧实例仍仅一次性WAV，没有绕过子进程的捷径。
 
-### 2.1 `PCMStreamConfig`（frozen、启动时验证）
+### 2.1 `PCMStreamConfig`（frozen、启动前验证）
 
-| 字段 | 语义/约束 |
+| 字段 | 约束 |
 |---|---|
-| `start_frame: int = 0` | sequence frame，`0 <= start < total_frames`，仅该新epoch使用一次 |
-| `max_buffer_bytes: int = 192_000` | 父进程用户buffer硬上限；正int、4的倍数 |
-| `read_chunk_bytes: int = 65_536` | 单次请求上限；正int、4的倍数、`<= max_buffer_bytes` |
-| `stderr_tail_bytes: int = 16_384` | 最终诊断最多保留字节，非负int；不把stderr混入PCM |
+| `start_frame: int=0` | `0<=start_frame<total_frames`；仅该fresh epoch一次seek |
+| `max_buffer_bytes: int=192_000` | 正int、4倍数；用户字节buffer硬上限 |
+| `read_chunk_bytes: int=65_536` | 正int、4倍数、`<=max_buffer_bytes`；单次请求/pipe读取额度的基准 |
+| `stderr_tail_bytes: int=16_384` | 非负int；只保留诊断tail，不混入stdout |
 
-配置不包含授权、Project、placeholder生成策略或Qt对象。read/write timeout是调用参数，不用全局/主线程轮询。
+不含授权、Project、Qt对象、placeholder生成/缓存策略；timeout是调用参数。
 
-### 2.2 `PCMStreamState`（生命周期）
+### 2.2 `PCMStreamState`（只由协调器提交）
 
-- `STARTING`：快照/租约已建立，子进程正在启动/preflight，尚未确认进入流。
-- `STREAMING`：stdout producer/reader活动；可能正常产出、被pipe/用户buffer反压或在等待。
-- `SOURCE_EOF`：stdout pipe已达EOF且reader退出；可能还有buffer未消费，**不等于完成**。
-- `COMPLETED`：正常EOF、实际received/consumed均严格等于expected、worker rc/status/cleanup均验证通过。
-- `CANCELLED`：调用方stop/close主动取消；丢弃未消费buffer，绝不标成功。
-- `FAILED`：提前EOF、Consumer/worker异常、协议/完整性/清理失败。
-- `closed`是独立bool；`close()`后可保留terminal state/result供审计，不把取消伪装成COMPLETED。
+- `STARTING`：租约创建、worker启动中；尚未进入数据流。
+- `STREAMING`：worker已启动，reader可读/等待容量；包括被用户buffer/pipe反压等待。
+- `SOURCE_EOF`：stdout pipe正常EOF且reader已退出；**不是完成**。buffer可能仍有数据。协调器可同时执行worker join/status验证，但未满足全部完成条件前保持此状态。
+- `CANCELLING`：已接受取消请求，协调器正在终止/回收；尚未确认资源释放，不提前报CANCELLED。
+- `FAILING`：已确定某失败事实，协调器正在终止/回收与记录结果；不提前报FAILED。
+- `COMPLETED`：全部六条成功条件满足，协调器原子提交。
+- `CANCELLED`：主动取消，进程/线程/句柄资源已按协议回收；绝不成功。
+- `FAILED`：提前EOF/Consumer异常/协议/完整性/清理失败等；绝不成功。
 
-### 2.3 `PCMStreamOutcome`（终态原因，与state分开）
+`closed`是独立bool；terminal state/result保留到close后供审计。终态一旦提交不可迁移，不存在COMPLETED后再被稍后的stop改成CANCELLED。
 
-建议至少：
+### 2.3 `PCMStreamOutcome`
 
-- `COMPLETED`
-- `EARLY_EOF`：pipe EOF时实际received<expected bytes（即使worker rc0）
-- `CANCELLED_BY_CALLER`
-- `CONSUMER_ERROR`：启动前/运行/退出失败、worker非0、必要cleanup标记缺失
-- `PROTOCOL_ERROR`：status缺失/损坏、握手/阶段非法、stdout被诊断文本污染等
-- `INTEGRITY_MISMATCH`：bytes超过expected、非4-byte frame对齐、consumed!=expected却试图成功finish
-- `TRANSPORT_ERROR`：父端OS pipe读异常/无法join等
-- `CLEANUP_ERROR`：无法终止/wait/join进程、reader线程未退出、临时租约删除失败等
-
-`state=FAILED`可由多个outcome解释，调用方不能把任何FAILED/CANCELLED当作“短一点的PCM成功”。错误对象携带不可变`PCMStreamResult`，便于精确分类/回归。
+`COMPLETED`、`EARLY_EOF`、`CANCELLED_BY_CALLER`、`CONSUMER_ERROR`、`PROTOCOL_ERROR`、`INTEGRITY_MISMATCH`、`TRANSPORT_ERROR`、`CLEANUP_ERROR`。
+`FAILED`可由多个outcome解释；错误对象携带不可变`PCMStreamResult`。不把任何FAILED/CANCELLED当“短一点的完整音频”。
 
 ### 2.4 `PCMStreamResult`（frozen终态快照）
 
-至少记录：
-
 - `epoch_id`、`graph_kind`、`plan_id`、`start_frame`
-- `expected_sample_frames`、`expected_pcm_bytes`
-- `delivered_pcm_bytes`（reader实际从stdout读到并计入buffer的总数）
-- `consumed_pcm_bytes`（调用方实际取走的总数）
-- `discarded_buffer_bytes`、`peak_buffer_bytes`
-- `pcm_format="s16le"`、`channels=2`、`sample_width_bytes=2`、`sample_rate=48000`
-- `worker_pid`、`worker_returncode`、`consumer_run_rc`（protocol可见时）
-- `outcome`、`state`、`error_code/message`（不替代结构化字段）
-- `source_eof_seen`、`worker_cleanup_verified`、`forced_terminated`
-- `stderr_tail`、`lease_cleanup_ok`、`authorized_profiles/basis`（不泄漏二进制PCM）
+- expected sample frames/bytes
+- `delivered_pcm_bytes`（reader读stdout并成功放入buffer的合法bytes，永不超expected）
+- `consumed_pcm_bytes`（调用方read_chunk实际取走bytes）
+- `discarded_buffer_bytes`、`peak_buffer_bytes`、`observed_excess_bytes`
+- `pcm_format="s16le"`、channels2、sample_width2、sample_rate48000
+- `worker_pid`、`worker_returncode`、`consumer_run_rc`（若status可见）
+- `outcome`、terminal `state`、error code/message
+- `source_eof_seen`、`worker_cleanup_verified`、`forced_terminated`、`stderr_tail`、`lease_cleanup_ok`
+- authorized profiles/basis
 
-SHA不是防篡改证明；调用方/tests可对chunks自行累加`consumed_sha256`。Reader也统计实际delivered bytes；两者与expected同时核对，不能只看rc。
+调用方/tests可累加`consumed_sha256`；模块核对delivered/consumed/expected，不能只看rc。SHA不是安全证明。
 
-## 3. 有界 `PCMChunkReader` 契约
+## 3. `PCMChunkReader`：单Reader单消费线程、硬有界、失败不冒充成功
 
-- 父进程**专用pipe-reader线程**阻塞在OS read，不持锁做read。
-- 单一`Condition`保护：`bytearray`、counters、state。`bytearray`绝不超`max_buffer_bytes`；每次read size=min(config.read_chunk_bytes, capacity剩余, aligned可用空间)。
-- `reader.read_chunk(max_bytes=None, timeout=None) -> bytes`：
-  - 只由消费工作线程调用；`1<=max<=read_chunk_bytes`且为4倍数（默认config值）。
-  - buffer为空且STREAMING时在Condition上等待，可超时`PCMStreamTimeout`（非终态，可重试）。
-  - 返回非空、长度<=max、按4字节sample-frame对齐的bytes。
-  - **仅当正常COMPLETED验证完成才返回`b""`**；提前EOF/Consumer/完整性失败抛`PCMStreamFailure(PCMStreamResult)`；主动取消抛`PCMStreamCancelled(PCMStreamResult)`。这样`while chunk := read`自然退出就代表成功，不靠调用方记住rc。
-- `reader.try_read_chunk(max_bytes=None) -> bytes | None`：无等待；有数据返回chunk，暂时无数据返回None；终态规则同上。不会返回半sample-frame。
-- `reader.buffered_bytes / capacity_bytes / peak_buffered_bytes`只读快照；不暴露可变buffer。
-- `readframes`/pipe读不发生在Qt主线程。Python消费线程调用`read_chunk`可等待，但生产者writer/reader在独立进程/线程；UI绝不能调用阻塞接口。本轮不创建Qt线程或Timer。
+### 3.1 单消费线程所有权
 
-### 反压是“用户buffer硬有界”，不是“MLT总内存立刻停止”
+- `read_chunk`/`try_read_chunk`只由**一个固定消费线程**调用。
+- 首次成功进入读API时在锁内记录 `consumer_thread_id=threading.get_ident()`；所有权不转移、不因timeout/暂停释放。
+- 其他线程调用read/try → `PCMStreamConsumerOwnershipError`（明确typed错误），不取buffer、不改count/state。需要换线程必须结束旧流并为新epoch新建Reader。
+- `request_stop/stop/close`是控制平面，任何普通线程可调用；`finish/join`可等待终态但绝不消费buffer。正常`finish`通常由消费owner在读到b""后调用；其他线程若buffer未空会被拒绝（见第4节），不会替它消费。
+- 所有阻塞API只能在普通工作线程，绝不在Qt主线程。
 
-1842已证：用户buffer满后reader停止读取，OS pipe使MLT writer阻塞；不再读时`total_received`不再增长，恢复消费后输出仍完整exact。但MLT内部会先继续约1.2s到自身队列/SW/RSS平台（实测约250MB），C++内存不等式地受Python buffer限制。
+### 3.2 有界读取与4-byte对齐
 
-因此接口/文档不得声称“不消费时整个子进程内存立即恒定”。验收只声明：**用户态buffer/reader累计永不超cap、无无限Python累积；恢复drain exact；取消不能等buffer自行腾空，stop直接终止子进程。**
+- 专用pipe-reader线程阻塞OS read；单一Condition保护bytearray/counters/state，不在持锁时做OS read。
+- `reader.read_chunk(max_bytes=None, timeout=None) -> bytes`：`1<=max<=read_chunk_bytes`且4倍数；默认config值。只返回**非空、长度<=max、4-byte sample-frame对齐**的bytes。buffer无足够完整frame时等待。
+- `reader.try_read_chunk(max_bytes=None) -> bytes|None`：无等待；暂无可返回完整frame时None；不释放线程所有权。
+- read返回`b""`**仅**表示协调器已提交COMPLETED；提前EOF/Consumer/完整性失败抛`PCMStreamFailure(result)`；主动取消抛`PCMStreamCancelled(result)`。
+- `timeout`只是本次等待无数据/未终态：抛`PCMStreamTimeout`，**不改变state、buffer、counters、owner、终态**，可继续读/重试。
+- 已交付给调用方的前缀不可撤回；终态FAILED/CANCELLED时它只是部分输出，不能作为成功完整音频/缓存。终态失败后模块不再成功交付数据：协调器清空未消费buffer并计入discarded，随后read抛typed错误；已取走字节保留在result.consumed计数用于审计。
 
-## 4. 生命周期、线程与所有权
+### 3.3 超出expected立即失败，buffer绝不扩张
 
-| 角色 | 线程/进程 | 拥有/禁止 |
+- Reader每次OS read请求量严格限制为 `min(read_chunk_bytes, max_buffer_bytes-len(buffer), expected_pcm_bytes-delivered_pcm_bytes)`，**永不把expected之外的字节加入buffer**。
+- 一旦合法delivered_bytes==expected，reader进入“tail guard”：不再为buffer读取，仅做不写入buffer的有限探测（独立于buffer容量，即使buffer满也会继续看stdout是否有多余byte或干净EOF）。
+- 若tail guard读到任何额外byte：立刻记录`observed_excess_bytes`、outcome=`INTEGRITY_MISMATCH`、通知协调器失败；额外字节丢弃/不再扩张buffer，不继续正常读取。协调器终止worker并清理。
+- 若EOF时delivered非4倍数 → `INTEGRITY_MISMATCH`；delivered<expected且无更高优先级协议/Consumer失败 → `EARLY_EOF`；delivered>expected不可能进入buffer，只有tail guard观测计数。
+- 因而 `peak_buffer_bytes<=max_buffer_bytes`且`delivered_pcm_bytes<=expected_pcm_bytes`始终成立。
+
+### 3.4 反压边界
+
+1842已证用户buffer满后reader停读，OS pipe反压MLT writer；恢复drain后PCM仍完整exact。MLT仍会内部继续约1.2s到自身队列/RSS平台（约250MB），所以只声明**Python用户态buffer/reader累计硬有界**，不声明整个子进程内存立即恒定；stop不等buffer变空。
+
+## 4. 单一终态协调器与线程所有权
+
+| 角色 | 线程/进程 | 唯一职责/禁止 |
 |---|---|---|
-| 调用方owner线程 | 普通工作线程；不是Qt主线程 | 调用start；消费`read_chunk`；正常`finish`；`stop/close`不可在GUI线程阻塞等待 |
-| 任意控制线程 | 可另一普通线程 | 可调用`request_stop()`（非阻塞）唤醒阻塞read/write；`stop(timeout)`会join/wait，仍不是GUI调用 |
-| reader线程 | 父进程，专用Python线程 | 只阻塞OS read、条件等待容量、append有界buffer、EOF统计；不碰MLT native |
-| producer worker | 独立Python/MLT子进程 | 独占全新Graph、AudioExportSession/Consumer、tractor；stdout只写raw PCM；不接触UI/旧WAV Feeder |
+| 调用方owner | 普通工作线程，非GUI | start/消费read/finish；不直接操作worker/status/native |
+| 任意控制线程 | 普通线程，非GUI | `request_stop`非阻塞；`stop/close`会等待但不得在GUI线程 |
+| pipe-reader | 父进程专用Python线程 | 只OS read→有界buffer，报告EOF/transport事实；**不判COMPLETED、不terminate、不join worker** |
+| **终态协调器** | 父进程每epoch一个专用线程 | **唯一**有资格终止/等待worker、join reader、读status、核对六条件、提交终态、释放句柄/租约 |
+| MLT producer worker | 独立子进程 | 独占fresh Graph/Session/Consumer；stdout仅raw PCM；不接触Qt/Feeder |
 
-`PCMStreamHandle`方法建议：
+### 4.1 协调器是唯一完成判定者
 
-- `request_stop() -> None`：线程安全、非阻塞设取消flag、notify reader等待；不假装资源已释放。
-- `read_chunk/try_read_chunk`：经`handle.reader`。
-- `finish(timeout=None) -> PCMStreamResult`：需source EOF且buffer已被调用方取空；触发/等待正常收尾（join worker、验证status/bytes/cleanup）并返回。若仍有未消费buffer，拒绝宣称成功（抛StateError，提示继续读或显式stop）；绝不自动把未交付数据当已消耗。
-- `join(timeout=None) -> PCMStreamResult`：等待terminal；不消费buffer、不触发隐式drain。正常流在buffer满时join可能超时不是成功；用于stop后/已完成后的等待。
-- `stop(timeout=None) -> PCMStreamResult`：阻塞取消并回收；terminal后幂等返回已有result（若已COMPLETED，不能再变成CANCELLED）；可被另一控制线程调用以打断阻塞read。
-- `close() -> None`：幂等；非terminal则先stop，join reader/worker、关父端pipe句柄、删epoch临时租约；可重复close。context manager `__exit__`确保未完成流被显式取消（结果CANCELLED而非成功）。
-- `state/result/closed`只读。无隐式fallback旧WAV；失败由上层决定以后做什么，本模块绝不静默换源。
+Handle、Reader、`finish()`、`read_chunk()`不各自实现一套成功判断。它们只修改受锁保护的事实/请求并notify，由协调器线程按状态机推进：
 
-## 5. Producer worker与控制协议
+1. `STARTING→STREAMING`：worker启动/reader开始。启动失败由协调器转FAILING→FAILED。
+2. Reader正常读至OS EOF：记`source_eof_seen=True`、reader_exited=True；state `STREAMING→SOURCE_EOF`，notify。**此时不COMPLETED，也不清buffer。**
+3. 消费线程继续read取走SOURCE_EOF前已缓冲的数据，每次更新consumed/buffer并notify协调器。
+4. 协调器可join worker并读取status/cleanup；但只有六条件全真才 `SOURCE_EOF→COMPLETED`。任何次序的操作都不能绕过consumed==expected且buffer为空。
+5. `read_chunk`在buffer空且state非终态时只Condition等待；协调器提交COMPLETED后返回b""，或提交失败/取消后抛typed错误。**Reader不会写终态，read_chunk不会自行join/判成功。**
+6. `finish`只等待协调器结果：若buffer仍有未消费bytes，立即抛`PCMStreamStateError`（提示继续read或显式stop），不等待同一消费线程来drain，避免自锁；若buffer空则一般wait终态并返回result/typed错误。
+7. 若消费线程EOF后停止调用read，而buffer仍有数据：协调器不会完成；state保持SOURCE_EOF。必须继续read或stop/close（后者CANCELLED），绝不自动丢buffer并成功。
 
-父进程不把JSON快照发给子进程stdin后立即关闭（stdin保留DEVNULL给MLT/pipe简单），而使用**一次性epoch临时租约目录**（系统临时区，非缓存）：
+### 4.2 严格成功转换
 
-- `snapshot.json`：owner线程对Project做一次canonical `to_json()`不可变快照；父planner以该快照求plan_id/mode，worker加载同一文件，不再读可变Project。
-- `launch.json`：sequence_id/base_dir/placeholder path/policy/start_frame/config/plan_id/授权profiles+basis。只装必要数据。
-- `status.json`：worker单写者阶段结果；`worker.stderr.log`：独立文件持续写，不与stdout混流，避免管道stderr阻塞。读端只保留tail。
+只有下列**全部**成立，协调器才在锁内一次性提交COMPLETED：
 
-worker流程：
+1. stdout正常OS EOF，reader线程已退出且无reader transport error。
+2. worker已退出且returncode==0。
+3. status证明Consumer.run rc0且Consumer.stop已执行。
+4. status证明Session/Graph清理确认完成（native release标记完整）。
+5. delivered_pcm_bytes==expected_pcm_bytes，4-byte对齐，observed_excess_bytes==0。
+6. 调用方consumed_pcm_bytes==expected_pcm_bytes且buffer空、discarded=0。
 
-1. 加载snapshot，重新走`plan_audio_export(check_files=True)`，校验mode S1/S2及plan_id等于授权绑定值；拒绝非结构支持/非法授权。
-2. 用正式S1或S2 Builder创建**全新Graph**；S2必须有caller提供的真实占位路径，原Builder验证保持；不生成/缓存占位。
-3. 创建独立的AudioExportSession/Consumer，在worker进程内独占native；graph/session/consumer IDs不跨epoch复用。
-4. 设置raw stdout属性（下面第6节），tractor speed1、只`seek(start_frame)`一次、connect、单次`run`。
-5. `run`返回后，**无论rc值先调用Consumer.stop**，然后脱附Consumer、关闭Session/Graph并写cleanup标记；捕获异常写failed status。worker exit0仅当run rc0且清理步骤完成；否则非0使父端拒绝成功。
-6. worker只写stdout PCM；所有日志到stderr文件，status原子写（temp+os.replace）。worker不写持久cache、不修改Project。
+任一不满足且非主动取消 → FAILING→清理→FAILED；明确主动取消且未先提交其他终态 → CANCELLING→回收→CANCELLED。空闲/超时不是终态。
 
-父端正常完成验证必须同时满足：
+### 4.3 并发调用与幂等
 
-- stdout pipe正常EOF，reader线程退出，未发生提前截断；
-- worker已退出且returncode==0；
-- status最终阶段done：`consumer_run_rc==0`且Consumer.stop已调用、session/graph cleanup完成；
-- `delivered_pcm_bytes == expected_pcm_bytes`、mod4==0、无overflow；
--调用方实际`consumed_pcm_bytes == expected_pcm_bytes`、buffer空；
-- temp租约成功清理。
+- 所有状态/计数/终态转换由同一把 `RLock/Condition`线性化；OS read、proc.wait、thread.join、文件IO都在锁外，由相应线程执行。
+- `request_stop`任意线程、非阻塞，只设cancel flag并notify；多次幂等。若已terminal则无效果。
+- `stop(timeout)`=request_stop+等协调器终态+等资源回收。多个线程同时stop只是等待同一终态，绝不重复terminate/join。若已COMPLETED，返回原COMPLETED（不能改成功为取消）；若terminal CANCELLED/FAILED返回原result。
+- `close()`幂等；若尚未terminal，先request_stop并等待协调器回收；然后确认reader/coordinator线程结束、pipe/文件句柄关闭、临时租约删除。并发close只有一个实际清理，其余等待/返回；terminal state/result保留。
+- `finish(timeout)`可被多个线程等待；不消费、不改变取消意图、不重复验证/join。成功返回同一frozen result；失败/取消抛携带同一result的typed错误；无buffer但流仍active时等待，超时只抛Timeout不改状态。
+- `read_chunk`与`stop/close`并发：stop通知后协调器转CANCELLING、终止worker；wait中的read变CANCELLED并抛；不会卡死。`read_chunk`与`finish`通常不并发；若并发，finish不会drain，READ仅owner；coordinator仍唯一定终态。
+- 正常终态提交与stop竞争按锁内顺序：若COMPLETED已先提交则stop保留成功；若stop先被接受且无更高优先级已确定故障则取消胜出。已观察到的INTEGRITY/CONSUMER/PROTOCOL故障先于用户取消时FAILED，不能被CANCELLED掩盖；结果保留诊断。
+- 协调器等待清理不得无限：terminate后超时kill、wait/join有界；若仍无法回收，终态最多FAILED/CLEANUP_ERROR并保留alive诊断，绝不谎称资源已释放；后续close继续安全尝试/wait，不创建新epoch共用问题资源。
 
-**rc0、EOF、expected bytes任一单独都不够。**
+## 5. Windows worker启动与环境（设计补充）
 
-## 6. Raw stdout精确属性
+### 5.1 模块级入口、显式新解释器
 
-worker必须逐项设置并验证set返回0：
+建议生产worker模块 `mediastudio.engines.mlt.pcm_stream_worker`，提供模块级 `main(argv:list[str]) -> int`，底部标准 `if __name__ == "__main__": raise SystemExit(main())`。**不能用局部函数、lambda、闭包、实例方法作为进程target。**
+
+采用显式 `subprocess.Popen` 启动fresh解释器/打包worker，只传argv中的一次性租约目录/启动manifest路径等原语；不依赖父进程内存继承，不把已创建对象pickle给子进程。若未来某个打包入口采用`multiprocessing` spawn，同样只允许纯原语/模块级函数，**绝不允许传PySide/Qt对象、QApplication/Window、MLT `mlt7`句柄、Graph/Session/Consumer、RuntimeLayout中的native对象、lambda或父进程可变状态**。Project也只通过canonical JSON快照文件传，worker重新加载。
+
+worker顶层/入口不import PySide6、Qt、TimelineWindow、Host或Feeder；只加载标准库、core.project、planner、S1/S2 Builder、raw worker内部与runtime。可由诊断status报告`qt_imported=False`帮助测试；正常stdout只有PCM。
+
+### 5.2 可执行文件/模块解析抽象
+
+不能假设永远可用 `sys.executable -m module`：
+
+- 源码/venv：由可信应用配置给出venv Python可执行文件、已安装/工作区源码模块路径；不依赖父进程偶然PYTHONPATH或当前shell。
+- 未来打包：需要独立worker exe或打包入口在任何Qt初始化之前识别worker标记并分派到同一模块级main；不能把Qt主程序随便 `-m` 当worker。具体打包技术本轮不选/不实现，但接口应允许 `PCMStreamWorkerCommand`/launcher由部署层提供，manifest记其路径/版本/hash。
+- 父进程只传绝对lease/manifest/RuntimeLayout根等plain strings；worker working directory用应用管理的中性目录或租约绝对目录，不依赖GUI进程CWD，不把repo源码目录隐式加进打包运行时依赖。
+
+### 5.3 MLT runtime初始化（worker自己完成，不继承已初始化状态）
+
+父进程用既有`RuntimeLayout.default()`/显式受控 `MEDIASTUDIO_RUNTIME_DIR`解析runtime根，把**纯路径**传给worker；worker必须调用 `prepare_environment(layout)`/`initialize_mlt(layout)`（或封装相同语义），不能因为父进程已导入MLT就假设DLL已在该子进程加载。现有机制需覆盖并验证：
+
+- `os.add_dll_directory(layout.bin_dir)`并保持cookie引用直到worker退出；PATH前置bin（Windows DLL解析）。
+- `MLT_DATA`、`MLT_PROFILES_PATH`、`MLT_PRESETS_PATH`、`MLT_REPOSITORY`指向该runtime的data/profiles/presets/modules；worker调用`Factory.init(layout.modules_dir)`加载core/avformat/plus。
+- `sys.path`加入runtime python binding目录并导入对应CPython版本`mlt7`；不混入Qt MLT插件/另一份Qt runtime。
+- 从父环境复制必要OS变量，但构造受控worker环境：清除/不传递 `QT_QPA_PLATFORM`、`QTWEBENGINE_*`等GUI专用项；Python模块搜索采用部署层明确值；MLT路径由runtime显式覆盖，`MLT_LOG_LEVEL`受控（建议warning）；日志写租约stderr文件，不写stdout。
+- status回报实际runtime root/version/binding version/所需service可用性；父协调器验证与启动manifest预期一致，不匹配→FAILED，不试运行未知DLL。
+
+### 5.4 未来打包启动验收（本轮不实现）
+
+设计批准/编码后的启动验收既跑源码venv，也跑实际打包产物：
+
+- 从项目外的不同CWD启动worker，打包环境没有源码树sys.path也能import模块入口/main。
+- worker无Qt模块导入、不创建QApplication、不靠父进程MLT状态；独立加载锁定runtime，service core/avformat/plus可见。
+- runtime根/插件缺失、版本/hash不匹配、DLL目录不可用、打包入口不支持worker时明确启动FAILED/诊断，不产生看似正常空流，不崩溃GUI。
+- `MEDIASTUDIO_RUNTIME_DIR`显式覆盖与默认安装路径都验证；构建产物manifest包含worker入口/helper完整性校验。
+- 这些是编码后验收；当前只写入设计，不创建Worker或修改打包。
+
+## 6. Producer控制协议与raw stdout
+
+父端创建一次性epoch临时租约（系统临时区、非cache）：`snapshot.json` canonically冻结Project、`launch.json` primitive参数、`status.json` worker单写者原子更新、`worker.stderr.log`独立日志文件。owner先冻结snapshot，再以同一个snapshot导出的plan_id绑定授权；worker加载同一snapshot重新plan并验证，不读可变Project；S2 placeholder仍由caller提供并重新验证，不生成/缓存。
+
+worker流程：加载→重新plan/校验授权→fresh S1/S2 Builder图→fresh Session/Consumer→设置属性→tractor speed1/seek(start)一次→connect/run一次→返回后**无论rc先Consumer.stop**再释放Consumer/Session/Graph→写cleanup status。状态缺失/损坏/阶段不符→PROTOCOL_ERROR，不成功。
+
+stdout属性逐项set并检查0：
 
 ```text
-target   = pipe:1
-f        = s16le
-format   = s16le
-acodec   = pcm_s16le
-ar       = 48000             # 来自已授权plan，仍仅48k policy
-ac       = 2
-vn       = 1
-real_time= -1
+target=pipe:1; f=s16le; format=s16le; acodec=pcm_s16le;
+ar=48000; ac=2; vn=1; real_time=-1
 ```
 
-- `s16le` raw PCM，仅连续payload，无RIFF/WAV header、无text markers、无status混入stdout；父端若检测到非整4byte尾/超长按完整性失败。
-- 1841已证只设format/target会误选MPEG muxer，必须保留上述已验证组合；是否还需显式`an=0`等不改动已验证属性集，除非原型重新验证。
-- 本轮只stdout，不实现Feeder需要的streaming WAV封装、不写WAV cache；以后消费端自行用expected bytes建头是另一层。
+raw payload only，无WAV头/日志/status。只设format/target会误选MPEG muxer（1841），保留已验证组合。正常EOF后父协调器按第4.2节核status/rc/cleanup/实际bytes。
 
-## 7. 精确长度：需在编码前确认与7C-1规则的统一
+## 7. 精确长度：统一规则须先完成真实MLT证据门，不改7C-1
 
-1842的55例真实MLT raw/canonical证据给出统一规则：
+### 7.1 候选规则
 
 ```text
-exact = remaining_frames * sample_rate * fps_den / fps_num
-expected_sample_frames = nearest_integer_half_up(exact)  # nonnegative，纯整数有理数
-expected_pcm_bytes = expected_sample_frames * 4
+exact = F * R * D / Q          # F frames, R sample_rate, fps=D/Q
+N = floor((2*F*R*D + Q) / (2*Q))   # pure integer nearest-half-up, no float
+expected_pcm_bytes = N * channels2 * sample_width2
 ```
 
-例子：30000/1001的1帧=1601.6→1602 samples；30帧=48048 exact。不得用float累计或逐帧舍入。Seek后的suffix建议对`remaining_frames=total_frames-start_frame`按同一规则求，不能简单用round(total)-round(prefix)（可能产生边界差）。
+对suffix取`F=total_frames-start_frame`直接求；不能先round整段再减round前缀（已有反例，见7.3）。进位/divmod全部整数。**公式只是候选，不是实际MLT证据，更未批准改共享函数。**
 
-**需确认的现有不一致：**上一提交`3a742cc`的7C-1完整性补丁为稳妥把非整数预期直接拒绝（31帧@30000/1001=49649.6会FAILED），当时只保留“可整除”的7个样本边界。1842实际证明了更广的最近整数规则；7C-2验收要求完整帧率边界，建议编码时把共享`expected_pcm_sample_frames`统一为纯整数nearest-half-up，并让7C-1 WAV与7C-2 stream使用同一长度函数/同一证据。对半整数x.5在1842尚无专门实测；规则明确为0.5向上，并增加真实MLT回归确认绑定。此项不是放宽codec授权，也不是容差放行。若负责人希望WAV保持严格整除而stream允许最近整数，则两者同一工程预期长度会不同，不推荐。
+### 7.2 现有7帧率覆盖不到恰好.5，需专门非生产probe grid
 
-## 8. 终态判定优先级（避免rc0误报）
+R=48000时：30/25/24/60/24000:1001每帧samples为整数；30000/1001=8008/5（五分之一小数）；27000/1001=16016/9（九分之一小数）。现有7帧率没有恰好.5边界。因此验证half-up tie必须另建有证据的测试专用rational网格，不能只测1/2/3/31帧算术。
 
-1. 调用方显式confirmed cancel且尚未COMPLETED → `CANCELLED_BY_CALLER`（rc什么值都不当成功）。
-2. worker启动/图/Consumer异常、status明确failed或正常EOF后非0 → `CONSUMER_ERROR`/`PROTOCOL_ERROR`。
-3. bytes非4倍数或received>expected → `INTEGRITY_MISMATCH`。
-4. stdout EOF时received<expected（即使rc0）→ `EARLY_EOF`。
-5. received==expected、消费者未取完/主动close丢buffer → 不得COMPLETED；取消/未完成。
-6. rc0/status正常/cleanup正常但consumed<expected → 不成功。
-7. 只有第5节全部条件成立 → `COMPLETED`。
+候选probe grid：fps=256/1，48000/256=375/2；F=1 exact187.5→188，F=2=375，F=3=562.5→563，F=7=1312.5→1313。它是分辨率极端的验证网格，**不等于扩展正式支持fps列表**。若真实MLT S1/S2无法稳定生成/输出该网格，则half-up tie证据不成立，不能凭公式/浮点替代放行。
 
-提前EOF/Consumer失败后，已经取走的前缀仍可能被下游看见，无法撤回；模块只能保证**绝不把该epoch标成功/不发布success result/不静默回退**。上层不得把失败前缀拼接到旧WAV视为完成。
+已有非整数向量（实际MLT必须核对）：30000/1001 F1=1601.6→1602、F2=3203.2→3203、F3=4804.8→4805、F5=8008 exact、F29=46446.4→46446、F30=48048 exact、F31=49649.6→49650；27000/1001 F1=1779.555…→1780、F2=3559.111…→3559、F3=5338.666…→5339、F5=8897.777…→8898、F31=55165.111…→55166。
 
-## 9. stop/close重点顺序
+### 7.3 真实MLT验证计划（先证据后改代码）
 
-主动stop（reader可能阻塞等待容量、writer可能阻塞stdout）：
+用验证脚本/研究harness，不改7C-1实现、不把研究图接正式路径：
 
-1. 原子设cancel并notify Condition；阻塞read_chunk唤醒；不等待buffer被消费空。
-2. 若worker仍alive，父端terminate（Windows TerminateProcess）；等待有界；超时kill；再wait。
-3. 子进程死亡→OS关闭其stdout写端→阻塞reader read返回/失败；join reader线程，确认已退出；此时才safe关父端pipe/日志句柄。
-4. 丢弃有界buffer并记discarded_bytes；清理epoch租约目录；result=CANCELLED（若wait/kill/join失败则FAILED/CLEANUP_ERROR，并保留诊断，不谎称回收成功）。
-5. 不调用Qt main、不调用旧WAV回退、不写success cache。
+1. **S1纯音频**与**S2真实H.264占位**分别构建fresh Graph/Session/Consumer，不用一项推断另一项。S2 probe grid需真实匹配fps的全时轴无音频H.264占位；若不可得则该项未验证。
+2. 每个向量：一次完整WAV Consumer的实际PCM payload frames/bytes、raw stdout实际收到bytes，都必须等于N*4；不仅比算术，还比WAV payload与stdout累计bytes/SHA逐byte一致，stdout正常EOF、Consumer正常清理；记录CRC/SHA/样本数/rc异常（rc0但短仍失败）。
+3. **Seek suffix单独新建Graph/Session/Consumer、从指定start seek一次后单次run**，同时测WAV/stdout suffix实际payload长度/SHA与直接公式N(F-start)一致。特别选择naive相减错误的向量：30000/1001总31帧start2余29帧，direct46446 vs `round31-round2`=46447；27000/1001总30 start4余26 direct46268 vs相减46269；27000/1001总31 start1余30 direct53387 vs相减53386；256/1总30 start1余29 direct5438 vs相减5437（正是.5边界）。
+4. 覆盖七种已声明fps非整数/整数向量、S1/S2、WAV+stdout+suffix；额外256/1 tie probe仅验证舍入证据，不直接加入支持声明。
+5. 证据完成并复审通过后，才在单独修改中把共享`expected_pcm_sample_frames`统一为nearest-half-up，并更新7C-1完整性测试/7C-2使用同一实现；若MLT实际不符，停止统一并保持7C-1严格行为，不静默宽松。
+6. 此证据门完成前，7C-1 `3a742cc`代码原样保留。
 
-正常完成：等stdout EOF→join worker→读status/核rc/bytes/cleanup→consumed验证→COMPLETED→close清除句柄/租约。
-不能用“用户buffer满”推断CPU/RSS已降；cancel直接终止子进程。
+## 8. 失败与终态优先级（协调器单一判定）
+
+1. 协调器已先观察/接受的完整性/协议/Consumer故障→FAILED，对应用outcome；不能由稍后cancel掩盖。
+2. 无已确定故障时，明确cancel在COMPLETED提交前被接受→CANCELLING→CANCELLED；COMPLETED提交后不被改。
+3. bytes非4倍数或tail guard观测extra→INTEGRITY_MISMATCH；不把extra装入buffer。
+4. stdout EOF而delivered<expected（even rc0）→EARLY_EOF/FAILED。
+5. worker/Consumer/status/cleanup任何一项失败→CONSUMER_ERROR/PROTOCOL_ERROR/CLEANUP_ERROR。
+6. 只有第4.2节全部六条真且无cancel/fault→COMPLETED。
+
+## 9. stop/close重点顺序（由协调器执行）
+
+request_stop只flag+notify。协调器CANCELLING：不等待消费者drain；若worker alive则terminate→有界wait→超时kill→wait确认退出；子进程退出使pipe EOF/failed，reader退出并join；此时才关闭父pipe/日志句柄；清buffer计discarded、删租约；提交CANCELLED并notify。wait/kill/join失败不谎称回收成功，CLEANUP_ERROR并保留诊断。正常收尾也由协调器join worker/status/cleanup与终态提交，Reader/Handle不自行清理竞争。stop/close不写success cache、不静默切旧WAV、不接Qt main。
 
 ## 10. 授权门槛
 
-`start_pcm_stream`必须显式传`AudioDecodeAuthorization`，绑定**父端从不可变快照导出的plan_id**；worker重新plan后再核对同一ID。无授权/错plan/非法对象都在spawn前后明确拒绝，不自动mint。7C-1的fixture-scoped声明仍不是生产verifier/registry；7C-2不做AAC宽白名单。授权不因stream正常而改变policy（仍默认48k、≤3音轨/视频轨）。
+`start_pcm_stream`必须显式传plan-bound `AudioDecodeAuthorization`，父端从冻结snapshot算plan_id，worker重算后必须一致；无授权/错绑/非法对象在spawn前拒绝，worker再次校验。无自动AAC授权、无默认grant；7C-1 fixture attestation不是生产verifier/registry，本轮不放宽。授权不改Policy：48k、≤3音轨/视频轨默认。
 
-## 11. 计划测试/验收（编码后；本轮未运行）
+## 11. 验收矩阵更新（编码后）
 
-### 正确性
-- S1/S2 raw stdout对7B-3 canonical/已知WAV PCM payload SHA-256/bytes exact；7fps、3音轨/3视频、trim/gap/overlap/尾静音、AV位置。
-- 非整除最近整数边界（如30000/1001 1/2/3/31帧）raw bytes、WAV payload、expected一致；tie规则专项。
-- start_frame suffix各档对canonical后缀SHA/bytes exact；不完整后缀不成功。
-- 正常EOF状态/结果COMPLETED；rc0但短流→EARLY_EOF，rc0长流/non-aligned→INTEGRITY，worker异常→CONSUMER_ERROR；不静默fallback。
+### 采样证据门（先于共享函数修改）
+- S1/S2真实MLT逐项：七帧率整数/非整数向量、整数向下/向上舍入；256/1候选tie half-up F1/3/5/7；完整WAV实际frames/bytes=stdout实际bytes=N*4，payload SHA一致。
+- Seek suffix单独fresh图/Session/Consumer；start2/4/1等direct-vs-naive反例；WAV与stdout均exact；256/1总30帧start1的tie suffix为5438案例。
+- WAV或stdout任一不符/提前EOF/rc异常即证据失败，不修改7C-1、不放宽。
 
-### 反压/并发接口（非UI接入）
-- 不调用read直到buffer满：peak<=cap，received plateau，reader线程仍alive，worker被pipe阻塞；恢复drain后全bytes/SHA exact。
-- 长/短/已满/空/启动阶段stop：终止阻塞read/write，reader线程/子进程/句柄已释放且结果CANCELLED；时限断言；失败不成功。
-- 不消费调用finish不得成功；EOF后仍有buffer时状态SOURCE_EOF；最终b""仅正常COMPLETED。
-- 连续多epoch创建→完整消费→finish→close，每epoch新PID，无残留worker/reader线程/handles/temp租约；旧epoch stop后新epoch成功。
-- 故障epoch（截断/异常退出）后同进程重新创建正常epoch并完整exact，无残留状态。
-- 不接Qt/Feeder测线程归属；所有阻塞API只在测试专用工作线程调用，记录证明生产者/reader不在调用线程。
+### Reader/协调器
+- 单消费线程：owner线程可读；另一线程read/try拒绝且不改buffer/count/state；timeout后owner保留、state不变、可重试。
+- SOURCE_EOF时buffer未空仍可读；不读不COMPLETED；finish buffer非空立即StateError；stop可从其他线程打断阻塞read并CANCELLED。
+- 不消费：peak<=cap、delivered<=expected、reader阻塞/worker pipe阻塞；恢复drain exact；额外byte在buffer满或不消费时也立即辨识失败、不扩张buffer。
+- 成功六条缺一不可：提前EOF rc0→EARLY_EOF；额外bytes→INTEGRITY；rc非0/cleanup标志缺失→CONSUMER/CLEANUP；worker正常但consumed不足→SOURCE_EOF不完成；只有全真→COMPLETED。
+- finish/read并发：多个finish等待返回同一result；stop并发只一次terminate/join；close幂等；正常提交后stop不改终态；故障先于取消保持FAILED。
+- 多epoch顺序创建/消费/finish/close，新PID；旧epoch cancel后新epoch exact；故障后同进程fresh Session恢复；无worker/reader/coordinator残留、无pipe/句柄/temp租约残留。
 
-## 12. 待确认的接口决策
+### Windows启动/打包（未来环境验收，不要求本轮实现）
+- 模块级入口`python -m`源码venv和打包worker；CWD项目外；无Qt import；独立runtime init与Service验证；MLT_REPOSITORY/DATA/Profiles/PATH/DLL正确；runtime缺失/版本不匹配→typed start failure无假流；打包产物实际启动通过后才对外放行。
 
-1. **进程边界**：接受每epoch独立MLT子进程；`AudioExportSession.start_pcm_stream`作为classmethod launcher返回supervisor handle，不使用已有graph-owning Session实例。这样牺牲一点启动开销换取可靠强制停止/崩溃隔离。
-2. **长度规则统一**：将7C-1严格整数预期升级为已由1842验证的纯整数nearest-half-up共享规则，7C2/7C1共用；确认x.5 half-up。
-3. **读取失败语义**：`read_chunk`正常b""只代表verified COMPLETED；提前EOF/异常/取消用typed exception携带result；finish不自动丢buffer冒充成功。
-4. **有界范围**：只硬保证Python用户buffer有限；不承诺不消费时MLT子进程CPU/RSS立即停止（1842已证内部继续约1.2s）。取消直接终止子进程。
-5. **生产授权器仍未实现**：继续显式fixture/调用方attestation，不放宽AAC。
+## 12. 设计状态
 
-以上确认后再开始编码；此轮只设计，不提前加入stdout、无新worker、无测试代码。
+四项审查意见已落实到本文：采样规则仍是证据候选且不改代码；Windows启动契约补充；单消费线程/超时/overflow/失败前缀；单一协调器终态与并发幂等。**本轮只提交修订设计，等复审；不开始7C-2编码。**
