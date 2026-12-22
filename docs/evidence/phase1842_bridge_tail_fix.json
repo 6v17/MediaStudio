@@ -1,0 +1,18 @@
+{
+  "schema": "mediastudio.phase1842.bridge-tail-fix.v1",
+  "purpose": "After fixing full-mode bridge EOF premature break, verify a real 8s phase12 stream is paced to full declared length before completion (not a 300s acceptance).",
+  "bridge_returncode": 0,
+  "mode": "full",
+  "sink_consumed_bytes": 1536000,
+  "expected_pcm_bytes": 1536000,
+  "sink_starvation_ticks": 0,
+  "max_lag_bytes": 0,
+  "elapsed_s": 8.002,
+  "stream_returncode": 0,
+  "stream_received_bytes": 1536000,
+  "stream_consumed_bytes": 1536000,
+  "received_sha256": "22ec5d2c3e2a5a3774db018a533c22ae84f25dfd9f364e8ae1f88e0d8aa75653",
+  "canonical_phase12_sha256_eq": true,
+  "thread_exited": true,
+  "all_reached": true
+}
