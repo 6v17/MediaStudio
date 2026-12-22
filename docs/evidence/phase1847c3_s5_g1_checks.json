@@ -1,0 +1,192 @@
+{
+  "schema": "mediastudio.phase1847c3.stage_s5.g1_checks.v1",
+  "head_before_commit": "590fde3",
+  "status": "G1 verification deliverables complete; awaiting independent review; NOT blocking/realtime acceptance",
+  "source_sha256": {
+    "scripts/underrun_v2.py": "0406c086f144650757909657ec782e081234ca0552f6875b0e11e2465ab598d6",
+    "tests/test_phase1847c3_s5_g1_real_handle.py": "ccbbef8866cc4b9cab568f2ce6f2d6f9088d77d716dc60483137ef286e5d19e8",
+    "tests/pcm_stream_g1_worker.py": "c091a069e6492222660a00650ffb9982162bc6b8d3d53d1ed34d3e5ba249597f",
+    "scripts/verify_phase1847c3_stage_s5_g1.py": "fdaba8ec8e01097994849c79c972de078cc9376d431b1a1eef835345830ec6ff",
+    "src/mediastudio/engines/mlt/pcm_stream.py": "342cf98757dcb23becbbd1024939d6d370a9fff228c08b50fb99aeca1905aca5",
+    "src/mediastudio/engines/mlt/pcm_stream_worker.py": "7205b4a7052f3fa159f970853a5d11bed4e9400f2f3434a8e74c83a703dd263e"
+  },
+  "tests": {
+    "targeted_command": ".venv\\Scripts\\python.exe -m pytest tests/test_phase1847c3_s4_underrun_v2.py tests/test_phase1847c3_s5_g1_real_handle.py -q",
+    "targeted_result": "91 passed in 0.60s",
+    "original_s4_count": 89,
+    "new_g1_test_functions": 2,
+    "full_command": ".\\scripts\\run_tests.cmd -q",
+    "full_result": "391 passed in 112.07s",
+    "full_exit_code": 0
+  },
+  "real_evidence": {
+    "path": "docs\\evidence\\phase1847c3_s5_g1_real_handle.json",
+    "sha256": "9b418fcd2f2283536a54241b0b9230ff0ea6770077aa66fb9d80b6c4cb74dd16",
+    "rounds": 3,
+    "epochs": 9,
+    "expected_pcm_bytes": 192000,
+    "expected_pcm_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+    "all_modes_ok": true,
+    "enabled_instrumentation_valid": true,
+    "enabled_classified_pass": false
+  },
+  "unit_controlled_real_handle_matrix": {
+    "note": "Actual production PCMStreamHandle+reader/coordinator threads+Condition RLock; test helper replaces only worker command for deterministic pipe handoffs; synthetic all-due verifier plan, not realtime classification evidence.",
+    "partial": {
+      "request": 4096,
+      "bytes": 2304,
+      "before": [
+        0,
+        2304,
+        2304,
+        "streaming"
+      ],
+      "after": [
+        2304,
+        2304,
+        0,
+        "streaming"
+      ]
+    },
+    "empty": {
+      "request": 4096,
+      "data": null,
+      "before": [
+        2304,
+        2304,
+        0,
+        "streaming"
+      ],
+      "after": [
+        2304,
+        2304,
+        0,
+        "streaming"
+      ]
+    },
+    "full_1": {
+      "request": 4096,
+      "bytes": 4096,
+      "before": [
+        2304,
+        6400,
+        4096,
+        "streaming"
+      ],
+      "after": [
+        6400,
+        6400,
+        0,
+        "streaming"
+      ]
+    },
+    "full_2": {
+      "request": 4096,
+      "bytes": 4096,
+      "before": [
+        6400,
+        12800,
+        6400,
+        "streaming"
+      ],
+      "after": [
+        10496,
+        12800,
+        2304,
+        "streaming"
+      ]
+    },
+    "full_3": {
+      "request": 2304,
+      "bytes": 2304,
+      "before": [
+        10496,
+        12800,
+        2304,
+        "streaming"
+      ],
+      "after": [
+        12800,
+        12800,
+        0,
+        "streaming"
+      ]
+    },
+    "terminal_eof": {
+      "data_is_b": true,
+      "try_kind": "eof",
+      "before": [
+        12800,
+        12800,
+        0,
+        "completed"
+      ],
+      "after": [
+        12800,
+        12800,
+        0,
+        "completed"
+      ],
+      "observed_as_due_demand": false
+    },
+    "terminal_failure": {
+      "probe_try_kind": "failure",
+      "data": null,
+      "counters": [
+        0,
+        0,
+        0,
+        "failed"
+      ]
+    },
+    "terminal_cancel": {
+      "probe_try_kind": "cancelled",
+      "data": null,
+      "counters": [
+        0,
+        0,
+        0,
+        "cancelled"
+      ]
+    },
+    "all_data_joined_equals_pattern_sha256": "6294f302a91ca58a44bdb1c8d783d172d177b351e0bd5b1dd5e80d3fe3ef4b32"
+  },
+  "performance_basic": {
+    "note": "18 probe calls/mode from 3 short fresh real-MLT S1 epochs per mode; sequential short smoke, not a statistically rigorous production benchmark. try_call and observe measured separately; enabled total is sum of medians for scale only, not directly measured end-to-end total.",
+    "plain_try_try_call_ns": {
+      "n": 18,
+      "median": 58600.0,
+      "min": 46800,
+      "max": 102400
+    },
+    "adapter_disabled_try_call_ns": {
+      "n": 18,
+      "median": 94350.0,
+      "min": 77100,
+      "max": 122700
+    },
+    "adapter_enabled_try_call_ns": {
+      "n": 18,
+      "median": 97900.0,
+      "min": 78200,
+      "max": 171000
+    },
+    "adapter_enabled_observe_ns": {
+      "n": 18,
+      "median": 71200.0,
+      "min": 54400,
+      "max": 104800
+    },
+    "all_modes_real_sha_match": true,
+    "all_enabled_ring_dropped": 0,
+    "all_enabled_instrumentation_errors": []
+  },
+  "unverified_boundaries": [
+    "No blocking-read adapter: real cv.wait release/reacquire and blocking continuation not implemented/tested in G1.",
+    "Real script observed only full reads; partial/empty/eof validated in controlled-worker actual-handle unit test, not real MLT timing.",
+    "Real enabled short smoke classified NOT_PASS_CONSUMER/WAKE_OR_SERVICE_LATE for all 18 probes; not PASS, not realtime acceptance. No attempt to tune clock to force PASS.",
+    "Real S2 video-placeholder graph not run in G1; only S1 audio-only true MLT. Existing production S2 tests unaffected.",
+    "No300s/StageC/production gate/formal playback; no zero/small perturbation claim; only basic timing comparison.",
+    "Terminal failure/cancel with discarded buffer was not probed; normal completed EOF is core terminal evidence not overdue demand."
+  ]
+}

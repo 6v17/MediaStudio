@@ -755,6 +755,63 @@ class ReadOnlyProductionReaderContractAdapter:
                            lock_identity=id(self.cv), lock_owned_before=obtained, lock_owned_after=owned_after, pipe_available_bytes=pipe_available_bytes, worker_alive=worker_alive)
 
 
+@dataclass(frozen=True)
+class NonBlockingReadResult:
+    """G1 actual bytes plus the evidence from the same real nonblocking try."""
+    data: bytes | None
+    probe: DemandProbe
+
+
+class NonBlockingProductionReaderAdapter:
+    """S.5/G1 verification-only reader that returns the bytes it consumed.
+
+    This is the nonblocking smoke-test adapter, not a blocking-read acceptance
+    implementation. It uses the real PCMStreamHandle's existing Condition RLock
+    and only public try_read_chunk for the read. before snapshot, actual
+    nonblocking try, and after snapshot happen while that RLock is continuously
+    owned by this one consumer thread. The verifier must be called by the caller
+    AFTER try_read returns and releases the Condition lock.
+    """
+
+    def __init__(self, handle: Any, clock: Callable[[], int]) -> None:
+        self.handle = handle; self.reader = handle.reader; self.cv = handle._cv; self.clock = clock
+        if getattr(self.reader, "_handle", None) is not handle: raise ValueError("reader does not belong to handle")
+        if getattr(self.cv, "_lock", None) is None or not hasattr(self.cv, "_is_owned"): raise ValueError("handle Condition RLock evidence unavailable")
+
+    def _snapshot_locked(self) -> Counters:
+        h = self.handle; return Counters(int(h._consumed), int(h._delivered), len(h._buffer), str(getattr(h._state, "value", h._state)))
+
+    def try_read(self, seq: int, *, scheduled_due_ns: int, requested_bytes: int) -> NonBlockingReadResult:
+        if type(requested_bytes) is not int or requested_bytes <= 0 or requested_bytes % 4: raise ValueError("requested_bytes must be positive multiple of 4")
+        h = self.handle; tid = threading.get_ident()
+        lock_before = self.clock()
+        with self.cv:
+            obtained = bool(self.cv._is_owned()); owner_before = h._consumer_owner
+            lock_acquired = self.clock(); before = self._snapshot_locked()
+            data: bytes | None = None; kind = "empty"; declared: int | None = None
+            try:
+                result = self.reader.try_read_chunk(max_bytes=requested_bytes)
+                if result is None: data = None; kind = "empty"; declared = None
+                elif type(result) is bytes and len(result) == 0: data = result; kind = "eof"; declared = 0
+                elif type(result) is bytes:
+                    data = result; declared = len(result); kind = "full" if declared == requested_bytes else "partial"
+                else: raise TypeError("production try_read_chunk returned neither bytes nor None")
+            except BaseException as exc:
+                name = type(exc).__name__
+                if name == "PCMStreamFailure": data = None; kind = "failure"; declared = 0
+                elif name == "PCMStreamCancelled": data = None; kind = "cancelled"; declared = 0
+                else: raise
+            after = self._snapshot_locked(); owner_after = h._consumer_owner
+            try_completed = self.clock(); owned_after = bool(self.cv._is_owned()); lock_released = self.clock()
+        owned_after_release = bool(self.cv._is_owned())
+        atomic = bool(obtained and owned_after and not owned_after_release)
+        owner_ok = bool(atomic and owner_before in (None, tid) and owner_after == tid)
+        probe = _issue_demand_probe(seq=seq, scheduled_due_ns=scheduled_due_ns, lock_before_ns=lock_before, lock_acquired_ns=lock_acquired, try_completed_ns=try_completed, lock_released_ns=lock_released,
+                                    before=before, after=after, requested_bytes=requested_bytes, try_kind=kind, returned_bytes=declared, atomic_same_lock=atomic, race_possible=not atomic, consumer_owner_ok=owner_ok,
+                                    lock_identity=id(self.cv), lock_owned_before=obtained, lock_owned_after=owned_after)
+        return NonBlockingReadResult(data=data, probe=probe)
+
+
 class ControlledMemoryStream:
     """Memory-only counters with a real RLock shared by producer/snapshot/try."""
     def __init__(self, *, expected_bytes: int, x: int = 0, y: int = 0, state: str = "streaming") -> None:
