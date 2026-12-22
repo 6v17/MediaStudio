@@ -76,6 +76,45 @@ class WaitObservation:
     returned_ns: int | None
     lock_owned_at_entry: bool
     notified_or_woke: bool | None = None
+    role: str = "unknown"
+    # Optional deterministic core/reacquire evidence. A standard Python
+    # Condition.wait wrapper cannot supply these; its full API wall stays
+    # diagnostic only.
+    core_wait_start_ns: int | None = None
+    core_wait_end_ns: int | None = None
+    lock_reacquire_start_ns: int | None = None
+    lock_reacquire_end_ns: int | None = None
+    separation_method: str | None = None
+
+    @property
+    def condition_wait_wall_ns(self) -> int | None:
+        if self.entered_ns is None or self.returned_ns is None: return None
+        if self.entered_ns < 0 or self.returned_ns < self.entered_ns: return None
+        return self.returned_ns - self.entered_ns
+
+
+ROLE_CONSUMER = "consumer"
+ROLE_PRODUCER = "producer"
+ROLE_OTHER = "other"
+ROLE_UNKNOWN = "unknown"
+TRUSTED_WAIT_SEPARATION_METHOD = "deterministic_instrumented_wait_core"
+
+
+class WaitRoleRegistry:
+    """Verification fixture registry: thread identities are assigned, never inferred."""
+    def __init__(self, consumer_thread_id: int):
+        if type(consumer_thread_id) is not int or consumer_thread_id <= 0: raise ValueError("invalid consumer thread id")
+        self._lock = threading.Lock(); self._consumer = consumer_thread_id; self._roles: dict[int, str] = {}
+    def register_producer(self, thread_id: int) -> None:
+        if type(thread_id) is not int or thread_id <= 0 or thread_id == self._consumer: raise ValueError("invalid producer thread id")
+        with self._lock: self._roles[thread_id] = ROLE_PRODUCER
+    def register_other(self, thread_id: int) -> None:
+        if type(thread_id) is not int or thread_id <= 0 or thread_id == self._consumer: raise ValueError("invalid other thread id")
+        with self._lock: self._roles[thread_id] = ROLE_OTHER
+    def role_of(self, thread_id: int | None) -> str:
+        if thread_id is None: return ROLE_UNKNOWN
+        if thread_id == self._consumer: return ROLE_CONSUMER
+        with self._lock: return self._roles.get(thread_id, ROLE_UNKNOWN)
 
 
 @dataclass(frozen=True)
@@ -84,6 +123,7 @@ class WaitAttribution:
     upstream: bool
     upstream_wait_ns: int | None
     reason: str | None = None
+    condition_wait_wall_ns: int | None = None
 
 
 UPSTREAM_WAIT = "UPSTREAM_WAIT"
@@ -91,36 +131,60 @@ WAIT_ATTRIBUTION_INDETERMINATE = "WAIT_ATTRIBUTION_INDETERMINATE"
 BUFFER_SUFFICIENT_NO_UPSTREAM_WAIT = "BUFFER_SUFFICIENT_NO_UPSTREAM_WAIT"
 PRODUCER_BUFFER_FULL_WAIT = "PRODUCER_BUFFER_FULL_WAIT"
 TERMINAL_CLEANUP_WAIT = "TERMINAL_CLEANUP_WAIT"
+OTHER_THREAD_WAIT = "OTHER_THREAD_WAIT"
 
 
 def attribute_wait(obs: WaitObservation, *, expected_consumer_thread_id: int, expected_reader_id: Any, expected_condition_id: int,
-                   expected_requested_bytes: int) -> WaitAttribution:
+                   expected_requested_bytes: int, role_registry: WaitRoleRegistry | None = None) -> WaitAttribution:
     """Classify from same-lock wait-entry metadata; uncertain -> null, never a guess.
 
     A producer waiting because buffer is full is recognized by non-consumer
     thread + streaming + buffer at capacity. Other non-consumer records are
     indeterminate, never counted as PCM upstream waits for the consumer read.
     """
+    wall = obs.condition_wait_wall_ns
+    def indet(reason: str) -> WaitAttribution: return WaitAttribution(WAIT_ATTRIBUTION_INDETERMINATE, False, None, reason, wall)
+    def result(category: str, upstream: bool = False, ns: int | None = None) -> WaitAttribution: return WaitAttribution(category, upstream, ns, None, wall)
+    if role_registry is None: return indet("MISSING_TRUSTED_ROLE_REGISTRY")
     required = {"condition_id": obs.condition_id, "thread_id": obs.thread_id, "state": obs.state, "buffer_bytes": obs.buffer_bytes,
                 "buffer_capacity_bytes": obs.buffer_capacity_bytes, "requested_bytes": obs.requested_bytes, "entered_ns": obs.entered_ns, "returned_ns": obs.returned_ns}
     for name, value in required.items():
-        if value is None: return WaitAttribution(WAIT_ATTRIBUTION_INDETERMINATE, False, None, "MISSING_" + name.upper())
+        if value is None: return indet("MISSING_" + name.upper())
     for name, value in (("condition_id", obs.condition_id), ("entered_ns", obs.entered_ns), ("returned_ns", obs.returned_ns), ("buffer_capacity_bytes", obs.buffer_capacity_bytes)):
-        if type(value) is not int or value < 0: return WaitAttribution(WAIT_ATTRIBUTION_INDETERMINATE, False, None, "INVALID_" + name.upper())
-    if obs.returned_ns < obs.entered_ns: return WaitAttribution(WAIT_ATTRIBUTION_INDETERMINATE, False, None, "TIMESTAMPS_REVERSED")
-    if obs.timeout is not None and obs.timeout <= 0: return WaitAttribution(WAIT_ATTRIBUTION_INDETERMINATE, False, None, "INVALID_TIMEOUT")
-    # Non-consumer producer waiting for full buffer is explicitly not upstream.
+        if type(value) is not int or value < 0: return indet("INVALID_" + name.upper())
+    if obs.returned_ns < obs.entered_ns: return indet("TIMESTAMPS_REVERSED")
+    if obs.timeout is not None and obs.timeout <= 0: return indet("INVALID_TIMEOUT")
+    # Role is checked against a controlled identity registry; claims alone never suffice.
+    trusted_role = role_registry.role_of(obs.thread_id)
+    if obs.role == ROLE_PRODUCER and trusted_role != ROLE_PRODUCER: return indet("UNTRUSTED_PRODUCER_ROLE")
+    if obs.role != trusted_role: return indet("ROLE_NOT_TRUSTED")
+    if trusted_role == ROLE_UNKNOWN: return indet("UNKNOWN_THREAD_ROLE")
+    # Non-consumer trusted roles are never consumer upstream waits.
     if obs.thread_id != expected_consumer_thread_id:
-        if obs.state == "streaming" and obs.buffer_bytes >= obs.buffer_capacity_bytes:
-            return WaitAttribution(PRODUCER_BUFFER_FULL_WAIT, False, None, None)
-        return WaitAttribution(WAIT_ATTRIBUTION_INDETERMINATE, False, None, "CROSS_THREAD_OR_NONCONSUMER")
-    if obs.reader_id != expected_reader_id: return WaitAttribution(WAIT_ATTRIBUTION_INDETERMINATE, False, None, "CROSS_READER")
-    if obs.condition_id != expected_condition_id: return WaitAttribution(WAIT_ATTRIBUTION_INDETERMINATE, False, None, "CROSS_CONDITION")
-    if obs.lock_owned_at_entry is not True: return WaitAttribution(WAIT_ATTRIBUTION_INDETERMINATE, False, None, "SAME_LOCK_NOT_HELD")
-    if obs.requested_bytes != expected_requested_bytes: return WaitAttribution(WAIT_ATTRIBUTION_INDETERMINATE, False, None, "REQUEST_MISMATCH")
-    if obs.state != "streaming": return WaitAttribution(TERMINAL_CLEANUP_WAIT, False, None, None)
-    if obs.buffer_bytes >= obs.requested_bytes: return WaitAttribution(BUFFER_SUFFICIENT_NO_UPSTREAM_WAIT, False, None, None)
-    return WaitAttribution(UPSTREAM_WAIT, True, obs.returned_ns - obs.entered_ns, None)
+        if trusted_role == ROLE_PRODUCER:
+            if obs.state == "streaming" and obs.buffer_bytes >= obs.buffer_capacity_bytes:
+                return result(PRODUCER_BUFFER_FULL_WAIT)
+            return indet("PRODUCER_WAIT_REASON_UNCONFIRMED")
+        if trusted_role == ROLE_OTHER: return result(OTHER_THREAD_WAIT)
+        return indet("UNKNOWN_THREAD_ROLE")
+    if trusted_role != ROLE_CONSUMER: return indet("EXPECTED_CONSUMER_ROLE_MISMATCH")
+    if obs.reader_id != expected_reader_id: return indet("CROSS_READER")
+    if obs.condition_id != expected_condition_id: return indet("CROSS_CONDITION")
+    if obs.lock_owned_at_entry is not True: return indet("SAME_LOCK_NOT_HELD")
+    if obs.requested_bytes != expected_requested_bytes: return indet("REQUEST_MISMATCH")
+    if obs.state != "streaming": return result(TERMINAL_CLEANUP_WAIT)
+    if obs.buffer_bytes >= obs.requested_bytes: return result(BUFFER_SUFFICIENT_NO_UPSTREAM_WAIT)
+    # Streaming consumer shortage is necessary but NOT sufficient: full API wall
+    # includes RLock reacquire and Python scheduling, so only explicit validated
+    # deterministic core boundaries may produce a pure upstream interval.
+    parts = (obs.core_wait_start_ns, obs.core_wait_end_ns, obs.lock_reacquire_start_ns, obs.lock_reacquire_end_ns)
+    if obs.separation_method is None and all(x is None for x in parts): return indet("WAIT_WALL_NOT_SEPARABLE")
+    if obs.separation_method is None or any(x is None for x in parts): return indet("WAIT_SEPARATION_INCOMPLETE")
+    if obs.separation_method != TRUSTED_WAIT_SEPARATION_METHOD: return indet("UNTRUSTED_WAIT_SEPARATION")
+    if any(type(x) is not int or x < 0 for x in parts): return indet("WAIT_SEPARATION_INVALID")
+    cs,ce,rs,re = parts
+    if not (obs.entered_ns <= cs <= ce <= rs <= re <= obs.returned_ns): return indet("WAIT_SEPARATION_INVALID")
+    return result(UPSTREAM_WAIT, True, ce-cs)
 
 
 @dataclass(frozen=True)
@@ -130,20 +194,23 @@ class WaitSummary:
     categories: tuple[str, ...]
     reason: str | None
     wait_count: int
+    condition_wait_wall_ns: int | None = None
 
 
 def summarize_waits(observations: Sequence[WaitObservation], *, expected_consumer_thread_id: int, expected_reader_id: Any, expected_condition_id: int,
-                    expected_requested_bytes: int) -> WaitSummary:
+                    expected_requested_bytes: int, role_registry: WaitRoleRegistry | None = None) -> WaitSummary:
     """Sum only validated upstream waits; any uncertain/overlapping evidence => null."""
     attrs = [attribute_wait(o, expected_consumer_thread_id=expected_consumer_thread_id, expected_reader_id=expected_reader_id,
-                            expected_condition_id=expected_condition_id, expected_requested_bytes=expected_requested_bytes) for o in observations]
+                            expected_condition_id=expected_condition_id, expected_requested_bytes=expected_requested_bytes, role_registry=role_registry) for o in observations]
     categories = tuple(a.category for a in attrs)
+    walls = [o.condition_wait_wall_ns for o in observations]
+    wall_total = None if any(w is None for w in walls) else sum(walls)
     bad = next((a for a in attrs if a.category == WAIT_ATTRIBUTION_INDETERMINATE), None)
-    if bad is not None: return WaitSummary(WAIT_ATTRIBUTION_INDETERMINATE, None, categories, bad.reason, len(observations))
-    up = sorted(((o.entered_ns, o.returned_ns) for o, a in zip(observations, attrs) if a.upstream), key=lambda z: (z[0], z[1]))
+    if bad is not None: return WaitSummary(WAIT_ATTRIBUTION_INDETERMINATE, None, categories, bad.reason, len(observations), wall_total)
+    up = sorted(((o.core_wait_start_ns, o.core_wait_end_ns) for o, a in zip(observations, attrs) if a.upstream), key=lambda z: (z[0], z[1]))
     for (_, prev_end), (next_start, _) in zip(up, up[1:]):
-        if next_start < prev_end: return WaitSummary(WAIT_ATTRIBUTION_INDETERMINATE, None, categories, "WAIT_INTERVALS_OVERLAP", len(observations))
-    return WaitSummary("UPSTREAM_WAIT" if up else "NO_UPSTREAM_WAIT", sum(e - s for s, e in up), categories, None, len(observations))
+        if next_start < prev_end: return WaitSummary(WAIT_ATTRIBUTION_INDETERMINATE, None, categories, "WAIT_INTERVALS_OVERLAP", len(observations), wall_total)
+    return WaitSummary("UPSTREAM_WAIT" if up else "NO_UPSTREAM_WAIT", sum(e - s for s, e in up), categories, None, len(observations), wall_total)
 
 
 @dataclass(frozen=True)
@@ -215,9 +282,10 @@ class AuditedCondition:
     code or used by production; records are diagnostic deterministic fixtures.
     """
     def __init__(self, *, reader_id: Any, state_getter: Callable[[], str], buffer_getter: Callable[[], int], capacity_getter: Callable[[], int],
-                 requested_getter: Callable[[], int], clock: Callable[[], int] = time.perf_counter_ns):
+                 requested_getter: Callable[[], int], clock: Callable[[], int] = time.perf_counter_ns, role_registry: WaitRoleRegistry | None = None):
         self._cv = threading.Condition(threading.RLock()); self.reader_id = reader_id; self._state_getter = state_getter; self._buffer_getter = buffer_getter
         self._capacity_getter = capacity_getter; self._requested_getter = requested_getter; self.clock = clock
+        self.role_registry = role_registry
         self._records: list[WaitObservation] = []; self._records_lock = threading.Lock()
     @property
     def condition_id(self) -> int: return id(self._cv)
@@ -232,12 +300,19 @@ class AuditedCondition:
         if not owned: raise RuntimeError("AuditedCondition.wait requires same real lock ownership at entry")
         entered = self.clock(); tid = threading.get_ident(); state = self._state_getter(); buf = self._buffer_getter(); cap = self._capacity_getter(); requested = self._requested_getter()
         result = self._cv.wait(timeout=timeout); returned = self.clock()
-        obs = WaitObservation(self.reader_id, self.condition_id, tid, state, buf, cap, requested, timeout, entered, returned, owned, result)
+        role = self.role_registry.role_of(tid) if self.role_registry is not None else ROLE_UNKNOWN
+        # Full Condition.wait API wall only. No core/reacquire boundaries are
+        # observable here, so these separation fields stay None: pure upstream
+        # attribution must be INDETERMINATE/null for a streaming shortage.
+        obs = WaitObservation(reader_id=self.reader_id, condition_id=self.condition_id, thread_id=tid, state=state, buffer_bytes=buf, buffer_capacity_bytes=cap,
+                              requested_bytes=requested, timeout=timeout, entered_ns=entered, returned_ns=returned, lock_owned_at_entry=owned,
+                              notified_or_woke=result, role=role)
         with self._records_lock: self._records.append(obs)
         return result
     def snapshot(self) -> tuple[WaitObservation, ...]:
         with self._records_lock: return tuple(self._records)
 
 
-__all__ = ["PlannedAllocation", "ActualProgress", "build_fixed_plan", "plan_identity", "overdue_allocations", "WaitObservation", "WaitAttribution",
-           "WaitSummary", "attribute_wait", "summarize_waits", "TimedSegment", "SegmentationAudit", "validate_transaction", "partition_timeline", "AuditedCondition"]
+__all__ = ["PlannedAllocation", "ActualProgress", "build_fixed_plan", "plan_identity", "overdue_allocations", "WaitObservation", "WaitAttribution", "WaitRoleRegistry",
+           "ROLE_CONSUMER", "ROLE_PRODUCER", "ROLE_OTHER", "ROLE_UNKNOWN", "TRUSTED_WAIT_SEPARATION_METHOD", "WaitSummary", "attribute_wait", "summarize_waits",
+           "TimedSegment", "SegmentationAudit", "validate_transaction", "partition_timeline", "AuditedCondition"]

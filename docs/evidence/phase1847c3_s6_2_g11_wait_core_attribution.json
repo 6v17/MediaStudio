@@ -1,0 +1,113 @@
+{
+  "schema": "mediastudio.phase1847c3.stage_s6_2.g11.wait_core_attribution.v1",
+  "stage": "S.6.2/G1.1",
+  "head_before_commit": "e0caf62f1b6a2e204e0d7529fb0b6e9e90f7b74a",
+  "status": "G1.1 verification-only deterministic helper/test correction complete; awaiting independent review; no production/new policy",
+  "scope": {
+    "modified_files": [
+      "scripts/s6_2_g1_timing.py",
+      "tests/test_phase1847c3_s6_2_g1_timing.py"
+    ],
+    "documentation_only_after": "report/new evidence/README/pytest summary",
+    "no_production_or_old_verifier_changes": true,
+    "no_mlt_300_stageC": true,
+    "historical_commit_e0caf62_and_old_G1_evidence_preserved": true,
+    "old_G1_evidence_sha256": "c4b035c51f608f0025c73ff6ea6837e4b134a5777d6ba488730f2821c5422bb4"
+  },
+  "P0_corrections": {
+    "problem": "AuditedCondition.wall measured full Condition.wait API including waiting, RLock reacquire after wake and Python pre/post scheduling; old G1 wrongly attributed full wall to pure upstream wait.",
+    "new_observation_fields": [
+      "condition_wait_wall_ns property = returned-entered full API wall diagnostic",
+      "core_wait_start_ns/core_wait_end_ns optional deterministic instrumented inner waiting boundaries",
+      "lock_reacquire_start_ns/lock_reacquire_end_ns separate RLock reacquire wall",
+      "separation_method must equal deterministic_instrumented_wait_core"
+    ],
+    "Actual_AuditedCondition": "records full wall only; core/reacquire separation fields None; streaming shortage consumer wait classifies WAIT_ATTRIBUTION_INDETERMINATE reason WAIT_WALL_NOT_SEPARABLE upstream_wait_ns=None. wall preserved in attr/summary diagnostic.",
+    "pure_upstream_rule": "Only validated deterministic core interval (entered<=core_start<=core_end<=reacquire_start<=reacquire_end<=returned) yields UPSTREAM_WAIT duration=core_end-core_start after roles/identities/same-lock/streaming/buffer<request validated. Full wall or residual never used as pure wait. Missing/incomplete/untrusted/invalid separation -> INDET/null while wall diagnostic preserved when possible.",
+    "WaitSummary": "condition_wait_wall_ns total separate from upstream_wait_ns; uncertain -> upstream null, wall still diagnostic.",
+    "G2_historical_regression": "raw unchanged95db...; full observed Condition.wait API wall244888200ns preserved diagnostic; now INDET WAIT_WALL_NOT_SEPARABLE and upstream_wait_ns=null because raw wrapper has no pure core/reacquire boundaries. Whole read transaction245025800ns still exact partition. No historical raw reinterpretation as new attributed pure wait."
+  },
+  "P1_corrections": {
+    "problem": "Old code inferred producer from thread_id!=consumer and buffer full.",
+    "new": "WaitRoleRegistry controlled thread identity mapping: consumer id constructor; explicit register_producer/register_other; default unknown. AuditedCondition records role=registry.role_of(tid), no buffer/thread guessing. attribute_wait requires role_registry and matches observed role to registry.",
+    "rules": [
+      "consumer role+expected thread+same reader/condition/same lock+streaming+request match+buffer<request+validated core/reacquire separation => pure UPSTREAM_WAIT only",
+      "trusted producer role+streaming+buffer>=capacity => PRODUCER_BUFFER_FULL_WAIT non-upstream; trusted producer other reason -> INDET PRODUCER_WAIT_REASON_UNCONFIRMED",
+      "trusted explicit other role -> OTHER_THREAD_WAIT non-upstream",
+      "unknown role -> INDET UNKNOWN_THREAD_ROLE; role claim producer not registered => INDET UNTRUSTED_PRODUCER_ROLE; observed role mismatches registry=>INDET ROLE_NOT_TRUSTED",
+      "none of these nonconsumer/unknown roles ever count upstream"
+    ]
+  },
+  "new_tests_G11": [
+    "test_real_condition_wait_includes_thread_delayed_release_and_reacquire_wall_is_not_pure_upstream",
+    "test_separated_core_wait_and_lock_reacquire_intervals_are_disjoint_and_sum_to_wall",
+    "test_unseparable_deterministic_wall_preserves_diagnostic_but_returns_null_pure_upstream",
+    "test_role_registry_unknown_and_forged_producer_never_become_producer_full_wait"
+  ],
+  "regression_notes": [
+    "All previous G1 test functions/cases retained; expected attribution updated where old expectation treated full Condition.wait wall as pure upstream. Actual wrapper tests now assert full wall diagnostic + upstream null/INDET; synthetic deterministic separated cases assert pure core sum and separate reacquire.",
+    "Real delayed release test: producer notifies then holds same RLock15ms; wrapper wall>=10ms includes blocked reacquire; no pure upstream fabrication.",
+    "Deterministic separated case: wall1000ns, core/upstream700ns, RLock reacquire50ns, pre/post Python100+150=250ns; exact intervals sum1000 and no overlap; pure upstream only700.",
+    "All valid intervals still gap-free/overlap-free/sum exact via validate_transaction; invalid/missing/reversed/overlap still rejected/INDETERMINATE."
+  ],
+  "test_functions": [
+    "test_fixed_plan_Ck_deadlines_are_immutable_and_isolated_from_actual_progress",
+    "test_previous_partial_actual_does_not_move_next_fixed_sample_deadline",
+    "test_missed_ticks_are_returned_individually_with_original_C_deadlines",
+    "test_catchup_children_keep_each_original_plan_deadline_and_partition_separately",
+    "test_wait_attribution_table_and_nonoverlap_partition",
+    "test_zero_one_and_multiple_waits_sum_only_validated_upstream_intervals",
+    "test_spurious_wake_and_timeout_retry_records_are_multiple_real_upstream_wait_intervals",
+    "test_wait_overlap_duplicate_or_bad_timestamps_are_indeterminate_and_never_summed",
+    "test_observer_and_lock_service_segments_are_not_wait_and_do_not_change_upstream_sum",
+    "test_real_g2_historical_blocking_probe_exact_phases_wait_attribution_and_total",
+    "test_real_condition_wrapper_zero_wait_full_buffer_is_no_upstream_wait",
+    "test_real_condition_wrapper_one_wait_producer_fills_and_records_same_lock_metadata",
+    "test_real_condition_wrapper_spurious_notify_then_fill_keeps_two_wall_only_waits",
+    "test_real_condition_wrapper_timeout_then_retry_fill_records_both_waits",
+    "test_real_condition_wrapper_buffer_sufficient_wait_is_not_upstream",
+    "test_real_condition_wrapper_producer_buffer_full_wait_is_not_upstream",
+    "test_real_condition_wrapper_terminal_cleanup_wait_is_not_upstream",
+    "test_real_condition_lock_contention_and_after_block_reacquire_are_not_upstream_wait",
+    "test_real_condition_wrapper_observer_busy_time_is_separate_and_does_not_inflate_wait",
+    "test_real_condition_wait_includes_thread_delayed_release_and_reacquire_wall_is_not_pure_upstream",
+    "test_separated_core_wait_and_lock_reacquire_intervals_are_disjoint_and_sum_to_wall",
+    "test_unseparable_deterministic_wall_preserves_diagnostic_but_returns_null_pure_upstream",
+    "test_role_registry_unknown_and_forged_producer_never_become_producer_full_wait"
+  ],
+  "collected_cases": 53,
+  "test_results": {
+    "new_G11_first": "53 passed in 0.38s",
+    "repeats": [
+      "53 passed in 0.37s",
+      "53 passed in 0.23s",
+      "53 passed in 0.24s",
+      "53 passed in 0.24s",
+      "53 passed in 0.23s"
+    ],
+    "targeted": "176 passed in 1.64s",
+    "full": "476 passed in 116.53s",
+    "full_exit_code": 0,
+    "logs": {
+      ".cache/pytest-phase1847c3-s6-2-g11-unit.log": "first53",
+      ".cache/pytest-phase1847c3-s6-2-g11-targeted.log": "176",
+      ".cache/pytest-phase1847c3-s6-2-g11-full.log": "476"
+    }
+  },
+  "hashes": {
+    "scripts/s6_2_g1_timing.py": "73fd2c76d28d1132adde2b5427d838766886d5893abc87836ad22327408332e7",
+    "tests/test_phase1847c3_s6_2_g1_timing.py": "3f71a36764b692357ad02ff66485eecd639bfbc9961bca615a0a733de8c8ca68",
+    "docs/evidence/phase1847c3_s6_2_g1_deterministic_tests.json": "c4b035c51f608f0025c73ff6ea6837e4b134a5777d6ba488730f2821c5422bb4",
+    "scripts/underrun_v2.py": "9c225f006289ee1cbb214c3876466fd769c54af8ca50f1fe6d263cc823796770",
+    "src/mediastudio/engines/mlt/pcm_stream.py": "342cf98757dcb23becbbd1024939d6d370a9fff228c08b50fb99aeca1905aca5",
+    "src/mediastudio/engines/mlt/pcm_stream_worker.py": "7205b4a7052f3fa159f970853a5d11bed4e9400f2f3434a8e74c83a703dd263e",
+    "docs/evidence/phase1847c3_s5_g2_real_blocking.json": "95db6e51d56c59bef318c280f88f82873c7f216c2cd3e570c99abee1c7b1629f",
+    "docs/evidence/phase1847c3_s6_300s.json": "9653c564cf780f3008d0ab6ac74d4841e58bbb521c6e740f0dce91612c4c22a0"
+  },
+  "not_done": [
+    "No production PCM/Worker/MLT/Feeder/Timeline/playback changes",
+    "No old verifier/threshold changes; AuditedCondition only verification fixture wrapper",
+    "No actual adapter new core/reacquire instrumentation or new policy implementation yet",
+    "No MLT/300s/StageC or acceptance PASS claim"
+  ]
+}
