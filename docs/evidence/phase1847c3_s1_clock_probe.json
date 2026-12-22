@@ -1,0 +1,28 @@
+{
+  "schema": "mediastudio.phase1847c3.stage_s1.clock_probe.v1",
+  "clock": "time.monotonic_ns",
+  "reference_elapsed_clock": "time.perf_counter_ns",
+  "elapsed_perf_counter_ms": 600.183,
+  "observations": 1080,
+  "distinct_clock_values": 39,
+  "zero_delta_pairs": 1041,
+  "nonzero_delta_histogram_ns": {
+    "15000000": 14,
+    "16000000": 24
+  },
+  "min_nonzero_delta_ns": 15000000,
+  "max_delta_ns": 16000000,
+  "sample_first_ten_ns": [
+    46063234000000,
+    46063234000000,
+    46063234000000,
+    46063234000000,
+    46063234000000,
+    46063234000000,
+    46063234000000,
+    46063234000000,
+    46063234000000,
+    46063234000000
+  ],
+  "note": "Observed clock quantization can make one nominal consumer read cross a tick and expose one-tick planned deficit even when data was already buffered. This measures clock granularity only, not production performance."
+}

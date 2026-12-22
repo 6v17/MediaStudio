@@ -122,7 +122,7 @@ class RealtimePCMConsumer:
         self._clock_ns = clock_ns
         self._sleep = sleep
 
-    def consume(self, handle: Any, expected_bytes: int, *, t_call_start_ns: int | None = None, t_handle_return_ns: int | None = None, record_raw_events: bool = True) -> RealtimeConsumptionReport:
+    def consume(self, handle: Any, expected_bytes: int, *, t_call_start_ns: int | None = None, t_handle_return_ns: int | None = None, record_raw_events: bool = True, diagnostic: Any | None = None) -> RealtimeConsumptionReport:
         config = self.config
         effective = config.effective_target(expected_bytes)
         clock = self._clock_ns
@@ -134,6 +134,8 @@ class RealtimePCMConsumer:
         chunks: list[dict[str, Any]] = []
         intervals: list[StarvationInterval] = []
         state: dict[str, Any] = {"t_play": None, "consumed": 0, "hash": hashlib.sha256(), "chunks": 0, "first": None, "peak": 0, "max_def": 0, "cum_byte_ms": 0.0, "prev_sample_ns": None, "prev_def": 0, "open": None, "after_expected": 0, "tail": 0, "last_planned": 0, "rest": None}
+        if diagnostic is not None:
+            diagnostic.emit("harness_consume_start", expected_bytes=expected_bytes, effective_prebuffer_target_bytes=effective, record_raw_events=record_raw_events)
 
         def close_open(now: int) -> None:
             opened = state["open"]
@@ -158,6 +160,8 @@ class RealtimePCMConsumer:
                 state["after_expected"] += 1
             if tail: state["tail"] += 1
             if deficit > 0:
+                if diagnostic is not None:
+                    diagnostic.mark_starvation(now, planned_bytes=planned, actual_bytes=actual, deficit_bytes=deficit)
                 if state["open"] is None:
                     state["open"] = {"start_ns": now, "peak": deficit}
                     if state["first"] is None: state["first"] = (now - state["t_play"]) / 1_000_000
@@ -205,9 +209,14 @@ class RealtimePCMConsumer:
                 return report(RealtimeOutcome.CORE_FAILURE, f"reader state error during prebuffer: {type(exc).__name__}: {exc}")
             if buffered >= effective:
                 state["t_play"] = now; state["buffered_at_target"] = buffered; state["prev_sample_ns"] = now; state["prev_def"] = 0
+                if diagnostic is not None:
+                    diagnostic.set_play_context(now, state["consumed"])
+                    diagnostic.emit("prebuffer_reached", now_ns=now, buffered_bytes=buffered, effective_target_bytes=effective)
                 break
             # Timeout takes priority only while still active; a terminal failed source may report its outcome sooner.
             if now >= deadline_ns:
+                if diagnostic is not None:
+                    diagnostic.emit("prebuffer_timeout", now_ns=now, buffered_bytes=buffered, effective_target_bytes=effective)
                 err = stop_on_timeout()
                 rep = report(RealtimeOutcome.PREBUFFER_TIMEOUT, "prebuffer target not reached before explicit timeout" + (f"; stop: {err}" if err else ""))
                 return rep
@@ -230,6 +239,10 @@ class RealtimePCMConsumer:
             due = min(config.request_chunk_bytes, planned - state["consumed"])
             if due >= 4:
                 request = (due // 4) * 4
+                attempt_ns = clock()
+                if diagnostic is not None:
+                    diagnostic.emit("read_attempt", now_ns=attempt_ns, requested_bytes=request, timeout_ms=config.sample_interval_ms, planned_bytes=planned, actual_bytes=state["consumed"], deficit_bytes=max(planned - state["consumed"], 0), buffered_bytes=reader.buffered_bytes)
+                read_call_ns = clock()
                 try:
                     data = reader.read_chunk(max_bytes=request, timeout=tick_s)
                 except BaseException as exc:
@@ -237,7 +250,12 @@ class RealtimePCMConsumer:
                     if name == "PCMStreamTimeout" or isinstance(exc, TimeoutError):
                         # Starvation is producer shortage after a real read attempt, not the
                         # ordinary scheduling latency before checking an available buffer.
-                        sample(clock()); continue
+                        timeout_ns = clock(); timed_planned = sample(timeout_ns)
+                        if diagnostic is not None:
+                            diagnostic.emit("read_timeout", now_ns=timeout_ns, requested_bytes=request, returned_bytes=0, wait_ms=round((timeout_ns - read_call_ns) / 1_000_000, 4), timeout=True, planned_bytes=timed_planned, actual_bytes=state["consumed"], deficit_bytes=max(timed_planned - state["consumed"], 0), buffered_bytes=reader.buffered_bytes)
+                        continue
+                    if diagnostic is not None:
+                        diagnostic.emit("read_error", requested_bytes=request, exception=f"{name}: {exc}")
                     return report(RealtimeOutcome.CORE_FAILURE, f"reader raised {name}: {exc}")
                 actual_done = clock()
                 if data:
@@ -249,10 +267,14 @@ class RealtimePCMConsumer:
                     after = state["consumed"]
                     due_ns = t_play + ((after - B0) * 1_000_000_000 + config.bytes_per_second - 1) // config.bytes_per_second
                     deficit_now = max(sample(actual_done) - after, 0)
+                    if diagnostic is not None:
+                        diagnostic.emit("read_return", now_ns=actual_done, requested_bytes=request, returned_bytes=len(data), wait_ms=round((actual_done - read_call_ns) / 1_000_000, 4), timeout=False, planned_bytes=state["last_planned"], actual_bytes=after, deficit_bytes=deficit_now, buffered_bytes=reader.buffered_bytes)
                     if record_raw_events and len(chunks) < 100_000:
                         chunks.append({"bytes_completed": after, "actual_read_completed_monotonic_ns": actual_done, "planned_due_monotonic_ns": due_ns, "lateness_ms": round((actual_done - due_ns) / 1_000_000, 3), "deficit_after_bytes": deficit_now})
                     continue
                 # b"" is verified core completion, but harness has not consumed expected bytes.
+                if diagnostic is not None:
+                    diagnostic.emit("premature_eof", requested_bytes=request, returned_bytes=0, actual_bytes=state["consumed"])
                 return report(RealtimeOutcome.CORE_FAILURE, f"source EOF before expected consumption: {state['consumed']}/{expected_bytes}")
             # No complete 4-byte frame due yet: sleep only until next frame is planned or sampling tick.
             next_target = state["consumed"] + 4
@@ -272,6 +294,8 @@ class RealtimePCMConsumer:
             core_outcome = str(getattr(getattr(getattr(exc, "result", None), "outcome", None), "value", None))
         sample(clock(), tail=True)
         outcome = RealtimeOutcome.COMPLETED if error is None and core_outcome == "completed" else RealtimeOutcome.CORE_FAILURE
+        if diagnostic is not None:
+            diagnostic.emit("harness_consume_finished", outcome=outcome.value, consumed_bytes=state["consumed"], core_outcome=core_outcome, error=error)
         return report(outcome, error, core_outcome)
 
 
