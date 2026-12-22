@@ -609,26 +609,31 @@ class RTUnderrunV2Verifier:
                 if ab.state != "completed": self._invalidate("BLOCK_TERMINAL_STATE_INCONSISTENT"); return
             else:
                 self._invalidate("BLOCK_KIND_INVALID"); return
-            # Only fully validated snapshots may feed supply/core classification.
+            # block_returned_bytes semantics must also be valid BEFORE the
+            # supply episode is opened/updated. A structurally valid Probe with
+            # e.g. bytes/br=0 or timeout/br=4 must not leave a pending finding.
+            br = p.block_returned_bytes
+            if p.block_kind == "bytes":
+                if type(br) is not int or br <= 0: self._invalidate("BLOCK_RETURN_BYTES_INVALID"); return
+            elif p.block_kind == "timeout":
+                if br != 0: self._invalidate("TIMEOUT_RETURNED_BYTES"); return
+            elif br != 0:
+                self._invalidate("BLOCK_TERMINAL_RETURNED_BYTES_INVALID"); return
+            # Only fully validated snapshots/return amounts may feed supply/core classification.
             if self._open_supply is None: self._open_supply_event(p, gap, q)
             else:
                 self._open_supply["peak_gap_bytes"] = max(self._open_supply["peak_gap_bytes"], gap)
             self._last_monotonic_ns = max(self._last_monotonic_ns or 0, p.blocking_end_ns)
             self._last_state = ab
             if p.block_kind == "bytes":
-                br = p.block_returned_bytes
-                if type(br) is not int or br <= 0: self._invalidate("BLOCK_RETURN_BYTES_INVALID"); return
                 self._finish_supply_event(p.blocking_end_ns, q + br, block_kind="bytes")
                 return
             if p.block_kind == "timeout":
-                if p.block_returned_bytes != 0: self._invalidate("TIMEOUT_RETURNED_BYTES"); return
                 self._finish_supply_event(p.blocking_end_ns, q, timeout=True, block_kind="timeout"); return
             if p.block_kind in ("failure", "cancelled"):
-                if p.block_returned_bytes != 0: self._invalidate("BLOCK_TERMINAL_RETURNED_BYTES_INVALID"); return
                 self._finish_supply_event(p.blocking_end_ns, q, block_kind=p.block_kind)
                 self._findings.append(Finding(EventClass.CORE_FAILURE, "BLOCK_" + p.block_kind.upper(), p.blocking_start_ns, p.blocking_end_ns, p.blocking_end_ns - p.blocking_start_ns, seq=p.seq)); return
             if p.block_kind == "eof":
-                if p.block_returned_bytes != 0: self._invalidate("BLOCK_TERMINAL_RETURNED_BYTES_INVALID"); return
                 self._finish_supply_event(p.blocking_end_ns, q, block_kind="eof")
                 if after.X < self.expected_bytes: self._findings.append(Finding(EventClass.CORE_FAILURE, "EARLY_EOF_DURING_BLOCK", p.blocking_end_ns, p.blocking_end_ns, 0, seq=p.seq))
                 return

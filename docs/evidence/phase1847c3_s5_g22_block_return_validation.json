@@ -1,0 +1,83 @@
+{
+  "schema": "mediastudio.phase1847c3.stage_s5.g22.block_return_validation.v1",
+  "head_before_commit": "9422b09",
+  "status": "G2.2 return-amount consistency moved before supply episode opening; awaiting independent review; no real MLT rerun/300s/StageC/G3",
+  "production_unchanged": true,
+  "implementation": "RTUnderrunV2Verifier.observe now validates block_returned_bytes semantics for block_kind after G2.1 snapshot/state/race validation and BEFORE _open_supply_event/_open_supply peak update/last_state update or any block_kind classification. bytes requires strict int >0; timeout requires ==0; failure/cancelled/eof require ==0. Errors: BLOCK_RETURN_BYTES_INVALID, TIMEOUT_RETURNED_BYTES, BLOCK_TERMINAL_RETURNED_BYTES_INVALID. Invalid branch returns immediately with instrumentation error; no supply/core findings or open episode may be created. Existing G2.1 valid/invalid snapshot gate remains before this check.",
+  "matrix": [
+    {
+      "kind": "bytes",
+      "illegal_block_returned_bytes": [
+        0,
+        -4
+      ],
+      "error": "BLOCK_RETURN_BYTES_INVALID"
+    },
+    {
+      "kind": "timeout",
+      "illegal_block_returned_bytes": [
+        4,
+        -4
+      ],
+      "error": "TIMEOUT_RETURNED_BYTES"
+    },
+    {
+      "kind": "failure",
+      "illegal_block_returned_bytes": [
+        4,
+        -4
+      ],
+      "error": "BLOCK_TERMINAL_RETURNED_BYTES_INVALID"
+    },
+    {
+      "kind": "cancelled",
+      "illegal_block_returned_bytes": [
+        4,
+        -4
+      ],
+      "error": "BLOCK_TERMINAL_RETURNED_BYTES_INVALID"
+    },
+    {
+      "kind": "eof",
+      "illegal_block_returned_bytes": [
+        4,
+        -4
+      ],
+      "error": "BLOCK_TERMINAL_RETURNED_BYTES_INVALID"
+    }
+  ],
+  "matrix_notes": "Each invalid Probe uses a test-private issuer reissue, attests True, has a counter-coherent after_block for the declared returned amount, race=False, and valid after_block.state, so G2.1 snapshot/state gate passes and G2.2 return-amount gate is the rejecting check. bytes0 uses after_block==after; bytes-4 uses X-4/Y same/B+4; nonbytes +4 use X+4/Y+4; -4 use X-4/Y same/B+4. All declared legal Y=X+B; X=after.X+declared returned; Y>=after.Y.",
+  "assertions_for_each_case": [
+    "v._instrumentation_errors == [expected error]",
+    "v._open_supply is None and v._pending_inflight is False and v._findings == [] immediately after observe",
+    "finish final_status INSTRUMENTATION_INVALID passed False",
+    "finish findings == [] no SUPPLY_SHORTFALL or CORE_FAILURE",
+    "finish instrument errors exactly expected",
+    "_open_supply still None after finish",
+    "ring_dropped0 overflow False"
+  ],
+  "instances": 10,
+  "tests": {
+    "new_file": ".venv\\Scripts\\python.exe -m pytest tests/test_phase1847c3_s5_g22_block_return_validation.py -q",
+    "new_result": "10 passed in 0.11s",
+    "targeted_result": "122 passed in 1.36s",
+    "full_result": "422 passed in 110.25s"
+  },
+  "preserved_evidence": {
+    "docs/evidence/phase1847c3_s5_g2_real_blocking.json": "95db6e51d56c59bef318c280f88f82873c7f216c2cd3e570c99abee1c7b1629f",
+    "docs/evidence/phase1847c3_s5_g2_checks.json": "71fbebaccf3744c0706b0fa566b4fdefcbcb25de1f0a98b03471e4ff5ce30a7d",
+    "docs/evidence/phase1847c3_s5_g21_snapshot_validation.json": "58953dfd136a387723027abca285e1b47a77dc4af41cd3ae158f627678d185e4"
+  },
+  "source_sha256": {
+    "scripts/underrun_v2.py": "3b127c5fedf040b099cd0080a4bf6974da5c0a7fa5c9524a90e93a99ab4d9dfd",
+    "tests/test_phase1847c3_s5_g22_block_return_validation.py": "7c04ffd3f113db73e6b0a59b8b69934fb4bbfa2ea8fe7d1aafb15e19d8c1e059",
+    "tests/test_phase1847c3_s5_g21_block_snapshots.py": "c48bf13dfeed46f218e513b82ede8bb5d6f909aa720b2ae0529a44f5809f1b1d",
+    "tests/test_phase1847c3_s5_g2_blocking.py": "ffa7d6a9fee4d09cb358a7c2c9bd344faa5c337c3c722140770a1c63fa3c3e41",
+    "docs/evidence/phase1847c3_s5_g2_real_blocking.json": "95db6e51d56c59bef318c280f88f82873c7f216c2cd3e570c99abee1c7b1629f",
+    "docs/evidence/phase1847c3_s5_g2_checks.json": "71fbebaccf3744c0706b0fa566b4fdefcbcb25de1f0a98b03471e4ff5ce30a7d",
+    "docs/evidence/phase1847c3_s5_g21_snapshot_validation.json": "58953dfd136a387723027abca285e1b47a77dc4af41cd3ae158f627678d185e4",
+    "src/mediastudio/engines/mlt/pcm_stream.py": "342cf98757dcb23becbbd1024939d6d370a9fff228c08b50fb99aeca1905aca5",
+    "src/mediastudio/engines/mlt/pcm_stream_worker.py": "7205b4a7052f3fa159f970853a5d11bed4e9400f2f3434a8e74c83a703dd263e"
+  },
+  "scope": "Only scripts/underrun_v2.py verifier, new tests, report/new evidence, pytest summary and README. No production PCM/Worker/MLT/Reader/UI/Feeder/P0/benchmark or buffer/priority/scheduling changes. G2 and G2.1 original evidence not overwritten; no real MLT rerun; no300s/StageC/G3/playback/gate."
+}
