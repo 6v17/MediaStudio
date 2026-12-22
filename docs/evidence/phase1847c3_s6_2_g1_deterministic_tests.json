@@ -1,0 +1,134 @@
+{
+  "schema": "mediastudio.phase1847c3.stage_s6_2.g1.deterministic_timing_tests.v1",
+  "stage": "S.6.2/G1",
+  "head_before_commit": "a8f37aec3d194cae30bb040763877223f4ab569e",
+  "status": "G1 verification-only deterministic tests/helpers complete; no production/new policy implementation; awaiting independent review",
+  "scope": {
+    "changed_new_files": [
+      "scripts/s6_2_g1_timing.py",
+      "tests/test_phase1847c3_s6_2_g1_timing.py"
+    ],
+    "only_verification_layer": true,
+    "imports": "timing helper imports only stdlib dataclasses/threading/time/typing; no production PCM/worker/MLT import. Test reads historical raw G2 JSON read-only for regression and uses real threading.Condition fixture.",
+    "no_mlt_run_by_g1": true,
+    "no_300s": true,
+    "no_stage_c": true,
+    "old_thresholds_buffers_chunks_priority_unchanged": true,
+    "no_stage_s_acceptance_claimed": true
+  },
+  "helper_capabilities": [
+    "Immutable PlannedAllocation build_fixed_plan: C_k=sum B_j, tick_due=t_play+kT, last_sample_due=t_play+ceil(C_k*1e9/BPS); no actual-progress argument.",
+    "ActualProgress X/Y/B/R separate fingerprint cannot alter plan.",
+    "overdue_allocations returns every due logical allocation individually with original fields intact.",
+    "AuditedCondition wraps real threading.Condition; at wait entry verifies same RLock owned and records current consumer thread id, reader/condition identity, state, buffer/capacity, requested bytes, timeout, entered/returned ns.",
+    "attribute_wait requires same consumer thread/reader/condition/same-lock/request/streaming/buffer<request; only then upstream. Producer-full, terminal cleanup, sufficient-buffer waits separate non-upstream. Missing/reverse/cross/mismatch/unknown -> WAIT_ATTRIBUTION_INDETERMINATE upstream null.",
+    "summarize_waits sums only validated upstream intervals; overlap -> indeterminate/null; empty validated observations -> upstream0.",
+    "validate_transaction requires gap-free overlap-free exact partition; partition_timeline separates special wait/observer/lock intervals from service gaps."
+  ],
+  "test_matrix": [
+    {
+      "requirement": "fixed Ck/tick due/sample due immutable against X/Y/R/B advances",
+      "nodes": [
+        "test_fixed_plan_Ck_deadlines_are_immutable_and_isolated_from_actual_progress",
+        "test_previous_partial_actual_does_not_move_next_fixed_sample_deadline"
+      ]
+    },
+    {
+      "requirement": "missed ticks individually original deadlines; catch-up children separate original C/deadlines; exact service partition",
+      "nodes": [
+        "test_missed_ticks_are_returned_individually_with_original_C_deadlines",
+        "test_catchup_children_keep_each_original_plan_deadline_and_partition_separately"
+      ]
+    },
+    {
+      "requirement": "try_completed initial only and real blocking wait not whole service",
+      "nodes": [
+        "test_real_g2_historical_blocking_probe_exact_phases_wait_attribution_and_total"
+      ]
+    },
+    {
+      "requirement": "zero/one/multiple waits sum validated intervals; spurious wake; timeout retries",
+      "nodes": [
+        "test_zero_one_and_multiple_waits_sum_only_validated_upstream_intervals",
+        "test_spurious_wake_and_timeout_retry_records_are_multiple_real_upstream_wait_intervals",
+        "test_real_condition_wrapper_zero_wait_full_buffer_is_no_upstream_wait",
+        "test_real_condition_wrapper_one_wait_producer_fills_and_records_same_lock_metadata",
+        "test_real_condition_wrapper_spurious_notify_then_fill_is_two_upstream_waits",
+        "test_real_condition_wrapper_timeout_then_retry_fill_records_both_waits"
+      ]
+    },
+    {
+      "requirement": "same-lock wait-entry attribution table: streaming+buffer<request consumer only upstream; buffer sufficient/producer full/terminal cleanup non-upstream; cross identities/missing/reverse/overlap indeterminate",
+      "nodes": [
+        "test_wait_attribution_table_and_nonoverlap_partition",
+        "test_wait_overlap_duplicate_or_bad_timestamps_are_indeterminate_and_never_summed",
+        "test_real_condition_wrapper_buffer_sufficient_wait_is_not_upstream",
+        "test_real_condition_wrapper_producer_buffer_full_wait_is_not_upstream",
+        "test_real_condition_wrapper_terminal_cleanup_wait_is_not_upstream"
+      ]
+    },
+    {
+      "requirement": "lock contention and after_block reacquire not upstream; observer busy overhead separate and does not inflate wait",
+      "nodes": [
+        "test_observer_and_lock_service_segments_are_not_wait_and_do_not_change_upstream_sum",
+        "test_real_condition_lock_contention_and_after_block_reacquire_are_not_upstream_wait",
+        "test_real_condition_wrapper_observer_busy_time_is_separate_and_does_not_inflate_wait"
+      ]
+    },
+    {
+      "requirement": "all tests exact nonoverlap/total partition; invalid timestamps/intervals rejected not summed",
+      "nodes": [
+        "all 19 test functions / 41 collected cases; every valid record checked via validate_transaction or negative assertion for invalid/missing/reverse/overlap"
+      ]
+    }
+  ],
+  "historical_g2_regression": {
+    "raw_sha256": "95db6e51d56c59bef318c280f88f82873c7f216c2cd3e570c99abee1c7b1629f",
+    "unchanged": true,
+    "probe": "modes[0].probes[0]",
+    "initial_try_phase_ns": 18100,
+    "actual_condition_wait_ns": 244888200,
+    "blocking_public_api_interval_ns": 244928700,
+    "nonwait_in_blocking_api_ns": 40500,
+    "postread_afterblock_adapter_finalize_ns": 48600,
+    "adapter_to_caller_return_ns": 7400,
+    "sum_ns": 245025800,
+    "reported_read_duration_ns": 245025800,
+    "exact_match": true,
+    "upstream_wait_sum_ns": 244888200,
+    "conclusion": "actual wait only F1; API shell overstates40500; read total overstates137600; no rewriting raw"
+  },
+  "test_results": {
+    "new_file_first": "41 passed in 0.29s",
+    "new_file_stability_repeats": [
+      "41 passed in 0.20s",
+      "41 passed in 0.19s",
+      "41 passed in 0.20s",
+      "41 passed in 0.19s",
+      "41 passed in 0.20s"
+    ],
+    "targeted_with_s4_g1_g2_g21_g22_g23": "164 passed in 1.59s",
+    "full_regression": "464 passed in 115.93s",
+    "full_exit_code": 0,
+    "full_log": ".cache/pytest-phase1847c3-s6-2-g1-full.log",
+    "targeted_log": ".cache/pytest-phase1847c3-s6-2-g1-targeted.log",
+    "unit_log": ".cache/pytest-phase1847c3-s6-2-g1-unit.log"
+  },
+  "not_implemented": [
+    "No changes to production PCMChunkReader/Worker/MLT/Feeder/Timeline/playback.",
+    "No changes to existing underrun_v2 verifier/legacy thresholds or older scripts/probes.",
+    "AuditedCondition is verification-only test wrapper, not production hook or new probe schema.",
+    "No new real-driver/schema/fixed-tick policy implementation; future policy/tests still await review.",
+    "No real long MLT/300s/Stage C."
+  ],
+  "hashes": {
+    "scripts/s6_2_g1_timing.py": "fec1c6b6a39a9669efee0cd2271f6fc7d600927fc8964ab64fc5d9bda81231a7",
+    "tests/test_phase1847c3_s6_2_g1_timing.py": "9b92d44f2caa2b912ef89e422969645161cdb8418c2b977c5a616664cc745263",
+    "scripts/underrun_v2.py": "9c225f006289ee1cbb214c3876466fd769c54af8ca50f1fe6d263cc823796770",
+    "src/mediastudio/engines/mlt/pcm_stream.py": "342cf98757dcb23becbbd1024939d6d370a9fff228c08b50fb99aeca1905aca5",
+    "src/mediastudio/engines/mlt/pcm_stream_worker.py": "7205b4a7052f3fa159f970853a5d11bed4e9400f2f3434a8e74c83a703dd263e",
+    "docs/evidence/phase1847c3_s5_g2_real_blocking.json": "95db6e51d56c59bef318c280f88f82873c7f216c2cd3e570c99abee1c7b1629f",
+    "docs/evidence/phase1847c3_s6_300s.json": "9653c564cf780f3008d0ab6ac74d4841e58bbb521c6e740f0dce91612c4c22a0",
+    "docs/evidence/phase1847c3_s6_1_deadline_audit.json": "84ef8d5504605358229287f8595d3b9691d6dcd18cc47b0575e3626c2589e167"
+  }
+}
