@@ -19,6 +19,13 @@ from .audio_export_plan import (
     classify_audio_export,
     plan_audio_export,
 )
+from .audio_export_s1 import (
+    S1AudioGraph,
+    S1AudioGraphError,
+    S1AudioGraphInfo,
+    S1AudioGraphNotEligible,
+    build_s1_audio_graph,
+)
 
 __all__ = [
     "MltRuntimeUnavailable",
@@ -38,4 +45,9 @@ __all__ = [
     "AudioExportReason",
     "classify_audio_export",
     "plan_audio_export",
+    "S1AudioGraph",
+    "S1AudioGraphError",
+    "S1AudioGraphInfo",
+    "S1AudioGraphNotEligible",
+    "build_s1_audio_graph",
 ]
