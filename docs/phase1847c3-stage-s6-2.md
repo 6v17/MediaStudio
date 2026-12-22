@@ -1,15 +1,17 @@
-# Phase 1.8.4-7C-3 / Stage S.6.2 + S.6.2.1 — PCM 实时供给验收语义设计
+# Phase 1.8.4-7C-3 / Stage S.6.2 + S.6.2.1 + S.6.2.2 — PCM 实时供给验收语义设计
 
 ## 0. 设计审查结论
 
 **本轮只设计，不实现、不运行MLT、不重跑300秒。**
 
 - 原S.6.2设计基准HEAD `6e56ea11294e3ac909929303edb4edb4d7a8000a`；S.6.2.1仅修正本文档的固定sample deadline定义，基于HEAD `e92c08543511990b144c1edcb527f8fe1dfeb306`，只修改本文档与README索引，不改代码/测试、不运行MLT/测试/300秒。
+- S.6.2.2仅澄清读取服务时间与上游等待边界，基于HEAD `37a9abecf3a0c436575490038dece05fd94a5d9e`；仍只改本文档/README，未改代码/测试/证据，未运行MLT/测试/300秒。
 - 只新增本设计报告并更新README；未改验证器/生产/测试/阈值/buffer/chunk/priority/正式播放链路。
 - 新语义采用三个独立维度：**数据完整性、供给能力、消费实时性**；另设证据有效性与清理卫生为不可绕过的门。
 - **固定tick deadline不可被实际唤醒改写；固定sample deadline只由计划累计目标`C_k`定义，不可被实际消费`X`、返回/交付或buffer改写。** 派发迟到、读取服务耗时、上游等待、最后sample媒体期限分开记录。Missed tick逐个保留原deadline和原`C_k`；不得把多个tick欠发合并成大request并挂到较晚deadline来掩盖迟到，也不得因前序实际消费落后移动后续计划deadline。
 - **只有实际上游不可用导致的empty/partial/timeout/early EOF/blocking wait才是供给证据。** 真实阻塞等待即使最终full、真实partial/timeout即使最终补齐，都属于硬供给事件，不能降成advisory。正常微秒读取服务、buffer headroom偏低但full立即返回不是供给不足。
 - 正常微秒服务不再自动触发硬“播放欠载”。它属于消费实时性的timing诊断；实时性硬失败必须依赖预先独立验证的播放预算/期限，不是任意正credit deficit。无有效预算时实时性为**不确定**，不能自行判PASS。
+- **`try_completed_ns`是初始nonblocking snapshot+try的完成边界，不是整个逻辑读取完成。** 真实blocking continuation的等待、后续读取、after_block重取锁/snapshot与返回finalization都发生在其后；不得拿`try_completed-lock_acquired`当整个read不含wait的服务时长。读取各阶段必须不重叠地分解，`upstream_wait_ns`只来自实际Condition.wait观测区间；归因不清标记INDETERMINATE。
 - 历史S6原证据、原3000 WAKE、原`NOT_PASS_CONSUMER`和旧Stage S失败记录**全部不改写**。新规则没有追溯改判历史S6为PASS的权限。
 - CPU/RSS原因仍未确认。后续配对测量设计见§7，本轮不做性能实验或归因。
 
@@ -21,7 +23,8 @@
 |---|---|---|---|
 |`tick_due_ns` / `dispatch_deadline_ns`|固定计划第k个tick的`t_play+tick_index*tick_ns`|派发迟到基线，不可变|不得用唤醒后的now、实际request bytes或服务完成时间重算|
 |`call_start_late_ns`|`call_start_ns - tick_due_ns`，允许≥0；早到可记录负值诊断|调度/唤醒迟到|不得与正常读取服务时长混成一个数|
-|`upstream_wait_ns` / `service_duration_ns`|实际等待上游buffer变为可用的阻塞区间；锁内try/拷贝/Python服务区间分别记录|供给阻塞证据 vs 正常服务成本|不得把整个read wall time都当upstream wait或供给不足|
+|`upstream_wait_ns`|只取已绑定的实际Condition.wait wrapper区间之和（且须验证因buffer不足进入）；精确边界见§1.5.3|供给阻塞证据|不得用public API/read总wall或残差推算；归因不清为INDETERMINATE/null|
+|各阶段service耗时|按§1.5拆成初始RLock取得、初始nonblocking try/copy、finalize、blocking continuation非wait、after-block重取锁/snapshot、return/observer等独立桶|区分正常服务/锁/调度/finalization成本|不得合成一个“try_duration”声称whole-read service不含wait|
 |`last_sample_due_ns`|该逻辑分配最后PCM sample的固定媒体计划时刻，由计划累计目标`C_k`定义，见§1.3|该请求内容最晚应在何时可消费/完成，用于实时性credit|不得拿它当tick派发deadline；不得用实际消费`X`、实际返回/交付、唤醒或完成时间算|
 
 已消费媒体时间`consumed*1e9/BPS`是**进度**，不是deadline。`planned(t)=floor(max(0,t-t_play)*BPS/1e9)`也是进度上界，不是某次派发的期限。
@@ -51,18 +54,18 @@ A_k = (tick_index=k, tick_due_ns=D_k=t_play+k*T,
 `C_k`不是实际累计消费`X`，不是实际累计交付`Y`，也不是当前buffer `B_buf`或本次返回`R_k`。实际消费落后/超前、交付速度、buffer多少、实际request取整都只作观测，不改变`D_k`、`C_k`或`last_sample_due_ns`。
 
 ```text
-call_start              lock_acquired        try_completed       call_return
-    |------------------------|--------------------|-------------------|
-    |<--- dispatch late ---->|                    |                   |
-    |<-------- acquisition/instrument/read service/upstream wait ----->|
+简化边界（完整不重叠分区见§1.5）：
+call_start  lock_before  lock_acquired  try_completed  release_boundary  ... adapter_return  caller_return  observe_start..end
+    |----------|------------|--------------|---------------|                    |               |             |
+    |<--------------- non-overlap phases; see§1.5 table ---------------------->|               |             |
 
-若发生上游等待：
-    |-----------------------[upstream wait start ... end]------------->|
+仅初始try为空且走blocking continuation时，try_completed之后另行发生：
+release_boundary ... blocking_start  [predicate ... Condition.wait ... return ...]  blocking_end ... after_block ... adapter_return
 ```
 
-- `call_start - D_k`是tick派发迟到。
-- 正常`try/service`是读请求本身的锁、拷贝、时钟/校验等工作；微秒级正常服务不自动等于欠载。
-- 只有实际因buffer不足而进入的等待才计`upstream_wait_ns`，并与timeout预算、结果字节数一起判供给。
+- `call_start - D_k`是tick派发迟到，不等于后续service。
+- `try_completed`是初始nonblocking snapshot+try完成，不是整个逻辑读取完成；其后的Condition.wait/continuation/finalization/observe按§1.5逐段归属。
+- 只有实际Condition.wait wrapper区间且已验证因buffer不足进入才计`upstream_wait_ns`，并与timeout预算、结果字节数一起判供给；public API外壳不是wait。
 - timeout是调用方给的等待上限；它本身不是“正常服务时长”。超时是否供给事件取决于当时buffer/结果与实际等待原因，见§3。
 
 ### 1.3 `last_sample_due_ns`单独定义
@@ -96,6 +99,135 @@ C_k = sum(B_j, j <= k)
 - 若错误地用实际消费量加计划`B_2`（实际9600+计划19200=28800B），会算成`t_play+150ms`；这把sample deadline随实际消费落后移动了−50ms，丢失了“原计划200ms”的语义，**已删除，不允许**。
 - 若错误地用实际返回/累计交付或buffer填充量代替`C_2`，同样可能得到150ms、超过200ms或其他任意值；这些实际观测只用于供给/进度/credit，不是计划deadline。
 - A3仍为`C_3=57600B→300ms`；无论A1/A2实际消费多少、是否missed、是否已catch-up、buffer是否满，计划期限都不变。实际`X`与其差用于计算欠账/是否恢复，不能用于重定义欠账的到期时刻。
+
+### 1.5 读取服务与上游等待边界（S.6.2.2）
+
+#### 1.5.1 现有字段的真实采样语义
+
+以下按当前验证模块代码/历史G2证据只读核对；本轮不修改这些代码或旧raw：
+
+|字段（现有）|真实含义|不能当作|
+|---|---|---|
+|`lock_before_ns`|初始获取真实Condition RLock前采样|不是service开始后某阶段|
+|`lock_acquired_ns`|初始`with cv`内已获得锁后采样，随后才before snapshot/try|不是读取完成|
+|`try_completed_ns`|**初始nonblocking snapshot+try已完成**时采样：before snapshot、`try_read_chunk(max_bytes)`（full/partial可能含buffer拷贝）、after snapshot之后；仍在初始锁内|**不是整个逻辑read完成**；对BlockingAdapter的empty→continuation不代表blocking读取完成；也不包含release/finalization/observe|
+|`lock_release_boundary_before_exit_ns`|`try_completed`后采样owner等布尔值、仍拥有RLock、即将退出with前；不是实际释锁后时间戳|不是实际锁已释放或wakeup时间|
+|`blocking_start_ns`|初始try返回empty且退出初始with/返回adapter后，在调用public `reader.read_chunk(...)`前采样的public API边界|不是第一次实际Condition.wait进入时刻|
+|`blocking_end_ns`|public `reader.read_chunk`返回或抛异常后、after_block重取锁前的public API边界|不是Condition.wait返回时刻；不是完整logical return|
+|`BlockingReadResult.call_return_ns`（adapter return）|blocking结果经after_block重取锁/snapshot/Probe签发后、adapter返回前采样|不是caller观察到返回的时刻；历史S6/G3驱动另采external caller return|
+|external `call_return_ns`（driver）|调用adapter返回后由driver采样的caller边界；G2实际例比adapter return晚7400ns|不等同初始try完成；不包含其后`observe`|
+|`observe_ns`/future `observe_start_ns`→`observe_end_ns`|adapter返回且释放锁后，driver调用`RTUnderrunV2Verifier.observe(p)`的wall区间；包含校验、finding/ring处理和finalization|不是读取服务或MLT上游等待；不能从read总耗时残差猜|
+
+因此：
+
+- `try_completed-lock_acquired`在现有命名下只能称**初始nonblocking snapshot+try阶段**`initial_try_phase_ns`，它不是“整个read不含upstream wait的服务时长”。即使是immediate full/partial，它也发生在release boundary、adapter return和observer之前。
+- 发生真实Condition.wait时，实际等待在`try_completed`之后很久才开始；历史G2真实例中`try_completed`后约244.9ms的Condition.wait完全不在该差内（§1.5.4）。
+- 历史finding/raw里的`try_duration_ns=try_completed-lock_acquired`不改写，只保留legacy语义；新schema建议另名`initial_try_phase_ns`或`initial_try_completed_ns`，禁止用它代表whole-read service。
+
+#### 1.5.2 未来schema的非重叠区间
+
+同一clock、整数ns、非逆序；`t0=call_start_ns`是driver进入adapter调用前，`t11=caller_return_ns`是driver观察到adapter返回后。Blocking continuation路径未来建议显式采样：
+
+```text
+t0  call_start_ns                     driver before adapter call
+t1  lock_before_ns                    before initial cv acquire
+t2  lock_acquired_ns                  inside initial cv, after acquire
+t3  initial_try_completed_ns          after before snapshot + initial try/copy + after snapshot
+t4  release_boundary_before_exit_ns   still owns initial lock, after t3 owner checks
+t5  blocking_start_ns                 after initial try exits, before public read_chunk
+    w1s..w1e, w2s..w2e ...             actual Condition.wait wrapper intervals inside [t5,t6]
+t6  blocking_end_ns                   after public read_chunk returns/raises
+t7  after_block_lock_before_ns        new: before reacquiring cv for after_block
+t8  after_block_lock_acquired_ns      new: inside reacquired cv
+t9  after_block_snapshot_completed_ns new: after snapshot/counter validation sampling
+t10 adapter_return_ns                 BlockingReadResult boundary before adapter return
+t11 caller_return_ns                  driver immediately after adapter returns
+t12 observe_start_ns                  new: immediately before verifier.observe
+t13 observe_end_ns                    new: immediately after verifier.observe
+t14 driver_finalized_ns               new: after bounded read-summary/finalization and ready for next scheduler action
+```
+
+`t3`是legacy `try_completed_ns`的明确化名称；`t10`对应现有adapter return语义。`t7..t9,t12..t14`是未来实现新增采样点，本轮只设计。Immediate full/partial/failure/cancelled/eof不进入blocking continuation，`t5..t9`不存在/为null，不伪造零等待样本；其从`t4`到`t10`只记合并的`immediate_exit_and_return_finalization_ns`，不能拆猜。
+
+Blocking continuation总事务`t14-t0`的唯一非重叠分区：
+
+|区间|名称|含义|
+|---|---|---|
+|`t0→t1`|`call_dispatch_pre_lock_ns`|driver进入adapter至采样lock_before，Python调用/前处理|
+|`t1→t2`|`lock_acquisition_ns`|初始RLock获取wall；可能是未争用acquire+Python开销，不能自动称contention或MLT等待|
+|`t2→t3`|`initial_try_phase_ns`|before snapshot+nonblocking try/可能buffer拷贝+after snapshot+Python/时钟工作|
+|`t3→t4`|`initial_try_finalize_ns`|try后owner检查/release boundary采样，锁仍持有|
+|`t4→t5`|`initial_exit_to_block_start_ns`|实际释放/退出with、返回try_read、进入blocking public调用；不是上游等待|
+|`t5→t6`|`blocking_public_api_interval_ns`|public read_chunk wall粗外壳；再拆成下面F1+F2|
+|F1=Σ(`w_i.end−w_i.start`)|`validated_upstream_wait_ns`|**唯一可作`upstream_wait_ns`来源**：实际Condition.wait wrapper进入/返回区间；须验证等待因buffer数据不足；不含wait调用之间间隔|
+|F2=`(t6−t5)−F1`|`blocking_continuation_other_service_ns`|blocking API外壳内wait之外的predicate检查、wait调用进入前/返回后Python、等待之间间隔、拷贝/返回实际bytes、异常/超时处理、时钟/记账等；不是MLT等待。wait内已发生的锁重取属于F1，不重复计|
+|`t6→t7`|`post_read_lock_approach_ns`|public read返回后至准备重取after_block锁；含adapter Python处理|
+|`t7→t8`|`post_read_lock_acquisition_ns`|重取after_block锁的wall；锁竞争/调度归此，不是MLT上游等待|
+|`t8→t9`|`after_block_snapshot_service_ns`|after_block计数snapshot/校验等|
+|`t9→t10`|`after_block_finalize_to_adapter_return_ns`|Probe构造/owner检查/释放锁/结果构造至adapter return边界|
+|`t10→t11`|`adapter_return_to_caller_ns`|Python返回/调用方观察到返回开销|
+|`t11→t12`|`pre_observer_driver_ns`|返回后driver检查/读取buffer水位等准备|
+|`t12→t13`|`observer_ns`|verifier.observe校验/finding/ring/finalization，独立开销|
+|`t13→t14`|`post_observer_driver_finalization_ns`|有界读摘要追加、统计/状态更新、准备下一次调度；不能算read或upstream|
+
+对唯一blocking路径：
+
+```text
+t14 - t0 = (t1-t0)+(t2-t1)+(t3-t2)+(t4-t3)+(t5-t4)
+           + (t6-t5)+(t10-t6)+(t11-t10)
+           +(t12-t11)+(t13-t12)+(t14-t13)
+```
+
+其中`t6-t5 = F1 + F2`，`t10-t6 = (t7-t6)+(t8-t7)+(t9-t8)+(t10-t9)`；每一段只归属一个桶，无重叠、无重复。`t6→t10`可合并报告，但只在没有细分边界时整段归post-read finalization，不能把其中锁等待归MLT。Run级`v.finish()`/cleanup等`run_finalization`另计时，不属于单次read事务。
+
+#### 1.5.3 `upstream_wait_ns`硬边界
+
+1. **只来自实际等待区间**：必须安装实际Condition.wait wrapper（同线程、同reader、每call进入/返回一对），保存每个`[entered_ns,returned_ns]`；同一调用嵌套在内且按时间排序不重叠，单线程依次发生，union为和。不得从`call_return-call_start`、`blocking_end-blocking_start`、总PCM时长或未解释残差推一个“等待时间”。
+2. **原因验证**：wait实际是在reader因buffer不足需要数据时进入，且在真实timeout内；wrapper区间同时记录thread/reader/identity/timeout/predicate证据，能绑定到该逻辑读取。只有这样的wait才可标`upstream_wait_ns`。wait内包含Python/OS被调度唤醒/锁重取wall，它不是“MLT纯CPU/处理时长”或纯producer latency；它确认的是consumer在该区间等待上游数据可用，责任时长不能再细分归给MLT或OS除非另有证据。
+3. **不能冒充**：初始RLock获取（B）、after_block重取锁（t7→t8）、Python调度/GC、普通buffer拷贝/try（C）、wait外循环/拷贝/异常处理（F2）、Probe/finalization（D/E/G/H/J/L）和observer（K）都不是`upstream_wait_ns`。其中任何长耗时只进自己的桶；是否影响实时性由预算/credit评估。
+4. **无法区分则INDETERMINATE**：未安装/未记录/记录丢/跨线程或reader不匹配/wait期间原因未验证/wrapper边界不包含在[t5,t6]/时间逆序或区间重叠/只有public API总时长可用，都不能可靠拆出upstream wait。输出`WAIT_ATTRIBUTION_INDETERMINATE`；`upstream_wait_ns=null`，不得写0伪装无等待，也不得把整个blocking API标成wait。供给维度也不会因“不清楚”自动变OK或自动硬FAIL；按E/归因不确定处理。
+5. **真实blocking是供给硬证据**：一旦可靠确认有实际Condition.wait因buffer不足进入，即使之后full返回，也按§3`SUPPLY_BLOCKING_WAIT_FULL`硬事件，不因wait时长短或实时容差降advisory。无实际wait的微秒service仍非供给事件。S6历史全immediate full没有blocking wait；G2有真实blocking但旧raw未全面细分，保留legacy。
+6. **observer/finalization**：`observe_ns`和driver后续finalization可在读返回后产生CPU/调度成本并影响下一个tick的dispatch_late/credit，但不能计入当前read service或upstream wait，也不能用作MLT供给不足证据。若影响下一tick，按下一tick消费实时性维度度量。
+
+#### 1.5.4 真实blocking wait数值例：历史G2真实Probe，不修改证据
+
+来源：[G2真实blocking证据](evidence/phase1847c3_s5_g2_real_blocking.json)，`modes[0].probes[0]`（legacy只读；真实Condition.wait wrapper有一条记录，实际读取返回bytes）。下列时间戳全部同一perf候选clock，ns；这是旧Probe可用字段的实测分解，不是假想等待：
+
+|边界/区间|时间戳ns|段长ns|桶|
+|---|---:|---:|---|
+|t0 call_start|65196391461300|—|—|
+|t1 lock_before|65196391466900|5600|A call pre-lock dispatch|
+|t2 lock_acquired|65196391467800|900|B initial lock acquisition wall|
+|t3 try_completed|65196391485900|18100|C **仅初始nonblocking try阶段**|
+|t4 release boundary|65196391486100|200|D initial try finalize|
+|t5 blocking_start|65196391502400|16300|E exit/dispatch to blocking public API|
+|w1 entered|65196391506900|4500|F2 wait前predicate/public API非wait|
+|w1 returned|65196636395100|244888200|**F1实际Condition.wait区间**|
+|t6 blocking_end|65196636431100|36000|F2 wait返回后public API非wait（复制/返回/异常处理等）|
+|t10 adapter_return|65196636479700|48600|G after_block重取锁/snapshot/Probe签发/释放至adapter return合并（legacy无更细边界，不猜细分）|
+|t11 caller_return|65196636487100|7400|H adapter返回至caller观察|
+
+校验：
+
+```text
+F  = t6-t5 = 244,928,700ns
+F1 = wait returned-entered = 244,888,200ns（=旧evidence的duration_ns）
+F2 = F-F1 = 40,500ns
+读取总wall（caller return-call_start）=
+5600+900+18100+200+16300+244888200+40500+48600+7400
+= 245,025,800ns = 旧Probe read_duration_ns exact
+```
+
+- `initial_try_phase=18,100ns`仅是初始try，同一真实逻辑读取的wait为244,888,200ns；两者相差四个数量级，说明把try差当whole read服务会漏掉真实244ms等待及其后finalization。
+- `upstream_wait_ns`只能取F1=244,888,200ns；若误用blocking外壳F=244,928,700ns会多算40,500ns非wait；若用read总wall245,025,800ns会多算137,600ns（A/B/C/D/E/F2/G/H相加）。读取总wall减wait=137,600ns包含调度/锁/拷贝/finalization，不能称纯service或MLT等待。
+- `F1`是真实Condition.wait wrapper区间，包含OS/Python调度/锁重取wall；不把它全归因MLT处理耗时。确认消费者因buffer空进入等待，按供给硬事件处理。
+- 旧G2 per-Probe没有observer_start/end或t7..t9细分，因此示例总wall到caller return为止；observer/post-observer未知，**不能从差值猜0**。未来schema按§1.5.2独立计`observer_ns`/`post_observer_driver_finalization_ns`，并加到transaction总长，不塞进F/H或upstream。
+
+#### 1.5.5 对历史S6原始字段的解释
+
+- S6原始3000次读取全部initial `full`、blocking continuation=0；`try_completed_ns`是初始full try/读取阶段完成，其后仍有release boundary→adapter return finalization→caller return→observe→driver摘要。S6 driver的`read_duration_ns=call_return-call_start`是整个adapter读调用wall（immediate路径），不包含observe，也不是纯initial try/service；`observe_ns`独立记录。
+- S6历史finding details的`try_duration_ns=try_completed-lock_acquired`只能称初始try阶段，不是whole-read成本或MLT等待；原raw不改写，新schema改名/补全区间。
+- S6没有真实Condition.wait，不能拿S6的微秒service来代表blocking阶段的成本；真实blocking成本例见§1.5.4 G2 legacy。
 
 ## 2. 固定tick、missed tick与catch-up
 
@@ -170,8 +302,8 @@ credit                  never cleared/relabelled by moving D_k to D(k+1)
 - 计划分配：tick_index、不可变`tick_due=D_k`、计划`nominal_bytes=B_k`、计划`cumulative_target=C_k`、由计划`C_k`计算的`last_sample_due_ns(C_k)`；计划字段一经创建不由实际观测回写；
 - 实际请求/观测：actual requested bytes、本次返回`R_k`、实际累计消费`X before/after`、实际累计交付`Y before/after`、当前buffer `B_buf before/after`、state before/after；分别与计划C_k/B_k区分；
 - 结果：returned bytes（或none）、`try_kind`/terminal kind：full/partial/empty/timeout/early_eof/failure/cancelled；
-- 等待：`upstream_wait_start/end`、`upstream_wait_ns`；若没有等待必须明确False/0，而不是用read总wall time代替；
-- 时间：call_start、lock before/acquired、try_completed、call_return、timeout budget；
+- 等待：每个实际Condition.wait `entered_ns/returned_ns`、`upstream_wait_ns`及绑定/原因验证；已完整观测并验证确无等待才记0，未安装/缺记录或归因不明记null/WAIT_ATTRIBUTION_INDETERMINATE，不得用read总wall推算或默认0；
+- 时间：call_start、lock before/acquired、**初始try**的`try_completed_ns`、lock_release_boundary_before_exit、blocking_start/end（若走continuation）、实际Condition.wait区间、after_block重取锁/snapshot边界、adapter return、caller return、observer start/end；timeout budget；精确边界语义与拆分见§1.5/§4.1；
 - 归因：等待时buffer是否不足、是否有producer state/pipe/worker alive证据。未知就保留未知，不凭时长猜原因。
 
 ### 3.2 供给分类表
@@ -201,15 +333,18 @@ credit                  never cleared/relabelled by moving D_k to D(k+1)
 
 ### 4.1 测量分解
 
-对逻辑分配k：
+对逻辑分配k，时间拆分遵循§1.5的完整非重叠分区；这里只列credit/实时性使用量：
 
 ```text
 C_k                      = sum_{j<=k} B_j（只由固定计划决定，不含实际X/Y/R/buffer）
 dispatch_late_k          = call_start_k - tick_due_k
-lock_or_internal_service = try_completed_k - lock_acquired_k（不含真实upstream wait）
-upstream_wait_k          = 实际因数据不足的等待（同时进入供给维度，不在此被忽略）
+initial_try_phase_k      = try_completed_k - lock_acquired_k（仅初始锁内snapshot+nonblocking try；不是整个read服务）
+upstream_wait_k          = 实际Condition.wait观测区间之和（须验证因上游数据不足进入；同时进入供给维度）
+blocking_public_api_k    = blocking_end_k - blocking_start_k（粗外壳，NOT upstream_wait；含等待外的循环/拷贝/锁重取等）
+whole_read_excl_wait_k   = caller_return_k - call_start_k - upstream_wait_k（若归因有效；仍含调度/锁/拷贝/finalization，不是纯buffer拷贝）
 request_end_late_k       = call_return_k - last_sample_due_ns(C_k)
 planned_credit(t)        = planned(t) - X(t)  （计划进度−实际累计消费，可为正/负；X只用于这里）
+observer_k               = observe_end_k - observe_start_k（返回后的verifier/ring/finalization开销，不是read服务或MLT等待）
 ```
 
 `planned_credit`可分解为：
@@ -220,6 +355,8 @@ planned_credit(t)        = planned(t) - X(t)  （计划进度−实际累计消�
 - 若消费者提前/落后造成的净credit，需按事件重建，不能只用服务总时长猜。
 
 实际累计消费`X(t)`（可由各次实际返回`R_k`更新）只用于进度、credit、欠账和恢复；实际累计交付`Y(t)`与当前buffer `B_buf(t)`只用于供给/容量/完整性。它们都不能用于计算或重算`C_k`、`last_sample_due_ns(C_k)`。`request_end_late_k`若为正表示完成晚于该分配原始sample计划期限；该期限不因X落后而提前或后移。
+
+`upstream_wait_k`不能由`blocking_public_api_k`、`caller_return-call_start`、`blocking_end-blocking_start`或任何长时间wall减去猜测得到。若未安装/未取证实际Condition.wait区间，或不能确认等待由buffer数据不足引起，只能记`WAIT_ATTRIBUTION_INDETERMINATE`，不得填一个猜测值。lock acquisition/contention、Python调度、observer开销都分别归自己的区间，不能冒充MLT上游等待。
 
 正常微秒读取服务把planned(t)推进约几µs至几十µs，可能在锁release边界出现18bytes这种小credit，但这不代表buffer空或播放欠载。服务耗时应作为独立可观测成本；只有经预先验证的材料性播放期限违背才进硬实时失败。
 
@@ -250,7 +387,7 @@ S = Supply capability: CLEAN | FAIL | INDETERMINATE
 R = Consumer realtime: OK | ADVISORY | MISSED | INDETERMINATE
 ```
 
-- `E`：同一允许的事件时钟、锁/Probe完整、固定tick due/分配无缺口、计划`C_k`与`last_sample_due_ns(C_k)`未被实际X/Y/R/buffer/wake/service回写、ring无drop、必需events完整、schema版本匹配。
+- `E`：同一允许的事件时钟、锁/Probe完整、固定tick due/分配无缺口、计划`C_k`与`last_sample_due_ns(C_k)`未被实际X/Y/R/buffer/wake/service回写；若声称`upstream_wait_ns`，实际Condition.wait区间完整、包含于blocking API区间且归因明确，各时间区间不重叠；归因不清须INDETERMINATE而非伪造数值；ring无drop、必需events完整、schema版本匹配。
 - `H`：Worker正常退出、Consumer.stop、Reader/Coordinator/pipe/lease清理。清理失败为硬操作失败，不用通过SHA掩盖。
 - `I`：实际消费bytes==expected、SHA==独立Oracle、claimed/delivered/consumed一致、无丢弃/early EOF、正常完成。
 - `S`：按§3，任一硬供给事件FAIL；无硬事件但缺等待/结果归因证据INDETERMINATE；全CLEAN才CLEAN。advisory低headroom不改变CLEAN。
@@ -348,7 +485,7 @@ separately evaluate R credit/dispatch/deadline under approved policy
 
 ### 8.1 最小范围（未来获授权才做）
 
-1. **验证层时间数据**：扩展`BlockingProductionReaderAdapter`/Probe（仅在验证模块，不改生产Reader/Worker）记录不可变tick_index/tick_due/计划`B_k`/计划累计目标`C_k`/`last_sample_due_ns(C_k)`/actual request，以及实际X/Y/R/B_buf分开记录、upstream wait start/end/normal service拆分、明确结果kind；last_sample_due只从计划C_k算，实际字段不得回写；保持旧schema legacy只读路径。
+1. **验证层时间数据**：扩展`BlockingProductionReaderAdapter`/Probe（仅在验证模块，不改生产Reader/Worker）记录不可变tick_index/tick_due/计划`B_k`/计划累计目标`C_k`/`last_sample_due_ns(C_k)`/actual request，以及实际X/Y/R/B_buf分开记录；按§1.5新增/明确`initial_try_completed_ns`、实际Condition.wait逐区间及归因、after_block重取锁/snapshot边界、adapter return、caller return、observer start/end/post-observer finalization；保留legacy `try_completed_ns`旧语义只读路径，不重解释历史raw；明确结果kind；last_sample_due只从计划C_k算，实际字段不得回写。
 2. **新policy纯函数/版本化状态机**：按§3-5输出三维状态/flags；旧`underrun_v2`历史分类不覆写。建议新schema版本，legacy raw永不静默重分类。
 3. **独立verification-only driver**：fixed nominal tick，不按wake加extra request；missed ticks逐个保留；不接入Feeder/TimelineWindow/正式播放。
 4. **证据**：ring包含紧凑attempt记录（事件固定容量、drop即INVALID）；实时credit/水线时间线从事件派生，不无限增长；CPU/RSS测量后续另设计。
@@ -363,6 +500,11 @@ separately evaluate R credit/dispatch/deadline under approved policy
 |时间|§1.4反例：A1实际只消费9600/19200B，A2/A3原计划C=38400/57600B；以及实际落后0/过半/超前、交付/buffer不同|A2/A3 deadline仍分别200ms/300ms；不因X落后变150ms，也不因X超前/交付快后移；错误实际消费+B_2公式必须被测试拒绝|
 |时间|missed若干tick后catch-up逐个子分配；前序partial、后续full、实际X不同|每个子tick保留各自原始`C_k`与原deadline/late；实际X/R/Y只更新进度/归属，不重算后续或同组子分配期限|
 |字段独立|raw fixture故意令C_k、X、Y、B_buf、R_k取不同值|公式只读C_k；X/Y/R/B不得出现在deadline计算/store回写断言；供给与credit分别使用正确字段|
+|字段语义|初始nonblocking try full/partial/empty/failure；初始try后走blocking continuation bytes/timeout等|`try_completed_ns`始终是初始try结束；blocking continuation存在时不等整个read完成；`try_completed-lock_acquired`只作initial_try_phase|
+|不重叠等待|一条read内零个/一个/多个真实Condition.wait（含spurious wake/超时重试）；lock contention/重取after_block锁、Python调度、observer较大|每阶段仅计一次；wait union为各wrapper区间之和，不含间隔；blocking API interval=wait union+nonwait；lock/observer不得计upstream_wait|
+|归因不确定|无ConditionWaitObserver、wrapper缺失/截断、等待非因buffer不足或原因不明|WAIT_ATTRIBUTION_INDETERMINATE；upstream_wait_ns不得用wall残差猜；E/供给不可误PASS|
+|实际blocking算例|用固定G2真实Probe时间戳做回归fixture：初始try18.1µs但wait244.8882ms|按§1.5.4分区相加=245.0258ms read总耗时；wait只244.8882ms；若只算try会漏244ms+后续finalization|
+|observer/finalization|read返回后observe=验证/ring/finding；driver后处理；run finish/cleanup|各自独立计时；不计入read服务或upstream_wait；不得把observer慢写成MLT迟供；若占实时预算其影响只归消费端开销|
 |时间|call在tick前/后边界；动态clock不同相位|dispatch_late只由固定due算；正常service独立；不允许动态due覆盖|
 |供给OK|buffer充足full立即；buffer低于comfort但full立即无wait|SUPPLY_OK_FULL；低headroom只BUFFER_LOW_HEADROOM advisory|
 |供给硬|buffer0实际阻塞后full；buffer不足实际等待后full|SUPPLY_BLOCKING_WAIT_FULL硬，最终full不清除|
@@ -397,8 +539,9 @@ separately evaluate R credit/dispatch/deadline under approved policy
 - 派发迟到、正常微秒服务分开计时；不自动叫播放欠载。实时性硬失败需预先验证预算/期限；无预算不确定。
 - 固定tick due不可改；missed逐 tick保留；不能增加本次request掩盖。
 - **固定sample deadline=`t_play+ceil(C_k*1e9/BPS)`，只由不可变计划累计目标`C_k=sum_{j<=k}B_j`决定；实际累计消费`X`只计算进度/credit/欠账/恢复，前序落后/返回/交付/buffer/wake/service均不能移动后续或catch-up子分配的deadline。**
+- **`try_completed_ns`仅是初始nonblocking snapshot+try完成，不是整个逻辑读取完成。** 读取全程按§1.5拆成不重叠阶段；真实Condition.wait区间才可作为`upstream_wait_ns`来源，lock/调度/拷贝/after-block重取锁/observer均不能冒充上游等待；无法可靠归因→INDETERMINATE。
 - 历史S6/旧Stage S/G2/G3保留legacy状态与证据hash，不追溯改判。
-- **S.6.2设计交付完成，暂停等待独立复审。**
+- **S.6.2/S.6.2.1/S.6.2.2设计交付完成，暂停等待独立复审。**
 
 ## 11. S.6.2.1修改记录与全文一致性检查
 
@@ -413,3 +556,13 @@ separately evaluate R credit/dispatch/deadline under approved policy
 - README顶部索引同步为S.6.2.1修正；历史文档/证据行未改。S.6.2原有三维/供给硬事件/实时性预算/历史兼容/CPU-RSS边界/后续G门均保留。
 
 **S.6.2.1仅文档语义修正完成，暂停等待独立复审；未实现、未运行测试/MLT/300秒。**
+
+## 12. S.6.2.2修改记录与边界核对
+
+- 基线HEAD `37a9abecf3a0c436575490038dece05fd94a5d9e`；只修改本文档与README索引，未改任何代码/测试/验证器/阈值/生产；未运行测试、MLT、300秒或Stage C。
+- §1.5按现有验证代码核实：`try_completed_ns`是初始nonblocking snapshot+try完成，不是整个逻辑read完成；对真实blocking continuation，其后的Condition.wait和后续返回工作另计。旧raw/finding不改写，新schema另名并补字段。
+- 读取全程拆为互不重叠的`t0..t14`区间：dispatch→初始锁取得→初始nonblocking try/copy→初始finalize→退出→blocking public API（进一步=验证过的实际Condition.wait union F1+非wait F2）→after_block重取锁/snapshot/finalize→adapter return→caller return→pre-observer→observer→driver post-observer finalization；锁竞争/重取锁、Python调度、拷贝、finalize、observer各有独立桶。
+- `upstream_wait_ns`只允许来自实际Condition.wait wrapper逐区间之和，且需绑定线程/reader并验证因buffer不足进入；不得由public API差、read wall、wait外差值或长期观察反推。wrapper缺失/不完整/等待原因不明→`WAIT_ATTRIBUTION_INDETERMINATE`、`upstream_wait_ns=null`，不能默认0或猜；可靠确认真实等待仍按供给硬事件。
+- 真实G2历史Probe数值例已加入§1.5.4：初始try段18,100ns；实际Condition.wait244,888,200ns；blocking public API244,928,700ns，其中非wait40,500ns；after-block/return finalization48,600ns；caller返回额外7,400ns。逐段相加`5600+900+18100+200+16300+244888200+40500+48600+7400=245,025,800ns`与旧`read_duration_ns`完全一致。`upstream_wait_ns`只能取244,888,200ns，不能用API外壳多算40,500或read total多算137,600。旧G2无per-Probe observer时间，未知不猜0；未来schema另计observer/post-observer。
+- 同步更新§1.1/§3.1/§4.1/E门、§8最小实现、§8.2测试矩阵（初始try vs blocking continuation、多wait/非wait分区、lock/observer不得冒充、归因不完整INDETERMINATE、真实G2数值回归、observer/finalization独立桶）与§10决定摘要。
+- 本轮未实现上述新增时间戳/wait wrapper/新policy；历史G2/G2.1/G2.2/G2.3/S6/P0证据hash均不改。仅设计交付，等待独立复审。
