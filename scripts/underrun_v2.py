@@ -614,7 +614,9 @@ class RTUnderrunV2Verifier:
             # e.g. bytes/br=0 or timeout/br=4 must not leave a pending finding.
             br = p.block_returned_bytes
             if p.block_kind == "bytes":
-                if type(br) is not int or br <= 0: self._invalidate("BLOCK_RETURN_BYTES_INVALID"); return
+                # read_chunk(max_bytes=requested) can never return more than
+                # requested_bytes; reject an otherwise counter-coherent Probe.
+                if type(br) is not int or br <= 0 or br > p.requested_bytes: self._invalidate("BLOCK_RETURN_BYTES_INVALID"); return
             elif p.block_kind == "timeout":
                 if br != 0: self._invalidate("TIMEOUT_RETURNED_BYTES"); return
             elif br != 0:
