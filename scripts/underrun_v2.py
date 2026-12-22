@@ -21,6 +21,9 @@ from typing import Any, Callable
 RATE = 192_000
 EVIDENCE_DEFAULT_MAX_DEPTH = 32
 EVIDENCE_DEFAULT_MAX_NODES = 50_000
+_PROBE_TRY_KINDS = frozenset({"full", "partial", "empty", "eof", "failure", "cancelled"})
+_PROBE_BLOCK_KINDS = frozenset({"bytes", "timeout", "eof", "failure", "cancelled"})
+_COUNTER_STATES = frozenset({"starting", "streaming", "source_eof", "cancelling", "failing", "completed", "cancelled", "failed"})
 
 
 class EvidenceBoundaryError(ValueError):
@@ -273,6 +276,48 @@ def _issue_demand_probe(**fields: Any) -> DemandProbe:
     return probe
 
 
+def _probe_structure_error(p: DemandProbe) -> tuple[str, str] | None:
+    """Validate every Probe field BEFORE payload construction/serialization.
+
+    Returns (field, reason) for input-boundary type/structure violations.
+    It intentionally performs only explicit type/value inspections: unknown
+    internal bugs are not caught or converted here.
+    """
+    try:
+        if type(p.seq) is not int: return "seq", "PROBE_FIELD_INVALID"
+        for name in ("scheduled_due_ns", "lock_before_ns", "lock_acquired_ns", "try_completed_ns", "lock_released_ns"):
+            v = getattr(p, name)
+            if type(v) is not int or v < 0: return name, "INVALID_TIMESTAMP_TYPE_OR_NEGATIVE"
+        for cname in ("before", "after"):
+            c = getattr(p, cname)
+            if type(c) is not Counters: return cname, "PROBE_FIELD_INVALID_COUNTERS"
+            for f in ("X", "Y", "B"):
+                if type(getattr(c, f)) is not int: return f"{cname}.{f}", "PROBE_FIELD_INVALID_COUNTERS"
+            if type(c.state) is not str or c.state not in _COUNTER_STATES: return f"{cname}.state", "PROBE_FIELD_INVALID_COUNTER_STATE"
+        if type(p.requested_bytes) is not int: return "requested_bytes", "PROBE_FIELD_INVALID"
+        if type(p.try_kind) is not str or p.try_kind not in _PROBE_TRY_KINDS: return "try_kind", "PROBE_FIELD_INVALID_ENUM"
+        if p.returned_bytes is not None and type(p.returned_bytes) is not int: return "returned_bytes", "PROBE_FIELD_INVALID"
+        for name in ("atomic_same_lock", "race_possible", "consumer_owner_ok", "lock_owned_before", "lock_owned_after", "block_snapshot_race_possible"):
+            if type(getattr(p, name)) is not bool: return name, "PROBE_FIELD_INVALID_BOOL"
+        if p.lock_identity is not None and type(p.lock_identity) is not int: return "lock_identity", "PROBE_FIELD_INVALID"
+        if p.pipe_available_bytes is not None and (type(p.pipe_available_bytes) is not int or p.pipe_available_bytes < 0): return "pipe_available_bytes", "PROBE_FIELD_INVALID"
+        if p.worker_alive is not None and type(p.worker_alive) is not bool: return "worker_alive", "PROBE_FIELD_INVALID_BOOL"
+        for name in ("blocking_start_ns", "blocking_end_ns"):
+            v = getattr(p, name)
+            if v is not None and (type(v) is not int or v < 0): return name, "PROBE_FIELD_INVALID"
+        if p.block_kind is not None and (type(p.block_kind) is not str or p.block_kind not in _PROBE_BLOCK_KINDS): return "block_kind", "PROBE_FIELD_INVALID_ENUM"
+        if type(p.block_returned_bytes) is not int: return "block_returned_bytes", "PROBE_FIELD_INVALID"
+        if p.after_block is not None:
+            c = p.after_block
+            if type(c) is not Counters: return "after_block", "PROBE_FIELD_INVALID_COUNTERS"
+            for f in ("X", "Y", "B"):
+                if type(getattr(c, f)) is not int: return f"after_block.{f}", "PROBE_FIELD_INVALID_COUNTERS"
+            if type(c.state) is not str or c.state not in _COUNTER_STATES: return "after_block.state", "PROBE_FIELD_INVALID_COUNTER_STATE"
+    except AttributeError:
+        return "<missing>", "PROBE_FIELD_INVALID"
+    return None
+
+
 @dataclass(frozen=True)
 class Finding:
     classification: EventClass
@@ -331,9 +376,12 @@ class FixedEventRing:
 
     def append(self, event: dict[str, Any]) -> None:
         if self._sealed: raise RuntimeError("event ring sealed")
+        # Freeze is fallible input validation. Commit capacity counters/items
+        # only after it succeeds, so a rejected event cannot pollute statistics.
+        frozen = _freeze(event, max_depth=self._max_depth, max_nodes=self._max_nodes)
         if len(self._items) == self.capacity:
             self.overflowed = True; self.dropped += 1
-        self._items.append(_freeze(event, max_depth=self._max_depth, max_nodes=self._max_nodes))
+        self._items.append(frozen)
 
     def snapshot(self) -> list[Any]:
         return list(self._items)
@@ -371,10 +419,18 @@ class RTUnderrunV2Verifier:
     def _invalidate(self, reason: str) -> None:
         if reason not in self._instrumentation_errors: self._instrumentation_errors.append(reason)
 
-    def _record(self, kind: str, payload: dict[str, Any]) -> None:
-        if not self.telemetry_enabled: return
-        self._ring.append({"kind": kind, **payload})
+    def _record(self, kind: str, payload: dict[str, Any]) -> bool:
+        if not self.telemetry_enabled: return True
+        try:
+            self._ring.append({"kind": kind, **payload})
+        except EvidenceBoundaryError:
+            # Evidence serialization is an input-boundary failure: keep it as a
+            # deterministic instrumentation error. Unknown internal exceptions
+            # (RuntimeError/bugs/etc.) deliberately propagate unchanged.
+            self._invalidate(f"EVIDENCE_EVENT_SERIALIZATION_INVALID:{kind}")
+            return False
         if self._ring.overflowed: self._invalidate("RING_OVERFLOW_EVENT_DROPPED")
+        return True
 
     def ring_snapshot(self) -> tuple[Any, ...]:
         """Read-only external view; internal ring itself is private and may be sealed."""
@@ -449,14 +505,29 @@ class RTUnderrunV2Verifier:
         """Process one demand event. Disabled telemetry deliberately does nothing."""
         if not self.telemetry_enabled: return
         if self._finished: raise RuntimeError("epoch finished")
-        if not isinstance(p, DemandProbe) or not p.attested:
+        if type(p) is not DemandProbe or not p.attested:
             self._invalidate("EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED")
-            self._record("unattested_demand_rejected", {"seq": getattr(p, "seq", None), "reason": "no module-private adapter mint"})
+            safe_seq = None
+            if type(p) is DemandProbe:
+                try:
+                    candidate = p.seq
+                    if type(candidate) is int: safe_seq = candidate
+                except AttributeError:
+                    safe_seq = None
+            self._record("unattested_demand_rejected", {"seq": safe_seq, "reason": "no module-private adapter mint"})
             return
-        self._record("demand_probe", {"seq": p.seq, "scheduled_due_ns": p.scheduled_due_ns, "lock_before_ns": p.lock_before_ns, "lock_acquired_ns": p.lock_acquired_ns, "try_completed_ns": p.try_completed_ns,
+        # Validate the complete field structure before reading nested counters,
+        # building a payload, appending to the ring, or mutating sequence state.
+        structure_error = _probe_structure_error(p)
+        if structure_error is not None:
+            field, reason = structure_error
+            self._invalidate(f"PROBE_FIELD_INVALID:{field}")
+            self._record("invalid_demand_rejected", {"seq": p.seq if type(p.seq) is int else None, "field": field, "reason": reason})
+            return
+        if not self._record("demand_probe", {"seq": p.seq, "scheduled_due_ns": p.scheduled_due_ns, "lock_before_ns": p.lock_before_ns, "lock_acquired_ns": p.lock_acquired_ns, "try_completed_ns": p.try_completed_ns,
                                       "lock_released_ns": p.lock_released_ns, "before": _counters_plain(p.before), "after": _counters_plain(p.after), "requested_bytes": p.requested_bytes, "try_kind": p.try_kind, "returned_bytes": p.returned_bytes,
                                       "atomic_same_lock": p.atomic_same_lock, "race_possible": p.race_possible, "consumer_owner_ok": p.consumer_owner_ok, "pipe_available_bytes": p.pipe_available_bytes, "worker_alive": p.worker_alive,
-                                      "blocking_start_ns": p.blocking_start_ns, "blocking_end_ns": p.blocking_end_ns, "block_kind": p.block_kind, "block_returned_bytes": p.block_returned_bytes, "after_block": None if p.after_block is None else _counters_plain(p.after_block)})
+                                      "blocking_start_ns": p.blocking_start_ns, "blocking_end_ns": p.blocking_end_ns, "block_kind": p.block_kind, "block_returned_bytes": p.block_returned_bytes, "after_block": None if p.after_block is None else _counters_plain(p.after_block)}): return
         if self._instrumentation_errors: return
         # Structural and clock validation happens before any semantic use.
         times = (p.scheduled_due_ns, p.lock_before_ns, p.lock_acquired_ns, p.try_completed_ns, p.lock_released_ns)

@@ -697,3 +697,95 @@ def test_s45_ring_is_private_sealed_readonly_snapshot_and_preserves_capacity_ove
     vo = _verifier(expected=19200, capacity=1); so = ControlledMemoryStream(expected_bytes=19200, y=19200); vo.start_play(TBASE, buffered_bytes=19200); vo.observe(_probe(clock, so, 1, due=t, d=19200)); ro = vo.finish()
     assert ro.final_status is FinalStatus.INSTRUMENTATION_INVALID and ro.ring_dropped >= 1 and ro.ring_capacity == 1 and vo._ring.sealed
     with pytest.raises(RuntimeError): vo._ring.append({"kind": "late"})
+
+
+def test_s47_ring_append_freeze_failure_is_atomic_full_nonfull_valid_overflow_and_sealed():
+    full = FixedEventRing(1); full.append({"ok": 1})
+    snap = full.snapshot(); before = (full.dropped, full.overflowed, full.sealed)
+    with pytest.raises(EvidenceBoundaryError) as exc: full.append({"kind": "bad", "obj": object()})
+    assert exc.value.reason == "EVIDENCE_TYPE_UNSUPPORTED"
+    assert full.snapshot() == snap and (full.dropped, full.overflowed, full.sealed) == before
+    nonfull = FixedEventRing(2); before = (nonfull.dropped, nonfull.overflowed, nonfull.sealed, nonfull.snapshot())
+    with pytest.raises(EvidenceBoundaryError): nonfull.append({"kind": "bad", "obj": object()})
+    assert (nonfull.dropped, nonfull.overflowed, nonfull.sealed, nonfull.snapshot()) == before
+    # Only a valid append on a full ring evicts and increments the statistics.
+    full.append({"ok": 2}); assert full.overflowed and full.dropped == 1 and [u["ok"] for u in full.snapshot()] == [2]
+    before = (full.dropped, full.overflowed, full.snapshot())
+    with pytest.raises(EvidenceBoundaryError): full.append({"obj": object()})
+    assert (full.dropped, full.overflowed, full.snapshot()) == before
+    full.seal(); before = (full.dropped, full.overflowed, full.snapshot())
+    with pytest.raises(RuntimeError, match="sealed"): full.append({"ok": 3})
+    with pytest.raises(RuntimeError, match="sealed"): full.append({"obj": object()})
+    assert (full.dropped, full.overflowed, full.snapshot()) == before and full.sealed
+
+
+@pytest.mark.parametrize("field,value", [
+    ("seq", "1"), ("scheduled_due_ns", -1), ("lock_before_ns", "t"), ("lock_acquired_ns", -1), ("try_completed_ns", "t"), ("lock_released_ns", -1),
+    ("before", None), ("after", None), ("before", Counters("bad", 19200, 19200, "streaming")),
+    ("after", Counters(0, 19200, 19200, "bogus")), ("requested_bytes", "19200"), ("try_kind", "bogus"), ("returned_bytes", True),
+    ("atomic_same_lock", 1), ("race_possible", 0), ("consumer_owner_ok", "yes"), ("lock_identity", True), ("lock_owned_before", 1), ("lock_owned_after", 0),
+    ("pipe_available_bytes", object()), ("pipe_available_bytes", -1), ("worker_alive", 1), ("blocking_start_ns", -1), ("blocking_end_ns", "x"),
+    ("block_kind", "bogus"), ("block_returned_bytes", True), ("after_block", "bad"), ("block_snapshot_race_possible", 1),
+])
+def test_s47_malformed_minted_probe_all_fields_are_deterministic_invalid_not_exception_and_never_pass(field, value):
+    clock = ControlledClock(); stream = ControlledMemoryStream(expected_bytes=19200, y=19200); t = TBASE + PERIOD; clock.advance_to(t)
+    v = _verifier(expected=19200); v.start_play(TBASE, buffered_bytes=19200); p = _probe(clock, stream, 1, due=t, d=19200); assert p.attested
+    object.__setattr__(p, field, value)
+    # Structure validation precedes nested reads/payload serialization: no input-boundary exception escapes.
+    try: v.observe(p); caught = False
+    except BaseException: caught = True
+    assert not caught and not v._finished and v._final_result is None
+    assert [e["kind"] for e in v.ring_snapshot()] == ["play_start", "invalid_demand_rejected"]
+    rejection = v.ring_snapshot()[-1]; err_field = rejection["field"]
+    assert (err_field == field or err_field.startswith(field + ".")) and rejection["reason"].startswith("PROBE_FIELD_INVALID" if field not in ("scheduled_due_ns", "lock_before_ns", "lock_acquired_ns", "try_completed_ns", "lock_released_ns") else "INVALID_TIMESTAMP")
+    assert v._instrumentation_errors == [f"PROBE_FIELD_INVALID:{err_field}"] and v._last_seq == 0
+    # Even if a caller wraps observe in try/except and fabricates complete-core arguments, the result cannot PASS.
+    try: caught_again = False; v.observe(p)
+    except BaseException: caught_again = True
+    assert not caught_again
+    r = v.finish(core_outcome="completed", consumed_bytes=19200)
+    assert r.final_status is FinalStatus.INSTRUMENTATION_INVALID and not r.passed and r.passed is False
+    assert r.instrumentation_errors == (f"PROBE_FIELD_INVALID:{err_field}",) and r.findings == ()
+
+
+def test_s47_unattested_bad_seq_no_exception_safe_rejection_and_cannot_clear_invalid():
+    clock = ControlledClock(); stream = ControlledMemoryStream(expected_bytes=19200, y=19200); t = TBASE + PERIOD; clock.advance_to(t)
+    v = _verifier(expected=19200); v.start_play(TBASE, buffered_bytes=19200)
+    forged = DemandProbe(seq=object(), scheduled_due_ns=t, lock_before_ns=t, lock_acquired_ns=t, try_completed_ns=t, lock_released_ns=t, before=Counters(0, 19200, 19200), after=Counters(0, 19200, 19200), requested_bytes=4, try_kind="empty", returned_bytes=None)
+    try: v.observe(forged); caught = False
+    except BaseException: caught = True
+    assert not caught and v._instrumentation_errors == ["EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED"]
+    assert v.ring_snapshot()[-1]["kind"] == "unattested_demand_rejected" and v.ring_snapshot()[-1]["seq"] is None and v._ring.dropped == 0 and not v._ring.overflowed
+    # A subsequent structurally valid minted probe records evidence but cannot erase the existing invalid state.
+    good = _probe(clock, stream, 1, due=t, d=19200); v.observe(good)
+    assert "EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED" in v._instrumentation_errors and v._last_seq == 0 and not v._finished
+    r = v.finish(core_outcome="completed", consumed_bytes=19200)
+    assert r.final_status is FinalStatus.INSTRUMENTATION_INVALID and not r.passed and "EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED" in r.instrumentation_errors
+
+
+def test_s47_record_serialization_boundary_failure_is_instrumentation_error_without_ring_count_pollution(monkeypatch):
+    clock = ControlledClock(); stream = ControlledMemoryStream(expected_bytes=19200, y=19200); t = TBASE + PERIOD; clock.advance_to(t)
+    v = _verifier(expected=19200, capacity=1); v.start_play(TBASE, buffered_bytes=19200); p = _probe(clock, stream, 1, due=t, d=19200)
+    before = (v.ring_snapshot(), v._ring.dropped, v._ring.overflowed, list(v._instrumentation_errors))
+    def boundary_fail(*args, **kwargs): raise EvidenceBoundaryError("EVIDENCE_TYPE_UNSUPPORTED", "$")
+    with monkeypatch.context() as m:
+        m.setattr(underrun_v2_module, "_freeze", boundary_fail)
+        try: v.observe(p); caught = False
+        except BaseException: caught = True
+        assert not caught
+        assert (v.ring_snapshot(), v._ring.dropped, v._ring.overflowed) == before[:3]
+        assert v._instrumentation_errors == ["EVIDENCE_EVENT_SERIALIZATION_INVALID:demand_probe"]
+    r = v.finish(core_outcome="completed", consumed_bytes=19200)
+    assert r.final_status is FinalStatus.INSTRUMENTATION_INVALID and not r.passed and r.ring_dropped == 0 and not r.ring_events[-1].get("kind") == "demand_probe"
+    assert r.instrumentation_errors == ("EVIDENCE_EVENT_SERIALIZATION_INVALID:demand_probe",)
+
+
+def test_s47_unknown_internal_record_exception_is_not_swallowed(monkeypatch):
+    clock = ControlledClock(); stream = ControlledMemoryStream(expected_bytes=19200, y=19200); t = TBASE + PERIOD; clock.advance_to(t)
+    v = _verifier(expected=19200, capacity=1); v.start_play(TBASE, buffered_bytes=19200); p = _probe(clock, stream, 1, due=t, d=19200)
+    before = (v.ring_snapshot(), v._ring.dropped, v._ring.overflowed, list(v._instrumentation_errors))
+    def internal_bug(*args, **kwargs): raise RuntimeError("injected unknown internal failure")
+    with monkeypatch.context() as m:
+        m.setattr(underrun_v2_module, "_freeze", internal_bug)
+        with pytest.raises(RuntimeError, match="injected unknown internal failure"): v.observe(p)
+    assert (v.ring_snapshot(), v._ring.dropped, v._ring.overflowed, list(v._instrumentation_errors)) == before
