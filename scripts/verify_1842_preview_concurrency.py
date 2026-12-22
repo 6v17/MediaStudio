@@ -94,8 +94,8 @@ class RealtimeSink(threading.Thread):
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(); parser.add_argument("--quick", action="store_true"); parser.add_argument("--priority", choices=["normal","below_normal","idle"], default="normal"); parser.add_argument("--max-buffer-bytes", type=int, default=384000); args = parser.parse_args()
-    quick = args.quick; project_path = ROOT / (".cache/phase181/projects/bench_12s.project.json" if quick else ".cache/phase181/projects/bench_300s.project.json"); stream_project = ROOT / ".cache/phase181/projects/bench_300s.project.json"; output = ROOT / (".cache/phase1842_concurrency_quick.json" if quick else "docs/evidence/phase1842_preview_concurrency.json")
+    parser = argparse.ArgumentParser(); parser.add_argument("--quick", action="store_true"); parser.add_argument("--priority", choices=["normal","below_normal","idle"], default="normal"); parser.add_argument("--max-buffer-bytes", type=int, default=384000); parser.add_argument("--stream-project", default=None); parser.add_argument("--output", default=None); args = parser.parse_args()
+    quick = args.quick; project_path = ROOT / (".cache/phase181/projects/bench_12s.project.json" if quick else ".cache/phase181/projects/bench_300s.project.json"); stream_project = ROOT / args.stream_project if args.stream_project else ROOT / ".cache/phase181/projects/bench_300s.project.json"; output = ROOT / args.output if args.output else ROOT / (".cache/phase1842_concurrency_quick.json" if quick else "docs/evidence/phase1842_preview_concurrency.json")
     app = QApplication.instance() or QApplication(sys.argv[:1]); project = Project.load(project_path, check_files=True); window = TimelineWindow(project, base_dir=project_path.parent, project_path=project_path, playhead_frame=0, preview_width=640, width=1440, height=900); h = window.host
     changed = []; displayed = []; heartbeat: list[float] = []; resources: list[dict] = []; stream = None
     def on_changed(raw):
