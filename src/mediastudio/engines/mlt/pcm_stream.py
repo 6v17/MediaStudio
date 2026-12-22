@@ -1,0 +1,731 @@
+"""Phase 1.8.4-7C-2 independent continuous raw s16le PCM stdout supervisor.
+
+One call = one fresh MLT worker subprocess + fresh Graph/Session/Consumer.
+Only this module's parent-side coordinator commits terminal states. No Feeder,
+Qt, TimelineWindow, legacy WAV or cache integration belongs here.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import Enum
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import uuid
+from typing import Any
+
+from mediastudio.core.project import Project
+from mediastudio.engines.mlt.audio_export_plan import AudioExportPolicy, plan_audio_export
+from mediastudio.engines.mlt.audio_export_session import (
+    AudioDecodeAuthorization,
+    AudioExportAuthorizationError,
+    AudioExportSessionError,
+    expected_pcm_sample_frames,
+)
+from mediastudio.engines.mlt.runtime import RuntimeLayout
+
+
+class PCMStreamError(RuntimeError):
+    """Base class for typed continuous PCM stream failures."""
+
+
+class PCMStreamStateError(PCMStreamError):
+    """Operation is illegal for the observed stream state/buffer."""
+
+
+class PCMStreamConsumerOwnershipError(PCMStreamError):
+    """A different thread tried to consume a reader already owned by one thread."""
+
+
+class PCMStreamStartError(PCMStreamError):
+    """The epoch could not be planned/launched."""
+
+
+class PCMStreamTimeout(PCMStreamError):
+    """A bounded wait elapsed; the stream state/counters did not change."""
+
+
+class PCMStreamFailure(PCMStreamError):
+    def __init__(self, result: PCMStreamResult) -> None:
+        self.result = result
+        super().__init__(f"PCM stream failed: outcome={result.outcome.value}, delivered={result.delivered_pcm_bytes}/{result.expected_pcm_bytes}, consumed={result.consumed_pcm_bytes}: {result.error_message or ''}")
+
+
+class PCMStreamCancelled(PCMStreamError):
+    def __init__(self, result: PCMStreamResult) -> None:
+        self.result = result
+        super().__init__(f"PCM stream cancelled by caller: delivered={result.delivered_pcm_bytes}/{result.expected_pcm_bytes}, consumed={result.consumed_pcm_bytes}")
+
+
+class PCMStreamState(str, Enum):
+    STARTING = "starting"
+    STREAMING = "streaming"
+    SOURCE_EOF = "source_eof"
+    CANCELLING = "cancelling"
+    FAILING = "failing"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+    FAILED = "failed"
+
+
+class PCMStreamOutcome(str, Enum):
+    COMPLETED = "completed"
+    EARLY_EOF = "early_eof"
+    CANCELLED_BY_CALLER = "cancelled_by_caller"
+    CONSUMER_ERROR = "consumer_error"
+    PROTOCOL_ERROR = "protocol_error"
+    INTEGRITY_MISMATCH = "integrity_mismatch"
+    TRANSPORT_ERROR = "transport_error"
+    CLEANUP_ERROR = "cleanup_error"
+
+
+@dataclass(frozen=True)
+class PCMStreamConfig:
+    start_frame: int = 0
+    max_buffer_bytes: int = 192_000
+    read_chunk_bytes: int = 65_536
+    stderr_tail_bytes: int = 16_384
+
+    def __post_init__(self) -> None:
+        for name in ("start_frame", "max_buffer_bytes", "read_chunk_bytes", "stderr_tail_bytes"):
+            value = getattr(self, name)
+            if type(value) is not int:
+                raise TypeError(f"{name} must be an int")
+        if self.start_frame < 0:
+            raise ValueError("start_frame must be >= 0")
+        if self.max_buffer_bytes <= 0 or self.max_buffer_bytes % 4:
+            raise ValueError("max_buffer_bytes must be a positive multiple of 4")
+        if self.read_chunk_bytes <= 0 or self.read_chunk_bytes % 4:
+            raise ValueError("read_chunk_bytes must be a positive multiple of 4")
+        if self.read_chunk_bytes > self.max_buffer_bytes:
+            raise ValueError("read_chunk_bytes must be <= max_buffer_bytes")
+        if self.stderr_tail_bytes < 0:
+            raise ValueError("stderr_tail_bytes must be >= 0")
+
+
+@dataclass(frozen=True)
+class PCMStreamResult:
+    epoch_id: str
+    graph_kind: str
+    plan_id: str
+    start_frame: int
+    expected_sample_frames: int
+    expected_pcm_bytes: int
+    delivered_pcm_bytes: int
+    consumed_pcm_bytes: int
+    discarded_buffer_bytes: int
+    peak_buffer_bytes: int
+    observed_excess_bytes: int
+    pcm_format: str
+    channels: int
+    sample_width_bytes: int
+    sample_rate: int
+    worker_pid: int | None
+    worker_returncode: int | None
+    consumer_run_rc: int | None
+    consumer_stop_called: bool
+    state: PCMStreamState
+    outcome: PCMStreamOutcome
+    error_message: str | None
+    source_eof_seen: bool
+    reader_exited: bool
+    worker_cleanup_verified: bool
+    forced_terminated: bool
+    stderr_tail: str
+    lease_cleanup_ok: bool
+    authorized_profiles: tuple[str, ...]
+    authorization_basis: str
+
+    def to_dict(self) -> dict[str, Any]:
+        d = dict(self.__dict__)
+        d["state"] = self.state.value; d["outcome"] = self.outcome.value; d["authorized_profiles"] = list(self.authorized_profiles)
+        return d
+
+
+_TERMINATE_TIMEOUT = 5.0
+_KILL_TIMEOUT = 3.0
+_NORMAL_EXIT_TIMEOUT = 15.0
+
+
+def _truncate_err(message: str) -> str:
+    return str(message)[:1000]
+
+
+class PCMChunkReader:
+    def __init__(self, handle: PCMStreamHandle) -> None:
+        self._handle = handle
+
+    @property
+    def capacity_bytes(self) -> int:
+        return self._handle._config.max_buffer_bytes
+
+    @property
+    def buffered_bytes(self) -> int:
+        with self._handle._cv:
+            return len(self._handle._buffer)
+
+    @property
+    def peak_buffered_bytes(self) -> int:
+        with self._handle._cv:
+            return self._handle._peak
+
+    @property
+    def consumer_thread_id(self) -> int | None:
+        with self._handle._cv:
+            return self._handle._consumer_owner
+
+    def _args(self, max_bytes: int | None) -> int:
+        n = self._handle._config.read_chunk_bytes if max_bytes is None else max_bytes
+        if type(n) is not int or n <= 0 or n > self._handle._config.read_chunk_bytes or n % 4:
+            raise ValueError("max_bytes must be a positive multiple of 4 and <= read_chunk_bytes")
+        return n
+
+    def _claim(self) -> int:
+        tid = threading.get_ident()
+        h = self._handle
+        if h._consumer_owner is None:
+            h._consumer_owner = tid
+        elif h._consumer_owner != tid:
+            raise PCMStreamConsumerOwnershipError("this PCMChunkReader is owned by another consumer thread")
+        return tid
+
+    def _read(self, max_bytes: int | None, timeout: float | None, block: bool) -> bytes | None:
+        n = self._args(max_bytes)
+        h = self._handle
+        deadline = None if timeout is None else time.monotonic() + timeout
+        with h._cv:
+            self._claim()
+            while True:
+                if h._state is PCMStreamState.FAILED:
+                    raise PCMStreamFailure(h._result)
+                if h._state is PCMStreamState.CANCELLED:
+                    raise PCMStreamCancelled(h._result)
+                if h._state is PCMStreamState.COMPLETED:
+                    return b""
+                if h._state in (PCMStreamState.FAILING, PCMStreamState.CANCELLING):
+                    pass  # wait for terminal resource cleanup
+                elif h._buffer:
+                    take = min(n, len(h._buffer)); take -= take % 4
+                    if take:
+                        data = bytes(h._buffer[:take]); del h._buffer[:take]
+                        h._consumed += take; h._cv.notify_all()
+                        return data
+                elif h._state is PCMStreamState.SOURCE_EOF:
+                    # Coordinator validates worker cleanup and commits terminal; never self-complete here.
+                    pass
+                if not block and h._state not in (PCMStreamState.FAILING, PCMStreamState.CANCELLING, PCMStreamState.SOURCE_EOF):
+                    return None
+                if not block and h._state in (PCMStreamState.SOURCE_EOF, PCMStreamState.FAILING, PCMStreamState.CANCELLING):
+                    return None
+                if deadline is not None:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise PCMStreamTimeout("read_chunk timed out; stream state/counters unchanged")
+                    h._cv.wait(remaining)
+                else:
+                    h._cv.wait()
+
+    def read_chunk(self, max_bytes: int | None = None, timeout: float | None = None) -> bytes:
+        return self._read(max_bytes, timeout, True)  # type: ignore[return-value]
+
+    def try_read_chunk(self, max_bytes: int | None = None) -> bytes | None:
+        return self._read(max_bytes, 0.0, False)
+
+
+class PCMStreamHandle:
+    """Supervisor returned by AudioExportSession.start_pcm_stream."""
+
+    def __init__(self, *, epoch_id: str, config: PCMStreamConfig, plan: Any, expected_frames: int, expected_bytes: int, launch: dict[str, Any], authorization: AudioDecodeAuthorization, lease: Path, snapshot_path: Path, status_path: Path, stderr_path: Path, launch_path: Path, proc: subprocess.Popen[bytes], stderr_stream: Any, runtime_root: Path) -> None:
+        self._cv = threading.Condition(threading.RLock())
+        self._epoch_id = epoch_id; self._config = config; self._plan = plan
+        self._expected_frames = expected_frames; self._expected_bytes = expected_bytes
+        self._launch = launch; self._authorization = authorization
+        self._lease = lease; self._snapshot_path = snapshot_path; self._status_path = status_path; self._stderr_path = stderr_path; self._launch_path = launch_path
+        self._proc = proc; self._stderr_stream = stderr_stream; self._runtime_root = runtime_root
+        self._pid = proc.pid; self._pipe = proc.stdout
+        self._state = PCMStreamState.STARTING
+        self._outcome: PCMStreamOutcome | None = None
+        self._result: PCMStreamResult | None = None
+        self._buffer = bytearray(); self._delivered = 0; self._consumed = 0; self._discarded = 0; self._peak = 0; self._observed_excess = 0
+        self._source_eof = False; self._reader_exited = False; self._reader_error: str | None = None
+        self._consumer_owner: int | None = None
+        self._cancel_requested = False; self._fault: tuple[PCMStreamOutcome, str] | None = None
+        self._stop_reading = False
+        self._worker_rc: int | None = None; self._consumer_run_rc: int | None = None; self._consumer_stop_called = False
+        self._forced_terminated = False; self._stderr_tail = ""
+        self._lease_cleanup_ok = False
+        self._worker_cleanup_verified = False
+        self._resources_released = False
+        self._reader = PCMChunkReader(self)
+        self._reader_thread = threading.Thread(target=self._reader_loop, name=f"PCMReader-{epoch_id[:8]}", daemon=True)
+        self._coord_thread = threading.Thread(target=self._coordinate, name=f"PCMCoord-{epoch_id[:8]}", daemon=True)
+        self._started = time.monotonic()
+
+    @property
+    def reader(self) -> PCMChunkReader: return self._reader
+    @property
+    def state(self) -> PCMStreamState:
+        with self._cv: return self._state
+    @property
+    def closed(self) -> bool:
+        with self._cv: return self._result is not None and not self._coord_thread.is_alive() and self._stderr_stream.closed
+    @property
+    def result(self) -> PCMStreamResult | None:
+        with self._cv: return self._result
+    @property
+    def worker_pid(self) -> int: return self._pid
+
+    def _begin(self) -> None:
+        with self._cv:
+            if self._state is PCMStreamState.STARTING:
+                self._state = PCMStreamState.STREAMING
+        self._reader_thread.start(); self._coord_thread.start()
+
+    def _fault_locked(self, outcome: PCMStreamOutcome, message: str) -> None:
+        if self._result is None and self._fault is None:
+            self._fault = (outcome, _truncate_err(message)); self._cv.notify_all()
+
+    def _reader_loop(self) -> None:
+        h = self; fd = h._pipe.fileno()
+        try:
+            while True:
+                with h._cv:
+                    while not h._stop_reading and h._delivered < h._expected_bytes and len(h._buffer) >= h._config.max_buffer_bytes:
+                        h._cv.wait()
+                    if h._stop_reading:
+                        return
+                    remaining = h._expected_bytes - h._delivered
+                    capacity = h._config.max_buffer_bytes - len(h._buffer)
+                    if remaining > 0:
+                        n = min(h._config.read_chunk_bytes, capacity, remaining)
+                        if n <= 0:
+                            continue
+                        guard = False
+                    else:
+                        n = 4096; guard = True
+                data = os.read(fd, n)
+                if not data:
+                    with h._cv:
+                        h._source_eof = True
+                        if not h._stop_reading and h._state is PCMStreamState.STREAMING:
+                            h._state = PCMStreamState.SOURCE_EOF
+                        h._cv.notify_all()
+                    return
+                with h._cv:
+                    if h._stop_reading:
+                        return
+                    if guard:
+                        h._observed_excess += len(data)
+                        h._fault_locked(PCMStreamOutcome.INTEGRITY_MISMATCH, f"raw stdout produced extra bytes past expected {h._expected_bytes}")
+                        return
+                    h._delivered += len(data); h._buffer.extend(data)
+                    h._peak = max(h._peak, len(h._buffer))
+                    if h._delivered % 4:
+                        # Keep bounded bytes, but a terminal short/misaligned stream can never be success.
+                        pass
+                    h._cv.notify_all()
+        except BaseException as exc:
+            with h._cv:
+                if not h._stop_reading and h._result is None:
+                    h._reader_error = f"{type(exc).__name__}: {exc}"
+                    h._fault_locked(PCMStreamOutcome.TRANSPORT_ERROR, f"reader OS error: {h._reader_error}")
+                h._cv.notify_all()
+        finally:
+            with h._cv:
+                h._reader_exited = True; h._cv.notify_all()
+
+    def _read_status(self) -> dict[str, Any]:
+        try:
+            value = json.loads(self._status_path.read_text(encoding="utf-8"))
+            return value if isinstance(value, dict) else {}
+        except Exception:
+            return {}
+
+    def _read_stderr_tail(self) -> str:
+        try:
+            data = self._stderr_path.read_bytes()
+            n = self._config.stderr_tail_bytes
+            return data[-n:].decode("utf-8", "replace") if n else ""
+        except Exception:
+            return ""
+
+    def _terminate_worker(self) -> None:
+        proc = self._proc
+        if proc.poll() is None:
+            self._forced_terminated = True
+            try: proc.terminate()
+            except Exception: pass
+            try: proc.wait(timeout=_TERMINATE_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                try: proc.kill()
+                except Exception: pass
+                try: proc.wait(timeout=_KILL_TIMEOUT)
+                except Exception: pass
+        try: self._worker_rc = proc.poll()
+        except Exception: self._worker_rc = None
+
+    def _make_result(self, state: PCMStreamState, outcome: PCMStreamOutcome, message: str | None) -> PCMStreamResult:
+        with self._cv:
+            return PCMStreamResult(
+                epoch_id=self._epoch_id, graph_kind=str(self._plan.mode.value), plan_id=self._plan.plan_id, start_frame=self._config.start_frame,
+                expected_sample_frames=self._expected_frames, expected_pcm_bytes=self._expected_bytes,
+                delivered_pcm_bytes=self._delivered, consumed_pcm_bytes=self._consumed, discarded_buffer_bytes=self._discarded,
+                peak_buffer_bytes=self._peak, observed_excess_bytes=self._observed_excess, pcm_format="s16le", channels=2, sample_width_bytes=2, sample_rate=48000,
+                worker_pid=self._pid, worker_returncode=self._worker_rc, consumer_run_rc=self._consumer_run_rc, consumer_stop_called=self._consumer_stop_called,
+                state=state, outcome=outcome, error_message=message, source_eof_seen=self._source_eof, reader_exited=self._reader_exited,
+                worker_cleanup_verified=self._worker_cleanup_verified, forced_terminated=self._forced_terminated, stderr_tail=self._stderr_tail,
+                lease_cleanup_ok=self._lease_cleanup_ok, authorized_profiles=self._authorization.profiles, authorization_basis=self._authorization.basis,
+            )
+
+    def _release_resources(self) -> bool:
+        # Called only by coordinator after worker termination/exit.
+        if self._resources_released:
+            return self._lease_cleanup_ok
+        try:
+            if self._proc.poll() is None:
+                self._terminate_worker()
+            self._worker_rc = self._proc.returncode
+        except Exception:
+            pass
+        if self._reader_thread is not threading.current_thread() and self._reader_thread.is_alive():
+            self._reader_thread.join(timeout=_KILL_TIMEOUT)
+        try:
+            if self._pipe is not None and not self._pipe.closed: self._pipe.close()
+        except Exception:
+            pass
+        try:
+            if not self._stderr_stream.closed: self._stderr_stream.close()
+        except Exception:
+            pass
+        self._stderr_tail = self._read_stderr_tail()
+        ok = True
+        # On Windows a just-terminated worker may still hold its cwd/file
+        # handle for a short teardown interval. Retry bounded; never leak a
+        # lease merely because the first rmtree raced process teardown.
+        for attempt in range(10):
+            try:
+                shutil.rmtree(self._lease)
+                break
+            except FileNotFoundError:
+                break
+            except OSError:
+                if attempt == 9:
+                    ok = False
+                else:
+                    time.sleep(0.03 * (attempt + 1))
+        if self._lease.exists():
+            ok = False
+        self._lease_cleanup_ok = ok and not self._reader_thread.is_alive()
+        self._resources_released = True
+        return self._lease_cleanup_ok
+
+    def _coordinate(self) -> None:
+        try:
+            # Wait for a reason to act. Only this thread may commit terminal state or reap resources.
+            while True:
+                with self._cv:
+                    while True:
+                        if self._result is not None:
+                            return
+                        if self._fault is not None:
+                            break
+                        if self._cancel_requested:
+                            self._outcome = PCMStreamOutcome.CANCELLED_BY_CALLER
+                            self._state = PCMStreamState.CANCELLING
+                            self._stop_reading = True; self._cv.notify_all()
+                            break
+                        if self._source_eof and self._reader_exited and (
+                            self._delivered < self._expected_bytes
+                            or (self._delivered == self._expected_bytes and self._consumed == self._expected_bytes and not self._buffer and self._discarded == 0)
+                        ):
+                            break
+                        self._cv.wait()
+                    if self._outcome is PCMStreamOutcome.CANCELLED_BY_CALLER:
+                        action = "cancel"
+                    elif self._fault is not None:
+                        action = "fault"
+                    elif self._source_eof and self._reader_exited:
+                        action = "eof"
+                    else:
+                        continue
+                if action == "cancel":
+                    with self._cv:
+                        self._stop_reading = True; self._cv.notify_all()
+                    self._terminate_worker()
+                    self._release_resources()
+                    with self._cv:
+                        self._discarded = len(self._buffer); self._buffer.clear()
+                        result = self._make_result(PCMStreamState.CANCELLED, PCMStreamOutcome.CANCELLED_BY_CALLER, None)
+                        self._result = result; self._state = PCMStreamState.CANCELLED; self._cv.notify_all()
+                    return
+                if action == "fault":
+                    with self._cv:
+                        outcome, message = self._fault or (PCMStreamOutcome.TRANSPORT_ERROR, "unknown fault"); self._outcome = outcome; self._state = PCMStreamState.FAILING; self._stop_reading = True; self._cv.notify_all()
+                    self._terminate_worker(); self._release_resources()
+                    with self._cv:
+                        self._discarded = len(self._buffer); self._buffer.clear()
+                        result = self._make_result(PCMStreamState.FAILED, outcome, message)
+                        self._result = result; self._state = PCMStreamState.FAILED; self._cv.notify_all()
+                    return
+                # EOF path: join worker, inspect protocol/status, classify early EOF or normal completion.
+                action = self._normal_finalize()
+                if action == "complete":
+                    with self._cv:
+                        result = self._make_result(PCMStreamState.COMPLETED, PCMStreamOutcome.COMPLETED, None)
+                        self._result = result; self._state = PCMStreamState.COMPLETED; self._cv.notify_all()
+                    return
+                if action == "cancel":
+                    continue
+                # finalize returned failure result or committed terminal
+                with self._cv:
+                    if self._result is not None: return
+                return
+        except BaseException as exc:
+            with self._cv:
+                if self._result is None:
+                    self._stop_reading = True
+                    try: self._terminate_worker()
+                    except BaseException: pass
+                    try: self._release_resources()
+                    except BaseException: pass
+                    self._state = PCMStreamState.FAILED; self._outcome = PCMStreamOutcome.CLEANUP_ERROR
+                    self._result = self._make_result(PCMStreamState.FAILED, PCMStreamOutcome.CLEANUP_ERROR, f"coordinator error: {type(exc).__name__}: {exc}")
+                    self._cv.notify_all()
+
+    def _normal_finalize(self) -> str:
+        proc = self._proc
+        try:
+            proc.wait(timeout=_NORMAL_EXIT_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            self._terminate_worker()
+        self._worker_rc = proc.returncode
+        status = self._read_status()
+        with self._cv:
+            if self._result is not None: return "done"
+            if self._cancel_requested:
+                self._state = PCMStreamState.CANCELLING; self._outcome = PCMStreamOutcome.CANCELLED_BY_CALLER; self._stop_reading = True; self._cv.notify_all(); return "cancel"
+        self._consumer_run_rc = status.get("consumer_run_rc") if isinstance(status.get("consumer_run_rc"), int) else None
+        self._consumer_stop_called = bool(status.get("consumer_stop_called"))
+        cleanup_ok = bool(status.get("stage") == "done" and status.get("consumer_run_rc") == 0 and status.get("consumer_stop_called") is True and status.get("graph_closed") is True and status.get("cleanup_verified") is True)
+        self._worker_cleanup_verified = cleanup_ok
+        self._release_resources()
+        with self._cv:
+            if self._cancel_requested:
+                self._state = PCMStreamState.CANCELLING; self._outcome = PCMStreamOutcome.CANCELLED_BY_CALLER; self._stop_reading = True; self._cv.notify_all(); return "cancel"
+            if self._fault is not None and self._fault[0] is PCMStreamOutcome.TRANSPORT_ERROR:
+                outcome, message = self._fault
+            elif self._worker_rc not in (0, None) or status.get("stage") == "failed":
+                outcome, message = PCMStreamOutcome.CONSUMER_ERROR, status.get("message") or f"worker/Consumer error rc={self._worker_rc}"
+            elif self._reader_error:
+                outcome, message = PCMStreamOutcome.TRANSPORT_ERROR, self._reader_error
+            elif self._delivered % 4:
+                outcome, message = PCMStreamOutcome.INTEGRITY_MISMATCH, "delivered bytes are not 4-byte aligned"
+            elif self._delivered > self._expected_bytes:
+                outcome, message = PCMStreamOutcome.INTEGRITY_MISMATCH, "delivered bytes exceed expected"
+            elif self._delivered < self._expected_bytes:
+                outcome, message = PCMStreamOutcome.EARLY_EOF, f"stdout EOF delivered {self._delivered}/{self._expected_bytes} bytes"
+            elif not cleanup_ok:
+                outcome, message = PCMStreamOutcome.CONSUMER_ERROR, "worker protocol/cleanup verification failed"
+            elif not self._lease_cleanup_ok:
+                outcome, message = PCMStreamOutcome.CLEANUP_ERROR, "lease/reader cleanup failed"
+            else:
+                self._worker_cleanup_verified = True
+                return "complete"
+            self._discarded = len(self._buffer); self._buffer.clear()
+            result = self._make_result(PCMStreamState.FAILED, outcome, message)
+            self._result = result; self._state = PCMStreamState.FAILED; self._outcome = outcome; self._cv.notify_all()
+            return "failed"
+
+    # ---- public lifecycle/read-only API ----
+    def request_stop(self) -> bool:
+        with self._cv:
+            if self._result is not None: return False
+            self._cancel_requested = True; self._cv.notify_all(); return True
+
+    def stop(self, timeout: float | None = None) -> PCMStreamResult:
+        self.request_stop()
+        with self._cv:
+            if self._result is None:
+                deadline = None if timeout is None else time.monotonic() + timeout
+                while self._result is None:
+                    if deadline is not None:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0: raise PCMStreamTimeout("stop timed out waiting for coordinator cleanup")
+                        self._cv.wait(remaining)
+                    else:
+                        self._cv.wait()
+            return self._result
+
+    def join(self, timeout: float | None = None) -> PCMStreamResult:
+        with self._cv:
+            if self._result is not None:
+                return self._result
+            terminalish = self._state in (PCMStreamState.CANCELLING, PCMStreamState.FAILING) or self._cancel_requested
+            safe_eof = self._state is PCMStreamState.SOURCE_EOF and not self._buffer
+            if not terminalish and not safe_eof:
+                raise PCMStreamStateError(f"join refuses to wait in state {self._state.value} with buffered bytes; read or stop explicitly")
+            deadline = None if timeout is None else time.monotonic() + timeout
+            while self._result is None:
+                # A normal SOURCE_EOF finalizer can still need drain if buffer became populated only before EOF; table says buffer empty at call.
+                if deadline is not None:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0: raise PCMStreamTimeout("join timed out waiting for terminal state")
+                    self._cv.wait(remaining)
+                else:
+                    self._cv.wait()
+            return self._result
+
+    def finish(self, timeout: float | None = None) -> PCMStreamResult:
+        with self._cv:
+            if self._state in (PCMStreamState.STARTING, PCMStreamState.STREAMING, PCMStreamState.CANCELLING, PCMStreamState.FAILING):
+                raise PCMStreamStateError(f"finish is not allowed in active/transitional state {self._state.value}")
+            if self._state is PCMStreamState.SOURCE_EOF and self._buffer:
+                raise PCMStreamStateError("finish refuses to wait while unconsumed PCM remains; keep read_chunk or stop explicitly")
+            if self._state is PCMStreamState.COMPLETED:
+                return self._result  # type: ignore[return-value]
+            if self._state is PCMStreamState.FAILED:
+                raise PCMStreamFailure(self._result)  # type: ignore[arg-type]
+            if self._state is PCMStreamState.CANCELLED:
+                raise PCMStreamCancelled(self._result)  # type: ignore[arg-type]
+            # SOURCE_EOF with empty buffer: wait for coordinator normal finalization.
+            deadline = None if timeout is None else time.monotonic() + timeout
+            while self._result is None:
+                if deadline is not None:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0: raise PCMStreamTimeout("finish timed out waiting for final verification")
+                    self._cv.wait(remaining)
+                else:
+                    self._cv.wait()
+            if self._state is PCMStreamState.COMPLETED:
+                return self._result
+            if self._state is PCMStreamState.CANCELLED:
+                raise PCMStreamCancelled(self._result)
+            raise PCMStreamFailure(self._result)
+
+    def close(self, timeout: float | None = None) -> None:
+        with self._cv:
+            if self._result is None:
+                self._cancel_requested = True; self._cv.notify_all()
+            result = self._result
+        if result is None:
+            self.stop(timeout=timeout)
+        if self._coord_thread.is_alive() and self._coord_thread is not threading.current_thread():
+            self._coord_thread.join(timeout=timeout if timeout is not None else _KILL_TIMEOUT)
+        if self._reader_thread.is_alive() and self._reader_thread is not threading.current_thread():
+            self._reader_thread.join(timeout=timeout if timeout is not None else _KILL_TIMEOUT)
+        try:
+            if not self._stderr_stream.closed: self._stderr_stream.close()
+        except Exception:
+            pass
+        try:
+            if self._pipe is not None and not self._pipe.closed: self._pipe.close()
+        except Exception:
+            pass
+
+    def __enter__(self) -> PCMStreamHandle: return self
+    def __exit__(self, exc_type, exc, tb) -> None: self.close()
+
+
+def _worker_environment(runtime_root: Path) -> dict[str, str]:
+    env = os.environ.copy()
+    for key in list(env):
+        if key.startswith("QT_") or key.startswith("QTWEBENGINE"):
+            env.pop(key, None)
+    source_root = str(Path(__file__).resolve().parents[3])
+    old = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = source_root + (os.pathsep + old if old else "")
+    env["PYTHONUTF8"] = "1"; env["PYTHONUNBUFFERED"] = "1"
+    env["MEDIASTUDIO_RUNTIME_DIR"] = str(runtime_root)
+    return env
+
+
+def _worker_command(lease: Path) -> list[str]:
+    """Source/venv deployment command; tests may replace this protocol boundary."""
+
+    return [sys.executable, "-u", "-m", "mediastudio.engines.mlt.pcm_stream_worker", "--lease", str(lease)]
+
+
+def start_pcm_stream(
+    project: Project,
+    *,
+    decode_authorization: AudioDecodeAuthorization | None,
+    config: PCMStreamConfig | None = None,
+    sequence_id: str | None = None,
+    base_dir: str | Path | None = None,
+    placeholder_path: str | Path | None = None,
+    policy: AudioExportPolicy | None = None,
+) -> PCMStreamHandle:
+    """Launch one fresh producer process and bounded stream handle (see design doc)."""
+    if config is None:
+        config = PCMStreamConfig()
+    if not isinstance(config, PCMStreamConfig):
+        raise TypeError("config must be PCMStreamConfig")
+    if decode_authorization is None or not isinstance(decode_authorization, AudioDecodeAuthorization):
+        raise AudioExportAuthorizationError("decode_profile_authorized is required before starting a PCM worker")
+    policy = policy if policy is not None else AudioExportPolicy()
+    if not isinstance(policy, AudioExportPolicy):
+        raise TypeError("policy must be AudioExportPolicy")
+    if not isinstance(project, Project):
+        raise PCMStreamStartError("project must be a canonical Project")
+    runtime_root = RuntimeLayout.default().root.resolve()
+    base = (Path(base_dir).expanduser().resolve() if base_dir is not None else Path.cwd())
+    lease = Path(tempfile.mkdtemp(prefix="mediastudio-pcm-")).resolve()
+    snapshot_path = lease / "snapshot.json"; launch_path = lease / "launch.json"; status_path = lease / "status.json"; stderr_path = lease / "worker.stderr.log"
+    stderr_stream = None
+    try:
+        snapshot = project.to_json()
+        snapshot_path.write_text(snapshot, encoding="utf-8")
+        snap_project = Project.load(snapshot_path, check_files=False)
+        plan = plan_audio_export(snap_project, sequence_id=sequence_id, base_dir=base, check_files=True, policy=policy)
+        if not plan.audio_graph_eligible:
+            raise PCMStreamStartError(f"PCM stream requires S1/S2 plan, got {plan.mode.value}/{plan.reason.value}")
+        if decode_authorization.plan_id != plan.plan_id:
+            raise AudioExportAuthorizationError("decode authorization is bound to a different plan_id")
+        if config.start_frame >= (plan.total_frames or 0):
+            raise PCMStreamStartError("start_frame must be < total_frames")
+        if plan.mode.value == "s2_video_placeholder" and placeholder_path is None:
+            raise PCMStreamStartError("S2 PCM stream requires caller-provided placeholder_path")
+        expected_frames = expected_pcm_sample_frames(plan.total_frames - config.start_frame, plan.fps_num, plan.fps_den, plan.sample_rate)
+        expected_bytes = expected_frames * 4
+        placeholder = str(Path(placeholder_path).expanduser().resolve()) if plan.mode.value == "s2_video_placeholder" else None
+        launch = {
+            "schema": "mediastudio.pcm-stream-worker.v1", "epoch_id": uuid.uuid4().hex, "plan_id": plan.plan_id, "mode": plan.mode.value,
+            "sequence_id": plan.sequence_id, "base_dir": str(base), "placeholder_path": placeholder,
+            "policy": {"allowed_sample_rates": sorted(policy.allowed_sample_rates), "max_audio_tracks": policy.max_audio_tracks, "max_video_tracks": policy.max_video_tracks},
+            "start_frame": config.start_frame, "max_buffer_bytes": config.max_buffer_bytes, "read_chunk_bytes": config.read_chunk_bytes,
+            "runtime_root": str(runtime_root), "authorized_profiles": list(decode_authorization.profiles), "authorization_basis": decode_authorization.basis,
+            "expected_sample_frames": expected_frames, "expected_pcm_bytes": expected_bytes,
+        }
+        launch_path.write_text(json.dumps(launch, ensure_ascii=False), encoding="utf-8")
+        stderr_stream = open(stderr_path, "wb")
+        command = _worker_command(lease)
+        proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=stderr_stream, cwd=str(lease), bufsize=0, env=_worker_environment(runtime_root), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        handle = PCMStreamHandle(epoch_id=launch["epoch_id"], config=config, plan=plan, expected_frames=expected_frames, expected_bytes=expected_bytes, launch=launch, authorization=decode_authorization, lease=lease, snapshot_path=snapshot_path, status_path=status_path, stderr_path=stderr_path, launch_path=launch_path, proc=proc, stderr_stream=stderr_stream, runtime_root=runtime_root)
+        handle._begin()
+        return handle
+    except BaseException as exc:
+        try:
+            if stderr_stream is not None and not stderr_stream.closed: stderr_stream.close()
+        except Exception:
+            pass
+        try:
+            shutil.rmtree(lease)
+        except Exception:
+            pass
+        if isinstance(exc, (PCMStreamError, AudioExportSessionError)):
+            raise
+        raise PCMStreamStartError(f"failed to start PCM stream worker: {type(exc).__name__}: {exc}") from exc
+
+
+__all__ = [
+    "PCMChunkReader", "PCMStreamConfig", "PCMStreamState", "PCMStreamOutcome", "PCMStreamResult", "PCMStreamHandle",
+    "PCMStreamError", "PCMStreamStateError", "PCMStreamConsumerOwnershipError", "PCMStreamStartError", "PCMStreamTimeout",
+    "PCMStreamFailure", "PCMStreamCancelled", "start_pcm_stream",
+]

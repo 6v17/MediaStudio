@@ -48,6 +48,22 @@ from .audio_export_session import (
     AudioExportSessionStateError,
     expected_pcm_sample_frames,
 )
+from .pcm_stream import (
+    PCMChunkReader,
+    PCMStreamCancelled,
+    PCMStreamConfig,
+    PCMStreamConsumerOwnershipError,
+    PCMStreamError,
+    PCMStreamFailure,
+    PCMStreamHandle,
+    PCMStreamOutcome,
+    PCMStreamResult,
+    PCMStreamStartError,
+    PCMStreamState,
+    PCMStreamStateError,
+    PCMStreamTimeout,
+    start_pcm_stream,
+)
 
 __all__ = [
     "MltRuntimeUnavailable",
@@ -90,4 +106,18 @@ __all__ = [
     "AudioExportSessionState",
     "AudioExportSessionStateError",
     "expected_pcm_sample_frames",
+    "PCMChunkReader",
+    "PCMStreamCancelled",
+    "PCMStreamConfig",
+    "PCMStreamConsumerOwnershipError",
+    "PCMStreamError",
+    "PCMStreamFailure",
+    "PCMStreamHandle",
+    "PCMStreamOutcome",
+    "PCMStreamResult",
+    "PCMStreamStartError",
+    "PCMStreamState",
+    "PCMStreamStateError",
+    "PCMStreamTimeout",
+    "start_pcm_stream",
 ]

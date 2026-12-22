@@ -357,6 +357,31 @@ class AudioExportSession:
             graph.close()
         gc.collect()
 
+    @classmethod
+    def start_pcm_stream(
+        cls,
+        project,
+        *,
+        decode_authorization: AudioDecodeAuthorization | None,
+        config=None,
+        sequence_id: str | None = None,
+        base_dir: str | os.PathLike[str] | None = None,
+        placeholder_path: str | os.PathLike[str] | None = None,
+        policy=None,
+    ):
+        """Launch a fresh producer process for one continuous PCM epoch.
+
+        This is a class-level launcher, not an operation on an existing native
+        graph-owning instance. See pcm_stream.PCMStreamHandle/PCMChunkReader.
+        """
+
+        from mediastudio.engines.mlt.pcm_stream import start_pcm_stream
+
+        return start_pcm_stream(
+            project, decode_authorization=decode_authorization, config=config,
+            sequence_id=sequence_id, base_dir=base_dir, placeholder_path=placeholder_path, policy=policy,
+        )
+
     def __enter__(self) -> AudioExportSession:
         if self.closed:
             raise AudioExportSessionStateError("cannot enter a closed audio export session")
