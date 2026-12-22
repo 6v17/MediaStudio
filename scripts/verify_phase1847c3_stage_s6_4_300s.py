@@ -153,7 +153,7 @@ def run_real(mode: str, project, raw: bytes | None, expected_sha: str, frames: i
         t_play = clock(); buffered_at_target = h.reader.buffered_bytes
         if buffered_at_target < PREBUFFER: raise AssertionError("S.6.4 prebuffer regressed")
         with cv:
-            delivered_at_play = int(h._delivered); buffer_at_play = len(h._buffer); state_at_play = h._state.value
+            delivered_at_play = h._delivered; buffer_at_play = len(h._buffer); state_at_play = h._state.value
         worker_alive_at_play = h._proc.poll() is None
         preconditions = validate_play_preconditions(delivered_at_play=delivered_at_play, expected_bytes=expected, worker_alive_at_play=worker_alive_at_play,
                                                      state_at_play=state_at_play, buffer_at_play=buffer_at_play, buffered_at_target=buffered_at_target,

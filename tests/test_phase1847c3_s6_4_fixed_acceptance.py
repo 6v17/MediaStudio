@@ -1,6 +1,7 @@
 """Stage S.6.4 deterministic fixed-plan/overdue/ledger/capacity tests (no MLT)."""
 from __future__ import annotations
 
+import ast
 from dataclasses import replace
 import sys
 from pathlib import Path
@@ -254,3 +255,14 @@ def test_s6_4_script_enforces_preconditions_before_plan_and_in_final_verdict():
     assert source.index("if not preconditions.ok:") < source.index("plan = build_fixed_plan(t_play, expected")
     assert '"hard_preconditions": "FAIL"' in source and '"hard_preconditions": "PASS" if preconditions.ok else "FAIL"' in source
     assert "row[\"ok\"] = bool(preconditions.ok and hard_data and hard_supply and lifecycle_ok and capacity_ready)" in source
+
+
+def test_precondition_read_path_passes_raw_delivered_without_preconversion():
+    source = (ROOT / "scripts/verify_phase1847c3_stage_s6_4_300s.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    assigns = [node for node in ast.walk(tree) if isinstance(node, ast.Assign)
+               and any(isinstance(target, ast.Name) and target.id == "delivered_at_play" for target in node.targets)]
+    assert len(assigns) == 1
+    value = assigns[0].value
+    assert isinstance(value, ast.Attribute) and value.attr == "_delivered" and isinstance(value.value, ast.Name) and value.value.id == "h"
+    assert "int(h._delivered)" not in source
