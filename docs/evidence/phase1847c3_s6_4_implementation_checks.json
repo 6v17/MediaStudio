@@ -1,0 +1,188 @@
+{
+  "schema": "mediastudio.phase1847c3.stage_s6_4.implementation_checks.v1",
+  "head_before_commit": "f517be00dad730fc81141bb3b9548ba07eaa7d36",
+  "status": "S6.4 implementation + deterministic tests + short real S2 preflight complete; formal300 NOT RUN; awaiting independent code review",
+  "new_files": [
+    "scripts/s6_4_fixed_acceptance.py",
+    "scripts/verify_phase1847c3_stage_s6_4_300s.py",
+    "tests/test_phase1847c3_s6_4_fixed_acceptance.py",
+    "docs/evidence/phase1847c3_s6_4_preflight.json"
+  ],
+  "no_old_script_evidence_changes": true,
+  "no_production_or_config_changes": true,
+  "formal300_run": false,
+  "formal300_evidence_exists": false,
+  "implementation": {
+    "fixed_ledger_helper": "scripts/s6_4_fixed_acceptance.py: BoundedRecords,FixedPlanCursor,ExecutionRecord,validate_ledger,evidence_capacity_check; official plan shape helper verifies3000×19200; original order/original due/C/last_sample due; one read per allocation; overdue strict call_start>original due; dispatch_late=max0; each row credited singleton; hard supply events latched and never cleared; recovery separate not normal.",
+    "new_script": "scripts/verify_phase1847c3_stage_s6_4_300s.py: default mode preflight; explicit --mode official300 exists but NOT RUN. Real PCM path reuses production Handle/BlockingProductionReaderAdapter + G1 plan helper + verified wait-on-entry observer semantics. Official mode loads existing bench300 S2 expected57600000/canonical SHA32bc... only when explicitly invoked.",
+    "overdue_execution": "next cursor allocation only; loop executes earliest remaining; sleep until original due; single fixed19200 request; if overdue flags by call_start>original due; continuous consecutive overdue calls allowed; no retry/merge/skip/request growth; late completion after ontime start not overdue.",
+    "bounds": {
+      "reads": 3000,
+      "waits": 8192,
+      "resources": 800,
+      "final_json_bytes": 16777216,
+      "resource_interval_s": 0.5
+    },
+    "bounded_evidence": "BoundedRecords first-cap items immutable append-only, overflow_count prevents overwrite/drop silent; new bounded wait observer and bounded resource sampler cap; final JSON writer capacity-safe marker+raw sidecar if ever oversized; no official oversize run occurred.",
+    "verdicts": "hard data integrity / hard supply / hard lifecycle-cleanup / evidence-clock-capacity separate; realtime DIAGNOSTIC_ONLY/POLICY_NOT_APPROVED; resource RESOURCE_OBSERVED/INSUFFICIENT no threshold/no leak claim; preflight acceptance_eligibleFalse."
+  },
+  "preflight": {
+    "path": "docs/evidence/phase1847c3_s6_4_preflight.json",
+    "size_bytes": 110881,
+    "sha256": "930d5642403b77553d0856b70a2fd3ea9bc18347a547bf65fb9e2f460fb3a457",
+    "mode": "preflight",
+    "preflight_only_not_acceptance": true,
+    "status": "preflight_wiring_pass",
+    "ok": true,
+    "acceptance_eligible": false,
+    "expected_bytes": 1152000,
+    "actual_bytes": 1152000,
+    "sha_match": true,
+    "planned_ticks": 60,
+    "reads": 60,
+    "all_full_19200": true,
+    "hard_supply_events": [],
+    "real_consumer_wait_calls": 0,
+    "realtime_diagnostic": {
+      "status": "DIAGNOSTIC_ONLY / POLICY_NOT_APPROVED",
+      "dispatch_late_ns": {
+        "n": 60,
+        "min": 98700,
+        "median": 292700.0,
+        "max": 883100,
+        "mean": 333291.6666666667
+      },
+      "read_wall_ns": {
+        "n": 60,
+        "min": 87100,
+        "median": 105450.0,
+        "max": 240000,
+        "mean": 117673.33333333333
+      },
+      "request_return_after_due_ns": {
+        "n": 60,
+        "min": 198700,
+        "median": 404350.0,
+        "max": 1079600,
+        "mean": 450965.0
+      },
+      "overdue_execution_count": 60,
+      "real_consumer_wait_calls": 0,
+      "real_consumer_wait_wall_ns": 0,
+      "note": "No approved realtime budget; never PASS/FAIL; overdue execution is not supply failure by itself; real shortage wait cause is hard supply but pure duration stays null."
+    },
+    "verdict": {
+      "hard_data_integrity": "PASS",
+      "hard_supply": "PASS",
+      "hard_lifecycle_cleanup": "PASS",
+      "evidence_clock_capacity": "VALID",
+      "realtime": "DIAGNOSTIC_ONLY / POLICY_NOT_APPROVED",
+      "resource": "RESOURCE_OBSERVED"
+    },
+    "prebuffer_actual": 96000,
+    "preflight_worker_pid": 21156,
+    "t_play_delivered": 96000,
+    "worker_active_at_play": true,
+    "cleanup": {
+      "closed": true,
+      "reader_alive": false,
+      "coord_alive": false,
+      "worker_returncode": 0,
+      "lease_exists": false,
+      "pcm_threads_remaining": [],
+      "observer_restored": true
+    },
+    "resource_sample_count": 14,
+    "resource_overflow_count": 0
+  },
+  "deterministic_tests": {
+    "file": "tests/test_phase1847c3_s6_4_fixed_acceptance.py",
+    "functions": 15,
+    "collected_cases": 20,
+    "matrix": [
+      {
+        "requirement": "official plan3000 immutable exact fields",
+        "node": "test_official_plan_3000_immutable_fixed_fields_and_order"
+      },
+      {
+        "requirement": "normal3000 sequential execution",
+        "node": "test_normal_3000_ticks_execute_original_order_without_overdue"
+      },
+      {
+        "requirement": "single overdue based on call_start/original due",
+        "node": "test_single_overdue_tick_uses_call_start_original_due_only"
+      },
+      {
+        "requirement": "multiple overdue consecutive original order each19200",
+        "node": "test_multiple_overdue_execute_consecutively_original_order_each_19200"
+      },
+      {
+        "requirement": "A5 partial then A6/A7 full hard event remains",
+        "node": "test_A5_partial_then_A6_A7_full_keeps_hard_event_latched_and_no_request_growth"
+      },
+      {
+        "requirement": "full read with upstream wait hard latched",
+        "node": "test_full_read_with_upstream_shortage_wait_is_hard_and_cannot_be_cleared_later"
+      },
+      {
+        "requirement": "timeout/empty/provider failure/earlyEOF record+hard latch",
+        "node": "test_timeout_empty_provider_failure_early_eof_recorded_and_hard_latched[4]"
+      },
+      {
+        "requirement": "retry same tick rejected",
+        "node": "test_retry_same_tick_duplicate_rejected"
+      },
+      {
+        "requirement": "missing/duplicate/out-of-order rejected",
+        "node": "test_missing_duplicate_out_of_order_tick_rejected[3]"
+      },
+      {
+        "requirement": "request enlarge/merge/return split rejected",
+        "node": "test_request_enlargement_merge_and_return_split_rejected"
+      },
+      {
+        "requirement": "deadline/C/plan identity mutation fail closed",
+        "node": "test_deadline_C_and_plan_identity_modifications_fail_closed"
+      },
+      {
+        "requirement": "recovery tail cannot fill missing allocation",
+        "node": "test_recovery_tail_never_fills_missing_normal_allocation_or_C_credit"
+      },
+      {
+        "requirement": "on-time start late completion not overdue",
+        "node": "test_ontime_start_late_completion_is_not_overdue"
+      },
+      {
+        "requirement": "capacity overflow retains old/no overwrite",
+        "node": "test_bounded_records_overflow_keeps_old_rows_and_never_overwrites"
+      },
+      {
+        "requirement": "evidence limits/JSON budget fail closed",
+        "node": "test_evidence_capacity_limits_and_json_budget_fail_closed"
+      }
+    ]
+  },
+  "test_results": {
+    "s64_unit": "20 passed in 1.15s",
+    "targeted": "198 passed in 2.66s",
+    "full": "498 passed in 115.09s",
+    "full_exit_code": 0,
+    "logs": {
+      ".cache/pytest-phase1847c3-s6-4-unit.log": "20",
+      ".cache/pytest-phase1847c3-s6-4-targeted.log": "198",
+      ".cache/pytest-phase1847c3-s6-4-full.log": "498"
+    }
+  },
+  "hashes": {
+    "scripts/s6_4_fixed_acceptance.py": "32b5a5603a6064d50c5a76282549a7a5a2c7eca296e38f7ee2cdd7dd17d3866d",
+    "scripts/verify_phase1847c3_stage_s6_4_300s.py": "f7dd4df92faeb0344eb39139496cd907228065739b71f60875c6ffa6bcbc7041",
+    "tests/test_phase1847c3_s6_4_fixed_acceptance.py": "a234701894454402073d4ad33e0538c8e0d5873fd5f4bd595291f1d595e57163",
+    "docs/evidence/phase1847c3_s6_4_preflight.json": "930d5642403b77553d0856b70a2fd3ea9bc18347a547bf65fb9e2f460fb3a457",
+    "scripts/s6_2_g1_timing.py": "fc922e02e41e7666fc2789e289672839a9b2016bfc1471f7602614dfbe95e0a7",
+    "scripts/underrun_v2.py": "9c225f006289ee1cbb214c3876466fd769c54af8ca50f1fe6d263cc823796770",
+    "src/mediastudio/engines/mlt/pcm_stream.py": "342cf98757dcb23becbbd1024939d6d370a9fff228c08b50fb99aeca1905aca5",
+    "src/mediastudio/engines/mlt/pcm_stream_worker.py": "7205b4a7052f3fa159f970853a5d11bed4e9400f2f3434a8e74c83a703dd263e",
+    "docs/evidence/phase1847c3_s6_2_g22_30s.json": "8bbe3ba11b6acf20f91c913a53217263db8028107c45f8ce4aaee842ec6428ab",
+    "docs/evidence/phase1847c3_s6_2_g21_overlap.json": "2d565909c6d90e5b873fecbe04601db952e252da819356ce237eb3c98b3629a0"
+  }
+}
