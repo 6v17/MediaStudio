@@ -218,7 +218,7 @@ def test_schema_version_and_sequence_selection_are_explicit_reason_codes():
     old.schema_version = 999
     plan = plan_audio_export(old)
     assert plan.reason is AudioExportReason.UNSUPPORTED_SCHEMA_VERSION
-    assert plan.source_digest is not None
+    assert plan.source_digest is None  # rejected before any serialization
     assert plan_audio_export(base, sequence_id="seq_missing").reason is AudioExportReason.SEQUENCE_NOT_FOUND
     no_sequences = copy.deepcopy(base)
     no_sequences.sequences.clear()
@@ -302,6 +302,93 @@ def test_structural_plan_is_not_decode_profile_authorization():
     assert plan.mode is AudioExportMode.S1_AUDIO_ONLY
     assert "decode_profile_authorized" in plan.runtime_preconditions
     assert plan.to_dict()["runtime_preconditions"] == ["media_files_accessible", "decode_profile_authorized"]
+
+
+def test_policy_normalizes_to_real_frozenset_and_validates_track_limits():
+    rates = [48_000, 44_100]
+    policy = AudioExportPolicy(allowed_sample_rates=rates, max_audio_tracks=4, max_video_tracks=5)
+    rates.append(96_000)  # caller's mutable list cannot mutate the policy
+    assert isinstance(policy.allowed_sample_rates, frozenset)
+    assert policy.allowed_sample_rates == frozenset({48_000, 44_100})
+    assert hash(policy)
+    with pytest.raises(FrozenInstanceError):
+        policy.allowed_sample_rates.add(96_000) if hasattr(policy.allowed_sample_rates, "add") else None
+        policy.max_audio_tracks = 10  # type: ignore[misc]
+    for bad_rates in ([], set(), {0}, {-1}, {48_000.0}, {True}, {"48000"}, "48000"):
+        with pytest.raises((TypeError, ValueError)):
+            AudioExportPolicy(allowed_sample_rates=bad_rates)  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        AudioExportPolicy(allowed_sample_rates=None)  # type: ignore[arg-type]
+    for name in ("max_audio_tracks", "max_video_tracks"):
+        for bad in (0, -1, -100):
+            with pytest.raises(ValueError):
+                AudioExportPolicy(**{name: bad})
+        for bad in (True, 1.5, "3", None):
+            with pytest.raises(TypeError):
+                AudioExportPolicy(**{name: bad})
+
+
+def test_plan_stores_policy_snapshot_and_plan_id_changes_when_policy_changes():
+    p = _project([_track("track_audio", TrackKind.AUDIO, _clip("asset_audio", "clip_audio"))], [_audio_asset()])
+    default = plan_audio_export(p)
+    widened = plan_audio_export(p, policy=AudioExportPolicy(allowed_sample_rates=[48_000, 44_100], max_audio_tracks=7))
+    assert default.mode is widened.mode is AudioExportMode.S1_AUDIO_ONLY
+    assert default.source_digest == widened.source_digest
+    assert default.policy.allowed_sample_rates == frozenset({48_000})
+    assert widened.policy.allowed_sample_rates == frozenset({48_000, 44_100})
+    assert widened.policy.max_audio_tracks == 7
+    assert isinstance(widened.policy.allowed_sample_rates, frozenset)
+    assert widened.plan_id != default.plan_id
+    assert widened.to_dict()["policy"] == {"allowed_sample_rates": [44_100, 48_000], "max_audio_tracks": 7, "max_video_tracks": 3}
+    assert plan_audio_export(p, policy=default.policy).plan_id == default.plan_id
+
+
+def test_policy_override_is_explicitly_traced_for_nondefault_sample_rate_and_tracks():
+    p44 = _project([_track("track_audio", TrackKind.AUDIO, _clip("asset_audio", "clip_audio"))], [_audio_asset()], sample_rate=44_100)
+    assert plan_audio_export(p44).reason is AudioExportReason.UNSUPPORTED_AUDIO_SAMPLE_RATE
+    custom = AudioExportPolicy(allowed_sample_rates={44_100})
+    widened = plan_audio_export(p44, policy=custom)
+    assert widened.mode is AudioExportMode.S1_AUDIO_ONLY
+    assert widened.policy is custom and widened.policy.allowed_sample_rates == frozenset({44_100})
+    assert widened.to_dict()["policy"]["allowed_sample_rates"] == [44_100]
+
+
+def test_bad_field_value_is_rejected_by_validation_without_trying_to_serialize():
+    p = _project([_track("track_audio", TrackKind.AUDIO, _clip("asset_audio", "clip_audio"))], [_audio_asset()])
+    bad_name = object()
+    p.name = bad_name  # field shape is valid; its value is not JSON serializable
+    assert p.issues()  # content validation catches it before any digest attempt
+    with pytest.raises(TypeError):
+        p.to_json()
+    plan = plan_audio_export(p)
+    assert plan.mode is AudioExportMode.UNSUPPORTED
+    assert plan.reason is AudioExportReason.INVALID_PROJECT
+    assert plan.needs_legacy_fallback and not plan.audio_graph_eligible
+    assert plan.source_digest is None
+    assert plan.eligibility.issues[0].code == "invalid_project"
+    assert plan.eligibility.issues[0].path == "project.name"
+    # Same deterministic rejection and no attempted Project repair/mutation.
+    assert plan_audio_export(p) == plan
+    assert p.name is bad_name
+    assert plan.policy == AudioExportPolicy()
+
+
+def test_serialization_failure_after_validation_returns_explicit_unsupported_without_raising(monkeypatch):
+    p = _project([_track("track_audio", TrackKind.AUDIO, _clip("asset_audio", "clip_audio"))], [_audio_asset()])
+    assert p.issues() == []
+    def broken_to_json():
+        return object()  # shape/content validation passed, serializer produced an invalid value
+    monkeypatch.setattr(p, "to_json", broken_to_json)
+    plan = plan_audio_export(p)
+    assert plan.mode is AudioExportMode.UNSUPPORTED
+    assert plan.reason is AudioExportReason.UNSUPPORTED_PROJECT_SERIALIZATION
+    assert plan.needs_legacy_fallback and not plan.audio_graph_eligible
+    assert plan.source_digest is None
+    issue = plan.eligibility.issues[0]
+    assert issue.code == "unsupported_project_serialization" and issue.path == "project"
+    assert "TypeError" in issue.message and "object" in issue.message
+    assert plan_audio_export(p) == plan
+    assert plan.policy == AudioExportPolicy()
 
 
 def test_reserved_transitions_are_recorded_as_ignored_not_as_audio_support():

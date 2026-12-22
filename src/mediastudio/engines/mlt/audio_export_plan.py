@@ -47,6 +47,7 @@ class AudioExportReason(str, Enum):
     SILENT_NO_AUDIO_TRACKS = "silent_no_audio_tracks"
     UNSUPPORTED_MODEL_SHAPE = "unsupported_model_shape"
     UNSUPPORTED_SCHEMA_VERSION = "unsupported_schema_version"
+    UNSUPPORTED_PROJECT_SERIALIZATION = "unsupported_project_serialization"
     INVALID_PROJECT = "invalid_project"
     SEQUENCE_NOT_FOUND = "sequence_not_found"
     SEQUENCE_SELECTION_REQUIRED = "sequence_selection_required"
@@ -69,6 +70,27 @@ class AudioExportPolicy:
     allowed_sample_rates: frozenset[int] = frozenset({48_000})
     max_audio_tracks: int = 3
     max_video_tracks: int = 3
+
+    def __post_init__(self) -> None:
+        try:
+            rates = frozenset(self.allowed_sample_rates)
+        except TypeError as exc:
+            raise TypeError("allowed_sample_rates must be an iterable of positive integers") from exc
+        if not rates:
+            raise ValueError("allowed_sample_rates must not be empty")
+        for rate in rates:
+            if type(rate) is not int:
+                raise TypeError(f"allowed_sample_rates entries must be int, got {type(rate).__name__}")
+            if rate <= 0:
+                raise ValueError(f"allowed_sample_rates entries must be positive, got {rate}")
+        for name in ("max_audio_tracks", "max_video_tracks"):
+            value = getattr(self, name)
+            if type(value) is not int:
+                raise TypeError(f"{name} must be a positive int, got {type(value).__name__}")
+            if value <= 0:
+                raise ValueError(f"{name} must be positive, got {value}")
+        # Normalize any caller-supplied set/list to a genuinely immutable copy.
+        object.__setattr__(self, "allowed_sample_rates", rates)
 
 
 @dataclass(frozen=True)
@@ -117,6 +139,7 @@ class AudioExportPlan:
     """
 
     eligibility: AudioExportEligibility
+    policy: AudioExportPolicy
     planner_schema: str
     model_shape_version: str
     source_digest: str | None
@@ -170,6 +193,11 @@ class AudioExportPlan:
     def to_dict(self) -> dict[str, object]:
         return {
             "eligibility": self.eligibility.to_dict(),
+            "policy": {
+                "allowed_sample_rates": sorted(self.policy.allowed_sample_rates),
+                "max_audio_tracks": self.policy.max_audio_tracks,
+                "max_video_tracks": self.policy.max_video_tracks,
+            },
             "planner_schema": self.planner_schema,
             "model_shape_version": self.model_shape_version,
             "source_digest": self.source_digest,
@@ -287,8 +315,8 @@ def _select_sequence(project: Project, sequence_id: str | None) -> tuple[Sequenc
     return None, AudioExportIssue(AudioExportReason.SEQUENCE_SELECTION_REQUIRED.value, "sequence_id", "multiple sequences and no active/explicit selection")
 
 
-def _make_plan_id(shape_version: str, source_digest: str | None, sequence_id: str | None, mode: AudioExportMode, reason: AudioExportReason) -> str:
-    payload = {"planner_schema": PLANNER_SCHEMA, "model_shape_version": shape_version, "source_digest": source_digest, "sequence_id": sequence_id, "mode": mode.value, "reason": reason.value}
+def _make_plan_id(shape_version: str, source_digest: str | None, sequence_id: str | None, mode: AudioExportMode, reason: AudioExportReason, policy: AudioExportPolicy) -> str:
+    payload = {"planner_schema": PLANNER_SCHEMA, "model_shape_version": shape_version, "source_digest": source_digest, "sequence_id": sequence_id, "mode": mode.value, "reason": reason.value, "policy": {"allowed_sample_rates": sorted(policy.allowed_sample_rates), "max_audio_tracks": policy.max_audio_tracks, "max_video_tracks": policy.max_video_tracks}}
     return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
@@ -308,12 +336,12 @@ def plan_audio_export(
     deliberately deferred to runtime_preconditions for the later builder.
     """
 
-    policy = policy or AudioExportPolicy()
+    policy = policy if policy is not None else AudioExportPolicy()
+    if not isinstance(policy, AudioExportPolicy):
+        raise TypeError(f"policy must be AudioExportPolicy, got {type(policy).__name__}")
     issues = _shape_issues(project)
     shape_ok = not issues
     source_digest: str | None = None
-    if shape_ok:
-        source_digest = hashlib.sha256(project.to_json().encode("utf-8")).hexdigest()
 
     def value_plan(*, mode: AudioExportMode, reason: AudioExportReason, issues: tuple[AudioExportIssue, ...] = (), selected: Sequence | None = None, audio_tracks: tuple[Track, ...] = (), video_tracks: tuple[Track, ...] = (), ignored_video: tuple[str, ...] = ()) -> AudioExportPlan:
         seq = selected
@@ -331,9 +359,10 @@ def plan_audio_export(
         max_source_out = max((clip.source_out for track in video_tracks for clip in track.clips), default=None)
         placeholder = mode is AudioExportMode.S2_VIDEO_PLACEHOLDER
         selected_id = seq.id if seq is not None else (sequence_id if sequence_id is not None and any(s.id == sequence_id for s in project.sequences) else None) if shape_ok else None
-        plan_id = _make_plan_id(MODEL_SHAPE_VERSION, source_digest, selected_id, mode, reason)
+        plan_id = _make_plan_id(MODEL_SHAPE_VERSION, source_digest, selected_id, mode, reason, policy)
         return AudioExportPlan(
             eligibility=AudioExportEligibility(mode=mode, reason=reason, issues=issues),
+            policy=policy,
             planner_schema=PLANNER_SCHEMA,
             model_shape_version=MODEL_SHAPE_VERSION,
             source_digest=source_digest,
@@ -361,10 +390,25 @@ def plan_audio_export(
     if project.schema_version != CURRENT_SCHEMA_VERSION:
         issue = AudioExportIssue(AudioExportReason.UNSUPPORTED_SCHEMA_VERSION.value, "project.schema_version", f"expected {CURRENT_SCHEMA_VERSION}, got {project.schema_version!r}")
         return value_plan(mode=AudioExportMode.UNSUPPORTED, reason=AudioExportReason.UNSUPPORTED_SCHEMA_VERSION, issues=(issue,))
-    validation_issues = project.issues(check_files=check_files, base_dir=base_dir)
+    try:
+        validation_issues = project.issues(check_files=check_files, base_dir=base_dir)
+    except Exception as exc:
+        issue = AudioExportIssue(AudioExportReason.INVALID_PROJECT.value, "project", f"project validation raised {type(exc).__name__}: {exc}")
+        return value_plan(mode=AudioExportMode.UNSUPPORTED, reason=AudioExportReason.INVALID_PROJECT, issues=(issue,))
     if validation_issues:
         issues = tuple(AudioExportIssue(AudioExportReason.INVALID_PROJECT.value, item.split(":", 1)[0], item) for item in validation_issues)
         return value_plan(mode=AudioExportMode.UNSUPPORTED, reason=AudioExportReason.INVALID_PROJECT, issues=issues)
+    # Compute the source digest only after model shape and content validation.
+    # Values may still be malformed for JSON even when dataclass fields exist;
+    # canonical serialization failure is reported as an explicit rejection.
+    try:
+        serialized = project.to_json()
+        if not isinstance(serialized, str):
+            raise TypeError(f"Project.to_json returned {type(serialized).__name__}")
+        source_digest = hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+    except Exception as exc:
+        issue = AudioExportIssue(AudioExportReason.UNSUPPORTED_PROJECT_SERIALIZATION.value, "project", f"canonical Project serialization failed: {type(exc).__name__}: {exc}")
+        return value_plan(mode=AudioExportMode.UNSUPPORTED, reason=AudioExportReason.UNSUPPORTED_PROJECT_SERIALIZATION, issues=(issue,))
     sequence, selection_issue = _select_sequence(project, sequence_id)
     if selection_issue is not None:
         return value_plan(mode=AudioExportMode.UNSUPPORTED, reason=AudioExportReason(selection_issue.code), issues=(selection_issue,))

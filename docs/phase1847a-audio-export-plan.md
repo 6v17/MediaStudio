@@ -2,7 +2,7 @@
 
 ## 状态
 
-**7A完成：已新增独立生产规划模块及单元测试。没有实现7B Builder、7C AudioExportSession，也没有修改正式compiler/Host/Cache/Feeder/旧WAV路径。** 等负责人审查7A后再决定是否进入7B。
+**7A完成（已按审查补齐摘要安全与Policy不可变/溯源）：已新增独立生产规划模块及单元测试。没有实现7B Builder、7C AudioExportSession，也没有修改正式compiler/Host/Cache/Feeder/旧WAV路径。**
 
 - 版本：`0.26.0a0`
 - 模块：[audio_export_plan.py](../src/mediastudio/engines/mlt/audio_export_plan.py)
@@ -49,6 +49,7 @@ plan.to_dict()
 |---|---|
 | `unsupported_model_shape` | Project/ProjectSettings/FrameRate/Sequence/Track/Clip/MediaAsset/Transition不是审计过的精确类型或字段shape；子类/新增字段即fail-closed |
 | `unsupported_schema_version` | schema_version不是当前支持版本 |
+| `unsupported_project_serialization` | 已通过shape/schema/内容校验，但canonical Project序列化抛异常或未返回字符串；返回拒绝而不是让分类抛异常 |
 | `invalid_project` | 正式`Project.issues`返回结构/引用不变量错误；默认`check_files=False`仅结构，传`check_files=True`时也包含缺失文件 |
 | `sequence_not_found` | 显式sequence_id或active_sequence_id找不到 |
 | `no_sequences` | Project没有sequence |
@@ -73,6 +74,13 @@ plan.to_dict()
 
 这些边界来自已有canonical PCM／独立Oracle证据覆盖，不是Project模型限制。调用方可以显式传入更宽policy，但等于选择承担额外验证责任；正式接入默认保持保守。
 
+`AudioExportPolicy.__post_init__`验证并规范化：
+
+- `allowed_sample_rates`可为可迭代输入，但会复制/规范化为真正`frozenset[int]`；不能为空、元素必须是非bool正整数，调用方之后修改原list不会影响policy。
+- `max_audio_tracks`/`max_video_tracks`必须是正整数，拒绝0/负数/bool/float/str/None等。
+- Plan保存实际采用的冻结Policy快照；`to_dict()["policy"]`输出排序后的采样率、两个最大值。
+- `plan_id`包含实际Policy（采样率集合与轨道上限），所以同工程放宽白名单后plan_id会变化；同Policy同输入仍稳定。
+
 ### 关键：7A只做**结构资格**，不是最终codec授权
 
 `plan.runtime_preconditions`明确列出后续Builder/Session必须满足：
@@ -86,8 +94,9 @@ plan.to_dict()
 ## 5. Project不可变与plan provenance
 
 - 分类只读Project；不调用任何修改字段/资产/路径的方法。Project仍是可变dataclass，本模块不改变模型。
-- `source_digest = sha256(project.to_json())`，用于源快照稳定标识。
-- `plan_id`是planner schema、model shape version、source digest、selected sequence、mode/reason的domain-separated SHA-256；不是最终PCM缓存key。
+- 安全顺序：**shape/schema检查 → `project.issues`内容校验 → 再尝试canonical序列化计算`source_digest`**。异常字段值（如`project.name=object()`）先在内容校验被`invalid_project`拒绝；即使校验通过后序列化仍抛异常/返回非str，也返回`unsupported_project_serialization`，不向调用方抛异常、不尝试修复Project。
+- `source_digest = sha256(project.to_json())`，仅成功序列化时存在，用于源快照稳定标识。
+- `plan_id`是planner schema、model shape version、source digest、selected sequence、mode/reason、**实际Policy快照**的domain-separated SHA-256；不是最终PCM缓存key。
 - `model_shape_version = phase1846-v1`；`planner_schema = mediastudio.audio-export-plan.v1`。
 - Plan记录selected sequence id/name、fps num/den、total_frames、sample_rate、enabled audio/video track IDs、canonical audio asset IDs、original video asset IDs、ignored disabled/empty video track IDs、`max_video_source_out`、`ignored_transition_ids`、`files_checked`。
 - `ignored_transition_ids`明确记录被canonical compiler忽略的保留descriptor，不表示实现了音频转场。
@@ -96,7 +105,7 @@ plan.to_dict()
 
 ## 6. 测试覆盖
 
-新文件17个测试全部通过：
+新文件22个测试全部通过：
 
 - S1无真实video轨；空video轨/禁用video轨被忽略并记录。
 - S2真实视频+AV音频；同一AV资产在video/audio轨分别记录。
@@ -109,10 +118,12 @@ plan.to_dict()
 - 未知shape（未来带speed字段的Clip子类/非Project对象）fail-closed，无异常/无mutation。
 - plan冻结、无Project/list引用、hash稳定；同输入同`plan_id`；内容改动digest/plan_id变化；`to_dict`修改不影响plan。
 - `runtime_preconditions`不把结构分类冒充codec授权。
+- 异常字段值在serialize前被validation拒绝；校验通过后的serializer异常/非str返回`unsupported_project_serialization`且稳定。
+- Policy list被复制成真frozenset、后续外部mutation无影响；非法采样率/轨道数被拒绝；放宽Policy后Plan保存其快照且`plan_id`变化；自定义采样率覆盖可审计。
 - 保留transition只记录ignored，不宣称转场支持。
 - 真实phase12 fixture带`check_files=True`分类S2，字段只读、原JSON不变。
 
-全量回归：**Python 163 passed in 71.60s**（原146 + 新17）。前端无改动，之前Vitest25/typecheck/build仍有效。
+全量回归：**Python 168 passed in 77.31s**（原146 + 新22）。前端无改动，之前Vitest25/typecheck/build仍有效。
 
 ## 7. 本轮未做 / 下一步审查点
 
