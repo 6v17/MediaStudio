@@ -1,4 +1,4 @@
-# Phase 1.8.4-7C-2 — 连续 PCM stdout 接口与生命周期设计（设计审查修订，尚未编码）
+# Phase 1.8.4-7C-2 — 连续 PCM stdout 接口与生命周期设计（最终审查修订：finish/join 防死锁，尚未编码）
 
 ## 0. 状态与审查修订
 
@@ -9,7 +9,8 @@
 1. 采样数统一为纯整数nearest-half-up仍只是**推荐候选**。在真实MLT S1/S2、非整数、恰好.5 half-up、WAV/stdout、Seek suffix证据完成前，不改7C-1，也不把公式正确当作MLT实际正确。
 2. 补充Windows模块级worker入口、显式fresh interpreter/subprocess、spawn禁用对象、MLT DLL/插件/环境/工作目录及未来打包验证。
 3. `PCMChunkReader`明确**单Reader单消费线程**；timeout不改状态；超出expected立即失败且绝不扩张buffer。
-4. 新增强制**唯一终态协调线程**：Reader只报告事实，消费者只取数据和等待；只有协调器可按完整条件一次性提交COMPLETED。明确finish/read_chunk/stop/close并发/idempotence规则。
+4. 新增强制**唯一终态协调线程**：Reader只报告事实，消费者只取数据和等待；只有协调器可按完整条件一次性提交COMPLETED。明确finish/join/read_chunk/stop/close并发/idempotence规则。
+5. **最终修订：**`finish()`在STARTING/STREAMING或SOURCE_EOF仍有buffer时立即抛StateError，不等待不消费；`join()`同样禁止等待任何还需要消费者继续drain才能推进的活跃状态，只在终态、已接受取消/清理中、或SOURCE_EOF且buffer为空时允许等待。正常流程固定为read_chunk持续读到b""（仅verified COMPLETED）→finish返回frozen result。
 
 推荐架构仍为：**每个play/seek epoch由独立MLT生产者子进程持有全新Graph + Session/Consumer，将raw s16le写到stdout；父进程专用有界reader线程、调用方消费工作线程、一个终态协调线程。** 不把MLT Consumer放进Qt主线程或持久Session。
 
@@ -94,7 +95,7 @@ result = stream.finish(timeout=...)
 - `read_chunk`/`try_read_chunk`只由**一个固定消费线程**调用。
 - 首次成功进入读API时在锁内记录 `consumer_thread_id=threading.get_ident()`；所有权不转移、不因timeout/暂停释放。
 - 其他线程调用read/try → `PCMStreamConsumerOwnershipError`（明确typed错误），不取buffer、不改count/state。需要换线程必须结束旧流并为新epoch新建Reader。
-- `request_stop/stop/close`是控制平面，任何普通线程可调用；`finish/join`可等待终态但绝不消费buffer。正常`finish`通常由消费owner在读到b""后调用；其他线程若buffer未空会被拒绝（见第4节），不会替它消费。
+- `request_stop/stop/close`是控制平面，任何普通线程可调用；`finish/join`绝不消费buffer，且**只能在不会要求消费者继续drain的安全状态等待**（精确契约见4.1.1/4.1.2）。正常`finish`由消费owner在读到b""后调用；活跃流/有未消费buffer会立即被拒绝，不会替它drain或自锁。
 - 所有阻塞API只能在普通工作线程，绝不在Qt主线程。
 
 ### 3.2 有界读取与4-byte对齐
@@ -130,15 +131,59 @@ result = stream.finish(timeout=...)
 
 ### 4.1 协调器是唯一完成判定者
 
-Handle、Reader、`finish()`、`read_chunk()`不各自实现一套成功判断。它们只修改受锁保护的事实/请求并notify，由协调器线程按状态机推进：
+Handle、Reader、`finish()`、`join()`、`read_chunk()`不各自实现一套成功判断。它们只修改受锁保护的事实/请求并notify，由协调器线程按状态机推进：
 
 1. `STARTING→STREAMING`：worker启动/reader开始。启动失败由协调器转FAILING→FAILED。
 2. Reader正常读至OS EOF：记`source_eof_seen=True`、reader_exited=True；state `STREAMING→SOURCE_EOF`，notify。**此时不COMPLETED，也不清buffer。**
 3. 消费线程继续read取走SOURCE_EOF前已缓冲的数据，每次更新consumed/buffer并notify协调器。
 4. 协调器可join worker并读取status/cleanup；但只有六条件全真才 `SOURCE_EOF→COMPLETED`。任何次序的操作都不能绕过consumed==expected且buffer为空。
 5. `read_chunk`在buffer空且state非终态时只Condition等待；协调器提交COMPLETED后返回b""，或提交失败/取消后抛typed错误。**Reader不会写终态，read_chunk不会自行join/判成功。**
-6. `finish`只等待协调器结果：若buffer仍有未消费bytes，立即抛`PCMStreamStateError`（提示继续read或显式stop），不等待同一消费线程来drain，避免自锁；若buffer空则一般wait终态并返回result/typed错误。
+6. `finish`/`join`只查询协调器结果，不设事实、不提交终态、不join/terminate、不判断成功；它们只在第4.1.1/4.1.2节允许的安全状态等待。活跃流不得等待；必须继续read或显式stop。
 7. 若消费线程EOF后停止调用read，而buffer仍有数据：协调器不会完成；state保持SOURCE_EOF。必须继续read或stop/close（后者CANCELLED），绝不自动丢buffer并成功。
+
+### 4.1.1 `finish(timeout=None)`契约（检查后的成功结果）
+
+`finish`只在已不需要消费者继续drain时可用。调用时按state/已提交buffer判定，**不等待一个需要drain的状态**：
+
+| 调用时状态 | 行为 |
+|---|---|
+| `STARTING`或`STREAMING` | **立即抛`PCMStreamStateError`**；不等待、不消费、不改变state/buffer/count/owner/result |
+| `CANCELLING`或`FAILING` | 立即抛`PCMStreamStateError`；清理等待用`join()`或`stop()`，`finish`不是清理等待器 |
+| `SOURCE_EOF`且buffer非空 | **立即抛`PCMStreamStateError`**；提示继续read或显式stop；不drain、不等待 |
+| `SOURCE_EOF`且buffer为空 | 允许等待协调器完成worker join、status、Consumer.stop/Session/Graph cleanup与最终六条件校验；超时仅`PCMStreamTimeout`，不改变状态，协调器继续工作 |
+| `COMPLETED` | 立即返回已有frozen `PCMStreamResult`，幂等 |
+| `FAILED` | 抛`PCMStreamFailure`，携带已有frozen result（含outcome/bytes/诊断） |
+| `CANCELLED` | 抛`PCMStreamCancelled`，携带已有frozen result |
+
+- 在`SOURCE_EOF`且buffer为空处等待时，若协调器最终FAILED/CANCELLED，按上表抛对应typed错误；若成功则返回同一result。等待期间**不替消费者读取/清buffer**。
+- `finish`从不触发/代替正常消费，也不被协调器作为完成条件；协调器独立推进，成功不依赖调用过finish。
+- 任何timeout都不是终态，不改state、buffer、count、owner或result；可在安全状态重试。
+- 因此正常流程固定为：
+
+```python
+while (chunk := reader.read_chunk(timeout=...)):
+    consume(chunk)        # b"" only after coordinator has committed verified COMPLETED
+result = stream.finish(timeout=...)  # already completed; immediately returns stored frozen result
+```
+
+该流程不会互相等待：消费owner在STREAMING时只read；读到EOF后继续drain；read返回b""时coordinator已经完成；finish不再等待drain。
+
+### 4.1.2 `join(timeout=None)`契约（只等终态/安全收尾，不是成功API）
+
+`join`是低层等待器，不消费、不drain、不发起正常完成、不重复协调器验证。它也**不得等待任何需要消费者继续drain才能推进的状态**：
+
+| 调用时状态/事实 | 行为 |
+|---|---|
+| 已终态`COMPLETED`/`CANCELLED`/`FAILED` | 立即返回该终态已有的frozen `PCMStreamResult`（join本身不抛成功检查typed错误；调用方必须检查`outcome`，只有`finish`是checked-success API） |
+| `CANCELLING`/`FAILING`，或已`cancel_requested`（即使state尚未从STREAMING切换） | 允许等待协调器完成terminate/kill/wait/reader join/status/cleanup并提交对应终态；取消/故障路径会丢弃buffer，不需消费者drain |
+| `SOURCE_EOF`且buffer为空 | 允许等待协调器最终join/status/cleanup/校验，返回其终态result；与finish的安全等待条件相同 |
+| `STARTING`或`STREAMING`且无已接受取消请求 | **立即抛`PCMStreamStateError`**；不等待、不消费、不改state/buffer/owner；继续read或显式stop |
+| `SOURCE_EOF`且buffer非空且无已接受取消 | **立即抛`PCMStreamStateError`**；需继续drain或显式request_stop/stop，join不替消费者drain |
+
+- `join(timeout)`超时只抛`PCMStreamTimeout`，state/buffer/result不改；流/协调器继续，之后可重试或在安全状态再join。
+- `join`允许在已取消/故障清理中由控制线程等待；它不占用消费线程所有权，也不得用来绕过“正常活跃流必须消费”的规则。
+- `stop(timeout)`先request_stop，因此可走允许的取消等待路径，返回终态result（成功已先提交则保留COMPLETED）；`close()`同理只走取消/已终态清理路径。普通不需要取消的完成等待使用read→b""→finish。
+- JOIN_NOT_SUCCESS：`join`对FAILED/CANCELLED终态返回已有result而不抛typed异常，**绝不表示流成功**；成功必须`result.outcome is COMPLETED`，正常路径由checked-success `finish`确认。
 
 ### 4.2 严格成功转换
 
@@ -159,8 +204,9 @@ Handle、Reader、`finish()`、`read_chunk()`不各自实现一套成功判断�
 - `request_stop`任意线程、非阻塞，只设cancel flag并notify；多次幂等。若已terminal则无效果。
 - `stop(timeout)`=request_stop+等协调器终态+等资源回收。多个线程同时stop只是等待同一终态，绝不重复terminate/join。若已COMPLETED，返回原COMPLETED（不能改成功为取消）；若terminal CANCELLED/FAILED返回原result。
 - `close()`幂等；若尚未terminal，先request_stop并等待协调器回收；然后确认reader/coordinator线程结束、pipe/文件句柄关闭、临时租约删除。并发close只有一个实际清理，其余等待/返回；terminal state/result保留。
-- `finish(timeout)`可被多个线程等待；不消费、不改变取消意图、不重复验证/join。成功返回同一frozen result；失败/取消抛携带同一result的typed错误；无buffer但流仍active时等待，超时只抛Timeout不改状态。
-- `read_chunk`与`stop/close`并发：stop通知后协调器转CANCELLING、终止worker；wait中的read变CANCELLED并抛；不会卡死。`read_chunk`与`finish`通常不并发；若并发，finish不会drain，READ仅owner；coordinator仍唯一定终态。
+- `finish(timeout)`严格按4.1.1；可被多个线程在合法安全状态等待，不消费、不改变取消意图、不重复验证/join。成功返回同一frozen result；失败/取消抛携带同一result的typed错误。STARTING/STREAMING或SOURCE_EOF有未消费buffer时立即StateError；绝不等待drain。超时只抛Timeout不改状态。
+- `join(timeout)`严格按4.1.2；只等终态/已取消或故障清理中/SOURCE_EOF且buffer空。活跃流无取消或EOF有未消费buffer时立即StateError，不隐式消费、不等待drain。终态返回已有result，超时只抛Timeout不改状态；join不是checked-success API。
+- `read_chunk`与`stop/close`并发：stop通知后协调器转CANCELLING、终止worker；wait中的read变CANCELLED并抛；不会卡死。`read_chunk`与`finish`并发：活跃时finish立即StateError不等待；只有SOURCE_EOF且buffer空时finish可等待，此时read只可能等终态，不消费/不形成循环等待；READ仍仅owner；coordinator仍唯一定终态。
 - 正常终态提交与stop竞争按锁内顺序：若COMPLETED已先提交则stop保留成功；若stop先被接受且无更高优先级已确定故障则取消胜出。已观察到的INTEGRITY/CONSUMER/PROTOCOL故障先于用户取消时FAILED，不能被CANCELLED掩盖；结果保留诊断。
 - 协调器等待清理不得无限：terminate后超时kill、wait/join有界；若仍无法回收，终态最多FAILED/CLEANUP_ERROR并保留alive诊断，绝不谎称资源已释放；后续close继续安全尝试/wait，不创建新epoch共用问题资源。
 
@@ -274,10 +320,13 @@ request_stop只flag+notify。协调器CANCELLING：不等待消费者drain；若
 
 ### Reader/协调器
 - 单消费线程：owner线程可读；另一线程read/try拒绝且不改buffer/count/state；timeout后owner保留、state不变、可重试。
-- SOURCE_EOF时buffer未空仍可读；不读不COMPLETED；finish buffer非空立即StateError；stop可从其他线程打断阻塞read并CANCELLED。
+- SOURCE_EOF时buffer未空仍可读；不读不COMPLETED；finish buffer非空立即StateError；join buffer非空且无取消也立即StateError；stop可从其他线程打断阻塞read并CANCELLED。
+- finish状态表逐项：STARTING/STREAMING立即StateError且不等待/不消费/不改state/buffer/count/owner；CANCELLING/FAILING立即StateError；SOURCE_EOF空buffer允许等待最终验证；COMPLETED返回已有result；FAILED/CANCELLED抛携带已有result的typed错误；timeout不改状态。
+- join状态表逐项：STARTING/STREAMING无取消立即StateError（不得等待正常完成）；SOURCE_EOF有未消费buffer无取消立即StateError；SOURCE_EOF空buffer可等收尾；request_stop后的CANCELLING可等清理；终态返回已有result且不表示成功；timeout不改状态。特别构造“buffer已满、producer反压、消费owner暂不read”的场景调用finish/join，必须立即StateError而不是挂起。
+- 正常序列固定read_chunk→b""（仅COMPLETED）→finish立即返回同一result；finish从未调用也不阻塞协调器完成；EOF后仍有buffer不读永不COMPLETED。
 - 不消费：peak<=cap、delivered<=expected、reader阻塞/worker pipe阻塞；恢复drain exact；额外byte在buffer满或不消费时也立即辨识失败、不扩张buffer。
 - 成功六条缺一不可：提前EOF rc0→EARLY_EOF；额外bytes→INTEGRITY；rc非0/cleanup标志缺失→CONSUMER/CLEANUP；worker正常但consumed不足→SOURCE_EOF不完成；只有全真→COMPLETED。
-- finish/read并发：多个finish等待返回同一result；stop并发只一次terminate/join；close幂等；正常提交后stop不改终态；故障先于取消保持FAILED。
+- finish/read/join并发：活跃时finish/join立即StateError；合法SOURCE_EOF空buffer时多个等待者返回/抛出同一终态result，不drain；stop并发只一次terminate/join；close幂等；正常提交后stop不改终态；故障先于取消保持FAILED。
 - 多epoch顺序创建/消费/finish/close，新PID；旧epoch cancel后新epoch exact；故障后同进程fresh Session恢复；无worker/reader/coordinator残留、无pipe/句柄/temp租约残留。
 
 ### Windows启动/打包（未来环境验收，不要求本轮实现）
@@ -285,4 +334,4 @@ request_stop只flag+notify。协调器CANCELLING：不等待消费者drain；若
 
 ## 12. 设计状态
 
-四项审查意见已落实到本文：采样规则仍是证据候选且不改代码；Windows启动契约补充；单消费线程/超时/overflow/失败前缀；单一协调器终态与并发幂等。**本轮只提交修订设计，等复审；不开始7C-2编码。**
+全部审查意见已落实：采样规则仍是证据候选且不改代码；Windows启动契约；单消费线程/超时/overflow/失败前缀；单一协调器终态与并发幂等；最终修订明确`finish()`/`join()`的合法等待状态，绝不等待需要消费者继续drain的活跃流，正常流程为read到b""→finish返回结果。**本轮只提交修订设计，等复审；不开始7C-2编码。**
