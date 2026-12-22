@@ -458,6 +458,27 @@ def test_worker_status_pid_runtime_and_authorization_protocol_mismatches_fail(mo
     assert h.closed and not h._coord_thread.is_alive()
 
 
+@pytest.mark.parametrize("mode", ["consumer_rc_false", "consumer_rc_true", "consumer_rc_string", "consumer_rc_float", "consumer_rc_missing"])
+def test_worker_status_consumer_run_rc_requires_strict_int_zero_even_with_full_pcm(monkeypatch, tmp_path: Path, mode: str):
+    monkeypatch.setattr(pcm_stream, "_worker_command", lambda lease: [pcm_stream._WORKER_PYTHON, "-u", str(FAKE), str(lease), mode])
+    src = tmp_path / f"{mode}.wav"; _tone(src, 30); p = _project(src, 30)
+    h = _start(p, config=PCMStreamConfig(max_buffer_bytes=8192, read_chunk_bytes=4096))
+    try:
+        with pytest.raises(PCMStreamFailure) as exc: _read_all(h, 10)
+        r = exc.value.result
+        # All delivered/consumed bytes and worker rc0 are valid, yet type-invalid consumer rc forbids COMPLETED.
+        assert r.delivered_pcm_bytes == r.consumed_pcm_bytes == r.expected_pcm_bytes == 192000
+        assert r.worker_returncode == 0 and r.worker_exited and r.reader_exited and r.pipe_closed and r.lease_cleanup_ok
+        assert r.state is PCMStreamState.FAILED and r.outcome is PCMStreamOutcome.PROTOCOL_ERROR and r.state is not PCMStreamState.COMPLETED
+        assert r.consumer_run_rc is None and r.worker_cleanup_verified is False and r.cleanup_error is None
+        assert r.error_message and "consumer_run_rc" in r.error_message and "strict int 0" in r.error_message
+        with pytest.raises(PCMStreamFailure) as again: h.finish(timeout=1)
+        assert again.value.result is r and h.join(timeout=1) is r
+    finally:
+        h.close()
+    assert h.closed and not h._coord_thread.is_alive() and not h._reader_thread.is_alive()
+
+
 @pytest.mark.parametrize("tamper", ["authorization_plan_id", "authorized_profiles"])
 def test_worker_recomputed_plan_rejects_tampered_authorization_binding(monkeypatch, tmp_path: Path, tamper: str):
     original = pcm_stream._worker_command

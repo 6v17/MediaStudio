@@ -51,6 +51,14 @@ def main() -> int:
         out.write(b"\x01\x02\x03"); out.flush()
         status(sp, {**base, "stage": "done"})
         return 0
+    if mode in ("consumer_rc_false", "consumer_rc_true", "consumer_rc_string", "consumer_rc_float", "consumer_rc_missing"):
+        out.write(b"\x01\x00\x02\x00" * (expected // 4)); out.flush()
+        bad = dict(base)
+        if mode == "consumer_rc_missing": bad.pop("consumer_run_rc", None)
+        else:
+            bad["consumer_run_rc"] = {"consumer_rc_false": False, "consumer_rc_true": True, "consumer_rc_string": "0", "consumer_rc_float": 0.0}[mode]
+        status(sp, {**bad, "stage": "done"})
+        return 0
     if mode in ("pid_mismatch", "runtime_version_mismatch", "binding_version_mismatch", "runtime_root_mismatch", "auth_plan_mismatch", "auth_profiles_missing", "auth_basis_mismatch", "status_missing", "status_corrupt"):
         out.write(b"\x01\x00\x02\x00" * (expected // 4)); out.flush()
         bad = dict(base)

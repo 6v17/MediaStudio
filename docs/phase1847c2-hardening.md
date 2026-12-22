@@ -5,8 +5,8 @@
 在`8b97ebc`连续PCM实现之上，仅加固PCM模块生命周期/协议；未接正式播放，未改TimelineWindow/Feeder/旧WAV/预览/Compiler默认/UI，未改`expected_pcm_sample_frames()`。
 
 - 版本：`0.32.1a0`
-- PCM模块：**31 passed in17.38s**（原17 + 新14）
-- 全量：**Python 235 passed in101.27s**
+- PCM模块：**36 passed in18.18s**（原17 + 加固14 + 严格rc类型5）
+- 全量：**Python 240 passed in101.06s**
 - 最终无残留pcm_stream worker/fake进程、无`mediastudio-pcm-*`租约。
 
 ## 1. 修改文件清单
@@ -115,3 +115,22 @@ worker端：
 - 未改采样规则/nearest-half-up证据工作，未接Feeder/TimelineWindow/旧WAV/UI/Compiler/预览，未宣称正式播放完成。
 - 源码venv Windows worker已验证；正式打包worker入口仍未验证。
 - 仅修复/验证PCM独立模块，未做正式播放并发/性能验收。
+
+## 7. 追加加固：`consumer_run_rc`严格JSON整数类型
+
+审查发现`isinstance(value,int)`会把JSON `false/true`当int，且`False==0`可能误过清理成功条件。现：
+
+- `_normal_finalize`：仅`type(raw_consumer_rc) is int`时保存`consumer_run_rc`；bool/float/str/缺失时result字段为`None`，不强制转换。
+- `cleanup_ok`要求`type(raw_consumer_rc) is int and raw_consumer_rc == 0`；bool不能因等于0通过。
+- `_status_protocol_problems`独立检查`type(consumer_run_rc) is not int` →问题；是int但非0也失败。类型问题优先归`PROTOCOL_ERROR`，不进入`COMPLETED`。
+- worker正常JSON整数0路径不变；worker端真实Consumer rc是int。
+
+新增5参数化协议故障：`consumer_run_rc`分别为JSON `false`、`true`、字符串`"0"`、浮点`0.0`、字段缺失。替身只写合法PCM全部192000bytes并正常退出0、status其他字段合法；每种结果：
+
+- delivered==consumed==expected192000、worker rc0
+- `state=FAILED`、`outcome=PROTOCOL_ERROR`
+- result `consumer_run_rc=None`、worker_cleanup_verified=False
+- reader/pipe/lease清理真实完成，但绝不COMPLETED
+- finish/join同一result，无残留。
+
+本轮未改expected采样函数或任何播放/UI/Feeder/Compiler路径。

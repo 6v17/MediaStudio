@@ -369,6 +369,11 @@ class PCMStreamHandle:
             return ["worker status missing/corrupt"]
         if status.get("stage") != "done":
             problems.append(f"worker status stage is {status.get('stage')!r}, expected 'done'")
+        consumer_rc = status.get("consumer_run_rc")
+        if type(consumer_rc) is not int:
+            problems.append(f"worker status consumer_run_rc must be a strict int 0, got {consumer_rc!r} ({type(consumer_rc).__name__})")
+        elif consumer_rc != 0:
+            problems.append(f"worker status consumer_run_rc must be 0, got {consumer_rc!r}")
         if type(status.get("pid")) is not int or status.get("pid") != self._pid:
             problems.append(f"worker status pid {status.get('pid')!r} != launched pid {self._pid}")
         if status.get("plan_id") != self._plan.plan_id:
@@ -635,9 +640,10 @@ class PCMStreamHandle:
             if self._result is not None: return "done"
             if self._cancel_requested:
                 self._state = PCMStreamState.CANCELLING; self._outcome = PCMStreamOutcome.CANCELLED_BY_CALLER; self._stop_reading = True; self._cv.notify_all(); return "cancel"
-        self._consumer_run_rc = status.get("consumer_run_rc") if isinstance(status.get("consumer_run_rc"), int) else None
+        raw_consumer_rc = status.get("consumer_run_rc")
+        self._consumer_run_rc = raw_consumer_rc if type(raw_consumer_rc) is int else None
         self._consumer_stop_called = bool(status.get("consumer_stop_called"))
-        cleanup_ok = bool(status.get("stage") == "done" and status.get("consumer_run_rc") == 0 and status.get("consumer_stop_called") is True and status.get("graph_closed") is True and status.get("cleanup_verified") is True)
+        cleanup_ok = bool(status.get("stage") == "done" and type(raw_consumer_rc) is int and raw_consumer_rc == 0 and status.get("consumer_stop_called") is True and status.get("graph_closed") is True and status.get("cleanup_verified") is True)
         protocol_problems = self._status_protocol_problems(status, True)
         resources_ok = self._release_resources()
         self._worker_cleanup_verified = bool(cleanup_ok and resources_ok and not protocol_problems)
