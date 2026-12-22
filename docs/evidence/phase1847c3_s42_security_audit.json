@@ -1,0 +1,143 @@
+{
+  "schema": "mediastudio.phase1847c3.stage_s42.security_audit.v1",
+  "scope": "Read-only audit of public in-process APIs at HEAD 6c57754; probes only, no code fixes, no300s/worker/production. In-process Python cannot provide adversarial tamper-proof authorization against arbitrary code execution; results distinguish misuse guards from cryptographic/process security.",
+  "head": "6c57754",
+  "findings": {
+    "A_direct_public_S3_authorization": {
+      "constructed": true,
+      "kind": "S3_LIMITED",
+      "clock_name": "perf_counter_ns",
+      "allowed_uses": [
+        "S3_LIMITED_VERIFICATION_EVENT_CANDIDATE_SAME_HOST_AC_CONTROLLED_TRIALS"
+      ],
+      "conditions": [
+        "same_host_windows_python",
+        "ac_power",
+        "same_power_scheme_observed_state",
+        "controlled_verification_trials_only",
+        "not_production_timebase",
+        "no_os_s3_s0_or_battery_transition_claim"
+      ],
+      "factory_used": false,
+      "check_authorization_returns": true,
+      "instrumentation_errors": [],
+      "meaning": "S3 scope is an in-process self-declaration; any caller can reproduce the public dataclass satisfying all checks. No secret/registry/attestation."
+    },
+    "A2_authorized_truthy_non_bool": {
+      "input": "authorized=\"yes\"",
+      "accepted": true
+    },
+    "B_mutable_allowed_uses_alias": {
+      "passed_container_type": "set",
+      "frozen_field_does_not_copy_mutable_set": true,
+      "allows_deterministic_before_mutation": false,
+      "allows_deterministic_after_adding_use_to_caller_set": true,
+      "now_allowed_uses": [
+        "S4_DETERMINISTIC_TEST_ONLY",
+        "S3_LIMITED_VERIFICATION_EVENT_CANDIDATE_SAME_HOST_AC_CONTROLLED_TRIALS"
+      ],
+      "verifier_required_deterministic_clock_real_perf_check": true,
+      "verifier_errors": [],
+      "meaning": "Real runtime expansion bypass: constructor validated a temporary frozenset, but retained the caller-owned set. A set passed as allowed_uses can be mutated after validation; S3 auth then allows deterministic use."
+    },
+    "C_wholly_forged_DemandProbe": {
+      "public_constructor_used": true,
+      "timestamp_delta_from_now_ms": 500.0,
+      "wall_did_not_wait": true,
+      "lock_identity": 424242,
+      "no_real_adapter_or_clock_reading_required": true,
+      "final_status": "PASS",
+      "passed": true,
+      "findings": 0,
+      "instrumentation_errors": [],
+      "meaning": "Verifier trusts caller-supplied timestamps, lock identity and ownership booleans. Constructed future timestamps and booleans yielded PASS. Clock authorization does not authenticate timestamps."
+    },
+    "D_first_binding_without_expected_lock": {
+      "real_memory_probe_lock_identity": 2358896772416,
+      "tampered_identity": 2359020229205,
+      "tampered_atomic_flag": true,
+      "no_expected_final": "PASS",
+      "no_expected_accepted": true,
+      "with_expected_errors": [
+        "LOCK_IDENTITY_CHANGED_WRONG_LOCK"
+      ],
+      "with_expected_final": "INSTRUMENTATION_INVALID",
+      "meaning": "First-binding accepts an externally replaced identity as the baseline when expected_lock_identity omitted. With expected id the same tamper is rejected. If supplied expected is also just an int claim, trusted integration must source it from the actual lock object."
+    },
+    "E_repeated_finish_not_idempotent": {
+      "completed_underconsumed": {
+        "statuses": [
+          "FAIL_CORE",
+          "FAIL_CORE",
+          "FAIL_CORE"
+        ],
+        "finding_counts": [
+          1,
+          2,
+          3
+        ],
+        "subtypes_last": [
+          "COMPLETED_BUT_UNDERCONSUMED",
+          "COMPLETED_BUT_UNDERCONSUMED",
+          "COMPLETED_BUT_UNDERCONSUMED"
+        ]
+      },
+      "legacy_ambiguous": {
+        "statuses": [
+          "INDETERMINATE",
+          "INDETERMINATE",
+          "INDETERMINATE"
+        ],
+        "finding_counts": [
+          1,
+          2,
+          3
+        ],
+        "subtypes_last": [
+          "LEGACY_AMBIGUOUS_RAW_MISSING",
+          "LEGACY_AMBIGUOUS_RAW_MISSING",
+          "LEGACY_AMBIGUOUS_RAW_MISSING"
+        ]
+      },
+      "meaning": "finish() has no already-finished guard and mutates findings again. Repeated calls grow result findings for these paths. Earlier returned immutable tuple snapshots do not receive later appended findings, so calls disagree in finding count while status remains same."
+    },
+    "F_start_play_after_finish_accepted": {
+      "accepted_without_exception": true,
+      "t_play_changed": true,
+      "finished_flag_remains": true,
+      "observe_after_error": "RuntimeError",
+      "meaning": "start_play lacks state/telemetry guard and mutates an already finished verifier, while observe still refuses because _finished stays true."
+    },
+    "G_returned_evidence_nested_mutability": {
+      "valid_probe_result": "PASS",
+      "passed": true,
+      "ring_capacity": 4096,
+      "ring_stored_before_X_before_mutation": 0,
+      "ring_stored_before_X_after_mutating_result": 888888,
+      "mutated_through_result_snapshot": true,
+      "meaning": "FixedEventRing/result snapshots copy containers shallowly; nested before/after dicts are shared with internal ring. Caller mutation of the returned snapshot changes retained ring evidence even though this was a valid PASS probe."
+    },
+    "H_frozen_Finding_mutable_details": {
+      "classification": "CORE_FAILURE",
+      "subtype": "COMPLETED_BUT_UNDERCONSUMED",
+      "details_before": {},
+      "details_after": {
+        "tampered": "caller-mutated"
+      },
+      "mutation_succeeded": true,
+      "meaning": "@dataclass(frozen=True) blocks reassignment of Finding.details but its dict contents remain mutable by callers holding returned findings."
+    }
+  },
+  "summary": {
+    "confirmed_bypasses_or_gaps": [
+      "B mutable allowed_uses holder can add ClockUse after constructor validation; verifier then accepts real S3 auth for deterministic use",
+      "A and C public auth dataclass plus public DemandProbe allow an arbitrary caller in-process to self-declare S3 scope/atomic ownership/timestamps; wholly forged probe can yield PASS",
+      "D first-binding accepts replaced lock identity when expected identity omitted",
+      "E finish not idempotent; repeated calls append duplicate findings for some paths",
+      "F start_play accepted after finish, mutates finished state",
+      "G returned ring nested objects shallow-mutable; findings.details mutable"
+    ],
+    "not_a_cryptographic_boundary": "In-process Python objects/methods can always be monkeypatched by arbitrary code; these findings concern honest-callers API guard and evidence integrity, not only malicious code-execution threat.",
+    "not_fixed_this_round": true
+  }
+}
