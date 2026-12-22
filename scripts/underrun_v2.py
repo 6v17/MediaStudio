@@ -572,37 +572,63 @@ class RTUnderrunV2Verifier:
         short = p.try_kind in ("empty", "partial")
         late_at_start = p.scheduled_due_ns < p.lock_acquired_ns
         if short:
-            if self._open_supply is None: self._open_supply_event(p, gap, q)
-            else:
-                self._open_supply["peak_gap_bytes"] = max(self._open_supply["peak_gap_bytes"], gap)
             if p.try_kind == "partial":
+                if self._open_supply is None: self._open_supply_event(p, gap, q)
+                else:
+                    self._open_supply["peak_gap_bytes"] = max(self._open_supply["peak_gap_bytes"], gap)
                 # Immediate partial bytes are already a complete observation: no waiting is required to retain it.
                 self._finish_supply_event(p.try_completed_ns, q, block_kind="partial_immediate")
                 return
             # Empty must have an explicitly recorded blocking continuation, or stay open for later finalization.
             if p.blocking_start_ns is None:
+                if self._open_supply is None: self._open_supply_event(p, gap, q)
+                else:
+                    self._open_supply["peak_gap_bytes"] = max(self._open_supply["peak_gap_bytes"], gap)
                 return
             if type(p.blocking_start_ns) is not int or type(p.blocking_end_ns) is not int or p.blocking_start_ns < p.try_completed_ns or p.blocking_end_ns < p.blocking_start_ns:
                 self._invalidate("BLOCKING_BRACKET_INVALID"); return
             if p.blocking_end_ns < p.lock_release_boundary_before_exit_ns: self._invalidate("BLOCKING_END_BEFORE_TRY_RELEASE"); return
+            # Unified blocking-terminal evidence gate. This runs for bytes,
+            # timeout, failure, cancelled and eof BEFORE opening/extending any
+            # supply classification or executing a block_kind branch.
+            ab = p.after_block
+            if ab is None: self._invalidate("BLOCK_AFTER_BLOCK_MISSING"); return
+            if not self._valid_counters(ab): self._invalidate("BLOCK_SNAPSHOT_COUNTERS_INCONSISTENT"); return
+            if ab.X != after.X + p.block_returned_bytes: self._invalidate("BLOCK_SNAPSHOT_X_INCREMENT_INCONSISTENT"); return
+            if ab.Y < after.Y: self._invalidate("BLOCK_SNAPSHOT_Y_DECREASED"); return
+            if p.block_snapshot_race_possible is not False: self._invalidate("BLOCK_SNAPSHOT_RACE_POSSIBLE"); return
+            if p.block_kind == "bytes":
+                if ab.state not in ("streaming", "source_eof"): self._invalidate("BLOCK_TERMINAL_STATE_INCONSISTENT"); return
+            elif p.block_kind == "timeout":
+                if ab.state not in ("streaming", "source_eof"): self._invalidate("BLOCK_TERMINAL_STATE_INCONSISTENT"); return
+            elif p.block_kind == "failure":
+                if ab.state != "failed": self._invalidate("BLOCK_TERMINAL_STATE_INCONSISTENT"); return
+            elif p.block_kind == "cancelled":
+                if ab.state != "cancelled": self._invalidate("BLOCK_TERMINAL_STATE_INCONSISTENT"); return
+            elif p.block_kind == "eof":
+                if ab.state != "completed": self._invalidate("BLOCK_TERMINAL_STATE_INCONSISTENT"); return
+            else:
+                self._invalidate("BLOCK_KIND_INVALID"); return
+            # Only fully validated snapshots may feed supply/core classification.
+            if self._open_supply is None: self._open_supply_event(p, gap, q)
+            else:
+                self._open_supply["peak_gap_bytes"] = max(self._open_supply["peak_gap_bytes"], gap)
+            self._last_monotonic_ns = max(self._last_monotonic_ns or 0, p.blocking_end_ns)
+            self._last_state = ab
             if p.block_kind == "bytes":
                 br = p.block_returned_bytes
                 if type(br) is not int or br <= 0: self._invalidate("BLOCK_RETURN_BYTES_INVALID"); return
-                if p.after_block is not None:
-                    if not self._valid_counters(p.after_block) or p.after_block.X != after.X + br or p.after_block.Y < after.Y:
-                        self._invalidate("BLOCK_SNAPSHOT_INCONSISTENT"); return
-                    if p.block_snapshot_race_possible: self._invalidate("BLOCK_SNAPSHOT_RACE_POSSIBLE"); return
-                    self._last_monotonic_ns = max(self._last_monotonic_ns or 0, p.blocking_end_ns)
-                    self._last_state = p.after_block
                 self._finish_supply_event(p.blocking_end_ns, q + br, block_kind="bytes")
                 return
             if p.block_kind == "timeout":
                 if p.block_returned_bytes != 0: self._invalidate("TIMEOUT_RETURNED_BYTES"); return
                 self._finish_supply_event(p.blocking_end_ns, q, timeout=True, block_kind="timeout"); return
             if p.block_kind in ("failure", "cancelled"):
+                if p.block_returned_bytes != 0: self._invalidate("BLOCK_TERMINAL_RETURNED_BYTES_INVALID"); return
                 self._finish_supply_event(p.blocking_end_ns, q, block_kind=p.block_kind)
                 self._findings.append(Finding(EventClass.CORE_FAILURE, "BLOCK_" + p.block_kind.upper(), p.blocking_start_ns, p.blocking_end_ns, p.blocking_end_ns - p.blocking_start_ns, seq=p.seq)); return
             if p.block_kind == "eof":
+                if p.block_returned_bytes != 0: self._invalidate("BLOCK_TERMINAL_RETURNED_BYTES_INVALID"); return
                 self._finish_supply_event(p.blocking_end_ns, q, block_kind="eof")
                 if after.X < self.expected_bytes: self._findings.append(Finding(EventClass.CORE_FAILURE, "EARLY_EOF_DURING_BLOCK", p.blocking_end_ns, p.blocking_end_ns, 0, seq=p.seq))
                 return
@@ -1010,6 +1036,10 @@ class ControlledMemoryStream:
                     self._x += br; aft_block = self._counters_locked()
             elif block_kind == "timeout":
                 with self._lock: aft_block = self._counters_locked()
+            elif block_kind in ("failure", "cancelled", "eof"):
+                with self._lock:
+                    self.state = {"failure": "failed", "cancelled": "cancelled", "eof": "completed"}[block_kind]
+                    aft_block = self._counters_locked()
             block_end = block_start + int(block_wait_ns)
             if aft_block is None:
                 with self._lock: aft_block = self._counters_locked()

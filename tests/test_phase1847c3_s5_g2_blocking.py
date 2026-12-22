@@ -248,7 +248,7 @@ def test_s5_g2_counter_inconsistency_after_block_marks_race_and_invalid_never_pa
         assert p.block_snapshot_race_possible is True and p.attested and p.atomic_same_lock
         v = _synthetic_verifier(u); v.observe(p); _cleanup_stop(h)
         r = v.finish(core_outcome="cancelled_by_caller")
-        assert r.final_status is u.FinalStatus.INSTRUMENTATION_INVALID and not r.passed and "BLOCK_SNAPSHOT_INCONSISTENT" in r.instrumentation_errors
+        assert r.final_status is u.FinalStatus.INSTRUMENTATION_INVALID and not r.passed and "BLOCK_SNAPSHOT_X_INCREMENT_INCONSISTENT" in r.instrumentation_errors
         assert not r.by_class(u.EventClass.SUPPLY_SHORTFALL) or not r.passed
     finally:
         tracker.restore()
