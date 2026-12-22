@@ -1,0 +1,433 @@
+"""RT-UNDERRUN-v2 verification-only classifier (Stage S.4).
+
+Not imported by production playback, PCM Worker/Reader, UI or the legacy P0
+harness. Callers must opt in explicitly. All event timing uses one injected
+integer-nanosecond candidate clock (normally time.perf_counter_ns after the
+S.3 limited authorization); no monotonic_ns arithmetic is mixed in.
+"""
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import asdict, dataclass, field
+from enum import Enum
+import time
+from typing import Any, Callable, Mapping
+
+RATE = 192_000
+
+
+class EventClass(str, Enum):
+    SUPPLY_SHORTFALL = "SUPPLY_SHORTFALL"
+    CONSUMER_LAG = "CONSUMER_LAG"
+    PHASE_ONLY = "PHASE_ONLY"
+    INDETERMINATE = "INDETERMINATE"
+    CORE_FAILURE = "CORE_FAILURE"
+    PREBUFFER_TIMEOUT = "PREBUFFER_TIMEOUT"
+    INSTRUMENTATION_INVALID = "INSTRUMENTATION_INVALID"
+
+
+class FinalStatus(str, Enum):
+    PASS = "PASS"
+    FAIL_SUPPLY = "FAIL_SUPPLY"
+    NOT_PASS_CONSUMER = "NOT_PASS_CONSUMER"
+    INDETERMINATE = "INDETERMINATE"
+    FAIL_CORE = "FAIL_CORE"
+    PREBUFFER_TIMEOUT = "PREBUFFER_TIMEOUT"
+    INSTRUMENTATION_INVALID = "INSTRUMENTATION_INVALID"
+    DISABLED = "DISABLED"
+
+
+@dataclass(frozen=True)
+class ClockAuthorization:
+    clock_name: str
+    authorized: bool = True
+    scope: str = "verification-layer controlled trials"
+    evidence: str = "S.3 limited authorization"
+
+
+@dataclass(frozen=True)
+class Counters:
+    """All values are integer byte counters captured under the reader lock."""
+    X: int
+    Y: int
+    B: int
+    state: str = "streaming"
+
+
+@dataclass(frozen=True)
+class DemandProbe:
+    """One same-lock snapshot+try result and optional following blocking return.
+
+    lock_before..lock_released and try_completed are consecutive readings of
+    the SAME candidate clock. scheduled_due_ns is when this demand was due.
+    A bracketed adapter that cannot perform snapshot+try under one lock must set
+    atomic_same_lock=False, race_possible=True: it is never silently accepted.
+    """
+    seq: int
+    scheduled_due_ns: int
+    lock_before_ns: int
+    lock_acquired_ns: int
+    try_completed_ns: int
+    lock_released_ns: int
+    before: Counters
+    after: Counters
+    requested_bytes: int
+    try_kind: str                 # full | partial | empty | eof | failure | cancelled
+    returned_bytes: int | None
+    atomic_same_lock: bool = True
+    race_possible: bool = False
+    consumer_owner_ok: bool = True
+    pipe_available_bytes: int | None = None
+    worker_alive: bool | None = None
+    blocking_start_ns: int | None = None
+    blocking_end_ns: int | None = None
+    block_kind: str | None = None  # bytes | timeout | eof | failure | cancelled
+    block_returned_bytes: int = 0
+    after_block: Counters | None = None
+    block_snapshot_race_possible: bool = False
+
+
+@dataclass(frozen=True)
+class Finding:
+    classification: EventClass
+    subtype: str
+    start_ns: int | None = None
+    end_ns: int | None = None
+    duration_ns: int | None = None
+    requested_bytes: int | None = None
+    returned_bytes: int | None = None
+    gap_bytes: int | None = None
+    peak_gap_bytes: int | None = None
+    timeout: bool = False
+    affects_verdict: bool = True
+    seq: int | None = None
+    details: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class VerificationResult:
+    final_status: FinalStatus
+    passed: bool
+    findings: tuple[Finding, ...]
+    advisories: tuple[str, ...]
+    instrumentation_errors: tuple[str, ...]
+    ring_events: tuple[dict[str, Any], ...]
+    ring_capacity: int
+    ring_dropped: int
+    legacy: dict[str, Any] | None
+    authorization: dict[str, Any] | None
+    telemetry_enabled: bool
+
+    def by_class(self, classification: EventClass) -> list[Finding]:
+        return [f for f in self.findings if f.classification is classification]
+
+    def to_dict(self) -> dict[str, Any]:
+        d = asdict(self)
+        d["final_status"] = self.final_status.value
+        for f in d["findings"]: f["classification"] = EventClass(f["classification"]).value
+        return d
+
+
+class FixedEventRing:
+    """Fixed-capacity event ring. Any eviction sets overflow and invalidates a run."""
+    def __init__(self, capacity: int) -> None:
+        if type(capacity) is not int or capacity <= 0: raise ValueError("ring capacity must be positive int")
+        self.capacity = capacity; self._items: deque[dict[str, Any]] = deque(maxlen=capacity); self.dropped = 0; self.overflowed = False; self.last_key: tuple[int, int] | None = None
+
+    def append(self, event: dict[str, Any]) -> None:
+        if len(self._items) == self.capacity:
+            self.overflowed = True; self.dropped += 1
+        self._items.append(dict(event))
+
+    def snapshot(self) -> list[dict[str, Any]]:
+        return [dict(x) for x in self._items]
+
+
+class RTUnderrunV2Verifier:
+    def __init__(self, *, expected_bytes: int, prebuffer_target_bytes: int = 96_000, clock: Callable[[], int] = time.perf_counter_ns, clock_name: str = "perf_counter_ns",
+                 authorization: ClockAuthorization | None = None, telemetry_enabled: bool = False, ring_capacity: int = 16_384, prebuffer_timeout_ns: int = 30_000_000_000) -> None:
+        if type(expected_bytes) is not int or expected_bytes <= 0 or expected_bytes % 4: raise ValueError("expected_bytes must be positive multiple of 4")
+        if type(prebuffer_target_bytes) is not int or prebuffer_target_bytes <= 0 or prebuffer_target_bytes % 4: raise ValueError("prebuffer_target must be positive multiple of 4")
+        self.expected_bytes = expected_bytes; self.prebuffer_target_bytes = prebuffer_target_bytes; self.effective_prebuffer_target = min(expected_bytes, prebuffer_target_bytes)
+        self.clock = clock; self.clock_name = clock_name; self.authorization = authorization; self.telemetry_enabled = telemetry_enabled; self.prebuffer_timeout_ns = int(prebuffer_timeout_ns)
+        self.ring = FixedEventRing(ring_capacity); self._findings: list[Finding] = []; self._advisories: list[str] = []; self._instrumentation_errors: list[str] = []
+        self._last_seq = 0; self._last_monotonic_ns: int | None = None; self._started = False; self._playing = False; self._finished = False
+        self._t_play_ns: int | None = None; self._b0 = 0; self._t_prebuffer_start_ns: int | None = None; self._last_state: Counters | None = None
+        self._open_supply: dict[str, Any] | None = None; self._next_event = 0; self._clock_failed = False; self._legacy: dict[str, Any] | None = None; self._pending_inflight = False
+        if telemetry_enabled and authorization is not None and (not authorization.authorized or authorization.clock_name != clock_name):
+            self._invalidate("CLOCK_UNVALIDATED")
+
+    def _invalidate(self, reason: str) -> None:
+        if reason not in self._instrumentation_errors: self._instrumentation_errors.append(reason)
+
+    def _record(self, kind: str, payload: dict[str, Any]) -> None:
+        if not self.telemetry_enabled: return
+        self.ring.append({"kind": kind, **payload})
+        if self.ring.overflowed: self._invalidate("RING_OVERFLOW_EVENT_DROPPED")
+
+    def _read_clock(self) -> int | None:
+        try:
+            v = self.clock()
+        except BaseException:
+            self._invalidate("CLOCK_EXCEPTION"); self._clock_failed = True; return None
+        if type(v) is not int or v < 0:
+            self._invalidate("CLOCK_TYPE_OR_NEGATIVE"); return None
+        if self._last_monotonic_ns is not None and v < self._last_monotonic_ns:
+            self._invalidate("CLOCK_BACKWARD")
+        self._last_monotonic_ns = v if self._last_monotonic_ns is None else max(v, self._last_monotonic_ns)
+        return v
+
+    def begin_prebuffer(self, t0_ns: int | None = None) -> int | None:
+        if not self.telemetry_enabled: return None
+        if self._started: raise RuntimeError("epoch already started")
+        if self.authorization is None or not self.authorization.authorized or self.authorization.clock_name != self.clock_name:
+            self._invalidate("CLOCK_UNVALIDATED")
+        t = self._read_clock() if t0_ns is None else int(t0_ns)
+        self._started = True; self._t_prebuffer_start_ns = t; self._record("prebuffer_begin", {"t_ns": t, "target_bytes": self.effective_prebuffer_target})
+        return t
+
+    def prebuffer_sample(self, t_ns: int, buffered_bytes: int) -> bool:
+        if not self.telemetry_enabled: return False
+        if self._finished: raise RuntimeError("epoch finished")
+        self._record("prebuffer_sample", {"t_ns": t_ns, "buffered_bytes": buffered_bytes})
+        if buffered_bytes >= self.effective_prebuffer_target:
+            self._playing = True; self._t_play_ns = t_ns; self._b0 = 0
+            self._record("play_start", {"t_ns": t_ns, "buffered_bytes": buffered_bytes})
+            return True
+        if self._t_prebuffer_start_ns is not None and t_ns - self._t_prebuffer_start_ns >= self.prebuffer_timeout_ns:
+            self._findings.append(Finding(EventClass.PREBUFFER_TIMEOUT, "PREBUFFER_TIMEOUT", self._t_prebuffer_start_ns, t_ns, t_ns - self._t_prebuffer_start_ns, details={"buffered_bytes": buffered_bytes, "effective_target_bytes": self.effective_prebuffer_target}))
+        return False
+
+    def start_play(self, t_play_ns: int, *, buffered_bytes: int) -> None:
+        """Controlled-test convenience; production consumers should use prebuffer_sample."""
+        if not self.telemetry_enabled: return
+        if self.authorization is None or not self.authorization.authorized or self.authorization.clock_name != self.clock_name: self._invalidate("CLOCK_UNVALIDATED")
+        if buffered_bytes < self.effective_prebuffer_target: raise ValueError("prebuffer target not reached")
+        self._started = True; self._playing = True; self._t_play_ns = t_play_ns; self._b0 = 0; self._last_monotonic_ns = t_play_ns; self._record("play_start", {"t_ns": t_play_ns, "buffered_bytes": buffered_bytes})
+
+    def _planned(self, t_ns: int) -> int:
+        if self._t_play_ns is None: raise RuntimeError("not playing")
+        return min(self.expected_bytes, self._b0 + max(0, t_ns - self._t_play_ns) * RATE // 1_000_000_000)
+
+    @staticmethod
+    def _valid_counters(c: Counters) -> bool:
+        return all(type(v) is int and v >= 0 for v in (c.X, c.Y, c.B)) and c.Y == c.X + c.B
+
+    def _open_supply_event(self, p: DemandProbe, gap: int, q: int) -> None:
+        self._next_event += 1
+        attribution = "INDETERMINATE_ATTRIBUTION"
+        if p.pipe_available_bytes is not None and p.pipe_available_bytes >= gap: attribution = "DELIVERY_SHORTFALL_READER"
+        elif p.pipe_available_bytes == 0 and p.worker_alive is True: attribution = "UPSTREAM_SUPPLY_SHORTFALL_AT_PARENT_BOUNDARY"
+        self._open_supply = {"id": self._next_event, "seq": p.seq, "start_ns": p.lock_acquired_ns, "requested_bytes": p.requested_bytes, "returned_bytes": q, "gap_bytes": gap, "peak_gap_bytes": gap, "pipe_available_bytes": p.pipe_available_bytes, "worker_alive": p.worker_alive, "attribution": attribution, "initial_kind": p.try_kind}
+
+    def _finish_supply_event(self, end_ns: int, returned: int, *, timeout: bool = False, block_kind: str | None = None, attribution: str | None = None) -> None:
+        o = self._open_supply
+        if o is None: return
+        gap_end = max(0, o["requested_bytes"] - returned)
+        self._findings.append(Finding(EventClass.SUPPLY_SHORTFALL, o["attribution"] if attribution is None else attribution, o["start_ns"], end_ns, max(0, end_ns - o["start_ns"]), requested_bytes=o["requested_bytes"],
+                                      returned_bytes=returned, gap_bytes=gap_end, peak_gap_bytes=max(o["peak_gap_bytes"], gap_end), timeout=timeout, seq=o["seq"],
+                                      details={"event_id": o["id"], "initial_try_kind": o["initial_kind"], "initial_gap_bytes": o["gap_bytes"], "block_kind": block_kind, "pipe_available_bytes": o["pipe_available_bytes"], "worker_alive": o["worker_alive"]}))
+        self._open_supply = None
+
+    def observe(self, p: DemandProbe) -> None:
+        """Process one demand event. Disabled telemetry deliberately does nothing."""
+        if not self.telemetry_enabled: return
+        if self._finished: raise RuntimeError("epoch finished")
+        self._record("demand_probe", {"seq": p.seq, "scheduled_due_ns": p.scheduled_due_ns, "lock_before_ns": p.lock_before_ns, "lock_acquired_ns": p.lock_acquired_ns, "try_completed_ns": p.try_completed_ns,
+                                      "lock_released_ns": p.lock_released_ns, "before": asdict(p.before), "after": asdict(p.after), "requested_bytes": p.requested_bytes, "try_kind": p.try_kind, "returned_bytes": p.returned_bytes,
+                                      "atomic_same_lock": p.atomic_same_lock, "race_possible": p.race_possible, "consumer_owner_ok": p.consumer_owner_ok, "pipe_available_bytes": p.pipe_available_bytes, "worker_alive": p.worker_alive,
+                                      "blocking_start_ns": p.blocking_start_ns, "blocking_end_ns": p.blocking_end_ns, "block_kind": p.block_kind, "block_returned_bytes": p.block_returned_bytes, "after_block": None if p.after_block is None else asdict(p.after_block)})
+        if self._instrumentation_errors: return
+        # Structural and clock validation happens before any semantic use.
+        times = (p.scheduled_due_ns, p.lock_before_ns, p.lock_acquired_ns, p.try_completed_ns, p.lock_released_ns)
+        if any(type(x) is not int for x in times) or any(x < 0 for x in times): self._invalidate("INVALID_TIMESTAMP_TYPE_OR_NEGATIVE"); return
+        if not (p.scheduled_due_ns <= p.lock_before_ns <= p.lock_acquired_ns <= p.try_completed_ns <= p.lock_released_ns): self._invalidate("EVENT_ORDER_OR_CLOCK_NON_MONOTONIC"); return
+        if self._last_monotonic_ns is not None and p.lock_before_ns < self._last_monotonic_ns: self._invalidate("CLOCK_BACKWARD"); return
+        self._last_monotonic_ns = p.lock_released_ns
+        if p.seq != self._last_seq + 1: self._invalidate("EVENT_SEQUENCE_GAP_OR_OUT_OF_ORDER"); return
+        self._last_seq = p.seq
+        if not p.atomic_same_lock or p.race_possible or not p.consumer_owner_ok: self._invalidate("SNAPSHOT_TRY_NOT_ATOMIC_OR_RACE_OR_WRONG_OWNER"); return
+        if not self._valid_counters(p.before) or not self._valid_counters(p.after): self._invalidate("SNAPSHOT_COUNTER_INCONSISTENT"); return
+        if p.after.Y != p.before.Y or p.after.X < p.before.X or p.after.B != p.after.Y - p.after.X: self._invalidate("SNAPSHOT_TRANSITION_INCONSISTENT"); return
+        q = 0 if p.returned_bytes is None else p.returned_bytes
+        if type(p.requested_bytes) is not int or p.requested_bytes <= 0 or p.requested_bytes % 4: self._invalidate("INVALID_DEMAND_BYTES"); return
+        expected_after_x = p.before.X + (q if p.try_kind in ("full", "partial") else 0)
+        valid_shape = (p.try_kind == "full" and q == p.requested_bytes) or (p.try_kind == "partial" and 0 < q < p.requested_bytes) or (p.try_kind == "empty" and q == 0) or (p.try_kind in ("eof", "failure", "cancelled") and q == 0)
+        if not valid_shape or type(q) is not int or p.after.X != expected_after_x: self._invalidate("TRY_RESULT_OR_COUNTER_TRANSITION_INVALID"); return
+        before, after = p.before, p.after
+        # Persist the latest coherent native counters even when this probe
+        # produces a semantic finding rather than a plain full-success path.
+        self._last_state = after
+        p_lo = self._planned(p.lock_before_ns); p_hi = self._planned(p.lock_released_ns); p_try = self._planned(p.try_completed_ns)
+        # Demand must have been due when the locked operation began.
+        if p.requested_bytes > p_lo - before.X: self._invalidate("REQUESTED_BYTES_EXCEED_DUE"); return
+
+        if p.try_kind in ("failure", "cancelled") or after.state in ("failed", "cancelled"):
+            self._findings.append(Finding(EventClass.CORE_FAILURE, "TRY_" + p.try_kind.upper(), p.lock_acquired_ns, p.try_completed_ns, p.try_completed_ns - p.lock_acquired_ns, seq=p.seq)); return
+        if p.try_kind == "eof":
+            if before.X < self.expected_bytes: self._findings.append(Finding(EventClass.CORE_FAILURE, "EARLY_EOF", p.try_completed_ns, p.try_completed_ns, 0, seq=p.seq, details={"consumed": before.X, "expected": self.expected_bytes}))
+            elif self._open_supply is not None: self._finish_supply_event(p.try_completed_ns, q, block_kind="eof")
+            return
+
+        gap = p.requested_bytes - q
+        short = p.try_kind in ("empty", "partial")
+        late_at_start = p.scheduled_due_ns < p.lock_acquired_ns
+        if short:
+            if self._open_supply is None: self._open_supply_event(p, gap, q)
+            else:
+                self._open_supply["peak_gap_bytes"] = max(self._open_supply["peak_gap_bytes"], gap)
+            if p.try_kind == "partial":
+                # Immediate partial bytes are already a complete observation: no waiting is required to retain it.
+                self._finish_supply_event(p.try_completed_ns, q, block_kind="partial_immediate")
+                return
+            # Empty must have an explicitly recorded blocking continuation, or stay open for later finalization.
+            if p.blocking_start_ns is None:
+                return
+            if type(p.blocking_start_ns) is not int or type(p.blocking_end_ns) is not int or p.blocking_start_ns < p.try_completed_ns or p.blocking_end_ns < p.blocking_start_ns:
+                self._invalidate("BLOCKING_BRACKET_INVALID"); return
+            if p.blocking_end_ns < p.lock_released_ns: self._invalidate("BLOCKING_END_BEFORE_TRY_RELEASE"); return
+            if p.block_kind == "bytes":
+                br = p.block_returned_bytes
+                if type(br) is not int or br <= 0: self._invalidate("BLOCK_RETURN_BYTES_INVALID"); return
+                if p.after_block is not None:
+                    if not self._valid_counters(p.after_block) or p.after_block.X != after.X + br or p.after_block.Y < after.Y:
+                        self._invalidate("BLOCK_SNAPSHOT_INCONSISTENT"); return
+                    if p.block_snapshot_race_possible: self._invalidate("BLOCK_SNAPSHOT_RACE_POSSIBLE"); return
+                    self._last_monotonic_ns = max(self._last_monotonic_ns or 0, p.blocking_end_ns)
+                    self._last_state = p.after_block
+                self._finish_supply_event(p.blocking_end_ns, q + br, block_kind="bytes")
+                return
+            if p.block_kind == "timeout":
+                if p.block_returned_bytes != 0: self._invalidate("TIMEOUT_RETURNED_BYTES"); return
+                self._finish_supply_event(p.blocking_end_ns, q, timeout=True, block_kind="timeout"); return
+            if p.block_kind in ("failure", "cancelled"):
+                self._finish_supply_event(p.blocking_end_ns, q, block_kind=p.block_kind)
+                self._findings.append(Finding(EventClass.CORE_FAILURE, "BLOCK_" + p.block_kind.upper(), p.blocking_start_ns, p.blocking_end_ns, p.blocking_end_ns - p.blocking_start_ns, seq=p.seq)); return
+            if p.block_kind == "eof":
+                self._finish_supply_event(p.blocking_end_ns, q, block_kind="eof")
+                if after.X < self.expected_bytes: self._findings.append(Finding(EventClass.CORE_FAILURE, "EARLY_EOF_DURING_BLOCK", p.blocking_end_ns, p.blocking_end_ns, 0, seq=p.seq))
+                return
+            self._invalidate("BLOCK_KIND_INVALID"); return
+
+        # Full requested bytes were returned. Close any empty-wait episode at this recovery.
+        if self._open_supply is not None:
+            self._finish_supply_event(p.try_completed_ns, q, block_kind="later_full")
+        # Classify parent readiness with the coherent lock bracket.
+        g_lo = max(p_lo - before.Y, 0); g_hi = max(p_hi - before.Y, 0)
+        if g_lo > 0:
+            # Enough bytes for this chunk were buffered, but cumulative delivered Y is behind plan.
+            # This is consumer backlog/backpressure unless an earlier shortfall already captured supply.
+            self._findings.append(Finding(EventClass.CONSUMER_LAG, "BACKPRESSURE_INDUCED" if late_at_start else "CONSUMER_BACKLOG", p.scheduled_due_ns, p.try_completed_ns, p.try_completed_ns - p.scheduled_due_ns, p.requested_bytes, q, 0, 0, False, seq=p.seq,
+                                          details={"G_at_lock_before": g_lo, "buffer_before": before.B, "consumer_late_ns": max(0, p.lock_acquired_ns - p.scheduled_due_ns)})); return
+        if g_hi > 0:
+            self._findings.append(Finding(EventClass.INDETERMINATE, "G_CLOCK_PHASE_AMBIGUOUS", p.lock_before_ns, p.lock_released_ns, p.lock_released_ns - p.lock_before_ns, p.requested_bytes, q, q, 0, seq=p.seq,
+                                          details={"G_lo_bytes": g_lo, "G_hi_bytes": g_hi, "P_lo": p_lo, "P_hi": p_hi, "Y_snapshot": before.Y})); return
+        # Parent delivered at least P_hi (G definitely zero). Any missing progress is consumer-side.
+        if after.X < p_hi or late_at_start:
+            transient = not late_at_start and after.X < p_hi and p_hi - after.X <= max(4, self.expected_bytes - after.X)
+            subtype = "INFLIGHT_CATCHUP" if transient else "WAKE_OR_SERVICE_LATE"
+            if transient: self._pending_inflight = True
+            self._findings.append(Finding(EventClass.CONSUMER_LAG, subtype, p.scheduled_due_ns if late_at_start else p.lock_before_ns, p.try_completed_ns, max(0, p.try_completed_ns - (p.scheduled_due_ns if late_at_start else p.lock_before_ns)),
+                                          p.requested_bytes, q, max(0, p_hi - after.X), max(0, p_hi - after.X), False, not transient, seq=p.seq,
+                                          details={"C_after_bracket_hi_bytes": max(0, p_hi - after.X), "G_definite_zero": True, "try_duration_ns": p.try_completed_ns - p.lock_acquired_ns, "consumer_late_ns": max(0, p.lock_acquired_ns - p.scheduled_due_ns)}))
+        else:
+            # A following fully-ready operation whose coherent X reached P_hi
+            # resolves an earlier in-flight consumer transient.
+            self._pending_inflight = False
+
+    def note_buffered_jitter(self, start_ns: int, end_ns: int) -> None:
+        """Advisory only: caller observed upstream pause absorbed by already-delivered credit."""
+        if not self.telemetry_enabled: return
+        if self._last_state is None or self._t_play_ns is None: self._advisories.append("BUFFERED_PRODUCER_JITTER_OBSERVED"); return
+        p_end = self._planned(end_ns); p_before = self._planned(start_ns)
+        # Only advisory when parent delivered Y already covered planned throughout this interval.
+        if self._last_state.Y >= p_end and self._last_state.X >= p_before:
+            self._advisories.append("BUFFERED_PRODUCER_JITTER_ABSORBED")
+        else: self._invalidate("JITTER_ADVISORY_NOT_BUFFERED")
+
+    def note_core_failure(self, outcome: str, *, t_ns: int) -> None:
+        if not self.telemetry_enabled: return
+        self._findings.append(Finding(EventClass.CORE_FAILURE, outcome, t_ns, t_ns, 0)); self._finished = True
+
+    def finish(self, *, core_outcome: str | None = None, legacy: Mapping[str, Any] | None = None, consumed_bytes: int | None = None) -> VerificationResult:
+        if not self.telemetry_enabled:
+            return VerificationResult(FinalStatus.DISABLED, False, (), (), (), (), self.ring.capacity, self.ring.dropped, None if legacy is None else dict(legacy), None if self.authorization is None else asdict(self.authorization), False)
+        self._finished = True; self._legacy = None if legacy is None else dict(legacy)
+        if self.ring.overflowed: self._invalidate("RING_OVERFLOW_EVENT_DROPPED")
+        if self._open_supply is not None:
+            o = self._open_supply; self._findings.append(Finding(EventClass.SUPPLY_SHORTFALL, o["attribution"] + "_PENDING_AT_FINISH", o["start_ns"], None, None, o["requested_bytes"], o["returned_bytes"], o["gap_bytes"], o["peak_gap_bytes"], False, seq=o["seq"], details={"event_id": o["id"], "initial_try_kind": o["initial_kind"], "block_kind": None})); self._open_supply = None
+        if self._pending_inflight:
+            self._findings.append(Finding(EventClass.CONSUMER_LAG, "UNRESOLVED_INFLIGHT_CONSUMER_LAG", affects_verdict=True, details={"resolution": "no later fully-ready coherent observation caught X up to P_hi"}))
+        if self._t_play_ns is None and not any(f.classification is EventClass.PREBUFFER_TIMEOUT for f in self._findings) and not (self._legacy and self._legacy.get("positive") and not self._legacy.get("raw_available", False)):
+            if core_outcome not in ("completed",): self._invalidate("NO_PLAY_START_OR_TERMINAL_EVIDENCE")
+        x = consumed_bytes if consumed_bytes is not None else (self._last_state.X if self._last_state is not None else None)
+        if core_outcome == "completed":
+            if x is None or x < self.expected_bytes: self._findings.append(Finding(EventClass.CORE_FAILURE, "COMPLETED_BUT_UNDERCONSUMED", seq=None))
+        elif core_outcome not in (None, "completed"):
+            self._findings.append(Finding(EventClass.CORE_FAILURE, "CORE_" + core_outcome.upper()))
+        if self._legacy:
+            if self._legacy.get("positive") and not self._legacy.get("raw_available", False):
+                self._findings.append(Finding(EventClass.INDETERMINATE, "LEGACY_AMBIGUOUS_RAW_MISSING", affects_verdict=True, details={"legacy_preserved": dict(self._legacy)}))
+            elif self._legacy.get("positive") and self._legacy.get("post_return_only"):
+                self._findings.append(Finding(EventClass.PHASE_ONLY, "LEGACY_POST_RETURN_COARSE_TICK", affects_verdict=False, details={"legacy_preserved": dict(self._legacy)}))
+        # Invalid instrumentation dominates. Otherwise supply/core/consumer/indeterminate classify the result.
+        if self._instrumentation_errors: status = FinalStatus.INSTRUMENTATION_INVALID
+        elif any(f.classification is EventClass.PREBUFFER_TIMEOUT for f in self._findings): status = FinalStatus.PREBUFFER_TIMEOUT
+        elif any(f.classification is EventClass.CORE_FAILURE for f in self._findings): status = FinalStatus.FAIL_CORE
+        elif any(f.classification is EventClass.SUPPLY_SHORTFALL for f in self._findings): status = FinalStatus.FAIL_SUPPLY
+        elif any(f.classification is EventClass.CONSUMER_LAG and f.affects_verdict for f in self._findings): status = FinalStatus.NOT_PASS_CONSUMER
+        elif any(f.classification is EventClass.INDETERMINATE and f.affects_verdict for f in self._findings): status = FinalStatus.INDETERMINATE
+        elif core_outcome == "completed" and (x is None or x < self.expected_bytes): status = FinalStatus.FAIL_CORE
+        else: status = FinalStatus.PASS
+        return VerificationResult(status, status is FinalStatus.PASS, tuple(self._findings), tuple(self._advisories), tuple(self._instrumentation_errors), tuple(self.ring.snapshot()), self.ring.capacity, self.ring.dropped,
+                                  self._legacy, None if self.authorization is None else asdict(self.authorization), True)
+
+
+def probe_from_atomic_memory(seq: int, clock: Callable[[], int], stream: "ControlledMemoryStream", *, scheduled_due_ns: int, requested_bytes: int, force_try: str | None = None,
+                             pipe_available_bytes: int | None = None, worker_alive: bool | None = None, block_wait_ns: int = 0, block_kind: str | None = None, block_bytes: int | None = None,
+                             block_deliver_bytes: int | None = None) -> DemandProbe:
+    """Small deterministic in-memory reader adapter used by S.4 tests.
+
+    The snapshot and consumption happen under one verification RLock on the
+    consumer thread. No probe/helper thread ever touches the reader.
+    """
+    return stream._probe(seq, clock, scheduled_due_ns=scheduled_due_ns, requested_bytes=requested_bytes, force_try=force_try, pipe_available_bytes=pipe_available_bytes, worker_alive=worker_alive, block_wait_ns=block_wait_ns, block_kind=block_kind, block_bytes=block_bytes, block_deliver_bytes=block_deliver_bytes)
+
+
+class ControlledMemoryStream:
+    """Memory-only bounded counters used to produce deterministic DemandProbes."""
+    def __init__(self, *, expected_bytes: int, x: int = 0, y: int = 0, state: str = "streaming") -> None:
+        self.expected_bytes = expected_bytes; self.X = x; self.Y = y; self.state = state
+    @property
+    def B(self) -> int: return self.Y - self.X
+    def deliver(self, nbytes: int) -> None:
+        if type(nbytes) is not int or nbytes < 0 or self.Y + nbytes > self.expected_bytes: raise ValueError("invalid delivery")
+        self.Y += nbytes
+    def _counters(self) -> Counters: return Counters(self.X, self.Y, self.B, self.state)
+    def _probe(self, seq: int, clock: Callable[[], int], *, scheduled_due_ns: int, requested_bytes: int, force_try: str | None, pipe_available_bytes: int | None, worker_alive: bool | None, block_wait_ns: int, block_kind: str | None, block_bytes: int | None, block_deliver_bytes: int | None) -> DemandProbe:
+        lock_before = clock(); lock_acquired = clock(); before = self._counters(); q = 0; kind = force_try
+        if kind is None:
+            if self.B >= requested_bytes: kind = "full"; q = requested_bytes
+            elif self.B > 0: kind = "partial"; q = self.B
+            else: kind = "empty"; q = 0
+        elif kind == "full": q = requested_bytes
+        elif kind == "partial": q = requested_bytes // 2
+        if kind in ("full", "partial"):
+            if q > self.B: raise ValueError("not enough memory-buffer bytes for requested try result")
+            self.X += q
+        after = self._counters(); try_completed = clock(); lock_released = clock()
+        block_start = block_end = None; aft_block = None; br = 0
+        if kind == "empty" and block_kind is not None:
+            block_start = lock_released
+            if block_kind == "bytes":
+                br = int(block_bytes if block_bytes is not None else requested_bytes)
+                delivered = int(block_deliver_bytes if block_deliver_bytes is not None else br)
+                if br <= 0 or delivered < 0 or delivered > self.expected_bytes - self.Y: raise ValueError("invalid block delivery")
+                self.Y += delivered
+                if br > self.Y - self.X: raise ValueError("invalid block bytes")
+                self.X += br
+            block_end = block_start + int(block_wait_ns); aft_block = self._counters()
+            if hasattr(clock, "advance_to"): clock.advance_to(block_end)
+        return DemandProbe(seq=seq, scheduled_due_ns=scheduled_due_ns, lock_before_ns=lock_before, lock_acquired_ns=lock_acquired, try_completed_ns=try_completed, lock_released_ns=lock_released,
+                           before=before, after=after, requested_bytes=requested_bytes, try_kind=kind, returned_bytes=q, pipe_available_bytes=pipe_available_bytes, worker_alive=worker_alive,
+                           blocking_start_ns=block_start, blocking_end_ns=block_end, block_kind=block_kind, block_returned_bytes=br, after_block=aft_block)

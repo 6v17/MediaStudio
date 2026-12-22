@@ -1,0 +1,336 @@
+"""Stage S.4 deterministic T01-T20 acceptance for verification-only RT-UNDERRUN-v2.
+
+All producers/readers/clocks are controlled in-memory objects. No MLT/PCM Worker,
+real-time playback, legacy P0 result or production module is used or changed.
+"""
+from __future__ import annotations
+
+from dataclasses import replace
+import sys
+import threading
+from types import SimpleNamespace
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from underrun_v2 import (  # noqa: E402
+    ClockAuthorization, ControlledMemoryStream, Counters, DemandProbe, EventClass, FinalStatus,
+    FixedEventRing, RTUnderrunV2Verifier, probe_from_atomic_memory,
+)
+from mediastudio.engines.mlt.pcm_stream import PCMChunkReader, PCMStreamCancelled, PCMStreamConfig, PCMStreamConsumerOwnershipError, PCMStreamFailure, PCMStreamState  # noqa: E402
+
+TBASE = 1_000_000_000
+PERIOD = 100_000_000      # 100ms => 19,200 bytes
+AUTH = ClockAuthorization("controlled_perf_counter_ns", True, "deterministic S.4 controlled clock", "test fixture")
+
+
+class ControlledClock:
+    def __init__(self, ns: int = TBASE) -> None: self.ns = int(ns)
+    def __call__(self) -> int: return self.ns
+    def advance(self, ns: int) -> None: self.ns += int(ns)
+    def advance_to(self, ns: int) -> None:
+        if ns < self.ns: raise ValueError("controlled clock cannot go backward")
+        self.ns = int(ns)
+
+
+def _verifier(expected: int = 96_000, *, authorization: ClockAuthorization | None = AUTH, enabled: bool = True, capacity: int = 4096, timeout_ns: int = 30_000_000_000) -> RTUnderrunV2Verifier:
+    return RTUnderrunV2Verifier(expected_bytes=expected, prebuffer_target_bytes=96_000, clock_name="controlled_perf_counter_ns", authorization=authorization, telemetry_enabled=enabled, ring_capacity=capacity, prebuffer_timeout_ns=timeout_ns)
+
+
+def _probe(clock: ControlledClock, stream: ControlledMemoryStream, seq: int, *, due: int, d: int, **kw) -> DemandProbe:
+    return probe_from_atomic_memory(seq, clock, stream, scheduled_due_ns=due, requested_bytes=d, **kw)
+
+
+def _complete_initial_buffer(v: RTUnderrunV2Verifier, clock: ControlledClock, stream: ControlledMemoryStream, *, expected: int = 96_000, tplay: int = TBASE, seq_start: int = 1, start_tick: int = 1) -> int:
+    """Consume an initial healthy buffer at 100ms/19200-byte due ticks; no new delivery needed."""
+    seq = seq_start
+    for i in range(start_tick, expected // 19_200 + 1):
+        t = tplay + i * PERIOD; clock.advance_to(t); x = stream.X
+        d = min(expected, (t - tplay) * 192_000 // 1_000_000_000) - x
+        assert d > 0 and d % 4 == 0
+        v.observe(_probe(clock, stream, seq, due=t, d=d)); seq += 1
+    return seq
+
+
+def _empty_after_credit(v: RTUnderrunV2Verifier, clock: ControlledClock, stream: ControlledMemoryStream) -> tuple[int, int]:
+    seq = _complete_initial_buffer(v, clock, stream)
+    t = TBASE + 600_000_000; clock.advance_to(t); assert stream.X == 96_000 and stream.B == 0
+    return seq, t
+
+
+def test_t01_normal_prebuffer_ready_full_consumption_passes_with_no_findings():
+    clock = ControlledClock(TBASE - 100_000_000); v = _verifier(); stream = ControlledMemoryStream(expected_bytes=96_000, y=96_000)
+    v.begin_prebuffer(clock()); clock.advance_to(TBASE); assert v.prebuffer_sample(clock(), 96_000)
+    _complete_initial_buffer(v, clock, stream)
+    r = v.finish(core_outcome="completed")
+    assert r.final_status is FinalStatus.PASS and r.passed and not r.findings and not r.instrumentation_errors
+    assert stream.X == 96_000 and stream.Y == 96_000 and stream.B == 0 and r.ring_events[-1]["try_kind"] == "full"
+
+
+def test_t02_data_always_ready_but_legacy_read_crosses_coarse_tick_is_phase_only_and_keeps_legacy():
+    clock = ControlledClock(TBASE); v = _verifier(); stream = ControlledMemoryStream(expected_bytes=96_000, y=96_000)
+    v.start_play(TBASE, buffered_bytes=96_000); _complete_initial_buffer(v, clock, stream)
+    legacy = {"legacy_p0_positive": True, "positive": True, "post_return_only": True, "raw_available": True, "legacy_deficit_bytes": 2880}
+    r = v.finish(core_outcome="completed", legacy=legacy)
+    assert r.final_status is FinalStatus.PASS and r.passed
+    assert not r.by_class(EventClass.SUPPLY_SHORTFALL) and not r.by_class(EventClass.INDETERMINATE)
+    ph = r.by_class(EventClass.PHASE_ONLY); assert len(ph) == 1 and not ph[0].affects_verdict
+    assert ph[0].subtype == "LEGACY_POST_RETURN_COARSE_TICK" and ph[0].details["legacy_preserved"] == legacy
+    assert r.legacy == legacy and any(e["kind"] == "demand_probe" for e in r.ring_events)
+
+
+def test_t03_real_short_supply_pause_empty_then_500us_success_retains_episode():
+    clock = ControlledClock(); v = _verifier(expected=192_000); stream = ControlledMemoryStream(expected_bytes=192_000, y=96_000)
+    v.start_play(TBASE, buffered_bytes=96_000); seq, t = _empty_after_credit(v, clock, stream)
+    p = _probe(clock, stream, seq, due=t, d=19_200, block_kind="bytes", block_wait_ns=500_000, block_bytes=19_200, block_deliver_bytes=19_200, pipe_available_bytes=0, worker_alive=True)
+    v.observe(p); assert p.try_kind == "empty" and p.blocking_end_ns - p.lock_acquired_ns == 500_000
+    # Resume remaining planned bytes. Delivery is after (not before) the recorded empty observation.
+    t_end = TBASE + 1_000_000_000; clock.advance_to(t_end); stream.deliver(192_000 - stream.Y); assert stream.B == 192_000 - stream.X
+    v.observe(_probe(clock, stream, seq + 1, due=t_end, d=192_000 - stream.X, worker_alive=True)); r = v.finish(core_outcome="completed")
+    assert r.final_status is FinalStatus.FAIL_SUPPLY and not r.passed
+    s = r.by_class(EventClass.SUPPLY_SHORTFALL); assert len(s) == 1
+    e = s[0]; assert e.start_ns == p.lock_acquired_ns and e.end_ns == p.blocking_end_ns and e.duration_ns == 500_000
+    assert e.requested_bytes == 19_200 and e.returned_bytes == 19_200 and e.gap_bytes == 0 and e.peak_gap_bytes == 19_200 and not e.timeout
+    assert e.subtype == "UPSTREAM_SUPPLY_SHORTFALL_AT_PARENT_BOUNDARY" and stream.X == 192_000
+
+
+def test_t04_producer_jitter_fully_absorbed_by_buffer_is_advisory_not_supply_or_consumer_failure():
+    clock = ControlledClock(); v = _verifier(expected=192_000); stream = ControlledMemoryStream(expected_bytes=192_000, y=140_000)
+    v.start_play(TBASE, buffered_bytes=140_000)
+    for i in range(1, 6):
+        t = TBASE + i * PERIOD; clock.advance_to(t); v.observe(_probe(clock, stream, i, due=t, d=19_200))
+    assert stream.X == 96_000 and stream.B == 44_000
+    v.note_buffered_jitter(TBASE + PERIOD, TBASE + 5 * PERIOD)
+    stream.deliver(52_000)
+    for i in range(6, 11):
+        t = TBASE + i * PERIOD; clock.advance_to(t); v.observe(_probe(clock, stream, i, due=t, d=19_200))
+    r = v.finish(core_outcome="completed")
+    assert r.final_status is FinalStatus.PASS and r.passed and not r.findings and not r.instrumentation_errors
+    assert r.advisories == ("BUFFERED_PRODUCER_JITTER_ABSORBED",) and stream.X == stream.Y == 192_000
+
+
+def test_t05_consumer_wakes_20ms_late_with_data_already_in_buffer_is_consumer_lag_not_supply():
+    clock = ControlledClock(); v = _verifier(expected=192_000); stream = ControlledMemoryStream(expected_bytes=192_000, y=192_000)
+    v.start_play(TBASE, buffered_bytes=192_000); due = TBASE + PERIOD; clock.advance_to(due + 20_000_000)
+    p = _probe(clock, stream, 1, due=due, d=23_040); v.observe(p)
+    # Catch up all remaining ready bytes on time so the final status isolates the recorded consumer lag.
+    t = TBASE + 1_000_000_000; clock.advance_to(t); v.observe(_probe(clock, stream, 2, due=t, d=192_000 - stream.X)); r = v.finish(core_outcome="completed")
+    assert r.final_status is FinalStatus.NOT_PASS_CONSUMER and not r.passed and not r.by_class(EventClass.SUPPLY_SHORTFALL)
+    c = r.by_class(EventClass.CONSUMER_LAG); assert len(c) == 1
+    e = c[0]; assert e.subtype == "WAKE_OR_SERVICE_LATE" and e.affects_verdict and not e.timeout
+    assert e.start_ns == due and e.end_ns == due + 20_000_000 and e.duration_ns == 20_000_000 and e.returned_bytes == e.requested_bytes == 23_040 and e.gap_bytes == 0
+
+
+def test_t06_consumer_absence_fills_target_and_backpressures_producer_is_consumer_lag_induced_not_mlt():
+    clock = ControlledClock(); v = _verifier(expected=480_000); stream = ControlledMemoryStream(expected_bytes=480_000, y=384_000)
+    v.start_play(TBASE, buffered_bytes=384_000); due = TBASE + PERIOD; t = TBASE + 2_500_000_000; clock.advance_to(t)
+    p = _probe(clock, stream, 1, due=due, d=32_768); v.observe(p)
+    r = v.finish()
+    assert r.final_status is FinalStatus.NOT_PASS_CONSUMER and not r.passed and not any(f.classification is EventClass.SUPPLY_SHORTFALL for f in r.findings)
+    c = r.by_class(EventClass.CONSUMER_LAG); assert len(c) == 1 and c[0].subtype == "BACKPRESSURE_INDUCED" and c[0].affects_verdict
+    assert c[0].start_ns == due and c[0].end_ns == t and c[0].duration_ns == t - due and c[0].returned_bytes == c[0].requested_bytes == 32_768 and c[0].gap_bytes == 0
+    assert c[0].details["G_at_lock_before"] == 96_000 and c[0].details["buffer_before"] == 384_000 and stream.B == 384_000 - 32_768
+
+
+def test_t07_empty_then_success_after_300us_even_if_only_partial_bytes_returned_remains_supply_shortfall():
+    clock = ControlledClock(); v = _verifier(expected=192_000); stream = ControlledMemoryStream(expected_bytes=192_000, y=96_000)
+    v.start_play(TBASE, buffered_bytes=96_000); seq, t = _empty_after_credit(v, clock, stream)
+    p = _probe(clock, stream, seq, due=t, d=19_200, block_kind="bytes", block_wait_ns=300_000, block_bytes=4_800, block_deliver_bytes=4_800, pipe_available_bytes=0, worker_alive=True)
+    v.observe(p); r = v.finish()
+    assert r.final_status is FinalStatus.FAIL_SUPPLY and not r.passed
+    e = r.by_class(EventClass.SUPPLY_SHORTFALL)[0]
+    assert e.start_ns == p.lock_acquired_ns and e.end_ns == p.blocking_end_ns and e.duration_ns == 300_000 and not e.timeout
+    assert e.requested_bytes == 19_200 and e.returned_bytes == 4_800 and e.gap_bytes == 14_400 and e.peak_gap_bytes == 19_200
+    assert p.try_kind == "empty" and p.block_kind == "bytes" and stream.X == 100_800 and stream.Y == 100_800 and stream.B == 0
+
+
+def test_t08_partial_demand_preserves_immediate_gap_without_waiting_or_minimum_duration():
+    clock = ControlledClock(); v = _verifier(expected=192_000); stream = ControlledMemoryStream(expected_bytes=192_000, x=80_000, y=88_000)
+    v.start_play(TBASE, buffered_bytes=96_000); t = TBASE + 500_000_000; clock.advance_to(t); p = _probe(clock, stream, 1, due=t, d=16_000)
+    assert p.try_kind == "partial" and p.returned_bytes == 8_000 and p.blocking_start_ns is None
+    v.observe(p); r = v.finish()
+    assert r.final_status is FinalStatus.FAIL_SUPPLY and not r.passed
+    e = r.by_class(EventClass.SUPPLY_SHORTFALL)[0]
+    assert e.start_ns == e.end_ns == p.lock_acquired_ns == p.try_completed_ns and e.duration_ns == 0
+    assert e.requested_bytes == 16_000 and e.returned_bytes == 8_000 and e.gap_bytes == e.peak_gap_bytes == 8_000 and not e.timeout
+    assert e.details["block_kind"] == "partial_immediate" and stream.B == 0
+
+
+def test_t09_ready_full_is_not_supply_shortfall():
+    clock = ControlledClock(); v = _verifier(expected=96_000); stream = ControlledMemoryStream(expected_bytes=96_000, y=96_000); v.start_play(TBASE, buffered_bytes=96_000)
+    t = TBASE + PERIOD; clock.advance_to(t); p = _probe(clock, stream, 1, due=t, d=19_200); v.observe(p)
+    assert p.try_kind == "full" and p.returned_bytes == 19_200
+    _complete_initial_buffer(v, clock, stream, seq_start=2, start_tick=2)
+    r = v.finish(core_outcome="completed")
+    assert r.final_status is FinalStatus.PASS and not r.findings and r.by_class(EventClass.SUPPLY_SHORTFALL) == []
+
+
+def test_t10_real_timeout_with_no_data_is_evidence_inside_confirmed_shortfall_from_empty_not_its_start():
+    clock = ControlledClock(); v = _verifier(expected=192_000); stream = ControlledMemoryStream(expected_bytes=192_000, y=96_000); v.start_play(TBASE, buffered_bytes=96_000)
+    seq, t = _empty_after_credit(v, clock, stream); p = _probe(clock, stream, seq, due=t, d=19_200, block_kind="timeout", block_wait_ns=100_000_000)
+    v.observe(p); r = v.finish(); e = r.by_class(EventClass.SUPPLY_SHORTFALL)[0]
+    assert r.final_status is FinalStatus.FAIL_SUPPLY and e.timeout and e.start_ns == p.lock_acquired_ns == t and e.end_ns == t + 100_000_000 and e.duration_ns == 100_000_000
+    assert e.requested_bytes == 19_200 and e.returned_bytes == 0 and e.gap_bytes == e.peak_gap_bytes == 19_200 and e.details["block_kind"] == "timeout" and stream.X == 96_000
+
+
+def test_t11_normal_expected_cap_and_tail_are_not_starvation():
+    clock = ControlledClock(); v = _verifier(); stream = ControlledMemoryStream(expected_bytes=96_000, y=96_000); v.start_play(TBASE, buffered_bytes=96_000)
+    _complete_initial_buffer(v, clock, stream); r = v.finish(core_outcome="completed")
+    assert stream.X == stream.Y == 96_000 and clock() == TBASE + 500_000_000 and r.final_status is FinalStatus.PASS
+    assert not r.findings and not r.by_class(EventClass.SUPPLY_SHORTFALL) and not r.instrumentation_errors
+
+
+def test_t12_early_eof_is_core_failure_not_supply_starvation_label():
+    clock = ControlledClock(); v = _verifier(expected=192_000); stream = ControlledMemoryStream(expected_bytes=192_000, x=96_000, y=96_000); v.start_play(TBASE, buffered_bytes=96_000)
+    t = TBASE + 600_000_000; v.note_core_failure("EARLY_EOF", t_ns=t); r = v.finish(consumed_bytes=96_000)
+    assert r.final_status is FinalStatus.FAIL_CORE and not r.passed and not r.by_class(EventClass.SUPPLY_SHORTFALL)
+    e = r.by_class(EventClass.CORE_FAILURE); assert len(e) == 1 and e[0].subtype == "EARLY_EOF" and e[0].start_ns == e[0].end_ns == t and e[0].duration_ns == 0
+
+
+def test_t13_prebuffer_timeout_is_startup_failure_not_post_play_starvation():
+    clock = ControlledClock(TBASE); v = _verifier(expected=192_000, timeout_ns=100_000_000); v.begin_prebuffer(clock()); assert not v.prebuffer_sample(TBASE + 50_000_000, 48_000); assert not v.prebuffer_sample(TBASE + 100_000_000, 48_000)
+    r = v.finish(); assert r.final_status is FinalStatus.PREBUFFER_TIMEOUT and not r.passed and not r.by_class(EventClass.SUPPLY_SHORTFALL) and not r.by_class(EventClass.CONSUMER_LAG)
+    e = r.by_class(EventClass.PREBUFFER_TIMEOUT)[0]; assert e.start_ns == TBASE and e.end_ns == TBASE + 100_000_000 and e.duration_ns == 100_000_000 and e.details["buffered_bytes"] == 48_000
+
+
+def test_t14_planned_y_bracket_ambiguity_is_indeterminate_not_pass_or_false_shortfall():
+    clock = ControlledClock(); v = _verifier(expected=192_000); stream = ControlledMemoryStream(expected_bytes=192_000, y=96_000); v.start_play(TBASE, buffered_bytes=96_000)
+    t = TBASE + 500_000_000; clock.advance_to(t); p = _probe(clock, stream, 1, due=t, d=96_000); p = replace(p, try_completed_ns=t + 16_000_000, lock_released_ns=t + 16_000_000)
+    assert p.before.Y == 96_000 and p.try_kind == "full"; v.observe(p); r = v.finish()
+    assert r.final_status is FinalStatus.INDETERMINATE and not r.passed and not r.by_class(EventClass.SUPPLY_SHORTFALL)
+    e = r.by_class(EventClass.INDETERMINATE)[0]; assert e.subtype == "G_CLOCK_PHASE_AMBIGUOUS" and e.affects_verdict
+    assert e.start_ns == t and e.end_ns == t + 16_000_000 and e.duration_ns == 16_000_000 and e.details["G_lo_bytes"] == 0 and e.details["G_hi_bytes"] == 3_072 and e.details["Y_snapshot"] == 96_000
+
+
+def test_t15a_missing_or_unauthorized_clock_gate_is_instrumentation_invalid():
+    v = _verifier(authorization=None); v.start_play(TBASE, buffered_bytes=96_000); r = v.finish(core_outcome="completed", consumed_bytes=96_000)
+    assert r.final_status is FinalStatus.INSTRUMENTATION_INVALID and not r.passed and r.findings == () and "CLOCK_UNVALIDATED" in r.instrumentation_errors
+
+
+def test_t15b_backward_candidate_clock_never_falls_back_to_coarse_or_passes():
+    clock = ControlledClock(); v = _verifier(expected=192_000); stream = ControlledMemoryStream(expected_bytes=192_000, y=192_000); v.start_play(TBASE, buffered_bytes=192_000)
+    t = TBASE + 200_000_000; clock.advance_to(t); v.observe(_probe(clock, stream, 1, due=t, d=38_400)); clock.ns = t - 50_000_000  # inject a deliberately broken candidate clock
+    p = _probe(clock, stream, 2, due=clock(), d=4); v.observe(p); r = v.finish()
+    assert p.seq == 2 and r.final_status is FinalStatus.INSTRUMENTATION_INVALID and not r.passed and "CLOCK_BACKWARD" in r.instrumentation_errors
+    assert "EVENT_ORDER_OR_CLOCK_NON_MONOTONIC" in r.instrumentation_errors or "CLOCK_BACKWARD" in r.instrumentation_errors
+
+
+def _empty_with_pipe(v, clock, stream, *, qpipe, alive):
+    seq, t = _empty_after_credit(v, clock, stream); p = _probe(clock, stream, seq, due=t, d=19_200, block_kind="bytes", block_wait_ns=400_000, block_bytes=19_200, block_deliver_bytes=19_200, pipe_available_bytes=qpipe, worker_alive=alive); v.observe(p)
+    return p, v.finish()
+
+
+def test_t16_pipe_has_enough_bytes_but_reader_has_not_moved_them_is_delivery_shortfall_not_mlt_stall():
+    clock = ControlledClock(); v = _verifier(expected=192_000); stream = ControlledMemoryStream(expected_bytes=192_000, y=96_000); v.start_play(TBASE, buffered_bytes=96_000)
+    p, r = _empty_with_pipe(v, clock, stream, qpipe=32_768, alive=True)
+    assert r.final_status is FinalStatus.FAIL_SUPPLY and not r.passed
+    e = r.by_class(EventClass.SUPPLY_SHORTFALL)[0]; assert e.subtype == "DELIVERY_SHORTFALL_READER" and e.details["pipe_available_bytes"] == 32_768 and e.details["worker_alive"] is True
+    assert e.start_ns == p.lock_acquired_ns and e.end_ns == p.blocking_end_ns and e.duration_ns == 400_000 and e.gap_bytes == 0 and e.peak_gap_bytes == 19_200
+
+
+def test_t17_pipe_empty_and_worker_alive_is_upstream_boundary_shortfall_not_internal_mlt_claim():
+    clock = ControlledClock(); v = _verifier(expected=192_000); stream = ControlledMemoryStream(expected_bytes=192_000, y=96_000); v.start_play(TBASE, buffered_bytes=96_000)
+    p, r = _empty_with_pipe(v, clock, stream, qpipe=0, alive=True)
+    assert r.final_status is FinalStatus.FAIL_SUPPLY and not r.passed
+    e = r.by_class(EventClass.SUPPLY_SHORTFALL)[0]; assert e.subtype == "UPSTREAM_SUPPLY_SHORTFALL_AT_PARENT_BOUNDARY" and e.details["pipe_available_bytes"] == 0 and e.details["worker_alive"] is True
+    assert e.start_ns == p.lock_acquired_ns and e.end_ns == p.blocking_end_ns and e.duration_ns == 400_000 and e.gap_bytes == 0 and e.peak_gap_bytes == 19_200
+
+
+def test_t18a_fixed_ring_capacity_overflow_is_recorded_and_cannot_pass():
+    clock = ControlledClock(); v = _verifier(capacity=1); stream = ControlledMemoryStream(expected_bytes=96_000, y=96_000)
+    v.start_play(TBASE, buffered_bytes=96_000); clock.advance_to(TBASE + PERIOD); v.observe(_probe(clock, stream, 1, due=TBASE + PERIOD, d=19_200)); r = v.finish()
+    assert r.ring_capacity == 1 and r.ring_dropped >= 1 and "RING_OVERFLOW_EVENT_DROPPED" in r.instrumentation_errors and r.final_status is FinalStatus.INSTRUMENTATION_INVALID and not r.passed
+    assert len(r.ring_events) == 1
+
+
+def test_t18b_sequence_gap_or_lost_event_is_instrumentation_invalid():
+    clock = ControlledClock(); v = _verifier(expected=192_000); stream = ControlledMemoryStream(expected_bytes=192_000, y=192_000); v.start_play(TBASE, buffered_bytes=192_000)
+    t = TBASE + PERIOD; clock.advance_to(t); v.observe(_probe(clock, stream, 1, due=t, d=19_200)); t2 = TBASE + 2 * PERIOD; clock.advance_to(t2); v.observe(_probe(clock, stream, 3, due=t2, d=19_200)); r = v.finish()
+    assert r.final_status is FinalStatus.INSTRUMENTATION_INVALID and not r.passed and "EVENT_SEQUENCE_GAP_OR_OUT_OF_ORDER" in r.instrumentation_errors and not r.by_class(EventClass.SUPPLY_SHORTFALL)
+
+
+def test_t18c_non_atomic_snapshot_try_race_keeps_bracket_and_is_invalid_never_pretends_atomic():
+    clock = ControlledClock(); v = _verifier(expected=192_000); stream = ControlledMemoryStream(expected_bytes=192_000, y=192_000); v.start_play(TBASE, buffered_bytes=192_000)
+    t = TBASE + PERIOD; clock.advance_to(t); p = replace(_probe(clock, stream, 1, due=t, d=19_200), atomic_same_lock=False, race_possible=True); v.observe(p); r = v.finish()
+    assert r.final_status is FinalStatus.INSTRUMENTATION_INVALID and "SNAPSHOT_TRY_NOT_ATOMIC_OR_RACE_OR_WRONG_OWNER" in r.instrumentation_errors and not r.passed
+    raw = [e for e in r.ring_events if e["kind"] == "demand_probe"][0]; assert raw["lock_before_ns"] == t and raw["lock_released_ns"] == t and raw["race_possible"] is True and raw["atomic_same_lock"] is False
+    assert not r.by_class(EventClass.SUPPLY_SHORTFALL) and r.authorization["clock_name"] == "controlled_perf_counter_ns"
+
+
+def test_t18d_inconsistent_same_lock_counters_is_instrumentation_invalid():
+    clock = ControlledClock(); v = _verifier(expected=192_000); stream = ControlledMemoryStream(expected_bytes=192_000, y=192_000); v.start_play(TBASE, buffered_bytes=192_000)
+    t = TBASE + PERIOD; clock.advance_to(t); p = _probe(clock, stream, 1, due=t, d=19_200); p = replace(p, after=Counters(p.after.X, p.after.Y - 100, p.after.B - 100, p.after.state)); v.observe(p); r = v.finish()
+    assert r.final_status is FinalStatus.INSTRUMENTATION_INVALID and not r.passed and "SNAPSHOT_TRANSITION_INCONSISTENT" in r.instrumentation_errors and not r.by_class(EventClass.SUPPLY_SHORTFALL)
+
+
+def test_t19_late_inflight_success_with_already_ready_bytes_is_transient_consumer_catchup_and_can_pass_after_catchup():
+    clock = ControlledClock(); v = _verifier(expected=192_000); stream = ControlledMemoryStream(expected_bytes=192_000, y=192_000); v.start_play(TBASE, buffered_bytes=192_000)
+    t = TBASE + PERIOD; clock.advance_to(t); p = _probe(clock, stream, 1, due=t, d=19_200); p = replace(p, try_completed_ns=t + 20_000_000, lock_released_ns=t + 20_000_000)
+    v.observe(p); assert p.try_kind == "full"; seq = 2
+    for end in range(200_000_000, 1_000_000_001, 100_000_000):
+        tt = TBASE + end; clock.advance_to(tt); d = min(192_000, end * 192_000 // 1_000_000_000) - stream.X
+        if d: v.observe(_probe(clock, stream, seq, due=tt, d=d)); seq += 1
+    r = v.finish(core_outcome="completed")
+    assert stream.X == stream.Y == 192_000 and r.final_status is FinalStatus.PASS and r.passed and not r.by_class(EventClass.SUPPLY_SHORTFALL)
+    e = r.by_class(EventClass.CONSUMER_LAG); assert len(e) == 1 and e[0].subtype == "INFLIGHT_CATCHUP" and not e[0].affects_verdict
+    assert e[0].start_ns == t and e[0].end_ns == t + 20_000_000 and e[0].duration_ns == 20_000_000 and e[0].gap_bytes == e[0].peak_gap_bytes == 3_840
+    assert e[0].details["G_definite_zero"] is True and e[0].details["C_after_bracket_hi_bytes"] == 3_840
+
+
+def test_t19b_inflight_consumer_lag_never_observed_resolving_is_not_allowed_to_pass():
+    clock = ControlledClock(); v = _verifier(expected=192_000); stream = ControlledMemoryStream(expected_bytes=192_000, y=192_000); v.start_play(TBASE, buffered_bytes=192_000)
+    t = TBASE + PERIOD; clock.advance_to(t); p = _probe(clock, stream, 1, due=t, d=19_200); p = replace(p, try_completed_ns=t + 20_000_000, lock_released_ns=t + 20_000_000); v.observe(p)
+    r = v.finish()
+    assert r.final_status is FinalStatus.NOT_PASS_CONSUMER and not r.passed and not r.by_class(EventClass.SUPPLY_SHORTFALL)
+    c = r.by_class(EventClass.CONSUMER_LAG); assert [x.subtype for x in c] == ["INFLIGHT_CATCHUP", "UNRESOLVED_INFLIGHT_CONSUMER_LAG"]
+    assert c[0].affects_verdict is False and c[1].affects_verdict is True and c[1].gap_bytes is None and c[1].end_ns is None
+    assert stream.X == 19_200 and stream.Y == 192_000 and stream.B == 172_800
+
+
+def test_t20_legacy_positive_without_raw_cannot_be_reinterpreted_or_pass_v2():
+    v = _verifier(expected=192_000); legacy = {"legacy_p0_deficit_bytes": 2880, "positive": True, "raw_available": False, "records": ["historical_unchanged"]}; r = v.finish(legacy=legacy)
+    assert r.final_status is FinalStatus.INDETERMINATE and not r.passed and not r.by_class(EventClass.SUPPLY_SHORTFALL)
+    e = r.by_class(EventClass.INDETERMINATE)[0]; assert e.subtype == "LEGACY_AMBIGUOUS_RAW_MISSING" and e.affects_verdict and e.details["legacy_preserved"] == legacy
+    assert r.legacy == legacy and r.ring_events == () and not r.instrumentation_errors
+
+
+def test_telemetry_is_default_off_and_fixed_ring_retains_exact_capacity_without_unbounded_history():
+    v = RTUnderrunV2Verifier(expected_bytes=96_000); v.start_play(TBASE, buffered_bytes=96_000)
+    assert v.finish() .final_status is FinalStatus.DISABLED and v.ring.snapshot() == []
+    ring = FixedEventRing(3)
+    for i in range(5): ring.append({"seq": i})
+    snap = ring.snapshot(); assert ring.capacity == len(snap) == 3 and ring.overflowed and ring.dropped == 2 and [x["seq"] for x in snap] == [2, 3, 4]
+
+
+class _FakeProductionHandle:
+    """Only the existing reader-relevant fields; never starts a worker or pipe."""
+    def __init__(self, data: bytes = b"", state: PCMStreamState = PCMStreamState.STREAMING) -> None:
+        self._cv = threading.Condition(threading.RLock()); self._buffer = bytearray(data); self._consumed = 0; self._state = state
+        self._consumer_owner = None; self._config = PCMStreamConfig(max_buffer_bytes=32, read_chunk_bytes=8); self._result = None
+
+
+def test_production_try_read_chunk_ownership_state_and_same_consumer_lock_contract():
+    """Read-only audit of the actual production PCMChunkReader API, no worker created."""
+    h = _FakeProductionHandle(b"abcdefgh"); r = PCMChunkReader(h); owner = threading.get_ident()
+    with h._cv:  # RLock is reentrant: a same-consumer verification probe can hold it around snapshot+try.
+        assert r.try_read_chunk(4) == b"abcd"
+    assert h._consumer_owner == owner and h._consumed == 4 and bytes(h._buffer) == b"efgh"
+    error = []
+    def foreign_probe():
+        try: r.try_read_chunk(4)
+        except BaseException as exc: error.append(exc)
+    t = threading.Thread(target=foreign_probe); t.start(); t.join()
+    assert len(error) == 1 and isinstance(error[0], PCMStreamConsumerOwnershipError) and h._consumed == 4 and bytes(h._buffer) == b"efgh"
+    assert r.try_read_chunk(8) == b"efgh"  # partial buffer response; caller compares q to requested D
+    assert r.try_read_chunk(4) is None and h._consumed == 8  # empty nonterminal -> None, no new bytes
+
+    completed = _FakeProductionHandle(b"zzzz", PCMStreamState.COMPLETED); rc = PCMChunkReader(completed)
+    assert rc.try_read_chunk(4) == b"" and completed._consumed == 0  # terminal EOF is distinct from empty None
+    eof = _FakeProductionHandle(b"", PCMStreamState.SOURCE_EOF); re = PCMChunkReader(eof)
+    assert re.try_read_chunk(4) is None and eof._consumed == 0
+    terminal_result = SimpleNamespace(outcome=SimpleNamespace(value="failed"), delivered_pcm_bytes=0, expected_pcm_bytes=4, consumed_pcm_bytes=0, error_message="controlled test result")
+    failed = _FakeProductionHandle(b"", PCMStreamState.FAILED); failed._result = terminal_result
+    with pytest.raises(PCMStreamFailure): PCMChunkReader(failed).try_read_chunk(4)
+    cancelled = _FakeProductionHandle(b"", PCMStreamState.CANCELLED); cancelled._result = terminal_result
+    with pytest.raises(PCMStreamCancelled): PCMChunkReader(cancelled).try_read_chunk(4)
