@@ -224,8 +224,11 @@ class Counters:
 class DemandProbe:
     """One same-lock snapshot+try result and optional following blocking return.
 
-    lock_before..lock_released and try_completed are consecutive readings of
-    the SAME candidate clock. scheduled_due_ns is when this demand was due.
+    lock_before..lock_release_boundary_before_exit and try_completed are
+    consecutive readings of the SAME candidate clock. The last is sampled
+    while the lock is still owned just before the acquisition boundary exits;
+    it is not an actual post-release timestamp. scheduled_due_ns is when this
+    demand was due.
     A bracketed adapter that cannot perform snapshot+try under one lock must set
     atomic_same_lock=False, race_possible=True: it is never silently accepted.
     """
@@ -234,7 +237,11 @@ class DemandProbe:
     lock_before_ns: int
     lock_acquired_ns: int
     try_completed_ns: int
-    lock_released_ns: int
+    # Sampled while this thread still owns the RLock, immediately before
+    # leaving the acquisition boundary. This is NOT an actual post-release
+    # timestamp; exact Condition release/wakeup boundary is not observable by
+    # this verification-only adapter without a production hook.
+    lock_release_boundary_before_exit_ns: int
     before: Counters
     after: Counters
     requested_bytes: int
@@ -288,7 +295,7 @@ def _probe_structure_error(p: DemandProbe) -> tuple[str, str] | None:
     """
     try:
         if type(p.seq) is not int: return "seq", "PROBE_FIELD_INVALID"
-        for name in ("scheduled_due_ns", "lock_before_ns", "lock_acquired_ns", "try_completed_ns", "lock_released_ns"):
+        for name in ("scheduled_due_ns", "lock_before_ns", "lock_acquired_ns", "try_completed_ns", "lock_release_boundary_before_exit_ns"):
             v = getattr(p, name)
             if type(v) is not int or v < 0: return name, "INVALID_TIMESTAMP_TYPE_OR_NEGATIVE"
         for cname in ("before", "after"):
@@ -523,16 +530,16 @@ class RTUnderrunV2Verifier:
             self._record("invalid_demand_rejected", {"seq": p.seq if type(p.seq) is int else None, "field": field, "reason": reason})
             return
         if not self._record("demand_probe", {"seq": p.seq, "scheduled_due_ns": p.scheduled_due_ns, "lock_before_ns": p.lock_before_ns, "lock_acquired_ns": p.lock_acquired_ns, "try_completed_ns": p.try_completed_ns,
-                                      "lock_released_ns": p.lock_released_ns, "before": _counters_plain(p.before), "after": _counters_plain(p.after), "requested_bytes": p.requested_bytes, "try_kind": p.try_kind, "returned_bytes": p.returned_bytes,
+                                      "lock_release_boundary_before_exit_ns": p.lock_release_boundary_before_exit_ns, "before": _counters_plain(p.before), "after": _counters_plain(p.after), "requested_bytes": p.requested_bytes, "try_kind": p.try_kind, "returned_bytes": p.returned_bytes,
                                       "atomic_same_lock": p.atomic_same_lock, "race_possible": p.race_possible, "consumer_owner_ok": p.consumer_owner_ok, "pipe_available_bytes": p.pipe_available_bytes, "worker_alive": p.worker_alive,
                                       "blocking_start_ns": p.blocking_start_ns, "blocking_end_ns": p.blocking_end_ns, "block_kind": p.block_kind, "block_returned_bytes": p.block_returned_bytes, "after_block": None if p.after_block is None else _counters_plain(p.after_block)}): return
         if self._instrumentation_errors: return
         # Structural and clock validation happens before any semantic use.
-        times = (p.scheduled_due_ns, p.lock_before_ns, p.lock_acquired_ns, p.try_completed_ns, p.lock_released_ns)
+        times = (p.scheduled_due_ns, p.lock_before_ns, p.lock_acquired_ns, p.try_completed_ns, p.lock_release_boundary_before_exit_ns)
         if any(type(x) is not int for x in times) or any(x < 0 for x in times): self._invalidate("INVALID_TIMESTAMP_TYPE_OR_NEGATIVE"); return
-        if not (p.scheduled_due_ns <= p.lock_before_ns <= p.lock_acquired_ns <= p.try_completed_ns <= p.lock_released_ns): self._invalidate("EVENT_ORDER_OR_CLOCK_NON_MONOTONIC"); return
+        if not (p.scheduled_due_ns <= p.lock_before_ns <= p.lock_acquired_ns <= p.try_completed_ns <= p.lock_release_boundary_before_exit_ns): self._invalidate("EVENT_ORDER_OR_CLOCK_NON_MONOTONIC"); return
         if self._last_monotonic_ns is not None and p.lock_before_ns < self._last_monotonic_ns: self._invalidate("CLOCK_BACKWARD"); return
-        self._last_monotonic_ns = p.lock_released_ns
+        self._last_monotonic_ns = p.lock_release_boundary_before_exit_ns
         if p.seq != self._last_seq + 1: self._invalidate("EVENT_SEQUENCE_GAP_OR_OUT_OF_ORDER"); return
         self._last_seq = p.seq
         if not p.atomic_same_lock or p.race_possible or not p.consumer_owner_ok: self._invalidate("SNAPSHOT_TRY_NOT_ATOMIC_OR_RACE_OR_WRONG_OWNER"); return
@@ -550,7 +557,7 @@ class RTUnderrunV2Verifier:
         # Persist the latest coherent native counters even when this probe
         # produces a semantic finding rather than a plain full-success path.
         self._last_state = after
-        p_lo = self._planned(p.lock_before_ns); p_hi = self._planned(p.lock_released_ns); p_try = self._planned(p.try_completed_ns)
+        p_lo = self._planned(p.lock_before_ns); p_hi = self._planned(p.lock_release_boundary_before_exit_ns); p_try = self._planned(p.try_completed_ns)
         # Demand must have been due when the locked operation began.
         if p.requested_bytes > p_lo - before.X: self._invalidate("REQUESTED_BYTES_EXCEED_DUE"); return
 
@@ -577,7 +584,7 @@ class RTUnderrunV2Verifier:
                 return
             if type(p.blocking_start_ns) is not int or type(p.blocking_end_ns) is not int or p.blocking_start_ns < p.try_completed_ns or p.blocking_end_ns < p.blocking_start_ns:
                 self._invalidate("BLOCKING_BRACKET_INVALID"); return
-            if p.blocking_end_ns < p.lock_released_ns: self._invalidate("BLOCKING_END_BEFORE_TRY_RELEASE"); return
+            if p.blocking_end_ns < p.lock_release_boundary_before_exit_ns: self._invalidate("BLOCKING_END_BEFORE_TRY_RELEASE"); return
             if p.block_kind == "bytes":
                 br = p.block_returned_bytes
                 if type(br) is not int or br <= 0: self._invalidate("BLOCK_RETURN_BYTES_INVALID"); return
@@ -612,7 +619,7 @@ class RTUnderrunV2Verifier:
             self._findings.append(Finding(EventClass.CONSUMER_LAG, "BACKPRESSURE_INDUCED" if late_at_start else "CONSUMER_BACKLOG", p.scheduled_due_ns, p.try_completed_ns, p.try_completed_ns - p.scheduled_due_ns, p.requested_bytes, q, 0, 0, False, seq=p.seq,
                                           details={"G_at_lock_before": g_lo, "buffer_before": before.B, "consumer_late_ns": max(0, p.lock_acquired_ns - p.scheduled_due_ns)})); return
         if g_hi > 0:
-            self._findings.append(Finding(EventClass.INDETERMINATE, "G_CLOCK_PHASE_AMBIGUOUS", p.lock_before_ns, p.lock_released_ns, p.lock_released_ns - p.lock_before_ns, p.requested_bytes, q, q, 0, seq=p.seq,
+            self._findings.append(Finding(EventClass.INDETERMINATE, "G_CLOCK_PHASE_AMBIGUOUS", p.lock_before_ns, p.lock_release_boundary_before_exit_ns, p.lock_release_boundary_before_exit_ns - p.lock_before_ns, p.requested_bytes, q, q, 0, seq=p.seq,
                                           details={"G_lo_bytes": g_lo, "G_hi_bytes": g_hi, "P_lo": p_lo, "P_hi": p_hi, "Y_snapshot": before.Y})); return
         # Parent delivered at least P_hi (G definitely zero). Any missing progress is consumer-side.
         if after.X < p_hi or late_at_start:
@@ -748,9 +755,9 @@ class ReadOnlyProductionReaderContractAdapter:
                 if name == "PCMStreamFailure": kind = "failure"; declared = 0
                 elif name == "PCMStreamCancelled": kind = "cancelled"; declared = 0
                 else: raise
-            after = self._snapshot_locked(); try_completed = self.clock(); owned_after = bool(self.cv._is_owned()); lock_released = self.clock()
+            after = self._snapshot_locked(); try_completed = self.clock(); owned_after = bool(self.cv._is_owned()); release_boundary_before_exit = self.clock()
         owned_after_release = bool(self.cv._is_owned()); atomic = bool(obtained and owned_after and not owned_after_release)
-        return _issue_demand_probe(seq=seq, scheduled_due_ns=scheduled_due_ns, lock_before_ns=lock_before, lock_acquired_ns=lock_acquired, try_completed_ns=try_completed, lock_released_ns=lock_released,
+        return _issue_demand_probe(seq=seq, scheduled_due_ns=scheduled_due_ns, lock_before_ns=lock_before, lock_acquired_ns=lock_acquired, try_completed_ns=try_completed, lock_release_boundary_before_exit_ns=release_boundary_before_exit,
                            before=before, after=after, requested_bytes=requested_bytes, try_kind=kind, returned_bytes=declared, atomic_same_lock=atomic, race_possible=not atomic, consumer_owner_ok=obtained,
                            lock_identity=id(self.cv), lock_owned_before=obtained, lock_owned_after=owned_after, pipe_available_bytes=pipe_available_bytes, worker_alive=worker_alive)
 
@@ -802,11 +809,11 @@ class NonBlockingProductionReaderAdapter:
                 elif name == "PCMStreamCancelled": data = None; kind = "cancelled"; declared = 0
                 else: raise
             after = self._snapshot_locked(); owner_after = h._consumer_owner
-            try_completed = self.clock(); owned_after = bool(self.cv._is_owned()); lock_released = self.clock()
+            try_completed = self.clock(); owned_after = bool(self.cv._is_owned()); release_boundary_before_exit = self.clock()
         owned_after_release = bool(self.cv._is_owned())
         atomic = bool(obtained and owned_after and not owned_after_release)
         owner_ok = bool(atomic and owner_before in (None, tid) and owner_after == tid)
-        probe = _issue_demand_probe(seq=seq, scheduled_due_ns=scheduled_due_ns, lock_before_ns=lock_before, lock_acquired_ns=lock_acquired, try_completed_ns=try_completed, lock_released_ns=lock_released,
+        probe = _issue_demand_probe(seq=seq, scheduled_due_ns=scheduled_due_ns, lock_before_ns=lock_before, lock_acquired_ns=lock_acquired, try_completed_ns=try_completed, lock_release_boundary_before_exit_ns=release_boundary_before_exit,
                                     before=before, after=after, requested_bytes=requested_bytes, try_kind=kind, returned_bytes=declared, atomic_same_lock=atomic, race_possible=not atomic, consumer_owner_ok=owner_ok,
                                     lock_identity=id(self.cv), lock_owned_before=obtained, lock_owned_after=owned_after)
         return NonBlockingReadResult(data=data, probe=probe)
@@ -855,12 +862,12 @@ class ControlledMemoryStream:
             if kind in ("full", "partial"):
                 if q > before.B: raise ValueError("not enough memory-buffer bytes for requested try result")
                 self._x += q
-            after = self._counters_locked(); try_completed = clock(); released_owned = bool(self._lock._is_owned()); lock_released = clock()
+            after = self._counters_locked(); try_completed = clock(); released_owned = bool(self._lock._is_owned()); release_boundary_before_exit = clock()
         owned_after_release = bool(self._lock._is_owned())
         atomic = bool(obtained and released_owned and not owned_after_release and self.lock_identity == id(self._lock))
         block_start = block_end = None; aft_block = None; br = 0
         if kind == "empty" and block_kind is not None:
-            block_start = lock_released
+            block_start = release_boundary_before_exit
             if block_kind == "bytes":
                 br = int(block_bytes if block_bytes is not None else requested_bytes)
                 delivered = int(block_deliver_bytes if block_deliver_bytes is not None else br)
@@ -875,7 +882,7 @@ class ControlledMemoryStream:
             if aft_block is None:
                 with self._lock: aft_block = self._counters_locked()
             if hasattr(clock, "advance_to"): clock.advance_to(block_end)
-        return _issue_demand_probe(seq=seq, scheduled_due_ns=scheduled_due_ns, lock_before_ns=lock_before, lock_acquired_ns=lock_acquired, try_completed_ns=try_completed, lock_released_ns=lock_released,
+        return _issue_demand_probe(seq=seq, scheduled_due_ns=scheduled_due_ns, lock_before_ns=lock_before, lock_acquired_ns=lock_acquired, try_completed_ns=try_completed, lock_release_boundary_before_exit_ns=release_boundary_before_exit,
                            before=before, after=after, requested_bytes=requested_bytes, try_kind=kind, returned_bytes=q, atomic_same_lock=atomic, race_possible=not atomic, consumer_owner_ok=obtained,
                            lock_identity=self.lock_identity, lock_owned_before=obtained, lock_owned_after=released_owned, pipe_available_bytes=pipe_available_bytes, worker_alive=worker_alive,
                            blocking_start_ns=block_start, blocking_end_ns=block_end, block_kind=block_kind, block_returned_bytes=br, after_block=aft_block)

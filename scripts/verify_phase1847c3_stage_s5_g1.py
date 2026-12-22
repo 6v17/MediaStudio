@@ -33,8 +33,9 @@ import mediastudio.engines.mlt.pcm_stream as pcm_stream
 from mediastudio.engines.mlt.pcm_stream import PCMStreamConfig, PCMStreamOutcome, PCMStreamState
 from underrun_v2 import ClockAuthorization, ClockUse, NonBlockingProductionReaderAdapter, RTUnderrunV2Verifier
 
-OUT = ROOT / "docs/evidence/phase1847c3_s5_g1_real_handle.json"
+OUT = ROOT / "docs/evidence/phase1847c3_s5_g11_real_handle.json"
 CLOCK = time.perf_counter_ns
+CLOCK_NAME = "perf_counter_ns"
 RATE = 192_000
 FRAMES = 30
 CONFIG = PCMStreamConfig(max_buffer_bytes=384_000, read_chunk_bytes=32_768)
@@ -66,12 +67,33 @@ def _stats(values):
     return {"n": len(values), "min": values[0] if values else None, "median": statistics.median(values) if values else None, "max": values[-1] if values else None, "all": values}
 
 
+def _scheduled_due_ns(t_play_ns: int, consumed_bytes: int, requested_bytes: int) -> int:
+    """Original plan deadline from t_play and cumulative consumption/request."""
+    for name, value in (("t_play_ns", t_play_ns), ("consumed_bytes", consumed_bytes), ("requested_bytes", requested_bytes)):
+        if type(value) is not int: raise TypeError(f"{name} must be int")
+    if t_play_ns < 0 or consumed_bytes < 0 or requested_bytes <= 0 or requested_bytes % 4: raise ValueError("invalid G1.1 plan inputs")
+    return t_play_ns + ((consumed_bytes + requested_bytes) * 1_000_000_000 + RATE - 1) // RATE
+
+
+def _timing_sample(*, clock, t_play_ns: int, consumed_bytes: int, requested_bytes: int, call_start_ns: int, call_return_ns: int, try_completed_ns: int | None = None) -> dict:
+    """Derive G1.1 times without overwriting due or mixing clock domains."""
+    if clock is not CLOCK: raise ValueError("G1.1 timing must use the S3 candidate time.perf_counter_ns clock only")
+    for name, value in (("call_start_ns", call_start_ns), ("call_return_ns", call_return_ns)):
+        if type(value) is not int or value < 0: raise TypeError(f"{name} must be nonnegative int")
+    if call_return_ns < call_start_ns: raise ValueError("call_return_ns precedes call_start_ns")
+    if try_completed_ns is not None and (type(try_completed_ns) is not int or try_completed_ns < 0): raise TypeError("try_completed_ns must be nonnegative int or None")
+    due = _scheduled_due_ns(t_play_ns, consumed_bytes, requested_bytes)
+    return {"scheduled_due_ns": due, "call_start_ns": call_start_ns, "call_return_ns": call_return_ns,
+            "call_late_ns": max(0, call_start_ns - due), "read_service_ns": call_return_ns - call_start_ns, "try_completed_ns": try_completed_ns}
+
+
 def _run_one(mode: str, project: Project, raw: bytes) -> dict:
     expected = len(raw); clock = CLOCK
+    if clock is not time.perf_counter_ns or CLOCK_NAME != "perf_counter_ns": raise ValueError("G1.1 permits only the S3 candidate perf counter clock domain")
     auth = ClockAuthorization.s3_limited(); required = ClockUse.S3_LIMITED_VERIFICATION_EVENT_CANDIDATE
     grant_plan = plan_audio_export(project, check_files=True)
     grant = AudioDecodeAuthorization(grant_plan.plan_id, ("s5_g1_real_fixture",), "S5/G1 short verification-only real handle probe; not production authorization")
-    record = {"mode": mode, "telemetry_enabled": mode == "adapter_enabled", "clock": "time.perf_counter_ns", "requested_pcm_bytes": expected, "config": CONFIG.__dict__}
+    record = {"mode": mode, "telemetry_enabled": mode == "adapter_enabled", "clock": "time.perf_counter_ns", "clock_domain": CLOCK_NAME, "all_measurement_timestamps_same_clock_domain": True, "requested_pcm_bytes": expected, "config": CONFIG.__dict__}
     h = None; v = None; sampler = None
     try:
         t_call = clock(); h = AudioExportSession.start_pcm_stream(project, decode_authorization=grant, config=CONFIG); t_return = clock()
@@ -82,6 +104,7 @@ def _run_one(mode: str, project: Project, raw: bytes) -> dict:
         if v is not None or mode == "adapter_enabled":
             v = RTUnderrunV2Verifier(expected_bytes=expected, prebuffer_target_bytes=PREBUFFER, clock=clock, clock_name="perf_counter_ns", authorization=auth, required_use=required,
                                      telemetry_enabled=True, ring_capacity=16_384); v.begin_prebuffer(t_call)
+            assert v.clock is clock is time.perf_counter_ns and v.clock_name == CLOCK_NAME
         # Same prebuffer polling policy for all modes. Nonblocking smoke only; not scheduling parity.
         t_pre_start = clock()
         while True:
@@ -95,28 +118,35 @@ def _run_one(mode: str, project: Project, raw: bytes) -> dict:
             assert v.prebuffer_sample(t_play, buffered) is True
         record.update({"prebuffer_wait_ms": (t_play - t_return) / 1e6, "buffered_at_prebuffer_target": buffered, "t_play_from_return_ms": (t_play - t_return) / 1e6})
         consumed = 0; sha = hashlib.sha256(); seq = 0; attempts = 0; kinds = {"full": 0, "partial": 0, "empty": 0, "eof": 0}
-        try_ns = []; observe_ns = []; probes = []; observed_after_unlock = 0
+        try_ns = []; call_late_ns = []; observe_ns = []; probes = []; timing_samples = []; observed_after_unlock = 0
         while consumed < expected:
             remaining = expected - consumed; target_request = min(CONFIG.read_chunk_bytes, remaining)
-            # Real-time verification-only pacing to a nonblocking try at the planned demand. No blocking reader call.
+            request = target_request
+            # Original plan deadline is computed once for this demand and never overwritten.
+            scheduled_due_ns = _scheduled_due_ns(t_play, consumed, request)
             while True:
-                now = clock(); planned = min(expected, (max(0, now - t_play) * RATE) // 1_000_000_000)
-                allowed = planned - consumed
-                if allowed >= target_request: break
-                due = t_play + ((consumed + target_request) * 1_000_000_000 + RATE - 1) // RATE
-                time.sleep(max(0.00005, (due - clock()) / 1_000_000_000))
-            request = target_request; due = clock(); attempts += 1
+                now = clock()
+                if now >= scheduled_due_ns: break
+                time.sleep(max(0.00005, (scheduled_due_ns - now) / 1_000_000_000))
+            attempts += 1; call_start_ns = clock()
             if mode == "plain_try":
-                s = clock(); data = h.reader.try_read_chunk(max_bytes=request); elapsed = clock() - s
+                data = h.reader.try_read_chunk(max_bytes=request); call_return_ns = clock()
                 assert not cv._is_owned(); kind = "empty" if data is None else ("eof" if data == b"" else ("full" if len(data) == request else "partial"))
+                timing = _timing_sample(clock=clock, t_play_ns=t_play, consumed_bytes=consumed, requested_bytes=request, call_start_ns=call_start_ns, call_return_ns=call_return_ns)
+                elapsed = timing["read_service_ns"]
             else:
-                seq += 1; s = clock(); result = adapter.try_read(seq, scheduled_due_ns=due, requested_bytes=request); elapsed = clock() - s
+                seq += 1; result = adapter.try_read(seq, scheduled_due_ns=scheduled_due_ns, requested_bytes=request); call_return_ns = clock()
                 p = result.probe; data = result.data; kind = p.try_kind
+                assert p.scheduled_due_ns == scheduled_due_ns, "adapter/Probe must retain original plan deadline"
+                timing = _timing_sample(clock=clock, t_play_ns=t_play, consumed_bytes=consumed, requested_bytes=request, call_start_ns=call_start_ns, call_return_ns=call_return_ns, try_completed_ns=p.try_completed_ns)
+                elapsed = timing["read_service_ns"]
                 assert p.attested and p.atomic_same_lock and p.consumer_owner_ok and p.lock_identity == lock_id and p.lock_owned_before and p.lock_owned_after
                 assert p.before.Y == p.before.X + p.before.B and p.after.Y == p.after.X + p.after.B
                 assert not cv._is_owned() and threading.get_ident() == h._consumer_owner
                 probes.append({"seq": seq, "try_kind": kind, "requested_bytes": request, "returned_bytes": None if data is None else len(data), "before": [p.before.X, p.before.Y, p.before.B, p.before.state],
-                               "after": [p.after.X, p.after.Y, p.after.B, p.after.state], "lock_identity": p.lock_identity, "consumer_owner_ok": p.consumer_owner_ok, "atomic_same_lock": p.atomic_same_lock})
+                               "after": [p.after.X, p.after.Y, p.after.B, p.after.state], "lock_identity": p.lock_identity, "consumer_owner_ok": p.consumer_owner_ok, "atomic_same_lock": p.atomic_same_lock,
+                               "timing": timing, "lock_before_ns": p.lock_before_ns, "lock_acquired_ns": p.lock_acquired_ns, "try_completed_ns": p.try_completed_ns,
+                               "lock_release_boundary_before_exit_ns": p.lock_release_boundary_before_exit_ns})
                 if v is not None:
                     assert data is None or (type(data) is bytes and len(data) > 0) or data == b""
                     # For a real-time smoke read that returned bytes or empty while due, observe AFTER the lock was released.
@@ -125,7 +155,9 @@ def _run_one(mode: str, project: Project, raw: bytes) -> dict:
                 else:
                     # Disabled means no verifier exists/observer is never called.
                     pass
-            try_ns.append(elapsed); kinds[kind] = kinds.get(kind, 0) + 1
+            timing_samples.append({"attempt": attempts, "seq": seq if mode != "plain_try" else None, "try_kind": kind, "requested_bytes": request,
+                                   "returned_bytes": None if data is None else len(data), **timing})
+            try_ns.append(elapsed); call_late_ns.append(timing["call_late_ns"]); kinds[kind] = kinds.get(kind, 0) + 1
             if data is None:
                 time.sleep(0.0002); continue
             if type(data) is not bytes or len(data) % 4 or len(data) > request or consumed + len(data) > expected: raise RuntimeError("G1 invalid real bytes/result")
@@ -134,9 +166,9 @@ def _run_one(mode: str, project: Project, raw: bytes) -> dict:
             sha.update(data); consumed += len(data)
         t_data = clock()
         # On completed normal end, stop. Do not pass terminal EOF as an overdue DemandProbe to observe.
-        end_wait = time.monotonic() + 10
+        end_wait = clock() + 10_000_000_000
         while h.state not in (PCMStreamState.SOURCE_EOF, PCMStreamState.COMPLETED):
-            if time.monotonic() > end_wait: raise TimeoutError("G1 real handle did not reach EOF state")
+            if clock() > end_wait: raise TimeoutError("G1 real handle did not reach EOF state")
             time.sleep(0.0005)
         core = h.finish(timeout=20); t_core = clock()
         assert core.state.value == "completed" and core.outcome is PCMStreamOutcome.COMPLETED and core.consumed_pcm_bytes == expected and core.delivered_pcm_bytes == expected
@@ -155,7 +187,7 @@ def _run_one(mode: str, project: Project, raw: bytes) -> dict:
                                                            "discarded": core.discarded_buffer_bytes, "peak_buffer": core.peak_buffer_bytes, "observed_excess": core.observed_excess_bytes, "worker_rc": core.worker_returncode, "consumer_run_rc": core.consumer_run_rc,
                                                            "worker_cleanup_verified": core.worker_cleanup_verified, "lease_cleanup_ok": core.lease_cleanup_ok}
         record.update({"data_bytes": consumed, "data_sha256": sha.hexdigest(), "expected_sha256": hashlib.sha256(raw).hexdigest(), "bytes_equal_expected": consumed == expected and sha.digest() == hashlib.sha256(raw).digest(),
-                       "attempts": attempts, "try_kinds": kinds, "try_call_ns": _stats(try_ns), "observe_ns": _stats(observe_ns), "probes": probes, "observed_only_after_unlock": observed_after_unlock,
+                       "attempts": attempts, "try_kinds": kinds, "try_call_ns": _stats(try_ns), "call_late_ns": _stats(call_late_ns), "observe_ns": _stats(observe_ns), "timing_samples": timing_samples, "probes": probes, "observed_only_after_unlock": observed_after_unlock,
                        "prebuffer_to_data_ms": (t_data - t_play) / 1e6, "prebuffer_to_core_ms": (t_core - t_play) / 1e6})
         if result is not None:
             record["verifier_result"] = {"final_status": result.final_status.value, "passed": result.passed, "instrumentation_errors": list(result.instrumentation_errors), "finding_count": len(result.findings),
@@ -183,8 +215,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(); parser.add_argument("--out", default=str(OUT)); parser.add_argument("--rounds", type=int, default=3); args = parser.parse_args()
     if type(args.rounds) is not int or args.rounds <= 0: raise ValueError("rounds must be positive")
     out = Path(args.out)
-    report = {"schema": "mediastudio.phase1847c3.stage_s5.g1_real_handle.v1", "stage": "S.5/G1", "started_utc": datetime.now(timezone.utc).isoformat(), "scope": "Short real MLT S1 audio-only PCMStreamHandle, nonblocking try probe smoke only; not blocking-read/realtime/300s/StageC acceptance; verification layer only.",
-              "head_before_commit": "590fde3", "clock_scope": "S3-limited verification candidate time.perf_counter_ns only; P0 monotonic harness unchanged", "rounds": args.rounds, "modes": []}
+    report = {"schema": "mediastudio.phase1847c3.stage_s5.g11_real_handle.v1", "stage": "S.5/G1.1", "started_utc": datetime.now(timezone.utc).isoformat(), "scope": "Short real MLT S1 audio-only PCMStreamHandle, nonblocking try probe smoke only; G1.1 timing/semantic correction, not blocking-read/realtime/300s/StageC acceptance; verification layer only.",
+              "head_before_commit": "b713f14", "clock_scope": "S3-limited verification candidate time.perf_counter_ns only; no monotonic_ns mixing; P0 monotonic harness unchanged", "rounds": args.rounds,
+              "timestamp_semantics": {
+                "clock": "all recorded plan/call/return/lock-boundary/observe timestamps use time.perf_counter_ns under S3 limited verification authorization",
+                "original_G1_schedule_bug": "scheduled due was computed from t_play/consumed/request then overwritten with clock() just before adapter call; original G1 JSON is retained unchanged as historical evidence",
+                "G1.1_schedule": "scheduled_due_ns computed once from t_play + ceil((consumed+request)/RATE) and passed unchanged; call_start_ns/call_return_ns/try_completed_ns recorded separately; call_late_ns=max(0,call_start-due); read_service_ns=call_return-call_start",
+                "legacy_lock_field": "old DemandProbe field name lock_released_ns was sampled before exiting with cv; historical G1 JSON remains unchanged",
+                "G1.1_lock_field": "lock_release_boundary_before_exit_ns is explicitly a boundary sample while still owning the RLock, not an exact post-release or wake timestamp; no production hook and no fabricated precise release time",
+                "classification": "verifier thresholds unchanged; nonblocking smoke classifications are reported as measured, not tuned to PASS"},
+              "modes": []}
     try:
         with tempfile.TemporaryDirectory(prefix="s5-g1-", dir=str(ROOT / ".cache")) as td:
             src = Path(td) / "g1_tone.wav"; raw = _tone(src); project = _project(src)
@@ -204,6 +244,7 @@ def main() -> int:
             for x in rows:
                 for k, n in x["try_kinds"].items(): kinds[k] = kinds.get(k, 0) + n
             report["summary_by_mode"][mode] = {"epochs": len(rows), "try_kinds_total": kinds, "try_call_ns": _stats([v for x in rows for v in x["try_call_ns"]["all"]]),
+                                               "call_late_ns": _stats([v for x in rows for v in x["call_late_ns"]["all"]]),
                                                "observe_ns": _stats([v for x in rows for v in x["observe_ns"]["all"]]), "prebuffer_wait_ms": [x["prebuffer_wait_ms"] for x in rows],
                                                "prebuffer_to_data_ms": [x["prebuffer_to_data_ms"] for x in rows], "all_bytes_equal": all(x["bytes_equal_expected"] for x in rows),
                                                "ring_dropped_total": sum(x.get("verifier_result", {}).get("ring_dropped", 0) for x in rows)}

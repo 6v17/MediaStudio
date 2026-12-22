@@ -283,7 +283,7 @@ def test_t18c_non_atomic_snapshot_try_race_keeps_bracket_and_is_invalid_never_pr
     clock = ControlledClock(); v = _verifier(expected=192_000); stream = ControlledMemoryStream(expected_bytes=192_000, y=192_000); v.start_play(TBASE, buffered_bytes=192_000)
     t = TBASE + PERIOD; clock.advance_to(t); p = _internal_fault_reseal(_probe(clock, stream, 1, due=t, d=19_200), atomic_same_lock=False, race_possible=True); v.observe(p); r = v.finish()
     assert r.final_status is FinalStatus.INSTRUMENTATION_INVALID and "SNAPSHOT_TRY_NOT_ATOMIC_OR_RACE_OR_WRONG_OWNER" in r.instrumentation_errors and not r.passed
-    raw = [e for e in r.ring_events if e["kind"] == "demand_probe"][0]; assert raw["lock_before_ns"] == t and raw["lock_released_ns"] == t and raw["race_possible"] is True and raw["atomic_same_lock"] is False
+    raw = [e for e in r.ring_events if e["kind"] == "demand_probe"][0]; assert raw["lock_before_ns"] == t and raw["lock_release_boundary_before_exit_ns"] == t and raw["race_possible"] is True and raw["atomic_same_lock"] is False
     assert not r.by_class(EventClass.SUPPLY_SHORTFALL) and r.authorization["clock_name"] == "controlled_perf_counter_ns"
 
 
@@ -539,7 +539,7 @@ def test_s43_audit_a2_b_authorization_fields_normalized_and_strict_bool_closes_m
 
 def test_s43_audit_c_d_public_probe_or_replace_is_unattested_and_cannot_pass_or_rebind_lock():
     E = 96_000; t = TBASE + 500_000_000
-    forged = DemandProbe(seq=1, scheduled_due_ns=t, lock_before_ns=t, lock_acquired_ns=t, try_completed_ns=t, lock_released_ns=t, before=Counters(0, E, E), after=Counters(E, E, 0), requested_bytes=E, try_kind="full", returned_bytes=E, atomic_same_lock=True, race_possible=False, consumer_owner_ok=True, lock_identity=424242, lock_owned_before=True, lock_owned_after=True)
+    forged = DemandProbe(seq=1, scheduled_due_ns=t, lock_before_ns=t, lock_acquired_ns=t, try_completed_ns=t, lock_release_boundary_before_exit_ns=t, before=Counters(0, E, E), after=Counters(E, E, 0), requested_bytes=E, try_kind="full", returned_bytes=E, atomic_same_lock=True, race_possible=False, consumer_owner_ok=True, lock_identity=424242, lock_owned_before=True, lock_owned_after=True)
     assert not forged.attested
     v = _verifier(expected=E); v.start_play(TBASE, buffered_bytes=E); v.observe(forged); r = v.finish()
     assert r.final_status is FinalStatus.INSTRUMENTATION_INVALID and not r.passed and not r.by_class(EventClass.SUPPLY_SHORTFALL)
@@ -721,7 +721,7 @@ def test_s47_ring_append_freeze_failure_is_atomic_full_nonfull_valid_overflow_an
 
 
 @pytest.mark.parametrize("field,value", [
-    ("seq", "1"), ("scheduled_due_ns", -1), ("lock_before_ns", "t"), ("lock_acquired_ns", -1), ("try_completed_ns", "t"), ("lock_released_ns", -1),
+    ("seq", "1"), ("scheduled_due_ns", -1), ("lock_before_ns", "t"), ("lock_acquired_ns", -1), ("try_completed_ns", "t"), ("lock_release_boundary_before_exit_ns", -1),
     ("before", None), ("after", None), ("before", Counters("bad", 19200, 19200, "streaming")),
     ("after", Counters(0, 19200, 19200, "bogus")), ("requested_bytes", "19200"), ("try_kind", "bogus"), ("returned_bytes", True),
     ("atomic_same_lock", 1), ("race_possible", 0), ("consumer_owner_ok", "yes"), ("lock_identity", True), ("lock_owned_before", 1), ("lock_owned_after", 0),
@@ -738,7 +738,7 @@ def test_s47_malformed_minted_probe_all_fields_are_deterministic_invalid_not_exc
     assert not caught and not v._finished and v._final_result is None
     assert [e["kind"] for e in v.ring_snapshot()] == ["play_start", "invalid_demand_rejected"]
     rejection = v.ring_snapshot()[-1]; err_field = rejection["field"]
-    assert (err_field == field or err_field.startswith(field + ".")) and rejection["reason"].startswith("PROBE_FIELD_INVALID" if field not in ("scheduled_due_ns", "lock_before_ns", "lock_acquired_ns", "try_completed_ns", "lock_released_ns") else "INVALID_TIMESTAMP")
+    assert (err_field == field or err_field.startswith(field + ".")) and rejection["reason"].startswith("PROBE_FIELD_INVALID" if field not in ("scheduled_due_ns", "lock_before_ns", "lock_acquired_ns", "try_completed_ns", "lock_release_boundary_before_exit_ns") else "INVALID_TIMESTAMP")
     assert v._instrumentation_errors == [f"PROBE_FIELD_INVALID:{err_field}"] and v._last_seq == 0
     # Even if a caller wraps observe in try/except and fabricates complete-core arguments, the result cannot PASS.
     try: caught_again = False; v.observe(p)
@@ -752,7 +752,7 @@ def test_s47_malformed_minted_probe_all_fields_are_deterministic_invalid_not_exc
 def test_s47_unattested_bad_seq_no_exception_safe_rejection_and_cannot_clear_invalid():
     clock = ControlledClock(); stream = ControlledMemoryStream(expected_bytes=19200, y=19200); t = TBASE + PERIOD; clock.advance_to(t)
     v = _verifier(expected=19200); v.start_play(TBASE, buffered_bytes=19200)
-    forged = DemandProbe(seq=object(), scheduled_due_ns=t, lock_before_ns=t, lock_acquired_ns=t, try_completed_ns=t, lock_released_ns=t, before=Counters(0, 19200, 19200), after=Counters(0, 19200, 19200), requested_bytes=4, try_kind="empty", returned_bytes=None)
+    forged = DemandProbe(seq=object(), scheduled_due_ns=t, lock_before_ns=t, lock_acquired_ns=t, try_completed_ns=t, lock_release_boundary_before_exit_ns=t, before=Counters(0, 19200, 19200), after=Counters(0, 19200, 19200), requested_bytes=4, try_kind="empty", returned_bytes=None)
     try: v.observe(forged); caught = False
     except BaseException: caught = True
     assert not caught and v._instrumentation_errors == ["EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED"]

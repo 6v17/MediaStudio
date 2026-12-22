@@ -1,0 +1,3390 @@
+{
+  "schema": "mediastudio.phase1847c3.stage_s5.g11_real_handle.v1",
+  "stage": "S.5/G1.1",
+  "started_utc": "2026-12-22T12:06:13.794062+00:00",
+  "scope": "Short real MLT S1 audio-only PCMStreamHandle, nonblocking try probe smoke only; G1.1 timing/semantic correction, not blocking-read/realtime/300s/StageC acceptance; verification layer only.",
+  "head_before_commit": "b713f14",
+  "clock_scope": "S3-limited verification candidate time.perf_counter_ns only; no monotonic_ns mixing; P0 monotonic harness unchanged",
+  "rounds": 3,
+  "timestamp_semantics": {
+    "clock": "all recorded plan/call/return/lock-boundary/observe timestamps use time.perf_counter_ns under S3 limited verification authorization",
+    "original_G1_schedule_bug": "scheduled due was computed from t_play/consumed/request then overwritten with clock() just before adapter call; original G1 JSON is retained unchanged as historical evidence",
+    "G1.1_schedule": "scheduled_due_ns computed once from t_play + ceil((consumed+request)/RATE) and passed unchanged; call_start_ns/call_return_ns/try_completed_ns recorded separately; call_late_ns=max(0,call_start-due); read_service_ns=call_return-call_start",
+    "legacy_lock_field": "old DemandProbe field name lock_released_ns was sampled before exiting with cv; historical G1 JSON remains unchanged",
+    "G1.1_lock_field": "lock_release_boundary_before_exit_ns is explicitly a boundary sample while still owning the RLock, not an exact post-release or wake timestamp; no production hook and no fabricated precise release time",
+    "classification": "verifier thresholds unchanged; nonblocking smoke classifications are reported as measured, not tuned to PASS"
+  },
+  "modes": [
+    {
+      "mode": "plain_try",
+      "telemetry_enabled": false,
+      "clock": "time.perf_counter_ns",
+      "clock_domain": "perf_counter_ns",
+      "all_measurement_timestamps_same_clock_domain": true,
+      "requested_pcm_bytes": 192000,
+      "config": {
+        "start_frame": 0,
+        "max_buffer_bytes": 384000,
+        "read_chunk_bytes": 32768,
+        "stderr_tail_bytes": 16384
+      },
+      "handle_type": "PCMStreamHandle",
+      "reader_type": "PCMChunkReader",
+      "worker_pid": 23084,
+      "condition_lock_identity": 2118550935760,
+      "condition_lock_type": "RLock",
+      "main_thread_id": 24380,
+      "call_to_return_ms": 81.2284,
+      "prebuffer_wait_ms": 286.7323,
+      "buffered_at_prebuffer_target": 96000,
+      "t_play_from_return_ms": 286.7323,
+      "terminal": {
+        "eof_data_is_empty_bytes": true,
+        "adapter_eof_probe": null
+      },
+      "core": {
+        "state": "completed",
+        "outcome": "completed",
+        "expected": 192000,
+        "delivered": 192000,
+        "consumed": 192000,
+        "discarded": 0,
+        "peak_buffer": 192000,
+        "observed_excess": 0,
+        "worker_rc": 0,
+        "consumer_run_rc": 0,
+        "worker_cleanup_verified": true,
+        "lease_cleanup_ok": true
+      },
+      "data_bytes": 192000,
+      "data_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "expected_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "bytes_equal_expected": true,
+      "attempts": 6,
+      "try_kinds": {
+        "full": 6,
+        "partial": 0,
+        "empty": 0,
+        "eof": 0
+      },
+      "try_call_ns": {
+        "n": 6,
+        "min": 60600,
+        "median": 73400.0,
+        "max": 107400,
+        "all": [
+          60600,
+          62700,
+          72100,
+          74700,
+          88100,
+          107400
+        ]
+      },
+      "call_late_ns": {
+        "n": 6,
+        "min": 123000,
+        "median": 264733.0,
+        "max": 565133,
+        "all": [
+          123000,
+          246566,
+          260666,
+          268800,
+          271233,
+          565133
+        ]
+      },
+      "observe_ns": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "max": null,
+        "all": []
+      },
+      "timing_samples": [
+        {
+          "attempt": 1,
+          "seq": null,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64503504556667,
+          "call_start_ns": 64503504827900,
+          "call_return_ns": 64503504900000,
+          "call_late_ns": 271233,
+          "read_service_ns": 72100,
+          "try_completed_ns": null
+        },
+        {
+          "attempt": 2,
+          "seq": null,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64503675223334,
+          "call_start_ns": 64503675484000,
+          "call_return_ns": 64503675546700,
+          "call_late_ns": 260666,
+          "read_service_ns": 62700,
+          "try_completed_ns": null
+        },
+        {
+          "attempt": 3,
+          "seq": null,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64503845890000,
+          "call_start_ns": 64503846158800,
+          "call_return_ns": 64503846266200,
+          "call_late_ns": 268800,
+          "read_service_ns": 107400,
+          "try_completed_ns": null
+        },
+        {
+          "attempt": 4,
+          "seq": null,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64504016556667,
+          "call_start_ns": 64504017121800,
+          "call_return_ns": 64504017209900,
+          "call_late_ns": 565133,
+          "read_service_ns": 88100,
+          "try_completed_ns": null
+        },
+        {
+          "attempt": 5,
+          "seq": null,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64504187223334,
+          "call_start_ns": 64504187469900,
+          "call_return_ns": 64504187544600,
+          "call_late_ns": 246566,
+          "read_service_ns": 74700,
+          "try_completed_ns": null
+        },
+        {
+          "attempt": 6,
+          "seq": null,
+          "try_kind": "full",
+          "requested_bytes": 28160,
+          "returned_bytes": 28160,
+          "scheduled_due_ns": 64504333890000,
+          "call_start_ns": 64504334013000,
+          "call_return_ns": 64504334073600,
+          "call_late_ns": 123000,
+          "read_service_ns": 60600,
+          "try_completed_ns": null
+        }
+      ],
+      "probes": [],
+      "observed_only_after_unlock": 0,
+      "prebuffer_to_data_ms": 1000.2829,
+      "prebuffer_to_core_ms": 1002.2091,
+      "cleanup": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "worker_returncode": 0,
+        "lease_exists": false,
+        "pcm_threads_remaining": []
+      },
+      "ok": true,
+      "cycle": 0
+    },
+    {
+      "mode": "adapter_disabled",
+      "telemetry_enabled": false,
+      "clock": "time.perf_counter_ns",
+      "clock_domain": "perf_counter_ns",
+      "all_measurement_timestamps_same_clock_domain": true,
+      "requested_pcm_bytes": 192000,
+      "config": {
+        "start_frame": 0,
+        "max_buffer_bytes": 384000,
+        "read_chunk_bytes": 32768,
+        "stderr_tail_bytes": 16384
+      },
+      "handle_type": "PCMStreamHandle",
+      "reader_type": "PCMChunkReader",
+      "worker_pid": 31932,
+      "condition_lock_identity": 2118550811600,
+      "condition_lock_type": "RLock",
+      "main_thread_id": 24380,
+      "call_to_return_ms": 10.7806,
+      "prebuffer_wait_ms": 276.8472,
+      "buffered_at_prebuffer_target": 96000,
+      "t_play_from_return_ms": 276.8472,
+      "terminal": {
+        "eof_data_is_empty_bytes": true,
+        "adapter_eof_probe": {
+          "try_kind": "eof",
+          "returned_bytes": 0,
+          "attested": true,
+          "atomic_same_lock": true,
+          "consumer_owner_ok": true,
+          "before": [
+            192000,
+            192000,
+            0,
+            "completed"
+          ],
+          "after": [
+            192000,
+            192000,
+            0,
+            "completed"
+          ],
+          "observed_as_demand": false
+        }
+      },
+      "core": {
+        "state": "completed",
+        "outcome": "completed",
+        "expected": 192000,
+        "delivered": 192000,
+        "consumed": 192000,
+        "discarded": 0,
+        "peak_buffer": 192000,
+        "observed_excess": 0,
+        "worker_rc": 0,
+        "consumer_run_rc": 0,
+        "worker_cleanup_verified": true,
+        "lease_cleanup_ok": true
+      },
+      "data_bytes": 192000,
+      "data_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "expected_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "bytes_equal_expected": true,
+      "attempts": 6,
+      "try_kinds": {
+        "full": 6,
+        "partial": 0,
+        "empty": 0,
+        "eof": 0
+      },
+      "try_call_ns": {
+        "n": 6,
+        "min": 92100,
+        "median": 110750.0,
+        "max": 135700,
+        "all": [
+          92100,
+          95500,
+          105900,
+          115600,
+          125600,
+          135700
+        ]
+      },
+      "call_late_ns": {
+        "n": 6,
+        "min": 98233,
+        "median": 248133.0,
+        "max": 511233,
+        "all": [
+          98233,
+          129300,
+          229600,
+          266666,
+          383966,
+          511233
+        ]
+      },
+      "observe_ns": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "max": null,
+        "all": []
+      },
+      "timing_samples": [
+        {
+          "attempt": 1,
+          "seq": 1,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64504795304467,
+          "call_start_ns": 64504795402700,
+          "call_return_ns": 64504795508600,
+          "call_late_ns": 98233,
+          "read_service_ns": 105900,
+          "try_completed_ns": 64504795486400
+        },
+        {
+          "attempt": 2,
+          "seq": 2,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64504965971134,
+          "call_start_ns": 64504966355100,
+          "call_return_ns": 64504966447200,
+          "call_late_ns": 383966,
+          "read_service_ns": 92100,
+          "try_completed_ns": 64504966427700
+        },
+        {
+          "attempt": 3,
+          "seq": 3,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64505136637800,
+          "call_start_ns": 64505136867400,
+          "call_return_ns": 64505137003100,
+          "call_late_ns": 229600,
+          "read_service_ns": 135700,
+          "try_completed_ns": 64505136981800
+        },
+        {
+          "attempt": 4,
+          "seq": 4,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64505307304467,
+          "call_start_ns": 64505307815700,
+          "call_return_ns": 64505307941300,
+          "call_late_ns": 511233,
+          "read_service_ns": 125600,
+          "try_completed_ns": 64505307921700
+        },
+        {
+          "attempt": 5,
+          "seq": 5,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64505477971134,
+          "call_start_ns": 64505478237800,
+          "call_return_ns": 64505478333300,
+          "call_late_ns": 266666,
+          "read_service_ns": 95500,
+          "try_completed_ns": 64505478312700
+        },
+        {
+          "attempt": 6,
+          "seq": 6,
+          "try_kind": "full",
+          "requested_bytes": 28160,
+          "returned_bytes": 28160,
+          "scheduled_due_ns": 64505624637800,
+          "call_start_ns": 64505624767100,
+          "call_return_ns": 64505624882700,
+          "call_late_ns": 129300,
+          "read_service_ns": 115600,
+          "try_completed_ns": 64505624861000
+        }
+      ],
+      "probes": [
+        {
+          "seq": 1,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            0,
+            192000,
+            192000,
+            "source_eof"
+          ],
+          "after": [
+            32768,
+            192000,
+            159232,
+            "source_eof"
+          ],
+          "lock_identity": 2118550811600,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64504795304467,
+            "call_start_ns": 64504795402700,
+            "call_return_ns": 64504795508600,
+            "call_late_ns": 98233,
+            "read_service_ns": 105900,
+            "try_completed_ns": 64504795486400
+          },
+          "lock_before_ns": 64504795415600,
+          "lock_acquired_ns": 64504795422800,
+          "try_completed_ns": 64504795486400,
+          "lock_release_boundary_before_exit_ns": 64504795487100
+        },
+        {
+          "seq": 2,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            32768,
+            192000,
+            159232,
+            "source_eof"
+          ],
+          "after": [
+            65536,
+            192000,
+            126464,
+            "source_eof"
+          ],
+          "lock_identity": 2118550811600,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64504965971134,
+            "call_start_ns": 64504966355100,
+            "call_return_ns": 64504966447200,
+            "call_late_ns": 383966,
+            "read_service_ns": 92100,
+            "try_completed_ns": 64504966427700
+          },
+          "lock_before_ns": 64504966365500,
+          "lock_acquired_ns": 64504966372700,
+          "try_completed_ns": 64504966427700,
+          "lock_release_boundary_before_exit_ns": 64504966428000
+        },
+        {
+          "seq": 3,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            65536,
+            192000,
+            126464,
+            "source_eof"
+          ],
+          "after": [
+            98304,
+            192000,
+            93696,
+            "source_eof"
+          ],
+          "lock_identity": 2118550811600,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64505136637800,
+            "call_start_ns": 64505136867400,
+            "call_return_ns": 64505137003100,
+            "call_late_ns": 229600,
+            "read_service_ns": 135700,
+            "try_completed_ns": 64505136981800
+          },
+          "lock_before_ns": 64505136880200,
+          "lock_acquired_ns": 64505136888200,
+          "try_completed_ns": 64505136981800,
+          "lock_release_boundary_before_exit_ns": 64505136982100
+        },
+        {
+          "seq": 4,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            98304,
+            192000,
+            93696,
+            "source_eof"
+          ],
+          "after": [
+            131072,
+            192000,
+            60928,
+            "source_eof"
+          ],
+          "lock_identity": 2118550811600,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64505307304467,
+            "call_start_ns": 64505307815700,
+            "call_return_ns": 64505307941300,
+            "call_late_ns": 511233,
+            "read_service_ns": 125600,
+            "try_completed_ns": 64505307921700
+          },
+          "lock_before_ns": 64505307827000,
+          "lock_acquired_ns": 64505307835100,
+          "try_completed_ns": 64505307921700,
+          "lock_release_boundary_before_exit_ns": 64505307922000
+        },
+        {
+          "seq": 5,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            131072,
+            192000,
+            60928,
+            "source_eof"
+          ],
+          "after": [
+            163840,
+            192000,
+            28160,
+            "source_eof"
+          ],
+          "lock_identity": 2118550811600,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64505477971134,
+            "call_start_ns": 64505478237800,
+            "call_return_ns": 64505478333300,
+            "call_late_ns": 266666,
+            "read_service_ns": 95500,
+            "try_completed_ns": 64505478312700
+          },
+          "lock_before_ns": 64505478249000,
+          "lock_acquired_ns": 64505478256600,
+          "try_completed_ns": 64505478312700,
+          "lock_release_boundary_before_exit_ns": 64505478313000
+        },
+        {
+          "seq": 6,
+          "try_kind": "full",
+          "requested_bytes": 28160,
+          "returned_bytes": 28160,
+          "before": [
+            163840,
+            192000,
+            28160,
+            "source_eof"
+          ],
+          "after": [
+            192000,
+            192000,
+            0,
+            "source_eof"
+          ],
+          "lock_identity": 2118550811600,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64505624637800,
+            "call_start_ns": 64505624767100,
+            "call_return_ns": 64505624882700,
+            "call_late_ns": 129300,
+            "read_service_ns": 115600,
+            "try_completed_ns": 64505624861000
+          },
+          "lock_before_ns": 64505624782500,
+          "lock_acquired_ns": 64505624789800,
+          "try_completed_ns": 64505624861000,
+          "lock_release_boundary_before_exit_ns": 64505624861400
+        }
+      ],
+      "observed_only_after_unlock": 0,
+      "prebuffer_to_data_ms": 1000.3897,
+      "prebuffer_to_core_ms": 1002.3966,
+      "cleanup": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "worker_returncode": 0,
+        "lease_exists": false,
+        "pcm_threads_remaining": []
+      },
+      "ok": true,
+      "cycle": 0
+    },
+    {
+      "mode": "adapter_enabled",
+      "telemetry_enabled": true,
+      "clock": "time.perf_counter_ns",
+      "clock_domain": "perf_counter_ns",
+      "all_measurement_timestamps_same_clock_domain": true,
+      "requested_pcm_bytes": 192000,
+      "config": {
+        "start_frame": 0,
+        "max_buffer_bytes": 384000,
+        "read_chunk_bytes": 32768,
+        "stderr_tail_bytes": 16384
+      },
+      "handle_type": "PCMStreamHandle",
+      "reader_type": "PCMChunkReader",
+      "worker_pid": 25744,
+      "condition_lock_identity": 2118550979024,
+      "condition_lock_type": "RLock",
+      "main_thread_id": 24380,
+      "call_to_return_ms": 11.107,
+      "prebuffer_wait_ms": 259.4033,
+      "buffered_at_prebuffer_target": 96000,
+      "t_play_from_return_ms": 259.4033,
+      "terminal": {
+        "eof_data_is_empty_bytes": true,
+        "adapter_eof_probe": {
+          "try_kind": "eof",
+          "returned_bytes": 0,
+          "attested": true,
+          "atomic_same_lock": true,
+          "consumer_owner_ok": true,
+          "before": [
+            192000,
+            192000,
+            0,
+            "completed"
+          ],
+          "after": [
+            192000,
+            192000,
+            0,
+            "completed"
+          ],
+          "observed_as_demand": false
+        }
+      },
+      "core": {
+        "state": "completed",
+        "outcome": "completed",
+        "expected": 192000,
+        "delivered": 192000,
+        "consumed": 192000,
+        "discarded": 0,
+        "peak_buffer": 192000,
+        "observed_excess": 0,
+        "worker_rc": 0,
+        "consumer_run_rc": 0,
+        "worker_cleanup_verified": true,
+        "lease_cleanup_ok": true
+      },
+      "data_bytes": 192000,
+      "data_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "expected_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "bytes_equal_expected": true,
+      "attempts": 6,
+      "try_kinds": {
+        "full": 6,
+        "partial": 0,
+        "empty": 0,
+        "eof": 0
+      },
+      "try_call_ns": {
+        "n": 6,
+        "min": 92000,
+        "median": 100600.0,
+        "max": 138900,
+        "all": [
+          92000,
+          94300,
+          95900,
+          105300,
+          110900,
+          138900
+        ]
+      },
+      "call_late_ns": {
+        "n": 6,
+        "min": 200700,
+        "median": 317449.5,
+        "max": 368933,
+        "all": [
+          200700,
+          288600,
+          314433,
+          320466,
+          355266,
+          368933
+        ]
+      },
+      "observe_ns": {
+        "n": 6,
+        "min": 63900,
+        "median": 74200.0,
+        "max": 82100,
+        "all": [
+          63900,
+          66000,
+          69800,
+          78600,
+          79100,
+          82100
+        ]
+      },
+      "timing_samples": [
+        {
+          "attempt": 1,
+          "seq": 1,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64506069211467,
+          "call_start_ns": 64506069525900,
+          "call_return_ns": 64506069664800,
+          "call_late_ns": 314433,
+          "read_service_ns": 138900,
+          "try_completed_ns": 64506069608800
+        },
+        {
+          "attempt": 2,
+          "seq": 2,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64506239878134,
+          "call_start_ns": 64506240233400,
+          "call_return_ns": 64506240325400,
+          "call_late_ns": 355266,
+          "read_service_ns": 92000,
+          "try_completed_ns": 64506240304700
+        },
+        {
+          "attempt": 3,
+          "seq": 3,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64506410544800,
+          "call_start_ns": 64506410745500,
+          "call_return_ns": 64506410856400,
+          "call_late_ns": 200700,
+          "read_service_ns": 110900,
+          "try_completed_ns": 64506410821700
+        },
+        {
+          "attempt": 4,
+          "seq": 4,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64506581211467,
+          "call_start_ns": 64506581580400,
+          "call_return_ns": 64506581685700,
+          "call_late_ns": 368933,
+          "read_service_ns": 105300,
+          "try_completed_ns": 64506581664600
+        },
+        {
+          "attempt": 5,
+          "seq": 5,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64506751878134,
+          "call_start_ns": 64506752198600,
+          "call_return_ns": 64506752292900,
+          "call_late_ns": 320466,
+          "read_service_ns": 94300,
+          "try_completed_ns": 64506752271300
+        },
+        {
+          "attempt": 6,
+          "seq": 6,
+          "try_kind": "full",
+          "requested_bytes": 28160,
+          "returned_bytes": 28160,
+          "scheduled_due_ns": 64506898544800,
+          "call_start_ns": 64506898833400,
+          "call_return_ns": 64506898929300,
+          "call_late_ns": 288600,
+          "read_service_ns": 95900,
+          "try_completed_ns": 64506898903300
+        }
+      ],
+      "probes": [
+        {
+          "seq": 1,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            0,
+            192000,
+            192000,
+            "source_eof"
+          ],
+          "after": [
+            32768,
+            192000,
+            159232,
+            "source_eof"
+          ],
+          "lock_identity": 2118550979024,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64506069211467,
+            "call_start_ns": 64506069525900,
+            "call_return_ns": 64506069664800,
+            "call_late_ns": 314433,
+            "read_service_ns": 138900,
+            "try_completed_ns": 64506069608800
+          },
+          "lock_before_ns": 64506069539800,
+          "lock_acquired_ns": 64506069548100,
+          "try_completed_ns": 64506069608800,
+          "lock_release_boundary_before_exit_ns": 64506069609200
+        },
+        {
+          "seq": 2,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            32768,
+            192000,
+            159232,
+            "source_eof"
+          ],
+          "after": [
+            65536,
+            192000,
+            126464,
+            "source_eof"
+          ],
+          "lock_identity": 2118550979024,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64506239878134,
+            "call_start_ns": 64506240233400,
+            "call_return_ns": 64506240325400,
+            "call_late_ns": 355266,
+            "read_service_ns": 92000,
+            "try_completed_ns": 64506240304700
+          },
+          "lock_before_ns": 64506240242000,
+          "lock_acquired_ns": 64506240250100,
+          "try_completed_ns": 64506240304700,
+          "lock_release_boundary_before_exit_ns": 64506240305000
+        },
+        {
+          "seq": 3,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            65536,
+            192000,
+            126464,
+            "source_eof"
+          ],
+          "after": [
+            98304,
+            192000,
+            93696,
+            "source_eof"
+          ],
+          "lock_identity": 2118550979024,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64506410544800,
+            "call_start_ns": 64506410745500,
+            "call_return_ns": 64506410856400,
+            "call_late_ns": 200700,
+            "read_service_ns": 110900,
+            "try_completed_ns": 64506410821700
+          },
+          "lock_before_ns": 64506410752900,
+          "lock_acquired_ns": 64506410759400,
+          "try_completed_ns": 64506410821700,
+          "lock_release_boundary_before_exit_ns": 64506410822000
+        },
+        {
+          "seq": 4,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            98304,
+            192000,
+            93696,
+            "source_eof"
+          ],
+          "after": [
+            131072,
+            192000,
+            60928,
+            "source_eof"
+          ],
+          "lock_identity": 2118550979024,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64506581211467,
+            "call_start_ns": 64506581580400,
+            "call_return_ns": 64506581685700,
+            "call_late_ns": 368933,
+            "read_service_ns": 105300,
+            "try_completed_ns": 64506581664600
+          },
+          "lock_before_ns": 64506581588100,
+          "lock_acquired_ns": 64506581595800,
+          "try_completed_ns": 64506581664600,
+          "lock_release_boundary_before_exit_ns": 64506581664900
+        },
+        {
+          "seq": 5,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            131072,
+            192000,
+            60928,
+            "source_eof"
+          ],
+          "after": [
+            163840,
+            192000,
+            28160,
+            "source_eof"
+          ],
+          "lock_identity": 2118550979024,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64506751878134,
+            "call_start_ns": 64506752198600,
+            "call_return_ns": 64506752292900,
+            "call_late_ns": 320466,
+            "read_service_ns": 94300,
+            "try_completed_ns": 64506752271300
+          },
+          "lock_before_ns": 64506752206700,
+          "lock_acquired_ns": 64506752214100,
+          "try_completed_ns": 64506752271300,
+          "lock_release_boundary_before_exit_ns": 64506752271800
+        },
+        {
+          "seq": 6,
+          "try_kind": "full",
+          "requested_bytes": 28160,
+          "returned_bytes": 28160,
+          "before": [
+            163840,
+            192000,
+            28160,
+            "source_eof"
+          ],
+          "after": [
+            192000,
+            192000,
+            0,
+            "source_eof"
+          ],
+          "lock_identity": 2118550979024,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64506898544800,
+            "call_start_ns": 64506898833400,
+            "call_return_ns": 64506898929300,
+            "call_late_ns": 288600,
+            "read_service_ns": 95900,
+            "try_completed_ns": 64506898903300
+          },
+          "lock_before_ns": 64506898840500,
+          "lock_acquired_ns": 64506898847400,
+          "try_completed_ns": 64506898903300,
+          "lock_release_boundary_before_exit_ns": 64506898903600
+        }
+      ],
+      "observed_only_after_unlock": 6,
+      "prebuffer_to_data_ms": 1000.487,
+      "prebuffer_to_core_ms": 1002.5688,
+      "verifier_result": {
+        "final_status": "NOT_PASS_CONSUMER",
+        "passed": false,
+        "instrumentation_errors": [],
+        "finding_count": 6,
+        "findings": [
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            1
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            2
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            3
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            4
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            5
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            6
+          ]
+        ],
+        "ring_events": 9,
+        "ring_capacity": 16384,
+        "ring_dropped": 0,
+        "demand_events": 6
+      },
+      "cleanup": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "worker_returncode": 0,
+        "lease_exists": false,
+        "pcm_threads_remaining": []
+      },
+      "ok": true,
+      "cycle": 0
+    },
+    {
+      "mode": "plain_try",
+      "telemetry_enabled": false,
+      "clock": "time.perf_counter_ns",
+      "clock_domain": "perf_counter_ns",
+      "all_measurement_timestamps_same_clock_domain": true,
+      "requested_pcm_bytes": 192000,
+      "config": {
+        "start_frame": 0,
+        "max_buffer_bytes": 384000,
+        "read_chunk_bytes": 32768,
+        "stderr_tail_bytes": 16384
+      },
+      "handle_type": "PCMStreamHandle",
+      "reader_type": "PCMChunkReader",
+      "worker_pid": 23620,
+      "condition_lock_identity": 2118550813072,
+      "condition_lock_type": "RLock",
+      "main_thread_id": 24380,
+      "call_to_return_ms": 12.0236,
+      "prebuffer_wait_ms": 271.421,
+      "buffered_at_prebuffer_target": 96000,
+      "t_play_from_return_ms": 271.421,
+      "terminal": {
+        "eof_data_is_empty_bytes": true,
+        "adapter_eof_probe": null
+      },
+      "core": {
+        "state": "completed",
+        "outcome": "completed",
+        "expected": 192000,
+        "delivered": 192000,
+        "consumed": 192000,
+        "discarded": 0,
+        "peak_buffer": 192000,
+        "observed_excess": 0,
+        "worker_rc": 0,
+        "consumer_run_rc": 0,
+        "worker_cleanup_verified": true,
+        "lease_cleanup_ok": true
+      },
+      "data_bytes": 192000,
+      "data_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "expected_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "bytes_equal_expected": true,
+      "attempts": 6,
+      "try_kinds": {
+        "full": 6,
+        "partial": 0,
+        "empty": 0,
+        "eof": 0
+      },
+      "try_call_ns": {
+        "n": 6,
+        "min": 54000,
+        "median": 72850.0,
+        "max": 116700,
+        "all": [
+          54000,
+          57200,
+          68300,
+          77400,
+          93500,
+          116700
+        ]
+      },
+      "call_late_ns": {
+        "n": 6,
+        "min": 42100,
+        "median": 250749.5,
+        "max": 446300,
+        "all": [
+          42100,
+          97833,
+          185933,
+          315566,
+          445066,
+          446300
+        ]
+      },
+      "observe_ns": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "max": null,
+        "all": []
+      },
+      "timing_samples": [
+        {
+          "attempt": 1,
+          "seq": null,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64507356306067,
+          "call_start_ns": 64507356492000,
+          "call_return_ns": 64507356608700,
+          "call_late_ns": 185933,
+          "read_service_ns": 116700,
+          "try_completed_ns": null
+        },
+        {
+          "attempt": 2,
+          "seq": null,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64507526972734,
+          "call_start_ns": 64507527417800,
+          "call_return_ns": 64507527475000,
+          "call_late_ns": 445066,
+          "read_service_ns": 57200,
+          "try_completed_ns": null
+        },
+        {
+          "attempt": 3,
+          "seq": null,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64507697639400,
+          "call_start_ns": 64507697681500,
+          "call_return_ns": 64507697758900,
+          "call_late_ns": 42100,
+          "read_service_ns": 77400,
+          "try_completed_ns": null
+        },
+        {
+          "attempt": 4,
+          "seq": null,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64507868306067,
+          "call_start_ns": 64507868403900,
+          "call_return_ns": 64507868457900,
+          "call_late_ns": 97833,
+          "read_service_ns": 54000,
+          "try_completed_ns": null
+        },
+        {
+          "attempt": 5,
+          "seq": null,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64508038972734,
+          "call_start_ns": 64508039288300,
+          "call_return_ns": 64508039381800,
+          "call_late_ns": 315566,
+          "read_service_ns": 93500,
+          "try_completed_ns": null
+        },
+        {
+          "attempt": 6,
+          "seq": null,
+          "try_kind": "full",
+          "requested_bytes": 28160,
+          "returned_bytes": 28160,
+          "scheduled_due_ns": 64508185639400,
+          "call_start_ns": 64508186085700,
+          "call_return_ns": 64508186154000,
+          "call_late_ns": 446300,
+          "read_service_ns": 68300,
+          "try_completed_ns": null
+        }
+      ],
+      "probes": [],
+      "observed_only_after_unlock": 0,
+      "prebuffer_to_data_ms": 1000.6132,
+      "prebuffer_to_core_ms": 1002.5853,
+      "cleanup": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "worker_returncode": 0,
+        "lease_exists": false,
+        "pcm_threads_remaining": []
+      },
+      "ok": true,
+      "cycle": 1
+    },
+    {
+      "mode": "adapter_disabled",
+      "telemetry_enabled": false,
+      "clock": "time.perf_counter_ns",
+      "clock_domain": "perf_counter_ns",
+      "all_measurement_timestamps_same_clock_domain": true,
+      "requested_pcm_bytes": 192000,
+      "config": {
+        "start_frame": 0,
+        "max_buffer_bytes": 384000,
+        "read_chunk_bytes": 32768,
+        "stderr_tail_bytes": 16384
+      },
+      "handle_type": "PCMStreamHandle",
+      "reader_type": "PCMChunkReader",
+      "worker_pid": 30996,
+      "condition_lock_identity": 2118550988240,
+      "condition_lock_type": "RLock",
+      "main_thread_id": 24380,
+      "call_to_return_ms": 10.2325,
+      "prebuffer_wait_ms": 273.7227,
+      "buffered_at_prebuffer_target": 96000,
+      "t_play_from_return_ms": 273.7227,
+      "terminal": {
+        "eof_data_is_empty_bytes": true,
+        "adapter_eof_probe": {
+          "try_kind": "eof",
+          "returned_bytes": 0,
+          "attested": true,
+          "atomic_same_lock": true,
+          "consumer_owner_ok": true,
+          "before": [
+            192000,
+            192000,
+            0,
+            "completed"
+          ],
+          "after": [
+            192000,
+            192000,
+            0,
+            "completed"
+          ],
+          "observed_as_demand": false
+        }
+      },
+      "core": {
+        "state": "completed",
+        "outcome": "completed",
+        "expected": 192000,
+        "delivered": 192000,
+        "consumed": 192000,
+        "discarded": 0,
+        "peak_buffer": 192000,
+        "observed_excess": 0,
+        "worker_rc": 0,
+        "consumer_run_rc": 0,
+        "worker_cleanup_verified": true,
+        "lease_cleanup_ok": true
+      },
+      "data_bytes": 192000,
+      "data_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "expected_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "bytes_equal_expected": true,
+      "attempts": 6,
+      "try_kinds": {
+        "full": 6,
+        "partial": 0,
+        "empty": 0,
+        "eof": 0
+      },
+      "try_call_ns": {
+        "n": 6,
+        "min": 92700,
+        "median": 99300.0,
+        "max": 134400,
+        "all": [
+          92700,
+          94100,
+          96100,
+          102500,
+          127000,
+          134400
+        ]
+      },
+      "call_late_ns": {
+        "n": 6,
+        "min": 111733,
+        "median": 292383.0,
+        "max": 431066,
+        "all": [
+          111733,
+          238133,
+          289400,
+          295366,
+          344200,
+          431066
+        ]
+      },
+      "observe_ns": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "max": null,
+        "all": []
+      },
+      "timing_samples": [
+        {
+          "attempt": 1,
+          "seq": 1,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64508643636767,
+          "call_start_ns": 64508643748500,
+          "call_return_ns": 64508643844600,
+          "call_late_ns": 111733,
+          "read_service_ns": 96100,
+          "try_completed_ns": 64508643818000
+        },
+        {
+          "attempt": 2,
+          "seq": 2,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64508814303434,
+          "call_start_ns": 64508814734500,
+          "call_return_ns": 64508814828600,
+          "call_late_ns": 431066,
+          "read_service_ns": 94100,
+          "try_completed_ns": 64508814809500
+        },
+        {
+          "attempt": 3,
+          "seq": 3,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64508984970100,
+          "call_start_ns": 64508985314300,
+          "call_return_ns": 64508985441300,
+          "call_late_ns": 344200,
+          "read_service_ns": 127000,
+          "try_completed_ns": 64508985417900
+        },
+        {
+          "attempt": 4,
+          "seq": 4,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64509155636767,
+          "call_start_ns": 64509155874900,
+          "call_return_ns": 64509156009300,
+          "call_late_ns": 238133,
+          "read_service_ns": 134400,
+          "try_completed_ns": 64509155983100
+        },
+        {
+          "attempt": 5,
+          "seq": 5,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64509326303434,
+          "call_start_ns": 64509326598800,
+          "call_return_ns": 64509326691500,
+          "call_late_ns": 295366,
+          "read_service_ns": 92700,
+          "try_completed_ns": 64509326670900
+        },
+        {
+          "attempt": 6,
+          "seq": 6,
+          "try_kind": "full",
+          "requested_bytes": 28160,
+          "returned_bytes": 28160,
+          "scheduled_due_ns": 64509472970100,
+          "call_start_ns": 64509473259500,
+          "call_return_ns": 64509473362000,
+          "call_late_ns": 289400,
+          "read_service_ns": 102500,
+          "try_completed_ns": 64509473325800
+        }
+      ],
+      "probes": [
+        {
+          "seq": 1,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            0,
+            192000,
+            192000,
+            "source_eof"
+          ],
+          "after": [
+            32768,
+            192000,
+            159232,
+            "source_eof"
+          ],
+          "lock_identity": 2118550988240,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64508643636767,
+            "call_start_ns": 64508643748500,
+            "call_return_ns": 64508643844600,
+            "call_late_ns": 111733,
+            "read_service_ns": 96100,
+            "try_completed_ns": 64508643818000
+          },
+          "lock_before_ns": 64508643756500,
+          "lock_acquired_ns": 64508643763200,
+          "try_completed_ns": 64508643818000,
+          "lock_release_boundary_before_exit_ns": 64508643818300
+        },
+        {
+          "seq": 2,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            32768,
+            192000,
+            159232,
+            "source_eof"
+          ],
+          "after": [
+            65536,
+            192000,
+            126464,
+            "source_eof"
+          ],
+          "lock_identity": 2118550988240,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64508814303434,
+            "call_start_ns": 64508814734500,
+            "call_return_ns": 64508814828600,
+            "call_late_ns": 431066,
+            "read_service_ns": 94100,
+            "try_completed_ns": 64508814809500
+          },
+          "lock_before_ns": 64508814742300,
+          "lock_acquired_ns": 64508814749700,
+          "try_completed_ns": 64508814809500,
+          "lock_release_boundary_before_exit_ns": 64508814809700
+        },
+        {
+          "seq": 3,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            65536,
+            192000,
+            126464,
+            "source_eof"
+          ],
+          "after": [
+            98304,
+            192000,
+            93696,
+            "source_eof"
+          ],
+          "lock_identity": 2118550988240,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64508984970100,
+            "call_start_ns": 64508985314300,
+            "call_return_ns": 64508985441300,
+            "call_late_ns": 344200,
+            "read_service_ns": 127000,
+            "try_completed_ns": 64508985417900
+          },
+          "lock_before_ns": 64508985322400,
+          "lock_acquired_ns": 64508985348300,
+          "try_completed_ns": 64508985417900,
+          "lock_release_boundary_before_exit_ns": 64508985418200
+        },
+        {
+          "seq": 4,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            98304,
+            192000,
+            93696,
+            "source_eof"
+          ],
+          "after": [
+            131072,
+            192000,
+            60928,
+            "source_eof"
+          ],
+          "lock_identity": 2118550988240,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64509155636767,
+            "call_start_ns": 64509155874900,
+            "call_return_ns": 64509156009300,
+            "call_late_ns": 238133,
+            "read_service_ns": 134400,
+            "try_completed_ns": 64509155983100
+          },
+          "lock_before_ns": 64509155884700,
+          "lock_acquired_ns": 64509155896700,
+          "try_completed_ns": 64509155983100,
+          "lock_release_boundary_before_exit_ns": 64509155983400
+        },
+        {
+          "seq": 5,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            131072,
+            192000,
+            60928,
+            "source_eof"
+          ],
+          "after": [
+            163840,
+            192000,
+            28160,
+            "source_eof"
+          ],
+          "lock_identity": 2118550988240,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64509326303434,
+            "call_start_ns": 64509326598800,
+            "call_return_ns": 64509326691500,
+            "call_late_ns": 295366,
+            "read_service_ns": 92700,
+            "try_completed_ns": 64509326670900
+          },
+          "lock_before_ns": 64509326607200,
+          "lock_acquired_ns": 64509326615700,
+          "try_completed_ns": 64509326670900,
+          "lock_release_boundary_before_exit_ns": 64509326671200
+        },
+        {
+          "seq": 6,
+          "try_kind": "full",
+          "requested_bytes": 28160,
+          "returned_bytes": 28160,
+          "before": [
+            163840,
+            192000,
+            28160,
+            "source_eof"
+          ],
+          "after": [
+            192000,
+            192000,
+            0,
+            "source_eof"
+          ],
+          "lock_identity": 2118550988240,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64509472970100,
+            "call_start_ns": 64509473259500,
+            "call_return_ns": 64509473362000,
+            "call_late_ns": 289400,
+            "read_service_ns": 102500,
+            "try_completed_ns": 64509473325800
+          },
+          "lock_before_ns": 64509473266200,
+          "lock_acquired_ns": 64509473273700,
+          "try_completed_ns": 64509473325800,
+          "lock_release_boundary_before_exit_ns": 64509473326100
+        }
+      ],
+      "observed_only_after_unlock": 0,
+      "prebuffer_to_data_ms": 1000.4261,
+      "prebuffer_to_core_ms": 1002.5284,
+      "cleanup": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "worker_returncode": 0,
+        "lease_exists": false,
+        "pcm_threads_remaining": []
+      },
+      "ok": true,
+      "cycle": 1
+    },
+    {
+      "mode": "adapter_enabled",
+      "telemetry_enabled": true,
+      "clock": "time.perf_counter_ns",
+      "clock_domain": "perf_counter_ns",
+      "all_measurement_timestamps_same_clock_domain": true,
+      "requested_pcm_bytes": 192000,
+      "config": {
+        "start_frame": 0,
+        "max_buffer_bytes": 384000,
+        "read_chunk_bytes": 32768,
+        "stderr_tail_bytes": 16384
+      },
+      "handle_type": "PCMStreamHandle",
+      "reader_type": "PCMChunkReader",
+      "worker_pid": 33448,
+      "condition_lock_identity": 2118551060944,
+      "condition_lock_type": "RLock",
+      "main_thread_id": 24380,
+      "call_to_return_ms": 10.8841,
+      "prebuffer_wait_ms": 262.542,
+      "buffered_at_prebuffer_target": 96000,
+      "t_play_from_return_ms": 262.542,
+      "terminal": {
+        "eof_data_is_empty_bytes": true,
+        "adapter_eof_probe": {
+          "try_kind": "eof",
+          "returned_bytes": 0,
+          "attested": true,
+          "atomic_same_lock": true,
+          "consumer_owner_ok": true,
+          "before": [
+            192000,
+            192000,
+            0,
+            "completed"
+          ],
+          "after": [
+            192000,
+            192000,
+            0,
+            "completed"
+          ],
+          "observed_as_demand": false
+        }
+      },
+      "core": {
+        "state": "completed",
+        "outcome": "completed",
+        "expected": 192000,
+        "delivered": 192000,
+        "consumed": 192000,
+        "discarded": 0,
+        "peak_buffer": 192000,
+        "observed_excess": 0,
+        "worker_rc": 0,
+        "consumer_run_rc": 0,
+        "worker_cleanup_verified": true,
+        "lease_cleanup_ok": true
+      },
+      "data_bytes": 192000,
+      "data_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "expected_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "bytes_equal_expected": true,
+      "attempts": 6,
+      "try_kinds": {
+        "full": 6,
+        "partial": 0,
+        "empty": 0,
+        "eof": 0
+      },
+      "try_call_ns": {
+        "n": 6,
+        "min": 88800,
+        "median": 96400.0,
+        "max": 113300,
+        "all": [
+          88800,
+          92500,
+          92600,
+          100200,
+          107400,
+          113300
+        ]
+      },
+      "call_late_ns": {
+        "n": 6,
+        "min": 97966,
+        "median": 398149.5,
+        "max": 531800,
+        "all": [
+          97966,
+          141300,
+          363533,
+          432766,
+          452433,
+          531800
+        ]
+      },
+      "observe_ns": {
+        "n": 6,
+        "min": 54700,
+        "median": 64700.0,
+        "max": 75100,
+        "all": [
+          54700,
+          59400,
+          62600,
+          66800,
+          67800,
+          75100
+        ]
+      },
+      "timing_samples": [
+        {
+          "attempt": 1,
+          "seq": 1,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64509920537567,
+          "call_start_ns": 64509920990000,
+          "call_return_ns": 64509921082600,
+          "call_late_ns": 452433,
+          "read_service_ns": 92600,
+          "try_completed_ns": 64509921061100
+        },
+        {
+          "attempt": 2,
+          "seq": 2,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64510091204234,
+          "call_start_ns": 64510091302200,
+          "call_return_ns": 64510091394700,
+          "call_late_ns": 97966,
+          "read_service_ns": 92500,
+          "try_completed_ns": 64510091367100
+        },
+        {
+          "attempt": 3,
+          "seq": 3,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64510261870900,
+          "call_start_ns": 64510262012200,
+          "call_return_ns": 64510262112400,
+          "call_late_ns": 141300,
+          "read_service_ns": 100200,
+          "try_completed_ns": 64510262091900
+        },
+        {
+          "attempt": 4,
+          "seq": 4,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64510432537567,
+          "call_start_ns": 64510432901100,
+          "call_return_ns": 64510432989900,
+          "call_late_ns": 363533,
+          "read_service_ns": 88800,
+          "try_completed_ns": 64510432966200
+        },
+        {
+          "attempt": 5,
+          "seq": 5,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64510603204234,
+          "call_start_ns": 64510603637000,
+          "call_return_ns": 64510603744400,
+          "call_late_ns": 432766,
+          "read_service_ns": 107400,
+          "try_completed_ns": 64510603724700
+        },
+        {
+          "attempt": 6,
+          "seq": 6,
+          "try_kind": "full",
+          "requested_bytes": 28160,
+          "returned_bytes": 28160,
+          "scheduled_due_ns": 64510749870900,
+          "call_start_ns": 64510750402700,
+          "call_return_ns": 64510750516000,
+          "call_late_ns": 531800,
+          "read_service_ns": 113300,
+          "try_completed_ns": 64510750494000
+        }
+      ],
+      "probes": [
+        {
+          "seq": 1,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            0,
+            192000,
+            192000,
+            "source_eof"
+          ],
+          "after": [
+            32768,
+            192000,
+            159232,
+            "source_eof"
+          ],
+          "lock_identity": 2118551060944,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64509920537567,
+            "call_start_ns": 64509920990000,
+            "call_return_ns": 64509921082600,
+            "call_late_ns": 452433,
+            "read_service_ns": 92600,
+            "try_completed_ns": 64509921061100
+          },
+          "lock_before_ns": 64509920997800,
+          "lock_acquired_ns": 64509921004300,
+          "try_completed_ns": 64509921061100,
+          "lock_release_boundary_before_exit_ns": 64509921061400
+        },
+        {
+          "seq": 2,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            32768,
+            192000,
+            159232,
+            "source_eof"
+          ],
+          "after": [
+            65536,
+            192000,
+            126464,
+            "source_eof"
+          ],
+          "lock_identity": 2118551060944,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64510091204234,
+            "call_start_ns": 64510091302200,
+            "call_return_ns": 64510091394700,
+            "call_late_ns": 97966,
+            "read_service_ns": 92500,
+            "try_completed_ns": 64510091367100
+          },
+          "lock_before_ns": 64510091309500,
+          "lock_acquired_ns": 64510091315900,
+          "try_completed_ns": 64510091367100,
+          "lock_release_boundary_before_exit_ns": 64510091367300
+        },
+        {
+          "seq": 3,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            65536,
+            192000,
+            126464,
+            "source_eof"
+          ],
+          "after": [
+            98304,
+            192000,
+            93696,
+            "source_eof"
+          ],
+          "lock_identity": 2118551060944,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64510261870900,
+            "call_start_ns": 64510262012200,
+            "call_return_ns": 64510262112400,
+            "call_late_ns": 141300,
+            "read_service_ns": 100200,
+            "try_completed_ns": 64510262091900
+          },
+          "lock_before_ns": 64510262019400,
+          "lock_acquired_ns": 64510262026800,
+          "try_completed_ns": 64510262091900,
+          "lock_release_boundary_before_exit_ns": 64510262092100
+        },
+        {
+          "seq": 4,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            98304,
+            192000,
+            93696,
+            "source_eof"
+          ],
+          "after": [
+            131072,
+            192000,
+            60928,
+            "source_eof"
+          ],
+          "lock_identity": 2118551060944,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64510432537567,
+            "call_start_ns": 64510432901100,
+            "call_return_ns": 64510432989900,
+            "call_late_ns": 363533,
+            "read_service_ns": 88800,
+            "try_completed_ns": 64510432966200
+          },
+          "lock_before_ns": 64510432907600,
+          "lock_acquired_ns": 64510432914200,
+          "try_completed_ns": 64510432966200,
+          "lock_release_boundary_before_exit_ns": 64510432966500
+        },
+        {
+          "seq": 5,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            131072,
+            192000,
+            60928,
+            "source_eof"
+          ],
+          "after": [
+            163840,
+            192000,
+            28160,
+            "source_eof"
+          ],
+          "lock_identity": 2118551060944,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64510603204234,
+            "call_start_ns": 64510603637000,
+            "call_return_ns": 64510603744400,
+            "call_late_ns": 432766,
+            "read_service_ns": 107400,
+            "try_completed_ns": 64510603724700
+          },
+          "lock_before_ns": 64510603644400,
+          "lock_acquired_ns": 64510603670000,
+          "try_completed_ns": 64510603724700,
+          "lock_release_boundary_before_exit_ns": 64510603725000
+        },
+        {
+          "seq": 6,
+          "try_kind": "full",
+          "requested_bytes": 28160,
+          "returned_bytes": 28160,
+          "before": [
+            163840,
+            192000,
+            28160,
+            "source_eof"
+          ],
+          "after": [
+            192000,
+            192000,
+            0,
+            "source_eof"
+          ],
+          "lock_identity": 2118551060944,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64510749870900,
+            "call_start_ns": 64510750402700,
+            "call_return_ns": 64510750516000,
+            "call_late_ns": 531800,
+            "read_service_ns": 113300,
+            "try_completed_ns": 64510750494000
+          },
+          "lock_before_ns": 64510750410400,
+          "lock_acquired_ns": 64510750436800,
+          "try_completed_ns": 64510750494000,
+          "lock_release_boundary_before_exit_ns": 64510750494200
+        }
+      ],
+      "observed_only_after_unlock": 6,
+      "prebuffer_to_data_ms": 1000.8089,
+      "prebuffer_to_core_ms": 1002.8602,
+      "verifier_result": {
+        "final_status": "NOT_PASS_CONSUMER",
+        "passed": false,
+        "instrumentation_errors": [],
+        "finding_count": 6,
+        "findings": [
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            1
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            2
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            3
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            4
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            5
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            6
+          ]
+        ],
+        "ring_events": 9,
+        "ring_capacity": 16384,
+        "ring_dropped": 0,
+        "demand_events": 6
+      },
+      "cleanup": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "worker_returncode": 0,
+        "lease_exists": false,
+        "pcm_threads_remaining": []
+      },
+      "ok": true,
+      "cycle": 1
+    },
+    {
+      "mode": "plain_try",
+      "telemetry_enabled": false,
+      "clock": "time.perf_counter_ns",
+      "clock_domain": "perf_counter_ns",
+      "all_measurement_timestamps_same_clock_domain": true,
+      "requested_pcm_bytes": 192000,
+      "config": {
+        "start_frame": 0,
+        "max_buffer_bytes": 384000,
+        "read_chunk_bytes": 32768,
+        "stderr_tail_bytes": 16384
+      },
+      "handle_type": "PCMStreamHandle",
+      "reader_type": "PCMChunkReader",
+      "worker_pid": 31236,
+      "condition_lock_identity": 2118550982416,
+      "condition_lock_type": "RLock",
+      "main_thread_id": 24380,
+      "call_to_return_ms": 10.0805,
+      "prebuffer_wait_ms": 267.9153,
+      "buffered_at_prebuffer_target": 96000,
+      "t_play_from_return_ms": 267.9153,
+      "terminal": {
+        "eof_data_is_empty_bytes": true,
+        "adapter_eof_probe": null
+      },
+      "core": {
+        "state": "completed",
+        "outcome": "completed",
+        "expected": 192000,
+        "delivered": 192000,
+        "consumed": 192000,
+        "discarded": 0,
+        "peak_buffer": 192000,
+        "observed_excess": 0,
+        "worker_rc": 0,
+        "consumer_run_rc": 0,
+        "worker_cleanup_verified": true,
+        "lease_cleanup_ok": true
+      },
+      "data_bytes": 192000,
+      "data_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "expected_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "bytes_equal_expected": true,
+      "attempts": 6,
+      "try_kinds": {
+        "full": 6,
+        "partial": 0,
+        "empty": 0,
+        "eof": 0
+      },
+      "try_call_ns": {
+        "n": 6,
+        "min": 51900,
+        "median": 57750.0,
+        "max": 103800,
+        "all": [
+          51900,
+          53800,
+          54400,
+          61100,
+          62600,
+          103800
+        ]
+      },
+      "call_late_ns": {
+        "n": 6,
+        "min": 173533,
+        "median": 418749.5,
+        "max": 632600,
+        "all": [
+          173533,
+          381400,
+          381566,
+          455933,
+          613966,
+          632600
+        ]
+      },
+      "observe_ns": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "max": null,
+        "all": []
+      },
+      "timing_samples": [
+        {
+          "attempt": 1,
+          "seq": null,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64511202459667,
+          "call_start_ns": 64511202633200,
+          "call_return_ns": 64511202694300,
+          "call_late_ns": 173533,
+          "read_service_ns": 61100,
+          "try_completed_ns": null
+        },
+        {
+          "attempt": 2,
+          "seq": null,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64511373126334,
+          "call_start_ns": 64511373507900,
+          "call_return_ns": 64511373611700,
+          "call_late_ns": 381566,
+          "read_service_ns": 103800,
+          "try_completed_ns": null
+        },
+        {
+          "attempt": 3,
+          "seq": null,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64511543793000,
+          "call_start_ns": 64511544174400,
+          "call_return_ns": 64511544237000,
+          "call_late_ns": 381400,
+          "read_service_ns": 62600,
+          "try_completed_ns": null
+        },
+        {
+          "attempt": 4,
+          "seq": null,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64511714459667,
+          "call_start_ns": 64511714915600,
+          "call_return_ns": 64511714969400,
+          "call_late_ns": 455933,
+          "read_service_ns": 53800,
+          "try_completed_ns": null
+        },
+        {
+          "attempt": 5,
+          "seq": null,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64511885126334,
+          "call_start_ns": 64511885740300,
+          "call_return_ns": 64511885794700,
+          "call_late_ns": 613966,
+          "read_service_ns": 54400,
+          "try_completed_ns": null
+        },
+        {
+          "attempt": 6,
+          "seq": null,
+          "try_kind": "full",
+          "requested_bytes": 28160,
+          "returned_bytes": 28160,
+          "scheduled_due_ns": 64512031793000,
+          "call_start_ns": 64512032425600,
+          "call_return_ns": 64512032477500,
+          "call_late_ns": 632600,
+          "read_service_ns": 51900,
+          "try_completed_ns": null
+        }
+      ],
+      "probes": [],
+      "observed_only_after_unlock": 0,
+      "prebuffer_to_data_ms": 1000.7768,
+      "prebuffer_to_core_ms": 1003.2835,
+      "cleanup": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "worker_returncode": 0,
+        "lease_exists": false,
+        "pcm_threads_remaining": []
+      },
+      "ok": true,
+      "cycle": 2
+    },
+    {
+      "mode": "adapter_disabled",
+      "telemetry_enabled": false,
+      "clock": "time.perf_counter_ns",
+      "clock_domain": "perf_counter_ns",
+      "all_measurement_timestamps_same_clock_domain": true,
+      "requested_pcm_bytes": 192000,
+      "config": {
+        "start_frame": 0,
+        "max_buffer_bytes": 384000,
+        "read_chunk_bytes": 32768,
+        "stderr_tail_bytes": 16384
+      },
+      "handle_type": "PCMStreamHandle",
+      "reader_type": "PCMChunkReader",
+      "worker_pid": 30168,
+      "condition_lock_identity": 2118551067920,
+      "condition_lock_type": "RLock",
+      "main_thread_id": 24380,
+      "call_to_return_ms": 9.7437,
+      "prebuffer_wait_ms": 264.3554,
+      "buffered_at_prebuffer_target": 96000,
+      "t_play_from_return_ms": 264.3554,
+      "terminal": {
+        "eof_data_is_empty_bytes": true,
+        "adapter_eof_probe": {
+          "try_kind": "eof",
+          "returned_bytes": 0,
+          "attested": true,
+          "atomic_same_lock": true,
+          "consumer_owner_ok": true,
+          "before": [
+            192000,
+            192000,
+            0,
+            "completed"
+          ],
+          "after": [
+            192000,
+            192000,
+            0,
+            "completed"
+          ],
+          "observed_as_demand": false
+        }
+      },
+      "core": {
+        "state": "completed",
+        "outcome": "completed",
+        "expected": 192000,
+        "delivered": 192000,
+        "consumed": 192000,
+        "discarded": 0,
+        "peak_buffer": 192000,
+        "observed_excess": 0,
+        "worker_rc": 0,
+        "consumer_run_rc": 0,
+        "worker_cleanup_verified": true,
+        "lease_cleanup_ok": true
+      },
+      "data_bytes": 192000,
+      "data_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "expected_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "bytes_equal_expected": true,
+      "attempts": 6,
+      "try_kinds": {
+        "full": 6,
+        "partial": 0,
+        "empty": 0,
+        "eof": 0
+      },
+      "try_call_ns": {
+        "n": 6,
+        "min": 88300,
+        "median": 115650.0,
+        "max": 148800,
+        "all": [
+          88300,
+          106700,
+          115300,
+          116000,
+          141200,
+          148800
+        ]
+      },
+      "call_late_ns": {
+        "n": 6,
+        "min": 143100,
+        "median": 540533.0,
+        "max": 659233,
+        "all": [
+          143100,
+          241933,
+          529100,
+          551966,
+          605266,
+          659233
+        ]
+      },
+      "observe_ns": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "max": null,
+        "all": []
+      },
+      "timing_samples": [
+        {
+          "attempt": 1,
+          "seq": 1,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64512480774067,
+          "call_start_ns": 64512481016000,
+          "call_return_ns": 64512481122700,
+          "call_late_ns": 241933,
+          "read_service_ns": 106700,
+          "try_completed_ns": 64512481100500
+        },
+        {
+          "attempt": 2,
+          "seq": 2,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64512651440734,
+          "call_start_ns": 64512651992700,
+          "call_return_ns": 64512652133900,
+          "call_late_ns": 551966,
+          "read_service_ns": 141200,
+          "try_completed_ns": 64512652105100
+        },
+        {
+          "attempt": 3,
+          "seq": 3,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64512822107400,
+          "call_start_ns": 64512822250500,
+          "call_return_ns": 64512822366500,
+          "call_late_ns": 143100,
+          "read_service_ns": 116000,
+          "try_completed_ns": 64512822345700
+        },
+        {
+          "attempt": 4,
+          "seq": 4,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64512992774067,
+          "call_start_ns": 64512993433300,
+          "call_return_ns": 64512993548600,
+          "call_late_ns": 659233,
+          "read_service_ns": 115300,
+          "try_completed_ns": 64512993517700
+        },
+        {
+          "attempt": 5,
+          "seq": 5,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64513163440734,
+          "call_start_ns": 64513164046000,
+          "call_return_ns": 64513164194800,
+          "call_late_ns": 605266,
+          "read_service_ns": 148800,
+          "try_completed_ns": 64513164165800
+        },
+        {
+          "attempt": 6,
+          "seq": 6,
+          "try_kind": "full",
+          "requested_bytes": 28160,
+          "returned_bytes": 28160,
+          "scheduled_due_ns": 64513310107400,
+          "call_start_ns": 64513310636500,
+          "call_return_ns": 64513310724800,
+          "call_late_ns": 529100,
+          "read_service_ns": 88300,
+          "try_completed_ns": 64513310704900
+        }
+      ],
+      "probes": [
+        {
+          "seq": 1,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            0,
+            192000,
+            192000,
+            "source_eof"
+          ],
+          "after": [
+            32768,
+            192000,
+            159232,
+            "source_eof"
+          ],
+          "lock_identity": 2118551067920,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64512480774067,
+            "call_start_ns": 64512481016000,
+            "call_return_ns": 64512481122700,
+            "call_late_ns": 241933,
+            "read_service_ns": 106700,
+            "try_completed_ns": 64512481100500
+          },
+          "lock_before_ns": 64512481023800,
+          "lock_acquired_ns": 64512481031200,
+          "try_completed_ns": 64512481100500,
+          "lock_release_boundary_before_exit_ns": 64512481100700
+        },
+        {
+          "seq": 2,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            32768,
+            192000,
+            159232,
+            "source_eof"
+          ],
+          "after": [
+            65536,
+            192000,
+            126464,
+            "source_eof"
+          ],
+          "lock_identity": 2118551067920,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64512651440734,
+            "call_start_ns": 64512651992700,
+            "call_return_ns": 64512652133900,
+            "call_late_ns": 551966,
+            "read_service_ns": 141200,
+            "try_completed_ns": 64512652105100
+          },
+          "lock_before_ns": 64512652002100,
+          "lock_acquired_ns": 64512652014600,
+          "try_completed_ns": 64512652105100,
+          "lock_release_boundary_before_exit_ns": 64512652105300
+        },
+        {
+          "seq": 3,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            65536,
+            192000,
+            126464,
+            "source_eof"
+          ],
+          "after": [
+            98304,
+            192000,
+            93696,
+            "source_eof"
+          ],
+          "lock_identity": 2118551067920,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64512822107400,
+            "call_start_ns": 64512822250500,
+            "call_return_ns": 64512822366500,
+            "call_late_ns": 143100,
+            "read_service_ns": 116000,
+            "try_completed_ns": 64512822345700
+          },
+          "lock_before_ns": 64512822257800,
+          "lock_acquired_ns": 64512822264800,
+          "try_completed_ns": 64512822345700,
+          "lock_release_boundary_before_exit_ns": 64512822346000
+        },
+        {
+          "seq": 4,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            98304,
+            192000,
+            93696,
+            "source_eof"
+          ],
+          "after": [
+            131072,
+            192000,
+            60928,
+            "source_eof"
+          ],
+          "lock_identity": 2118551067920,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64512992774067,
+            "call_start_ns": 64512993433300,
+            "call_return_ns": 64512993548600,
+            "call_late_ns": 659233,
+            "read_service_ns": 115300,
+            "try_completed_ns": 64512993517700
+          },
+          "lock_before_ns": 64512993442300,
+          "lock_acquired_ns": 64512993451800,
+          "try_completed_ns": 64512993517700,
+          "lock_release_boundary_before_exit_ns": 64512993517900
+        },
+        {
+          "seq": 5,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            131072,
+            192000,
+            60928,
+            "source_eof"
+          ],
+          "after": [
+            163840,
+            192000,
+            28160,
+            "source_eof"
+          ],
+          "lock_identity": 2118551067920,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64513163440734,
+            "call_start_ns": 64513164046000,
+            "call_return_ns": 64513164194800,
+            "call_late_ns": 605266,
+            "read_service_ns": 148800,
+            "try_completed_ns": 64513164165800
+          },
+          "lock_before_ns": 64513164057300,
+          "lock_acquired_ns": 64513164068600,
+          "try_completed_ns": 64513164165800,
+          "lock_release_boundary_before_exit_ns": 64513164166200
+        },
+        {
+          "seq": 6,
+          "try_kind": "full",
+          "requested_bytes": 28160,
+          "returned_bytes": 28160,
+          "before": [
+            163840,
+            192000,
+            28160,
+            "source_eof"
+          ],
+          "after": [
+            192000,
+            192000,
+            0,
+            "source_eof"
+          ],
+          "lock_identity": 2118551067920,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64513310107400,
+            "call_start_ns": 64513310636500,
+            "call_return_ns": 64513310724800,
+            "call_late_ns": 529100,
+            "read_service_ns": 88300,
+            "try_completed_ns": 64513310704900
+          },
+          "lock_before_ns": 64513310644400,
+          "lock_acquired_ns": 64513310652500,
+          "try_completed_ns": 64513310704900,
+          "lock_release_boundary_before_exit_ns": 64513310705300
+        }
+      ],
+      "observed_only_after_unlock": 0,
+      "prebuffer_to_data_ms": 1000.7145,
+      "prebuffer_to_core_ms": 1002.7259,
+      "cleanup": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "worker_returncode": 0,
+        "lease_exists": false,
+        "pcm_threads_remaining": []
+      },
+      "ok": true,
+      "cycle": 2
+    },
+    {
+      "mode": "adapter_enabled",
+      "telemetry_enabled": true,
+      "clock": "time.perf_counter_ns",
+      "clock_domain": "perf_counter_ns",
+      "all_measurement_timestamps_same_clock_domain": true,
+      "requested_pcm_bytes": 192000,
+      "config": {
+        "start_frame": 0,
+        "max_buffer_bytes": 384000,
+        "read_chunk_bytes": 32768,
+        "stderr_tail_bytes": 16384
+      },
+      "handle_type": "PCMStreamHandle",
+      "reader_type": "PCMChunkReader",
+      "worker_pid": 26192,
+      "condition_lock_identity": 2118551070096,
+      "condition_lock_type": "RLock",
+      "main_thread_id": 24380,
+      "call_to_return_ms": 10.4831,
+      "prebuffer_wait_ms": 277.209,
+      "buffered_at_prebuffer_target": 96000,
+      "t_play_from_return_ms": 277.209,
+      "terminal": {
+        "eof_data_is_empty_bytes": true,
+        "adapter_eof_probe": {
+          "try_kind": "eof",
+          "returned_bytes": 0,
+          "attested": true,
+          "atomic_same_lock": true,
+          "consumer_owner_ok": true,
+          "before": [
+            192000,
+            192000,
+            0,
+            "completed"
+          ],
+          "after": [
+            192000,
+            192000,
+            0,
+            "completed"
+          ],
+          "observed_as_demand": false
+        }
+      },
+      "core": {
+        "state": "completed",
+        "outcome": "completed",
+        "expected": 192000,
+        "delivered": 192000,
+        "consumed": 192000,
+        "discarded": 0,
+        "peak_buffer": 192000,
+        "observed_excess": 0,
+        "worker_rc": 0,
+        "consumer_run_rc": 0,
+        "worker_cleanup_verified": true,
+        "lease_cleanup_ok": true
+      },
+      "data_bytes": 192000,
+      "data_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "expected_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "bytes_equal_expected": true,
+      "attempts": 6,
+      "try_kinds": {
+        "full": 6,
+        "partial": 0,
+        "empty": 0,
+        "eof": 0
+      },
+      "try_call_ns": {
+        "n": 6,
+        "min": 88700,
+        "median": 104200.0,
+        "max": 146500,
+        "all": [
+          88700,
+          90600,
+          97600,
+          110800,
+          117900,
+          146500
+        ]
+      },
+      "call_late_ns": {
+        "n": 6,
+        "min": 135400,
+        "median": 250349.5,
+        "max": 475166,
+        "all": [
+          135400,
+          139233,
+          235733,
+          264966,
+          305300,
+          475166
+        ]
+      },
+      "observe_ns": {
+        "n": 6,
+        "min": 55600,
+        "median": 67650.0,
+        "max": 208400,
+        "all": [
+          55600,
+          58200,
+          65400,
+          69900,
+          99500,
+          208400
+        ]
+      },
+      "timing_samples": [
+        {
+          "attempt": 1,
+          "seq": 1,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64513772080167,
+          "call_start_ns": 64513772219400,
+          "call_return_ns": 64513772308100,
+          "call_late_ns": 139233,
+          "read_service_ns": 88700,
+          "try_completed_ns": 64513772288600
+        },
+        {
+          "attempt": 2,
+          "seq": 2,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64513942746834,
+          "call_start_ns": 64513943011800,
+          "call_return_ns": 64513943122600,
+          "call_late_ns": 264966,
+          "read_service_ns": 110800,
+          "try_completed_ns": 64513943101700
+        },
+        {
+          "attempt": 3,
+          "seq": 3,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64514113413500,
+          "call_start_ns": 64514113718800,
+          "call_return_ns": 64514113816400,
+          "call_late_ns": 305300,
+          "read_service_ns": 97600,
+          "try_completed_ns": 64514113796300
+        },
+        {
+          "attempt": 4,
+          "seq": 4,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64514284080167,
+          "call_start_ns": 64514284315900,
+          "call_return_ns": 64514284406500,
+          "call_late_ns": 235733,
+          "read_service_ns": 90600,
+          "try_completed_ns": 64514284386400
+        },
+        {
+          "attempt": 5,
+          "seq": 5,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "scheduled_due_ns": 64514454746834,
+          "call_start_ns": 64514455222000,
+          "call_return_ns": 64514455339900,
+          "call_late_ns": 475166,
+          "read_service_ns": 117900,
+          "try_completed_ns": 64514455305000
+        },
+        {
+          "attempt": 6,
+          "seq": 6,
+          "try_kind": "full",
+          "requested_bytes": 28160,
+          "returned_bytes": 28160,
+          "scheduled_due_ns": 64514601413500,
+          "call_start_ns": 64514601548900,
+          "call_return_ns": 64514601695400,
+          "call_late_ns": 135400,
+          "read_service_ns": 146500,
+          "try_completed_ns": 64514601662700
+        }
+      ],
+      "probes": [
+        {
+          "seq": 1,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            0,
+            192000,
+            192000,
+            "source_eof"
+          ],
+          "after": [
+            32768,
+            192000,
+            159232,
+            "source_eof"
+          ],
+          "lock_identity": 2118551070096,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64513772080167,
+            "call_start_ns": 64513772219400,
+            "call_return_ns": 64513772308100,
+            "call_late_ns": 139233,
+            "read_service_ns": 88700,
+            "try_completed_ns": 64513772288600
+          },
+          "lock_before_ns": 64513772226900,
+          "lock_acquired_ns": 64513772234300,
+          "try_completed_ns": 64513772288600,
+          "lock_release_boundary_before_exit_ns": 64513772288900
+        },
+        {
+          "seq": 2,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            32768,
+            192000,
+            159232,
+            "source_eof"
+          ],
+          "after": [
+            65536,
+            192000,
+            126464,
+            "source_eof"
+          ],
+          "lock_identity": 2118551070096,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64513942746834,
+            "call_start_ns": 64513943011800,
+            "call_return_ns": 64513943122600,
+            "call_late_ns": 264966,
+            "read_service_ns": 110800,
+            "try_completed_ns": 64513943101700
+          },
+          "lock_before_ns": 64513943038400,
+          "lock_acquired_ns": 64513943046000,
+          "try_completed_ns": 64513943101700,
+          "lock_release_boundary_before_exit_ns": 64513943101900
+        },
+        {
+          "seq": 3,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            65536,
+            192000,
+            126464,
+            "source_eof"
+          ],
+          "after": [
+            98304,
+            192000,
+            93696,
+            "source_eof"
+          ],
+          "lock_identity": 2118551070096,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64514113413500,
+            "call_start_ns": 64514113718800,
+            "call_return_ns": 64514113816400,
+            "call_late_ns": 305300,
+            "read_service_ns": 97600,
+            "try_completed_ns": 64514113796300
+          },
+          "lock_before_ns": 64514113726600,
+          "lock_acquired_ns": 64514113734500,
+          "try_completed_ns": 64514113796300,
+          "lock_release_boundary_before_exit_ns": 64514113796600
+        },
+        {
+          "seq": 4,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            98304,
+            192000,
+            93696,
+            "source_eof"
+          ],
+          "after": [
+            131072,
+            192000,
+            60928,
+            "source_eof"
+          ],
+          "lock_identity": 2118551070096,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64514284080167,
+            "call_start_ns": 64514284315900,
+            "call_return_ns": 64514284406500,
+            "call_late_ns": 235733,
+            "read_service_ns": 90600,
+            "try_completed_ns": 64514284386400
+          },
+          "lock_before_ns": 64514284323500,
+          "lock_acquired_ns": 64514284330900,
+          "try_completed_ns": 64514284386400,
+          "lock_release_boundary_before_exit_ns": 64514284386700
+        },
+        {
+          "seq": 5,
+          "try_kind": "full",
+          "requested_bytes": 32768,
+          "returned_bytes": 32768,
+          "before": [
+            131072,
+            192000,
+            60928,
+            "source_eof"
+          ],
+          "after": [
+            163840,
+            192000,
+            28160,
+            "source_eof"
+          ],
+          "lock_identity": 2118551070096,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64514454746834,
+            "call_start_ns": 64514455222000,
+            "call_return_ns": 64514455339900,
+            "call_late_ns": 475166,
+            "read_service_ns": 117900,
+            "try_completed_ns": 64514455305000
+          },
+          "lock_before_ns": 64514455229200,
+          "lock_acquired_ns": 64514455236900,
+          "try_completed_ns": 64514455305000,
+          "lock_release_boundary_before_exit_ns": 64514455305300
+        },
+        {
+          "seq": 6,
+          "try_kind": "full",
+          "requested_bytes": 28160,
+          "returned_bytes": 28160,
+          "before": [
+            163840,
+            192000,
+            28160,
+            "source_eof"
+          ],
+          "after": [
+            192000,
+            192000,
+            0,
+            "source_eof"
+          ],
+          "lock_identity": 2118551070096,
+          "consumer_owner_ok": true,
+          "atomic_same_lock": true,
+          "timing": {
+            "scheduled_due_ns": 64514601413500,
+            "call_start_ns": 64514601548900,
+            "call_return_ns": 64514601695400,
+            "call_late_ns": 135400,
+            "read_service_ns": 146500,
+            "try_completed_ns": 64514601662700
+          },
+          "lock_before_ns": 64514601577600,
+          "lock_acquired_ns": 64514601590000,
+          "try_completed_ns": 64514601662700,
+          "lock_release_boundary_before_exit_ns": 64514601663000
+        }
+      ],
+      "observed_only_after_unlock": 6,
+      "prebuffer_to_data_ms": 1000.4109,
+      "prebuffer_to_core_ms": 1002.6926,
+      "verifier_result": {
+        "final_status": "NOT_PASS_CONSUMER",
+        "passed": false,
+        "instrumentation_errors": [],
+        "finding_count": 6,
+        "findings": [
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            1
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            2
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            3
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            4
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            5
+          ],
+          [
+            "CONSUMER_LAG",
+            "WAKE_OR_SERVICE_LATE",
+            6
+          ]
+        ],
+        "ring_events": 9,
+        "ring_capacity": 16384,
+        "ring_dropped": 0,
+        "demand_events": 6
+      },
+      "cleanup": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "worker_returncode": 0,
+        "lease_exists": false,
+        "pcm_threads_remaining": []
+      },
+      "ok": true,
+      "cycle": 2
+    }
+  ],
+  "source_wav_sha256": "b3e239e5ec6b3c6395b9b3caa642ea57e07ec1e177ff727275b7fcd168157b3e",
+  "expected_pcm_bytes": 192000,
+  "expected_pcm_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+  "pcm_config": {
+    "start_frame": 0,
+    "max_buffer_bytes": 384000,
+    "read_chunk_bytes": 32768,
+    "stderr_tail_bytes": 16384
+  },
+  "frames": 30,
+  "prebuffer_target_bytes": 96000,
+  "source_is_real_mlt_graph_media": true,
+  "all_modes_ok": true,
+  "enabled_classified_pass": false,
+  "enabled_instrumentation_valid": true,
+  "summary_by_mode": {
+    "plain_try": {
+      "epochs": 3,
+      "try_kinds_total": {
+        "full": 18,
+        "partial": 0,
+        "empty": 0,
+        "eof": 0
+      },
+      "try_call_ns": {
+        "n": 18,
+        "min": 51900,
+        "median": 65500.0,
+        "max": 116700,
+        "all": [
+          51900,
+          53800,
+          54000,
+          54400,
+          57200,
+          60600,
+          61100,
+          62600,
+          62700,
+          68300,
+          72100,
+          74700,
+          77400,
+          88100,
+          93500,
+          103800,
+          107400,
+          116700
+        ]
+      },
+      "call_late_ns": {
+        "n": 18,
+        "min": 42100,
+        "median": 293399.5,
+        "max": 632600,
+        "all": [
+          42100,
+          97833,
+          123000,
+          173533,
+          185933,
+          246566,
+          260666,
+          268800,
+          271233,
+          315566,
+          381400,
+          381566,
+          445066,
+          446300,
+          455933,
+          565133,
+          613966,
+          632600
+        ]
+      },
+      "observe_ns": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "max": null,
+        "all": []
+      },
+      "prebuffer_wait_ms": [
+        286.7323,
+        271.421,
+        267.9153
+      ],
+      "prebuffer_to_data_ms": [
+        1000.2829,
+        1000.6132,
+        1000.7768
+      ],
+      "all_bytes_equal": true,
+      "ring_dropped_total": 0
+    },
+    "adapter_disabled": {
+      "epochs": 3,
+      "try_kinds_total": {
+        "full": 18,
+        "partial": 0,
+        "empty": 0,
+        "eof": 0
+      },
+      "try_call_ns": {
+        "n": 18,
+        "min": 88300,
+        "median": 111000.0,
+        "max": 148800,
+        "all": [
+          88300,
+          92100,
+          92700,
+          94100,
+          95500,
+          96100,
+          102500,
+          105900,
+          106700,
+          115300,
+          115600,
+          116000,
+          125600,
+          127000,
+          134400,
+          135700,
+          141200,
+          148800
+        ]
+      },
+      "call_late_ns": {
+        "n": 18,
+        "min": 98233,
+        "median": 292383.0,
+        "max": 659233,
+        "all": [
+          98233,
+          111733,
+          129300,
+          143100,
+          229600,
+          238133,
+          241933,
+          266666,
+          289400,
+          295366,
+          344200,
+          383966,
+          431066,
+          511233,
+          529100,
+          551966,
+          605266,
+          659233
+        ]
+      },
+      "observe_ns": {
+        "n": 0,
+        "min": null,
+        "median": null,
+        "max": null,
+        "all": []
+      },
+      "prebuffer_wait_ms": [
+        276.8472,
+        273.7227,
+        264.3554
+      ],
+      "prebuffer_to_data_ms": [
+        1000.3897,
+        1000.4261,
+        1000.7145
+      ],
+      "all_bytes_equal": true,
+      "ring_dropped_total": 0
+    },
+    "adapter_enabled": {
+      "epochs": 3,
+      "try_kinds_total": {
+        "full": 18,
+        "partial": 0,
+        "empty": 0,
+        "eof": 0
+      },
+      "try_call_ns": {
+        "n": 18,
+        "min": 88700,
+        "median": 98900.0,
+        "max": 146500,
+        "all": [
+          88700,
+          88800,
+          90600,
+          92000,
+          92500,
+          92600,
+          94300,
+          95900,
+          97600,
+          100200,
+          105300,
+          107400,
+          110800,
+          110900,
+          113300,
+          117900,
+          138900,
+          146500
+        ]
+      },
+      "call_late_ns": {
+        "n": 18,
+        "min": 97966,
+        "median": 309866.5,
+        "max": 531800,
+        "all": [
+          97966,
+          135400,
+          139233,
+          141300,
+          200700,
+          235733,
+          264966,
+          288600,
+          305300,
+          314433,
+          320466,
+          355266,
+          363533,
+          368933,
+          432766,
+          452433,
+          475166,
+          531800
+        ]
+      },
+      "observe_ns": {
+        "n": 18,
+        "min": 54700,
+        "median": 67300.0,
+        "max": 208400,
+        "all": [
+          54700,
+          55600,
+          58200,
+          59400,
+          62600,
+          63900,
+          65400,
+          66000,
+          66800,
+          67800,
+          69800,
+          69900,
+          75100,
+          78600,
+          79100,
+          82100,
+          99500,
+          208400
+        ]
+      },
+      "prebuffer_wait_ms": [
+        259.4033,
+        262.542,
+        277.209
+      ],
+      "prebuffer_to_data_ms": [
+        1000.487,
+        1000.8089,
+        1000.4109
+      ],
+      "all_bytes_equal": true,
+      "ring_dropped_total": 0
+    }
+  },
+  "status": "complete",
+  "finished_utc": "2026-12-22T12:06:25.463182+00:00"
+}
