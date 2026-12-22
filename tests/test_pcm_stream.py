@@ -4,6 +4,7 @@ from __future__ import annotations
 from array import array
 import hashlib
 import importlib.util
+import json
 import math
 from pathlib import Path
 import shutil
@@ -118,6 +119,7 @@ def _assert_clean(handle, result):
     assert handle._pipe.closed and handle._stderr_stream.closed
     assert not handle._lease.exists()
     assert result.lease_cleanup_ok
+    assert result.worker_exited and result.reader_exited and result.pipe_closed and result.lease_cleanup_ok and result.cleanup_error is None
     assert not any(t.name.startswith(("PCMReader-", "PCMCoord-")) for t in threading.enumerate())
 
 
@@ -210,6 +212,7 @@ def test_backpressure_buffer_bounded_finish_join_immediate_state_errors_then_dra
         assert r.state is PCMStreamState.CANCELLED and r.outcome is PCMStreamOutcome.CANCELLED_BY_CALLER
         assert r.forced_terminated and r.worker_returncode not in (0, None) and r.peak_buffer_bytes <= 6400
         assert r.discarded_buffer_bytes == 6400 and not r.worker_cleanup_verified
+        assert r.worker_exited and r.reader_exited and r.pipe_closed and r.lease_cleanup_ok
         with pytest.raises(PCMStreamCancelled): blocked.reader.read_chunk(timeout=1)
         with pytest.raises(PCMStreamCancelled): blocked.finish(timeout=1)
         assert blocked.join(timeout=1) is r and blocked.stop(timeout=1) is r
@@ -236,7 +239,7 @@ def test_source_eof_with_unread_buffer_rejects_finish_join_until_drained(tmp_pat
 
 
 def test_single_consumer_owner_and_timeout_nonterminal_with_protocol_blocked_worker(monkeypatch, tmp_path: Path):
-    monkeypatch.setattr(pcm_stream, "_worker_command", lambda lease: [sys.executable, "-u", str(FAKE), str(lease), "blocked_forever"])
+    monkeypatch.setattr(pcm_stream, "_worker_command", lambda lease: [pcm_stream._WORKER_PYTHON, "-u", str(FAKE), str(lease), "blocked_forever"])
     src = tmp_path / "owner.wav"; _tone(src, 30); p = _project(src, 30)
     h = _start(p, config=PCMStreamConfig(max_buffer_bytes=4096, read_chunk_bytes=4096))
     try:
@@ -272,7 +275,7 @@ def test_single_consumer_owner_and_timeout_nonterminal_with_protocol_blocked_wor
     ("non_aligned", PCMStreamOutcome.INTEGRITY_MISMATCH),
 ])
 def test_protocol_faults_never_complete_and_typed_failure_carries_audit_result(monkeypatch, tmp_path: Path, fault: str, expected_outcome: PCMStreamOutcome):
-    monkeypatch.setattr(pcm_stream, "_worker_command", lambda lease: [sys.executable, "-u", str(FAKE), str(lease), fault])
+    monkeypatch.setattr(pcm_stream, "_worker_command", lambda lease: [pcm_stream._WORKER_PYTHON, "-u", str(FAKE), str(lease), fault])
     src = tmp_path / f"{fault}.wav"; _tone(src, 30); p = _project(src, 30)
     h = _start(p, config=PCMStreamConfig(max_buffer_bytes=8192, read_chunk_bytes=4096))
     try:
@@ -306,7 +309,7 @@ def test_multi_epoch_fresh_workers_and_recovery_after_failure(tmp_path: Path):
     # Failure epoch then a fresh real epoch in the same process.
     original = pcm_stream._worker_command
     try:
-        pcm_stream._worker_command = lambda lease: [sys.executable, "-u", str(FAKE), str(lease), "early_eof_rc0"]
+        pcm_stream._worker_command = lambda lease: [pcm_stream._WORKER_PYTHON, "-u", str(FAKE), str(lease), "early_eof_rc0"]
         bad = _start(p, config=PCMStreamConfig(max_buffer_bytes=8192, read_chunk_bytes=4096))
         with pytest.raises(PCMStreamFailure): _read_all(bad, 10)
         bad.close(); assert bad.result.outcome is PCMStreamOutcome.EARLY_EOF and not bad._lease.exists()
@@ -319,7 +322,7 @@ def test_multi_epoch_fresh_workers_and_recovery_after_failure(tmp_path: Path):
 
 
 def test_repeated_cancel_unblocks_blocking_read_and_recreate_no_residuals(monkeypatch, tmp_path: Path):
-    monkeypatch.setattr(pcm_stream, "_worker_command", lambda lease: [sys.executable, "-u", str(FAKE), str(lease), "blocked_forever"])
+    monkeypatch.setattr(pcm_stream, "_worker_command", lambda lease: [pcm_stream._WORKER_PYTHON, "-u", str(FAKE), str(lease), "blocked_forever"])
     src = tmp_path / "stress.wav"; _tone(src, 30); p = _project(src, 30)
     pids = set()
     for i in range(6):
@@ -349,3 +352,184 @@ def test_start_requires_plan_bound_authorization_and_valid_config(tmp_path: Path
     for kwargs in [dict(max_buffer_bytes=0), dict(max_buffer_bytes=7), dict(read_chunk_bytes=0), dict(read_chunk_bytes=4096, max_buffer_bytes=2048), dict(start_frame=-1), dict(stderr_tail_bytes=-1)]:
         with pytest.raises((ValueError, TypeError)):
             PCMStreamConfig(**kwargs)
+
+
+class _InjectedProcess:
+    """Wrap a real worker but simulate ignored terminate / unconfirmable kill."""
+
+    def __init__(self, real, *, terminate_ignored: bool, kill_works: bool):
+        self._real = real; self._terminate_ignored = terminate_ignored; self._kill_works = kill_works
+        self.terminate_calls = 0; self.kill_calls = 0
+
+    def __getattr__(self, name):
+        return getattr(self._real, name)
+
+    def poll(self): return self._real.poll()
+
+    def terminate(self):
+        self.terminate_calls += 1
+        if not self._terminate_ignored: self._real.terminate()
+
+    def kill(self):
+        self.kill_calls += 1
+        if self._kill_works: self._real.kill()
+
+    def wait(self, timeout=None):
+        if self._real.poll() is not None or (self._kill_works and self.kill_calls):
+            return self._real.wait(timeout)
+        raise subprocess.TimeoutExpired("injected-worker", timeout or 0)
+
+
+def test_terminate_timeout_then_kill_confirms_exit_and_cleanup(monkeypatch, tmp_path: Path):
+    monkeypatch.setattr(pcm_stream, "_TERMINATE_TIMEOUT", 0.05)
+    monkeypatch.setattr(pcm_stream, "_KILL_TIMEOUT", 0.05)
+    monkeypatch.setattr(pcm_stream, "_worker_command", lambda lease: [pcm_stream._WORKER_PYTHON, "-u", str(FAKE), str(lease), "blocked_forever"])
+    src = tmp_path / "term.wav"; _tone(src, 30); p = _project(src, 30)
+    h = _start(p)
+    proxy = None
+    try:
+        real = h._proc; assert real.poll() is None
+        proxy = _InjectedProcess(real, terminate_ignored=True, kill_works=True); h._proc = proxy
+        h.request_stop(); r = h.join(timeout=5)
+        assert proxy.terminate_calls == 1 and proxy.kill_calls == 1
+        assert real.poll() is not None and r.worker_exited and r.worker_returncode is not None
+        assert r.forced_terminated and r.state is PCMStreamState.CANCELLED and r.outcome is PCMStreamOutcome.CANCELLED_BY_CALLER
+        assert r.reader_exited and r.pipe_closed and r.lease_cleanup_ok and r.cleanup_error is None and not h._lease.exists()
+        assert r.worker_cleanup_verified is False  # forced cancel did not claim worker's graceful cleanup markers
+    finally:
+        if proxy is not None: h._proc = proxy._real
+        if proxy is not None and proxy._real.poll() is None: proxy._real.kill()
+        h.close(timeout=3)
+    assert h.closed and not h._coord_thread.is_alive() and not h._reader_thread.is_alive()
+
+
+def test_kill_does_not_confirm_exit_reports_cleanup_error_and_never_completed(monkeypatch, tmp_path: Path):
+    monkeypatch.setattr(pcm_stream, "_TERMINATE_TIMEOUT", 0.05)
+    monkeypatch.setattr(pcm_stream, "_KILL_TIMEOUT", 0.05)
+    monkeypatch.setattr(pcm_stream, "_worker_command", lambda lease: [pcm_stream._WORKER_PYTHON, "-u", str(FAKE), str(lease), "blocked_forever"])
+    src = tmp_path / "stubborn.wav"; _tone(src, 30); p = _project(src, 30)
+    h = _start(p)
+    real = h._proc; proxy = _InjectedProcess(real, terminate_ignored=True, kill_works=False); h._proc = proxy
+    try:
+        assert real.poll() is None
+        r = h.stop(timeout=5)
+        assert proxy.terminate_calls >= 1 and proxy.kill_calls >= 1
+        assert r.state is PCMStreamState.FAILED and r.outcome is PCMStreamOutcome.CLEANUP_ERROR
+        assert r.worker_exited is False and r.worker_returncode is None and r.cleanup_error
+        assert r.reader_exited is False and r.pipe_closed is False and r.lease_cleanup_ok is False
+        assert r.worker_cleanup_verified is False and h._lease.exists()
+        with pytest.raises(PCMStreamFailure) as exc: h.finish(timeout=1)
+        assert exc.value.result is r and r.outcome is not PCMStreamOutcome.COMPLETED
+    finally:
+        # Test teardown only: restore real process handle and forcibly kill it.
+        h._proc = real
+        if real.poll() is None:
+            real.kill(); real.wait(timeout=5)
+        h.close(timeout=3)
+        if h._lease.exists():
+            shutil.rmtree(h._lease, ignore_errors=True)
+    assert real.poll() is not None and not h._coord_thread.is_alive() and not h._reader_thread.is_alive()
+    assert not h._lease.exists() or h.close(timeout=2) is None
+    # The injected result remained CLEANUP_ERROR audit evidence even after test teardown.
+    assert r.state is PCMStreamState.FAILED and r.lease_cleanup_ok is False
+
+
+@pytest.mark.parametrize("mode", [
+    "pid_mismatch", "runtime_version_mismatch", "binding_version_mismatch", "runtime_root_mismatch",
+    "auth_plan_mismatch", "auth_profiles_missing", "auth_basis_mismatch", "status_missing", "status_corrupt",
+])
+def test_worker_status_pid_runtime_and_authorization_protocol_mismatches_fail(monkeypatch, tmp_path: Path, mode: str):
+    monkeypatch.setattr(pcm_stream, "_worker_command", lambda lease: [pcm_stream._WORKER_PYTHON, "-u", str(FAKE), str(lease), mode])
+    src = tmp_path / f"{mode}.wav"; _tone(src, 30); p = _project(src, 30)
+    h = _start(p, config=PCMStreamConfig(max_buffer_bytes=8192, read_chunk_bytes=4096))
+    try:
+        with pytest.raises(PCMStreamFailure) as exc: _read_all(h, 10)
+        r = exc.value.result
+        assert r.state is PCMStreamState.FAILED and r.outcome is PCMStreamOutcome.PROTOCOL_ERROR
+        assert r.error_message
+        if mode not in ("status_missing", "status_corrupt"):
+            assert r.consumer_run_rc == 0
+        assert r.worker_returncode == 0 and r.worker_exited and r.reader_exited and r.pipe_closed and r.lease_cleanup_ok
+        assert r.worker_cleanup_verified is False and r.cleanup_error is None and not h._lease.exists()
+        with pytest.raises(PCMStreamFailure) as again: h.finish()
+        assert again.value.result is r
+    finally:
+        h.close()
+    assert h.closed and not h._coord_thread.is_alive()
+
+
+@pytest.mark.parametrize("tamper", ["authorization_plan_id", "authorized_profiles"])
+def test_worker_recomputed_plan_rejects_tampered_authorization_binding(monkeypatch, tmp_path: Path, tamper: str):
+    original = pcm_stream._worker_command
+    def tampered_command(lease):
+        launch_path = Path(lease) / "launch.json"
+        launch = json.loads(launch_path.read_text(encoding="utf-8"))
+        if tamper == "authorization_plan_id": launch["authorization_plan_id"] = "wrong_plan_id"
+        else: launch.pop("authorized_profiles", None)
+        launch_path.write_text(json.dumps(launch), encoding="utf-8")
+        return original(Path(lease))
+    monkeypatch.setattr(pcm_stream, "_worker_command", tampered_command)
+    src = tmp_path / f"tamper-{tamper}.wav"; _tone(src, 30); p = _project(src, 30)
+    h = _start(p, config=PCMStreamConfig(max_buffer_bytes=8192, read_chunk_bytes=4096))
+    try:
+        with pytest.raises(PCMStreamFailure) as exc: _read_all(h, 10)
+        r = exc.value.result
+        assert r.state is PCMStreamState.FAILED and r.outcome is PCMStreamOutcome.CONSUMER_ERROR
+        assert r.error_message and "authorization" in r.error_message.lower()
+        assert r.consumer_run_rc is None and r.consumer_stop_called is False and r.delivered_pcm_bytes == 0
+        assert r.worker_exited and r.reader_exited and r.pipe_closed and r.lease_cleanup_ok and r.worker_cleanup_verified is False
+    finally:
+        h.close()
+    assert h.closed and not h._lease.exists()
+
+
+def test_coordinator_exception_does_not_hold_condition_lock_and_all_waiters_finish(monkeypatch, tmp_path: Path):
+    src = tmp_path / "coord.wav"; raw = _tone(src, 300); p = _project(src, 300)
+    h = _start(p, config=PCMStreamConfig(max_buffer_bytes=6400, read_chunk_bytes=4096))
+    try:
+        _wait(lambda: h.reader.buffered_bytes == 6400 and h._proc.poll() is None, 15)
+        original_release = h._release_resources
+        calls = {"release": 0}
+        def flaky_release():
+            calls["release"] += 1
+            if calls["release"] == 1:
+                raise RuntimeError("injected coordinator cleanup exception")
+            return original_release()
+        h._release_resources = flaky_release
+        # Deterministic coordinator exception trigger while pipe-reader is waiting for buffer space.
+        with h._cv:
+            h._fault = (pcm_stream.PCMStreamOutcome.TRANSPORT_ERROR, "injected coordinator fault")
+            h._cv.notify_all()
+        outcomes = {}
+        def do_read():
+            try:
+                got = bytearray()
+                while True:
+                    c = h.reader.read_chunk(timeout=10)
+                    if not c: break
+                    got.extend(c)
+                outcomes["read"] = bytes(got)
+            except BaseException as exc: outcomes["read_error"] = exc
+        def do_stop(): outcomes["stop"] = h.stop(timeout=10)
+        def do_close():
+            h.close(timeout=10); outcomes["close"] = "returned"
+        threads = [threading.Thread(target=f) for f in (do_read, do_stop, do_close)]
+        t0 = time.monotonic()
+        for t in threads: t.start()
+        for t in threads: t.join(8)
+        assert all(not t.is_alive() for t in threads) and time.monotonic() - t0 < 8
+        r = h.result
+        assert calls["release"] >= 2
+        assert r is not None and r.state is PCMStreamState.FAILED and r.outcome is PCMStreamOutcome.COORDINATOR_ERROR
+        assert "injected coordinator cleanup exception" in (r.error_message or "")
+        assert r.worker_exited and r.reader_exited and r.pipe_closed and r.lease_cleanup_ok and r.cleanup_error is None
+        assert not r.source_eof_seen and not h._lease.exists()
+        assert isinstance(outcomes.get("read_error"), PCMStreamFailure) and outcomes["read_error"].result is r
+        assert outcomes.get("stop") is r and outcomes.get("close") == "returned"
+        with pytest.raises(PCMStreamFailure) as again: h.finish(timeout=1)
+        assert again.value.result is r
+        h.close(timeout=2)
+    finally:
+        if h._result is None:
+            h.close(timeout=5)
+    assert h.closed and not h._coord_thread.is_alive() and not h._reader_thread.is_alive()

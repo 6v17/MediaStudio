@@ -2,7 +2,7 @@
 
 ## 0. 结论与范围
 
-**7C-2独立连续流模块已实现并通过测试。** 每个play/seek epoch启动独立MLT worker子进程，独占全新Graph/Session/Consumer；stdout只输出raw s16le；父进程有界PCMChunkReader、单消费线程、单一协调器。未接Feeder/TimelineWindow/旧WAV/UI/正式预览/Compiler，未实现占位缓存或正式播放切换。
+**7C-2独立连续流模块已实现并通过测试；后续生命周期/协议加固见[加固报告](phase1847c2-hardening.md)（PCM模块现31项测试，全量235 passed）。** 每个play/seek epoch启动独立MLT worker子进程，独占全新Graph/Session/Consumer；stdout只输出raw s16le；父进程有界PCMChunkReader、单消费线程、单一协调器。未接Feeder/TimelineWindow/旧WAV/UI/正式预览/Compiler，未实现占位缓存或正式播放切换。
 
 - 版本：`0.32.0a0`
 - 全量 **Python 221 passed in96.05s**

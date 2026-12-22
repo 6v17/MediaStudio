@@ -60,6 +60,13 @@ def main(argv: list[str] | None = None) -> int:
         plan = plan_audio_export(project, sequence_id=launch["sequence_id"], base_dir=Path(launch["base_dir"]), check_files=True, policy=policy)
         if plan.plan_id != launch["plan_id"] or plan.mode.value != launch["mode"] or not plan.audio_graph_eligible:
             raise RuntimeError(f"worker plan mismatch: mode={plan.mode.value}, reason={plan.reason.value}, plan_id={plan.plan_id}")
+        auth_plan_id = launch.get("authorization_plan_id")
+        auth_profiles = launch.get("authorized_profiles")
+        auth_basis = launch.get("authorization_basis")
+        if auth_plan_id != plan.plan_id or launch.get("plan_id") != auth_plan_id:
+            raise PermissionError("worker recomputed plan_id does not match authorization plan binding")
+        if not isinstance(auth_profiles, list) or not auth_profiles or any(not isinstance(p, str) or not p for p in auth_profiles) or not isinstance(auth_basis, str) or not auth_basis:
+            raise PermissionError("worker authorization profiles/basis missing or invalid")
         _status(status_path, {"stage": "planning", "pid": os.getpid(), "plan_id": plan.plan_id, "mode": plan.mode.value, "totalframes": plan.total_frames})
         stage = "building"
         if plan.mode.value == "s1_audio_only":
@@ -75,6 +82,8 @@ def main(argv: list[str] | None = None) -> int:
         plan_graph_kind = str(graph.info.graph_kind)
         graph_runtime_version = str(graph.info.runtime_version)
         graph_binding_version = str(graph.info.binding_version)
+        if str(layout.root.resolve()) != str(Path(launch["runtime_root"]).resolve()) or str(launch.get("expected_runtime_version")) != graph_runtime_version or str(launch.get("expected_binding_version")) != graph_binding_version:
+            raise RuntimeError("worker initialized runtime/version does not match launch expectation")
         stage = "consumer_setup"
         consumer = graph._mlt.Consumer(graph._profile, "avformat")
         if not consumer.is_valid():
@@ -104,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
         graph = None
         gc.collect()
         ok = consumer_run_rc == 0
-        _status(status_path, {"stage": "done" if ok else "failed", "pid": os.getpid(), "plan_id": plan.plan_id, "mode": plan.mode.value, "graph_kind": str(plan_graph_kind), "consumer_run_rc": consumer_run_rc, "consumer_stop_called": True, "consumer_stop_rc": str(consumer_stop_rc), "graph_closed": True, "session_closed": True, "cleanup_verified": True, "runtime_root": str(layout.root), "runtime_version": str(graph_runtime_version), "binding_version": str(graph_binding_version), "message": None if ok else "Consumer.run returned nonzero"})
+        _status(status_path, {"stage": "done" if ok else "failed", "pid": os.getpid(), "plan_id": plan.plan_id, "mode": plan.mode.value, "graph_kind": str(plan_graph_kind), "consumer_run_rc": consumer_run_rc, "consumer_stop_called": True, "consumer_stop_rc": str(consumer_stop_rc), "graph_closed": True, "session_closed": True, "cleanup_verified": True, "runtime_root": str(layout.root), "runtime_version": str(graph_runtime_version), "binding_version": str(graph_binding_version), "authorization_plan_id": auth_plan_id, "authorized_profiles": auth_profiles, "authorization_basis": auth_basis, "message": None if ok else "Consumer.run returned nonzero"})
         return 0 if ok else 1
     except BaseException as exc:
         # Cleanup is still mandatory after failures. stop before releasing Consumer.
