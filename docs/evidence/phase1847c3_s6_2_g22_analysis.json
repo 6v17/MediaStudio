@@ -1,0 +1,421 @@
+{
+  "schema": "mediastudio.phase1847c3.stage_s6_2.g22.analysis.v1",
+  "head_before_commit": "092fc477f751a48ed4bb79390020531108a50a46",
+  "official_evidence": {
+    "path": "docs\\evidence\\phase1847c3_s6_2_g22_30s.json",
+    "size_bytes": 1272111,
+    "sha256": "8bbe3ba11b6acf20f91c913a53217263db8028107c45f8ce4aaee842ec6428ab",
+    "status": "complete",
+    "all_ok": true
+  },
+  "attempt1_script_gate_bug_preserved": {
+    "path": "docs/evidence/phase1847c3_s6_2_g22_30s_attempt1_gate_bug.json",
+    "sha256": "07b57ea479a4499ddaf7e8c1ffabd9c75b3cb122b61dae9835f8f162ea81b641",
+    "note": "First G2.2 raw run physical PCM bytes/SHA actually matched, but new script compared hexdigest str to digest bytes so data_sha_matches false and status checks_failed. Script-only oracle comparison fixed; no production/config change. Official attempt2 is rerun fresh S1/S2 30s each with corrected gate."
+  },
+  "frames": 900,
+  "duration_s": 30.0,
+  "expected_pcm_bytes": 5760000,
+  "expected_pcm_sha256": "86474722b52488b9c5199c3ae2298db67b58d40cb9732c558d1843704a7ba685",
+  "planned_tick_count": 300,
+  "normal_prebuffer_target_bytes": 96000,
+  "tick_ns": 100000000,
+  "nominal_bytes_per_tick": 19200,
+  "fixed_tick_semantics": "build_fixed_plan normal100ms×19200B; immutable C_k/B_k/tick_due/last_sample_due only planned values; no wake resize or merging.",
+  "summary_by_kind": {
+    "s1_audio_only": {
+      "worker_pid": 19440,
+      "all_ok": true,
+      "reads_executed": 300,
+      "returned_values": [
+        19200
+      ],
+      "supply_counts": {
+        "SUPPLY_OK_FULL": 300
+      },
+      "real_consumer_wait_calls": 0,
+      "data_bytes": 5760000,
+      "data_sha256": "86474722b52488b9c5199c3ae2298db67b58d40cb9732c558d1843704a7ba685",
+      "expected_sha256": "86474722b52488b9c5199c3ae2298db67b58d40cb9732c558d1843704a7ba685",
+      "data_sha_matches": true,
+      "t_play_delivered": 96000,
+      "t_play_buffer": 96000,
+      "producer_active_at_play": true,
+      "max_delivered_observed": 5760000,
+      "delivery_positive_steps": 281,
+      "first_delivered_equals_expected": {
+        "tick_index": 281,
+        "offset_ms": 28100.2027,
+        "buffer_before": 384000,
+        "buffer_after": 364800
+      },
+      "buffer_before_min": 19200,
+      "buffer_before_max": 384000,
+      "buffer_after_min": 0,
+      "buffer_after_max": 364800,
+      "buffer_before_at_cap_count": 281,
+      "buffer_refill_steps_positive": 281,
+      "buffer_refill_step_min_max": [
+        0,
+        288000
+      ],
+      "buffer_before_last8": [
+        153600,
+        134400,
+        115200,
+        96000,
+        76800,
+        57600,
+        38400,
+        19200
+      ],
+      "buffer_after_first3": [
+        364800,
+        364800,
+        364800
+      ],
+      "buffer_after_last3": [
+        38400,
+        19200,
+        0
+      ],
+      "dispatch_late_ns": {
+        "min": 77700,
+        "median": 343050.0,
+        "max": 946300
+      },
+      "read_wall_ns": {
+        "min": 73500,
+        "median": 95700.0,
+        "max": 511200
+      },
+      "request_return_after_due_ns": {
+        "min": 169300,
+        "median": 444200.0,
+        "max": 1032700
+      },
+      "resource_summary": {
+        "sample_count": 59,
+        "worker_alive_sample_count": 54,
+        "host": {
+          "cpu": {
+            "observed_wall_s": 30.328,
+            "cpu_seconds_delta": 1.46875,
+            "avg_one_core_percent": 4.843
+          },
+          "rss_start_mb": 31.934,
+          "rss_end_mb": 33.125,
+          "rss_peak_sampled_mb": 34.121,
+          "os_threads_min": 4,
+          "os_threads_max": 7,
+          "os_handles_min": 174,
+          "os_handles_max": 181,
+          "pcm_reader_coordinator_thread_names_final": []
+        },
+        "worker": {
+          "cpu": {
+            "observed_wall_s": 27.891,
+            "cpu_seconds_delta": 3.453125,
+            "avg_one_core_percent": 12.381
+          },
+          "rss_first_mb": 3.16,
+          "rss_last_alive_sample_mb": 102.586,
+          "rss_peak_sampled_mb": 102.586,
+          "os_peak_working_set_mb_last_sample": 102.73,
+          "os_threads_max": 10,
+          "os_handles_max": 12116,
+          "last_alive_offset_ms": 27938.447
+        }
+      },
+      "resource_snapshots": [
+        {
+          "label": "early_1s",
+          "offset_ms": 1078.447,
+          "worker_alive": true,
+          "worker_cpu_seconds": 1.453125,
+          "worker_rss_mb": 99.172,
+          "worker_peak_rss_mb": 99.172,
+          "worker_os_threads": 7,
+          "worker_os_handles": 12116,
+          "host_rss_mb": 33.328,
+          "host_cpu_seconds": 1.109375
+        },
+        {
+          "label": "mid_15s",
+          "offset_ms": 14766.447,
+          "worker_alive": true,
+          "worker_cpu_seconds": 2.515625,
+          "worker_rss_mb": 102.586,
+          "worker_peak_rss_mb": 102.73,
+          "worker_os_threads": 10,
+          "worker_os_handles": 11441,
+          "host_rss_mb": 33.906,
+          "host_cpu_seconds": 1.734375
+        },
+        {
+          "label": "near_25s",
+          "offset_ms": 24797.447,
+          "worker_alive": true,
+          "worker_cpu_seconds": 3.234375,
+          "worker_rss_mb": 102.586,
+          "worker_peak_rss_mb": 102.73,
+          "worker_os_threads": 10,
+          "worker_os_handles": 11441,
+          "host_rss_mb": 34.082,
+          "host_cpu_seconds": 2.234375
+        },
+        {
+          "label": "last_alive",
+          "offset_ms": 27938.447,
+          "worker_alive": true,
+          "worker_cpu_seconds": 3.453125,
+          "worker_rss_mb": 102.586,
+          "worker_peak_rss_mb": 102.73,
+          "worker_os_threads": 10,
+          "worker_os_handles": 10082,
+          "host_rss_mb": 34.121,
+          "host_cpu_seconds": 2.390625
+        }
+      ],
+      "cleanup": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "worker_returncode": 0,
+        "lease_exists": false,
+        "pcm_threads_remaining": [],
+        "observer_restored": true
+      },
+      "acceptance_gates": {
+        "data_sha_matches": true,
+        "consumed_equals_expected": true,
+        "core_ok": true,
+        "cleanup_ok": true,
+        "all_timing_partitions_ok": true,
+        "plan_unchanged": true,
+        "all_requests_nominal": true,
+        "producer_active_at_play": true,
+        "producer_progressed_after_play": true,
+        "all_planned_ticks_executed": true,
+        "all_returns_full_nominal": true,
+        "all_supply_ok_full": true,
+        "no_consumer_waits": true
+      }
+    },
+    "s2_video_placeholder": {
+      "worker_pid": 30512,
+      "all_ok": true,
+      "reads_executed": 300,
+      "returned_values": [
+        19200
+      ],
+      "supply_counts": {
+        "SUPPLY_OK_FULL": 300
+      },
+      "real_consumer_wait_calls": 0,
+      "data_bytes": 5760000,
+      "data_sha256": "86474722b52488b9c5199c3ae2298db67b58d40cb9732c558d1843704a7ba685",
+      "expected_sha256": "86474722b52488b9c5199c3ae2298db67b58d40cb9732c558d1843704a7ba685",
+      "data_sha_matches": true,
+      "t_play_delivered": 96000,
+      "t_play_buffer": 96000,
+      "producer_active_at_play": true,
+      "max_delivered_observed": 5760000,
+      "delivery_positive_steps": 281,
+      "first_delivered_equals_expected": {
+        "tick_index": 281,
+        "offset_ms": 28100.4897,
+        "buffer_before": 384000,
+        "buffer_after": 364800
+      },
+      "buffer_before_min": 19200,
+      "buffer_before_max": 384000,
+      "buffer_after_min": 0,
+      "buffer_after_max": 364800,
+      "buffer_before_at_cap_count": 280,
+      "buffer_refill_steps_positive": 281,
+      "buffer_refill_step_min_max": [
+        0,
+        166400
+      ],
+      "buffer_before_last8": [
+        153600,
+        134400,
+        115200,
+        96000,
+        76800,
+        57600,
+        38400,
+        19200
+      ],
+      "buffer_after_first3": [
+        243200,
+        364800,
+        364800
+      ],
+      "buffer_after_last3": [
+        38400,
+        19200,
+        0
+      ],
+      "dispatch_late_ns": {
+        "min": 104700,
+        "median": 401700.0,
+        "max": 12812400
+      },
+      "read_wall_ns": {
+        "min": 77400,
+        "median": 95700.0,
+        "max": 1297200
+      },
+      "request_return_after_due_ns": {
+        "min": 194300,
+        "median": 518400.0,
+        "max": 12987500
+      },
+      "resource_summary": {
+        "sample_count": 59,
+        "worker_alive_sample_count": 55,
+        "host": {
+          "cpu": {
+            "observed_wall_s": 30.422,
+            "cpu_seconds_delta": 0.90625,
+            "avg_one_core_percent": 2.979
+          },
+          "rss_start_mb": 33.195,
+          "rss_end_mb": 33.75,
+          "rss_peak_sampled_mb": 34.824,
+          "os_threads_min": 1,
+          "os_threads_max": 7,
+          "os_handles_min": 174,
+          "os_handles_max": 181,
+          "pcm_reader_coordinator_thread_names_final": []
+        },
+        "worker": {
+          "cpu": {
+            "observed_wall_s": 28.391,
+            "cpu_seconds_delta": 6.1875,
+            "avg_one_core_percent": 21.794
+          },
+          "rss_first_mb": 3.16,
+          "rss_last_alive_sample_mb": 117.477,
+          "rss_peak_sampled_mb": 119.309,
+          "os_peak_working_set_mb_last_sample": 120.344,
+          "os_threads_max": 46,
+          "os_handles_max": 17451,
+          "last_alive_offset_ms": 28381.728
+        }
+      },
+      "resource_snapshots": [
+        {
+          "label": "early_1s",
+          "offset_ms": 1037.728,
+          "worker_alive": true,
+          "worker_cpu_seconds": 1.703125,
+          "worker_rss_mb": 113.637,
+          "worker_peak_rss_mb": 114.746,
+          "worker_os_threads": 40,
+          "worker_os_handles": 17451,
+          "host_rss_mb": 34.125,
+          "host_cpu_seconds": 2.546875
+        },
+        {
+          "label": "mid_15s",
+          "offset_ms": 14756.728,
+          "worker_alive": true,
+          "worker_cpu_seconds": 4.0625,
+          "worker_rss_mb": 118.457,
+          "worker_peak_rss_mb": 119.945,
+          "worker_os_threads": 43,
+          "worker_os_handles": 16665,
+          "host_rss_mb": 34.66,
+          "host_cpu_seconds": 2.984375
+        },
+        {
+          "label": "near_25s",
+          "offset_ms": 25256.728,
+          "worker_alive": true,
+          "worker_cpu_seconds": 5.90625,
+          "worker_rss_mb": 119.211,
+          "worker_peak_rss_mb": 120.344,
+          "worker_os_threads": 43,
+          "worker_os_handles": 16665,
+          "host_rss_mb": 34.789,
+          "host_cpu_seconds": 3.296875
+        },
+        {
+          "label": "last_alive",
+          "offset_ms": 28381.728,
+          "worker_alive": true,
+          "worker_cpu_seconds": 6.1875,
+          "worker_rss_mb": 117.477,
+          "worker_peak_rss_mb": 120.344,
+          "worker_os_threads": 43,
+          "worker_os_handles": 10117,
+          "host_rss_mb": 34.824,
+          "host_cpu_seconds": 3.375
+        }
+      ],
+      "cleanup": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "worker_returncode": 0,
+        "lease_exists": false,
+        "pcm_threads_remaining": [],
+        "observer_restored": true
+      },
+      "acceptance_gates": {
+        "data_sha_matches": true,
+        "consumed_equals_expected": true,
+        "core_ok": true,
+        "cleanup_ok": true,
+        "all_timing_partitions_ok": true,
+        "plan_unchanged": true,
+        "all_requests_nominal": true,
+        "producer_active_at_play": true,
+        "producer_progressed_after_play": true,
+        "all_planned_ticks_executed": true,
+        "all_returns_full_nominal": true,
+        "all_supply_ok_full": true,
+        "no_consumer_waits": true
+      }
+    }
+  },
+  "overall": {
+    "epochs": 2,
+    "unique_worker_pids": 2,
+    "all_ok": true,
+    "total_reads": 600,
+    "total_returned_bytes": 11520000,
+    "total_partial": 0,
+    "total_timeouts": 0,
+    "total_consumer_waits": 0,
+    "all_cleanup_ok": true,
+    "all_core_ok": true,
+    "all_observer_restored": true
+  },
+  "interpretation_notes": [
+    "Normal realtime rate30s: no partial/timeout/consumer wait in either S1 or S2; all300 reads full19200 per epoch.",
+    "Producer active at t_play: delivered96000<expected5760000 and worker alive streaming. Both continuously delivered during playback; Y first equals expected at tick281 (~28.1s), final19 ticks drain already-delivered buffer.",
+    "Buffer: cap384000 sustained through producer completion; 281 positive refill steps per epoch; tail drains smoothly to0; peak384000 discarded0. Stability over this30s window only, not long-term guarantee.",
+    "Worker resource observations: RSS/threads/handle count rapidly ramp up after startup then largely plateau; S2 RSS has small fluctuation/rise (~0.75MiB mid-to-near25s) within 118-119.3MiB sampled range, no sustained monotonic growth through30s observed. Worker CPU cumulative increases while working as expected; 30s sample cannot prove long-term no growth/resource acceptance.",
+    "Host RSS/CPU include measurement script, observer, evidence lists; not a controlled validation-overhead attribution. No paired resource experiment here.",
+    "No MLT300s/StageC; does not prove StageS overall acceptance or absence of sub-tick events."
+  ],
+  "tests": {
+    "full_final": "478 passed in 115.55s",
+    "exit_code": 0,
+    "log": ".cache/pytest-phase1847c3-s6-2-g22-full.log"
+  },
+  "hashes": {
+    "scripts/verify_phase1847c3_stage_s6_2_g22_30s.py": "6f8edb1ae75beb517f59415625d5e797a19b67aa71f3ae3e7753b3afc77a0021",
+    "scripts/verify_phase1847c3_stage_s6_2_g2.py": "43fa359d5d5cc6edf2aadf01cfc26e728d77b932312044d82eeaec488bc2356e",
+    "scripts/s6_2_g1_timing.py": "fc922e02e41e7666fc2789e289672839a9b2016bfc1471f7602614dfbe95e0a7",
+    "docs/evidence/phase1847c3_s6_2_g22_30s.json": "8bbe3ba11b6acf20f91c913a53217263db8028107c45f8ce4aaee842ec6428ab",
+    "docs/evidence/phase1847c3_s6_2_g22_30s_attempt1_gate_bug.json": "07b57ea479a4499ddaf7e8c1ffabd9c75b3cb122b61dae9835f8f162ea81b641",
+    "scripts/underrun_v2.py": "9c225f006289ee1cbb214c3876466fd769c54af8ca50f1fe6d263cc823796770",
+    "src/mediastudio/engines/mlt/pcm_stream.py": "342cf98757dcb23becbbd1024939d6d370a9fff228c08b50fb99aeca1905aca5",
+    "src/mediastudio/engines/mlt/pcm_stream_worker.py": "7205b4a7052f3fa159f970853a5d11bed4e9400f2f3434a8e74c83a703dd263e"
+  }
+}
