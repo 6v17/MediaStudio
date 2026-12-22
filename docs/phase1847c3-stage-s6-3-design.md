@@ -1,10 +1,10 @@
-# Phase 1.8.4-7C-3 / Stage S.6.3 — 新300秒S2正常速率验收：只读设计审查
+# Phase 1.8.4-7C-3 / Stage S.6.3 + S.6.3.1 — 新300秒S2正常速率验收：只读设计审查
 
 ## 0. 审查结论
 
 **本轮只读设计，不实现新脚本、不改代码、不运行MLT/测试/300秒。**
 
-- 基准HEAD `89c1d87ebf57c29063f910f5885d8214ca59cc3a`。
+- 原S.6.3设计基准HEAD `89c1d87ebf57c29063f910f5885d8214ca59cc3a`；S.6.3.1仅在本报告补充固定计划overdue执行语义，基准HEAD `69cce6b84c896c596d0c6521eca1ee5b337a067f`，仍只改设计报告/README，不实现、不运行。
 - G1/G1.1.1、G2、G2.1、G2.2的通过范围保持原样；旧Stage S/S6失败结论保留，**Stage S整体尚未验收**。
 - 建议：按本设计经独立复审后，只运行**一次新的真实300秒S2正常媒体速率验收**；不自动从G2.2通过跨入运行。
 - 新验收必须使用G1修正后的固定计划：**不可变100ms tick、每tick固定19200B、C_k=Σ计划B、deadline不随实际X/Y/R/buffer/wake移动**；不得复用旧S6动态deadline/request增长/S6 WAKE统计口径。
@@ -42,18 +42,18 @@
   - `C_k=19200,38400,...,57600000`
   - `tick_due_ns = t_play + k*100ms`
   - `last_sample_due_ns = t_play + ceil(C_k*1e9/192000)`；此正常对齐计划下同为t_play+k*100ms
-- 一个逻辑分配一次读取、固定nominal19200B；迟到不扩request、不合并overdue、不动态重算deadline。
+- **每个逻辑分配最多一次读取，requested始终固定19200B；3000个分配始终保留原始顺序、原C_k和原deadline。多个过期时按原顺序逐个执行、允许连续调用，但不扩request、不合并、不跳过、不重算deadline。完整语义见§2.5。**
 - 不用G2.1的压力mode、不人为超需求、不额外制造Condition.wait。
-- 若发生partial/timeout等硬事件，不修改后续计划补救；继续原计划以保留完整窗口证据，同时标记硬失败。计划后**不把recovery tail计入正常验收读/C达成**；若为清理/诊断另列，不能洗掉先前硬事件。
+- 若发生partial/timeout等硬事件，不修改后续计划补救；继续原计划以保留完整窗口证据，同时标记硬失败。**Catch-up只是执行调度行为，不是新计划/recovery mode；catch-up成功不能抹掉之前的硬事件。**计划后**不把额外recovery tail计入正常验收读/C达成或任何缺失分配**；若为清理/诊断另列，不能洗掉先前硬事件。
 - t_play时须记录：delivered Y<expected、worker alive、state streaming等，确认不是短文件提前全生成；若已Y==expected则该run不满足持续重叠前提→硬验收不通过/无效，不能事后改方案。
 
 ### 2.3 读取/证据字段
 
 每tick保留：
 
-- 计划：tick_index、nominal B_k、C_k、tick_due、last_sample_due（不可变）
+- 计划：tick_index、nominal B_k、C_k、original_tick_due、last_sample_due（不可变）
 - 实际：requested/returned R、X before/after、Y before/after、buffer before/after、state
-- 时间：call_start/return、dispatch_late、read_wall、request_return_after_due；真实wait entered/returned、thread/reader/condition identity、role、state、buffer/cap/request/timeout、wall、归因category/reason/upstream_wait_ns
+- 时间/调度：call_start/call_return、dispatch_late、**overdue/catch_up_execution标志与执行序号**、read_wall、request_return_after_due；真实wait entered/returned、thread/reader/condition identity、role、state、buffer/cap/request/timeout、wall、归因category/reason/upstream_wait_ns
 - 结果：try_kind/block_kind、supply_classification；timing partition有效性
 - 计划identity before/after、core结果/cleanup、observer restored
 
@@ -66,13 +66,101 @@
 - 无内层core/reacquire边界：纯`upstream_wait_ns=null`、`WAIT_ATTRIBUTION_INDETERMINATE/WAIT_WALL_NOT_SEPARABLE`；不得用wall或残差猜纯时长，也不得因wall无法分离就把真实供给等待降为advisory。
 - 这些真实等待只记供给硬事件与资源/实时诊断，不套旧S6 `WAKE_OR_SERVICE_LATE` 标签。
 
+### 2.5 Overdue / catch-up 执行语义（S.6.3.1补充）
+
+#### 2.5.1 不可变对象和唯一绑定
+
+- 计划是3000个不可变逻辑分配A_1…A_3000，原始顺序即`tick_index=1..3000`；每个分配永久绑定原`B_k=19200`、原`C_k=19200*k`、原`tick_due_ns=D_k=t_play+k*100ms`、原`last_sample_due_ns=t_play+ceil(C_k*1e9/192000)`。
+- **每个逻辑分配最多对应一次读取尝试**；该次`requested_bytes`始终是**19200B**、`scheduled_due_ns`始终是原`D_k`、归属/序列=`tick_index k`。不能用返回/实际X/Y/buffer/wake/service时间更新计划对象。
+- 返回bytes只归给该次tick k，不能把一次读取或一个R值拆给多个tick、也不能把多个tick的B合并给一个读取。全窗口正常验收读行必须恰好3000条，一tick一行。
+
+#### 2.5.2 到期与逐个overdue执行规则
+
+维护`next_index=1`，只允许执行当前最早的未执行分配：
+
+```text
+while next_index <= 3000:
+    alloc = plan[next_index-1]          # 原顺序；不能跳到后面的tick
+    now = clock()
+    if now < alloc.tick_due_ns:
+        sleep until alloc.tick_due_ns   # 可正常等待下一个tick
+    call_start = clock()               # 实际dispatch边界
+    overdue = call_start > alloc.tick_due_ns
+    dispatch_late = max(0, call_start - alloc.tick_due_ns)
+    # 一次读取，且只读取本分配固定量；deadline仍原值
+    result = adapter.read_chunk(seq=alloc.tick_index,
+                                scheduled_due_ns=alloc.tick_due_ns,
+                                requested_bytes=19200, timeout=...)
+    call_return = clock()
+    append_one_row_for_this_allocation(...)  # 原D_k/C_k/19200/实际返回/overdue等
+    next_index += 1
+    # 若now已过后续tick的due，下一轮立即处理下一最早未执行分配；
+    # 允许不sleep的连续调用，但仍每个分配独立一次读取，不合并。
+```
+
+- **多个tick已过期时**：按`tick_index`从小到大逐个执行最早未执行者；不得跳过该分配去读后面的tick，不得把多个过期分配合成一次读取，不得把request提升到19200*k或剩余全部/任意更大值。
+- **连续调用允许**：处理完一个overdue分配后，若下一个分配也已过期，可立即/连续调用下一次读取，期间无需人为sleep等到一个假的“新deadline”；但每次调用的request仍只是该分配的19200B，原due仍各自原值。连续执行只影响实际调度时刻，不改变计划。
+- 一个分配正常到期按时执行时`dispatch_late=0/overdue=False`；执行晚了`dispatch_late>0/overdue=True`。若call_start恰等于D_k则未过期（`overdue=False`）。
+- `overdue/catch_up_execution`是**该次执行调度标志**：指该分配在自己的原deadline之后才开始读取；读取开始时不晚但完成晚是服务完成迟到，不是overdue执行。标志由`call_start`与原`D_k`确定，不由实际消费X、返回R、buffer或是否补足先前tick决定。
+- `catch_up_execution`不产生新逻辑分配/新due/新C；不能把catch-up写成一种新请求计划或额外recovery mode。
+
+#### 2.5.3 每次分配独立记录
+
+每个A_k的一行必须至少包含：
+
+|字段|语义|
+|---|---|
+|`tick_index` / `execution_index`|原逻辑序号k/实际执行顺序；要求两者均为1..3000且与主读数组顺序一致|
+|`original_tick_due_ns`|原不可变D_k|
+|`call_start_ns`|本次实际dispatch时刻，紧邻调用adapter前采样|
+|`dispatch_late_ns`|`max(0,call_start_ns - original_tick_due_ns)`|
+|`overdue` / `catch_up_execution`|严格`call_start_ns > original_tick_due_ns`；是调度事实，不是供给分类|
+|`nominal_bytes=B_k`、`C_k`、`last_sample_due_ns`|原计划不可变值|
+|`requested_bytes`|**恒19200**（不得由dispatch_late/planned差额扩大）|
+|`returned_bytes=R_k`|该次实际返回；`0..requested`/timeout等原样保留，不把缺口加进下一次request|
+|`call_return_ns`、`read_wall_ns`|该次实际完成边界/时长|
+|`wait_events`及归因字段|如该次内部有真实Condition.wait，仍按§2.4记录并保留其硬供给事件/wall/null规则；不能因overdue/catch-up改叫recovery或清除|
+
+可另记录`overdue_at_wake_count`等诊断，但不能替代逐分配原due/实际dispatch/late/returned/overdue标志；不得只输出合计数而丢逐分配行。
+
+#### 2.5.4 具体示例：多个过期、逐次19200、硬事件不被洗掉
+
+假设`t_play=0`，消费者/线程在720ms才恢复，A_5/A_6/A_7原due分别500/600/700ms，A_8 due800ms：
+
+```text
+call_start≈720ms:
+  A5 requested19200, scheduled_due原500ms, dispatch_late≈220ms, overdue=True, returned=R5
+  A6 requested19200, scheduled_due原600ms, dispatch_late≈120ms, overdue=True, returned=R6
+  A7 requested19200, scheduled_due原700ms, dispatch_late≈20ms,  overdue=True, returned=R7
+  (A5/A6/A7同一唤醒后连续逐个执行；不合并成request57600，不跳过A5/A6)
+```
+
+- 三行各保留原C_5=96000/C_6=115200/C_7=134400、原due、实际call_start、dispatch_late、实际returned、overdue=True；不是一行“batch catch-up 57600B”。
+- 若A5返回partial9600B：这是A5的供给硬事件并latch；A6下一次仍只request19200B（不是28800B），也不得重试A5把第二次读取冒充A5或A6。即使A6/A7后full、最终SHA正确，A5硬事件仍使供给硬门失败。
+- 若A5 full但内部真实consumer shortage wait：A5仍是供给硬事件；A6/A7后续成功不能清除它，wall仍诊断、纯时长仍null。
+- 若A5只是overdue执行但立即full、无真实wait/partial等：overdue/dispatch_late>0只属实时诊断，不自动是供给失败；记录原样，不加容差把它清零。
+- 若执行A6前忘记A5→A5缺失/A6提前out-of-order；或A5一次返回38400记给多tick→请求/归属违规；均证据无效/硬失败。
+
+#### 2.5.5 不变量违反和catch-up边界
+
+|情况|判定|
+|---|---|
+|3000个分配有任一未执行、行缺失、重复tick、重复执行/重试同一k、乱序执行记录、额外tick冒充正常读|`INVALID_EVIDENCE`/正常验收硬失败，不输出C达成PASS|
+|requested!=19200、一个请求含多tick量、返回被分割归属多个tick、跳过最早overdue去读后面|证据无效/硬失败；不是“catch-up成功”|
+|`scheduled_due/original_tick_due/C_k`被实际wake/X/R改写、重算或清零late|计划身份改变→INVALID_EVIDENCE/硬失败；不得重解释为固定计划|
+|catch-up连续成功/后续full/最终SHA正确|不能清除此前或期间任一供给硬事件；硬事件按分配/时刻latch|
+|正常计划3000完成后另做额外recovery tail|只能独立诊断/清理，不是这3000个正常验收分配，不计入正常读行/C达成/供给清零；不得把recovery字节填进缺失/partial/k的验收行|
+|overdue执行本身|仅调度事实/实时诊断；只有实际partial/timeout/shortage wait等供给证据才触发供给硬门|
+
+**结论：3000分配原序、原C/deadline、每分配至多一次固定19200B读取；多个overdue允许按原序连续逐个执行但不合并/不扩量/不跳过/不重算；逐分配记录原due、call_start、dispatch_late、returned、overdue。catch-up不影响计划身份、不计额外recovery为正常验收、不洗硬事件。**
+
 ## 3. 三分结论：硬失败 vs 实时诊断 vs 资源观察
 
 ### 3.1 硬失败（任何一项不能被后续补齐/完整SHA洗掉）
 
 |类别|硬失败条件|
 |---|---|
-|证据/时钟|instrumentation/Probe结构或lock身份错误、timestamps缺失/逆序、plan identity被改、请求非固定nominal、tick行缺失/重复、observer未恢复、证据容量上限溢出|
+|证据/时钟/调度|instrumentation/Probe结构或lock身份错误、timestamps缺失/逆序、plan identity被改、请求非固定nominal、3000分配缺失/重复/乱序/跳过/重复执行、一次请求合并多tick、overdue标志或原due被改写、额外recovery计入正常验收、observer未恢复、证据容量上限溢出|
 |数据完整性|consumed/expected不等、R超出nominal、0<returned<nominal、consumed与SHA/normal completion不一致、discarded非0、early EOF/then恢复|
 |供给|正常速率下真实consumer shortage wait（入口streaming、buffer<request甚至0）、partial、timeout-short、empty、earlyEOF、provider failure/provider abnormal|
 |生命周期|Worker异常退出/rc!=0、consumer未stop/rc!=0、Reader/Coordinator线程残留、pipe未闭、lease存在、cleanup error、worker/lease cleanup未验证|
@@ -124,7 +212,7 @@ G2.2正式两epoch原始JSON1,272,111 bytes：
 
 |类别|上限/规则|
 |---|---:|
-|正常逻辑分配/读行|**3000**，必须恰好每个tick一行；多余/缺失→INVALID_EVIDENCE|
+|正常逻辑分配/读行|**3000**，一分配至多一次读取，必须恰好每个tick一行；overdue逐个执行仍各一行；合并/跳过/重复/缺失/额外recovery混入→INVALID_EVIDENCE|
 |原始计划allocations|3000，只存不可变字段|
 |真实wait观测记录|固定上限**8192**；正常预期0；若达到容量且还有wait，不丢/不覆盖，标记`WAIT_EVIDENCE_CAPACITY_EXCEEDED`并硬失败/证据无效|
 |资源samples|固定上限**800**（0.5s×300s约600，留边界）；sampler不得无界扩展|
@@ -143,8 +231,8 @@ G2.2正式两epoch原始JSON1,272,111 bytes：
 ## 6. 新300执行/复审闸门
 
 1. **本设计独立复审**：批准固定计划、正常S2配置、三类结论、0.5s采样与容量上限。未过不实现/不运行。
-2. **最小实现审查**（只在批准后）：新verification-only脚本复用G2.2正常路径/G1 helper/G2 observer；仅增加容量检查、新300输出路径与资源汇总；不改旧脚本行为/生产/旧阈值。
-3. **预运行检查**：编译/定向确定性回归；可做明确标注的短时自检但不能修改参数/用其替换正式30s或300.任何脚本bug在正式前修正留痕；不增加压力mode/功能。
+2. **最小实现审查**（只在批准后）：新verification-only脚本复用G2.2正常路径/G1 helper/G2 observer；仅增加容量检查、新300输出路径、资源汇总与§2.5逐分配overdue记录；不改旧脚本行为/生产/旧阈值。
+3. **预运行检查**：编译/定向确定性回归；确定性覆盖§2.5：多个overdue原序逐个连续读取、每次requested19200、原D/C不变、逐行late/overdue/returned字段、缺失/重复/乱序/合并/重算被拒、catch-up/额外recovery不能洗硬事件。可做明确标注的短时自检但不能修改参数/用其替换正式30s或300；任何脚本bug在正式前修正留痕；不增加压力mode/功能。
 4. **仅一次正式300秒S2**：批准后后台受管运行；期间不并发全量测试/其他MLT。若脚本bug/外部中断/原生异常导致正式无效，保留原始失败样本，不自动重跑刷绿；重试须独立授权。
 5. **运行后**：先保存原始JSON+SHA，再做只读分析（buffer/Y/X、wait/partial/timeout、资源early/mid/late、硬门）；full回归最后单独跑并保留原生日志。
 6. **结论**：报告分别写硬完整性/供给/清理结果、实时仅诊断、资源仅观察；由独立复审决定是否满足Stage S整体或后续动作，不自动300s复跑/Stage C/正式播放。
@@ -165,5 +253,14 @@ Overall Stage S: not auto-accepted; independent review required
 
 ## 8. 本轮交付范围
 
-- 只新增本设计审查报告并更新README索引；未修改脚本/测试/生产/旧证据；未运行测试/MLT/300秒。
+- S.6.3原只读设计仅新增报告/README；S.6.3.1只在本设计报告补充§2.5 overdue执行语义并更新README索引。未修改脚本/测试/生产/旧证据；未运行测试/MLT/300秒。
 - **建议评审通过后按§6仅运行一次新300秒S2；在此之前暂停，不实现或运行。**
+
+## 9. S.6.3.1修改记录与一致性检查
+
+- 基线HEAD `69cce6b84c896c596d0c6521eca1ee5b337a067f`；唯一代码类改动文件无；只修改`docs/phase1847c3-stage-s6-3-design.md`与README索引。
+- 新增§2.5明确：3000分配原序、原C_k、原deadline不可变；每个分配最多一次读取且requested恒19200B；next_index只处理最早未执行者；多个overdue按原序可连续逐个执行，不合并/不扩量/不跳过/不重算。
+- 逐分配新增original_tick_due、call_start、dispatch_late、actual returned、overdue/catch_up_execution（严格call_start>原due）；读取开始不晚但完成晚不算overdue执行。给出A5/A6/A7同时过期的具体逐次示例，以及A5 partial/真实wait硬事件不被A6/A7成功清除的示例。
+- catch-up明确仅为执行调度事实，不是新计划/recovery mode；额外recovery tail不计正常3000读/C达成、不得填补缺失或partial；3000分配缺失/重复/乱序/跳过/request改变/合并/plan identity变化→INVALID_EVIDENCE或硬失败。
+- 同步更新§2.2执行边界、§2.3逐行字段、§3.1证据/调度硬失败、§5证据容量读行规则、§6最小实现/确定性预检。未改实时/资源或硬供给分类语义；未改历史证据。
+- 全文检查：所有overdue/catch-up/正常3000读取/recovery/硬失败语境均不互相冲突；旧S6/T0没有重解释。**S.6.3.1仅设计文档补充完成，暂停等待独立复审；不实现不运行。**
