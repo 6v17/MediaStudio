@@ -1,0 +1,2531 @@
+{
+  "schema": "mediastudio.phase1845.audio-only-pcm.v1",
+  "status": "complete",
+  "scope": "Investigation only; production compiler/Host/Cache/Feeder untouched. Manual Tractor graphs and independent PCM oracle.",
+  "root_project": {
+    "description": "pure PCM WAV only (240 frames/8.0s/384000 samples), default video track remains EMPTY",
+    "tracks": [
+      {
+        "kind": "video",
+        "enabled": true,
+        "clips": 0
+      },
+      {
+        "kind": "audio",
+        "enabled": true,
+        "clips": 1
+      }
+    ],
+    "independent_oracle_bytes": 1536000,
+    "oracle_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+    "oracle": "known deterministic input WAV payload; MLT direct PCM passthrough should be byte-identical"
+  },
+  "production_compiler_default": {
+    "label": "production MltProjectCompiler default raw",
+    "returncode": 0,
+    "wall_s": 0.417,
+    "stdout_bytes": 1536000,
+    "pcm_samples": 384000,
+    "sha256": "ae4a1548c9e0d458db4222a4259de7a1cefb691c6941f587417580d77455416a",
+    "zero_sample_ratio": 0.06875,
+    "peak_abs_sample": 32768,
+    "min_sample": -32768,
+    "max_sample": 30720,
+    "child_cpu_seconds": 0.656,
+    "child_cpu_percent_one_core": 157.3,
+    "rss_peak_sampled_mb": 50.87,
+    "os_peak_working_set_mb": 51.62,
+    "sample_count": 1,
+    "stderr_tail": "{\"stage\": \"compiled\", \"compile_ms\": 85.309, \"tracks\": [\"video\", \"audio\"]}\r\n{\"stage\": \"stream_begin\", \"pid\": 36692, \"mode\": \"avformat_pipe\"}\r\n{\"stage\": \"run_returned\", \"rc_run\": 0, \"run_ms\": 171.379}\r\n{\"stage\": \"consumer_stopped\", \"rc\": \"0\"}\r\n{\"stage\": \"consumer_released\"}\r\n{\"stage\": \"session_closed\"}\r\n",
+    "markers": [
+      {
+        "stage": "compiled",
+        "compile_ms": 85.309,
+        "tracks": [
+          "video",
+          "audio"
+        ]
+      },
+      {
+        "stage": "stream_begin",
+        "pid": 36692,
+        "mode": "avformat_pipe"
+      },
+      {
+        "stage": "run_returned",
+        "rc_run": 0,
+        "run_ms": 171.379
+      },
+      {
+        "stage": "consumer_stopped",
+        "rc": "0"
+      },
+      {
+        "stage": "consumer_released"
+      },
+      {
+        "stage": "session_closed"
+      }
+    ],
+    "expected_bytes": 1536000,
+    "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+    "exact_byte_equal": false
+  },
+  "compiler_boundary_projects": {
+    "empty_default_video_track_present": true,
+    "enabled_real_video_control": {
+      "label": "compiler pure audio + enabled real H264 placeholder",
+      "returncode": 0,
+      "wall_s": 1.1,
+      "stdout_bytes": 1536000,
+      "pcm_samples": 384000,
+      "sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "zero_sample_ratio": 0.002083,
+      "peak_abs_sample": 5000,
+      "min_sample": -5000,
+      "max_sample": 5000,
+      "child_cpu_seconds": 2.594,
+      "child_cpu_percent_one_core": 235.8,
+      "rss_peak_sampled_mb": 68.41,
+      "os_peak_working_set_mb": 69.69,
+      "sample_count": 6,
+      "stderr_tail": "{\"stage\": \"compiled\", \"compile_ms\": 87.41, \"tracks\": [\"video\", \"audio\"]}\r\n{\"stage\": \"stream_begin\", \"pid\": 26144, \"mode\": \"avformat_pipe\"}\r\n{\"stage\": \"run_returned\", \"rc_run\": 0, \"run_ms\": 851.43}\r\n{\"stage\": \"consumer_stopped\", \"rc\": \"0\"}\r\n{\"stage\": \"consumer_released\"}\r\n{\"stage\": \"session_closed\"}\r\n",
+      "markers": [
+        {
+          "stage": "compiled",
+          "compile_ms": 87.41,
+          "tracks": [
+            "video",
+            "audio"
+          ]
+        },
+        {
+          "stage": "stream_begin",
+          "pid": 26144,
+          "mode": "avformat_pipe"
+        },
+        {
+          "stage": "run_returned",
+          "rc_run": 0,
+          "run_ms": 851.43
+        },
+        {
+          "stage": "consumer_stopped",
+          "rc": "0"
+        },
+        {
+          "stage": "consumer_released"
+        },
+        {
+          "stage": "session_closed"
+        }
+      ],
+      "expected_bytes": 1536000,
+      "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "exact_byte_equal": true
+    },
+    "disabled_real_video_track": {
+      "label": "compiler pure audio + real H264 video track disabled",
+      "returncode": 0,
+      "wall_s": 0.425,
+      "stdout_bytes": 1536000,
+      "pcm_samples": 384000,
+      "sha256": "ae4a1548c9e0d458db4222a4259de7a1cefb691c6941f587417580d77455416a",
+      "zero_sample_ratio": 0.06875,
+      "peak_abs_sample": 32768,
+      "min_sample": -32768,
+      "max_sample": 30720,
+      "child_cpu_seconds": 0.672,
+      "child_cpu_percent_one_core": 158.1,
+      "rss_peak_sampled_mb": 51.09,
+      "os_peak_working_set_mb": 51.82,
+      "sample_count": 1,
+      "stderr_tail": "{\"stage\": \"compiled\", \"compile_ms\": 87.304, \"tracks\": [\"video\", \"audio\"]}\r\n{\"stage\": \"stream_begin\", \"pid\": 25164, \"mode\": \"avformat_pipe\"}\r\n{\"stage\": \"run_returned\", \"rc_run\": 0, \"run_ms\": 179.741}\r\n{\"stage\": \"consumer_stopped\", \"rc\": \"0\"}\r\n{\"stage\": \"consumer_released\"}\r\n{\"stage\": \"session_closed\"}\r\n",
+      "markers": [
+        {
+          "stage": "compiled",
+          "compile_ms": 87.304,
+          "tracks": [
+            "video",
+            "audio"
+          ]
+        },
+        {
+          "stage": "stream_begin",
+          "pid": 25164,
+          "mode": "avformat_pipe"
+        },
+        {
+          "stage": "run_returned",
+          "rc_run": 0,
+          "run_ms": 179.741
+        },
+        {
+          "stage": "consumer_stopped",
+          "rc": "0"
+        },
+        {
+          "stage": "consumer_released"
+        },
+        {
+          "stage": "session_closed"
+        }
+      ],
+      "expected_bytes": 1536000,
+      "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "exact_byte_equal": false
+    },
+    "invalid_audio_only_clip_on_video_track": {
+      "validation_accepted": true,
+      "label": "compiler audio track + enabled video track whose only clip is an audio-only WAV",
+      "returncode": 0,
+      "wall_s": 0.517,
+      "stdout_bytes": 1536000,
+      "pcm_samples": 384000,
+      "sha256": "ae4a1548c9e0d458db4222a4259de7a1cefb691c6941f587417580d77455416a",
+      "zero_sample_ratio": 0.06875,
+      "peak_abs_sample": 32768,
+      "min_sample": -32768,
+      "max_sample": 30720,
+      "child_cpu_seconds": 0.906,
+      "child_cpu_percent_one_core": 175.1,
+      "rss_peak_sampled_mb": 52.77,
+      "os_peak_working_set_mb": 53.03,
+      "sample_count": 2,
+      "stderr_tail": "{\"stage\": \"compiled\", \"compile_ms\": 120.816, \"tracks\": [\"video\", \"audio\"]}\r\n{\"stage\": \"stream_begin\", \"pid\": 6504, \"mode\": \"avformat_pipe\"}\r\n{\"stage\": \"run_returned\", \"rc_run\": 0, \"run_ms\": 242.685}\r\n{\"stage\": \"consumer_stopped\", \"rc\": \"0\"}\r\n{\"stage\": \"consumer_released\"}\r\n{\"stage\": \"session_closed\"}\r\n",
+      "markers": [
+        {
+          "stage": "compiled",
+          "compile_ms": 120.816,
+          "tracks": [
+            "video",
+            "audio"
+          ]
+        },
+        {
+          "stage": "stream_begin",
+          "pid": 6504,
+          "mode": "avformat_pipe"
+        },
+        {
+          "stage": "run_returned",
+          "rc_run": 0,
+          "run_ms": 242.685
+        },
+        {
+          "stage": "consumer_stopped",
+          "rc": "0"
+        },
+        {
+          "stage": "consumer_released"
+        },
+        {
+          "stage": "session_closed"
+        }
+      ],
+      "expected_bytes": 1536000,
+      "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "exact_byte_equal": false
+    }
+  },
+  "structure_probes": [
+    {
+      "label": "audio_only_no_bg",
+      "returncode": 0,
+      "wall_s": 0.708,
+      "stdout_bytes": 1536000,
+      "pcm_samples": 384000,
+      "sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "zero_sample_ratio": 0.002083,
+      "peak_abs_sample": 5000,
+      "min_sample": -5000,
+      "max_sample": 5000,
+      "child_cpu_seconds": 1.297,
+      "child_cpu_percent_one_core": 183.1,
+      "rss_peak_sampled_mb": 48.45,
+      "os_peak_working_set_mb": 49.48,
+      "sample_count": 3,
+      "stderr_tail": "{\"stage\": \"set_track\", \"args\": [0, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"built\", \"args\": [], \"variant\": \"audio_only_no_bg\", \"playtime\": \"240\", \"tracks\": 1}\r\n{\"stage\": \"connected\", \"args\": [], \"rc\": 0}\r\n{\"stage\": \"run_returned\", \"args\": [], \"rc\": 0, \"run_ms\": 488.573}\r\n{\"stage\": \"stopped\", \"args\": [], \"rc\": \"0\"}\r\n{\"stage\": \"closed\", \"args\": []}\r\n",
+      "markers": [
+        {
+          "stage": "set_track",
+          "args": [
+            0,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "built",
+          "args": [],
+          "variant": "audio_only_no_bg",
+          "playtime": "240",
+          "tracks": 1
+        },
+        {
+          "stage": "connected",
+          "args": [],
+          "rc": 0
+        },
+        {
+          "stage": "run_returned",
+          "args": [],
+          "rc": 0,
+          "run_ms": 488.573
+        },
+        {
+          "stage": "stopped",
+          "args": [],
+          "rc": "0"
+        },
+        {
+          "stage": "closed",
+          "args": []
+        }
+      ],
+      "expected_bytes": 1536000,
+      "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "exact_byte_equal": true,
+      "variant": "audio_only_no_bg",
+      "family": "single_audio",
+      "independent_oracle": "known input WAV PCM",
+      "valid_tractor_playlist_probe": true
+    },
+    {
+      "label": "default_audio_bg",
+      "returncode": 0,
+      "wall_s": 0.38,
+      "stdout_bytes": 1536000,
+      "pcm_samples": 384000,
+      "sha256": "ae4a1548c9e0d458db4222a4259de7a1cefb691c6941f587417580d77455416a",
+      "zero_sample_ratio": 0.06875,
+      "peak_abs_sample": 32768,
+      "min_sample": -32768,
+      "max_sample": 30720,
+      "child_cpu_seconds": 0.625,
+      "child_cpu_percent_one_core": 164.3,
+      "rss_peak_sampled_mb": 49.52,
+      "os_peak_working_set_mb": 50.2,
+      "sample_count": 1,
+      "stderr_tail": "{\"stage\": \"set_track\", \"args\": [0, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [1, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"built\", \"args\": [], \"variant\": \"default_audio_bg\", \"playtime\": \"240\", \"tracks\": 2}\r\n{\"stage\": \"connected\", \"args\": [], \"rc\": 0}\r\n{\"stage\": \"run_returned\", \"args\": [], \"rc\": 0, \"run_ms\": 165.684}\r\n{\"stage\": \"stopped\", \"args\": [], \"rc\": \"0\"}\r\n{\"stage\": \"closed\", \"args\": []}\r\n",
+      "markers": [
+        {
+          "stage": "set_track",
+          "args": [
+            0,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            1,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "built",
+          "args": [],
+          "variant": "default_audio_bg",
+          "playtime": "240",
+          "tracks": 2
+        },
+        {
+          "stage": "connected",
+          "args": [],
+          "rc": 0
+        },
+        {
+          "stage": "run_returned",
+          "args": [],
+          "rc": 0,
+          "run_ms": 165.684
+        },
+        {
+          "stage": "stopped",
+          "args": [],
+          "rc": "0"
+        },
+        {
+          "stage": "closed",
+          "args": []
+        }
+      ],
+      "expected_bytes": 1536000,
+      "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "exact_byte_equal": false,
+      "variant": "default_audio_bg",
+      "family": "single_audio",
+      "independent_oracle": "known input WAV PCM",
+      "valid_tractor_playlist_probe": true
+    },
+    {
+      "label": "bg_first_audio_second",
+      "returncode": 0,
+      "wall_s": 0.378,
+      "stdout_bytes": 1536000,
+      "pcm_samples": 384000,
+      "sha256": "ae4a1548c9e0d458db4222a4259de7a1cefb691c6941f587417580d77455416a",
+      "zero_sample_ratio": 0.06875,
+      "peak_abs_sample": 32768,
+      "min_sample": -32768,
+      "max_sample": 30720,
+      "child_cpu_seconds": 0.625,
+      "child_cpu_percent_one_core": 165.3,
+      "rss_peak_sampled_mb": 49.61,
+      "os_peak_working_set_mb": 50.16,
+      "sample_count": 1,
+      "stderr_tail": "{\"stage\": \"set_track\", \"args\": [0, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [1, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"built\", \"args\": [], \"variant\": \"bg_first_audio_second\", \"playtime\": \"240\", \"tracks\": 2}\r\n{\"stage\": \"connected\", \"args\": [], \"rc\": 0}\r\n{\"stage\": \"run_returned\", \"args\": [], \"rc\": 0, \"run_ms\": 163.57}\r\n{\"stage\": \"stopped\", \"args\": [], \"rc\": \"0\"}\r\n{\"stage\": \"closed\", \"args\": []}\r\n",
+      "markers": [
+        {
+          "stage": "set_track",
+          "args": [
+            0,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            1,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "built",
+          "args": [],
+          "variant": "bg_first_audio_second",
+          "playtime": "240",
+          "tracks": 2
+        },
+        {
+          "stage": "connected",
+          "args": [],
+          "rc": 0
+        },
+        {
+          "stage": "run_returned",
+          "args": [],
+          "rc": 0,
+          "run_ms": 163.57
+        },
+        {
+          "stage": "stopped",
+          "args": [],
+          "rc": "0"
+        },
+        {
+          "stage": "closed",
+          "args": []
+        }
+      ],
+      "expected_bytes": 1536000,
+      "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "exact_byte_equal": false,
+      "variant": "bg_first_audio_second",
+      "family": "single_audio",
+      "independent_oracle": "known input WAV PCM",
+      "valid_tractor_playlist_probe": true
+    },
+    {
+      "label": "audio_bg_extra_color",
+      "returncode": 0,
+      "wall_s": 0.408,
+      "stdout_bytes": 1536000,
+      "pcm_samples": 384000,
+      "sha256": "ae4a1548c9e0d458db4222a4259de7a1cefb691c6941f587417580d77455416a",
+      "zero_sample_ratio": 0.06875,
+      "peak_abs_sample": 32768,
+      "min_sample": -32768,
+      "max_sample": 30720,
+      "child_cpu_seconds": 0.641,
+      "child_cpu_percent_one_core": 156.9,
+      "rss_peak_sampled_mb": 49.42,
+      "os_peak_working_set_mb": 50.17,
+      "sample_count": 1,
+      "stderr_tail": "{\"stage\": \"set_track\", \"args\": [0, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [1, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [2, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"built\", \"args\": [], \"variant\": \"audio_bg_extra_color\", \"playtime\": \"240\", \"tracks\": 3}\r\n{\"stage\": \"connected\", \"args\": [], \"rc\": 0}\r\n{\"stage\": \"run_returned\", \"args\": [], \"rc\": 0, \"run_ms\": 184.969}\r\n{\"stage\": \"stopped\", \"args\": [], \"rc\": \"0\"}\r\n{\"stage\": \"closed\", \"args\": []}\r\n",
+      "markers": [
+        {
+          "stage": "set_track",
+          "args": [
+            0,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            1,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            2,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "built",
+          "args": [],
+          "variant": "audio_bg_extra_color",
+          "playtime": "240",
+          "tracks": 3
+        },
+        {
+          "stage": "connected",
+          "args": [],
+          "rc": 0
+        },
+        {
+          "stage": "run_returned",
+          "args": [],
+          "rc": 0,
+          "run_ms": 184.969
+        },
+        {
+          "stage": "stopped",
+          "args": [],
+          "rc": "0"
+        },
+        {
+          "stage": "closed",
+          "args": []
+        }
+      ],
+      "expected_bytes": 1536000,
+      "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "exact_byte_equal": false,
+      "variant": "audio_bg_extra_color",
+      "family": "single_audio",
+      "independent_oracle": "known input WAV PCM",
+      "valid_tractor_playlist_probe": true
+    },
+    {
+      "label": "audio_extra_color_no_bg",
+      "returncode": 0,
+      "wall_s": 0.378,
+      "stdout_bytes": 1536000,
+      "pcm_samples": 384000,
+      "sha256": "ae4a1548c9e0d458db4222a4259de7a1cefb691c6941f587417580d77455416a",
+      "zero_sample_ratio": 0.06875,
+      "peak_abs_sample": 32768,
+      "min_sample": -32768,
+      "max_sample": 30720,
+      "child_cpu_seconds": 0.641,
+      "child_cpu_percent_one_core": 169.8,
+      "rss_peak_sampled_mb": 49.41,
+      "os_peak_working_set_mb": 50.12,
+      "sample_count": 1,
+      "stderr_tail": "{\"stage\": \"set_track\", \"args\": [0, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [1, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"built\", \"args\": [], \"variant\": \"audio_extra_color_no_bg\", \"playtime\": \"240\", \"tracks\": 2}\r\n{\"stage\": \"connected\", \"args\": [], \"rc\": 0}\r\n{\"stage\": \"run_returned\", \"args\": [], \"rc\": 0, \"run_ms\": 164.279}\r\n{\"stage\": \"stopped\", \"args\": [], \"rc\": \"0\"}\r\n{\"stage\": \"closed\", \"args\": []}\r\n",
+      "markers": [
+        {
+          "stage": "set_track",
+          "args": [
+            0,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            1,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "built",
+          "args": [],
+          "variant": "audio_extra_color_no_bg",
+          "playtime": "240",
+          "tracks": 2
+        },
+        {
+          "stage": "connected",
+          "args": [],
+          "rc": 0
+        },
+        {
+          "stage": "run_returned",
+          "args": [],
+          "rc": 0,
+          "run_ms": 164.279
+        },
+        {
+          "stage": "stopped",
+          "args": [],
+          "rc": "0"
+        },
+        {
+          "stage": "closed",
+          "args": []
+        }
+      ],
+      "expected_bytes": 1536000,
+      "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "exact_byte_equal": false,
+      "variant": "audio_extra_color_no_bg",
+      "family": "single_audio",
+      "independent_oracle": "known input WAV PCM",
+      "valid_tractor_playlist_probe": true
+    },
+    {
+      "label": "audio_bg_realvideo",
+      "returncode": 0,
+      "wall_s": 1.058,
+      "stdout_bytes": 1536000,
+      "pcm_samples": 384000,
+      "sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "zero_sample_ratio": 0.002083,
+      "peak_abs_sample": 5000,
+      "min_sample": -5000,
+      "max_sample": 5000,
+      "child_cpu_seconds": 2.484,
+      "child_cpu_percent_one_core": 234.7,
+      "rss_peak_sampled_mb": 66.75,
+      "os_peak_working_set_mb": 67.89,
+      "sample_count": 6,
+      "stderr_tail": "{\"stage\": \"set_track\", \"args\": [0, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [1, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [2, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"built\", \"args\": [], \"variant\": \"audio_bg_realvideo\", \"playtime\": \"240\", \"tracks\": 3}\r\n{\"stage\": \"connected\", \"args\": [], \"rc\": 0}\r\n{\"stage\": \"run_returned\", \"args\": [], \"rc\": 0, \"run_ms\": 832.632}\r\n{\"stage\": \"stopped\", \"args\": [], \"rc\": \"0\"}\r\n{\"stage\": \"closed\", \"args\": []}\r\n",
+      "markers": [
+        {
+          "stage": "set_track",
+          "args": [
+            0,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            1,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            2,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "built",
+          "args": [],
+          "variant": "audio_bg_realvideo",
+          "playtime": "240",
+          "tracks": 3
+        },
+        {
+          "stage": "connected",
+          "args": [],
+          "rc": 0
+        },
+        {
+          "stage": "run_returned",
+          "args": [],
+          "rc": 0,
+          "run_ms": 832.632
+        },
+        {
+          "stage": "stopped",
+          "args": [],
+          "rc": "0"
+        },
+        {
+          "stage": "closed",
+          "args": []
+        }
+      ],
+      "expected_bytes": 1536000,
+      "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "exact_byte_equal": true,
+      "variant": "audio_bg_realvideo",
+      "family": "single_audio",
+      "independent_oracle": "known input WAV PCM",
+      "valid_tractor_playlist_probe": true
+    },
+    {
+      "label": "audio_realvideo_no_bg",
+      "returncode": 0,
+      "wall_s": 1.048,
+      "stdout_bytes": 1536000,
+      "pcm_samples": 384000,
+      "sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "zero_sample_ratio": 0.002083,
+      "peak_abs_sample": 5000,
+      "min_sample": -5000,
+      "max_sample": 5000,
+      "child_cpu_seconds": 2.062,
+      "child_cpu_percent_one_core": 196.7,
+      "rss_peak_sampled_mb": 66.29,
+      "os_peak_working_set_mb": 67.42,
+      "sample_count": 6,
+      "stderr_tail": "{\"stage\": \"set_track\", \"args\": [0, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [1, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"built\", \"args\": [], \"variant\": \"audio_realvideo_no_bg\", \"playtime\": \"240\", \"tracks\": 2}\r\n{\"stage\": \"connected\", \"args\": [], \"rc\": 0}\r\n{\"stage\": \"run_returned\", \"args\": [], \"rc\": 0, \"run_ms\": 819.289}\r\n{\"stage\": \"stopped\", \"args\": [], \"rc\": \"0\"}\r\n{\"stage\": \"closed\", \"args\": []}\r\n",
+      "markers": [
+        {
+          "stage": "set_track",
+          "args": [
+            0,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            1,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "built",
+          "args": [],
+          "variant": "audio_realvideo_no_bg",
+          "playtime": "240",
+          "tracks": 2
+        },
+        {
+          "stage": "connected",
+          "args": [],
+          "rc": 0
+        },
+        {
+          "stage": "run_returned",
+          "args": [],
+          "rc": 0,
+          "run_ms": 819.289
+        },
+        {
+          "stage": "stopped",
+          "args": [],
+          "rc": "0"
+        },
+        {
+          "stage": "closed",
+          "args": []
+        }
+      ],
+      "expected_bytes": 1536000,
+      "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "exact_byte_equal": true,
+      "variant": "audio_realvideo_no_bg",
+      "family": "single_audio",
+      "independent_oracle": "known input WAV PCM",
+      "valid_tractor_playlist_probe": true
+    },
+    {
+      "label": "audio_bg_realvideo_v1",
+      "returncode": 0,
+      "wall_s": 1.238,
+      "stdout_bytes": 1536000,
+      "pcm_samples": 384000,
+      "sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "zero_sample_ratio": 0.002083,
+      "peak_abs_sample": 5000,
+      "min_sample": -5000,
+      "max_sample": 5000,
+      "child_cpu_seconds": 3.203,
+      "child_cpu_percent_one_core": 258.7,
+      "rss_peak_sampled_mb": 128.96,
+      "os_peak_working_set_mb": 131.09,
+      "sample_count": 7,
+      "stderr_tail": "{\"stage\": \"set_track\", \"args\": [0, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [1, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [2, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"built\", \"args\": [], \"variant\": \"audio_bg_realvideo_v1\", \"playtime\": \"240\", \"tracks\": 3}\r\n{\"stage\": \"connected\", \"args\": [], \"rc\": 0}\r\n{\"stage\": \"run_returned\", \"args\": [], \"rc\": 0, \"run_ms\": 998.29}\r\n{\"stage\": \"stopped\", \"args\": [], \"rc\": \"0\"}\r\n{\"stage\": \"closed\", \"args\": []}\r\n",
+      "markers": [
+        {
+          "stage": "set_track",
+          "args": [
+            0,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            1,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            2,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "built",
+          "args": [],
+          "variant": "audio_bg_realvideo_v1",
+          "playtime": "240",
+          "tracks": 3
+        },
+        {
+          "stage": "connected",
+          "args": [],
+          "rc": 0
+        },
+        {
+          "stage": "run_returned",
+          "args": [],
+          "rc": 0,
+          "run_ms": 998.29
+        },
+        {
+          "stage": "stopped",
+          "args": [],
+          "rc": "0"
+        },
+        {
+          "stage": "closed",
+          "args": []
+        }
+      ],
+      "expected_bytes": 1536000,
+      "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "exact_byte_equal": true,
+      "variant": "audio_bg_realvideo_v1",
+      "family": "single_audio",
+      "independent_oracle": "known input WAV PCM",
+      "valid_tractor_playlist_probe": true
+    },
+    {
+      "label": "audio_bg_color_audioindex_off",
+      "returncode": 0,
+      "wall_s": 0.41,
+      "stdout_bytes": 1536000,
+      "pcm_samples": 384000,
+      "sha256": "ae4a1548c9e0d458db4222a4259de7a1cefb691c6941f587417580d77455416a",
+      "zero_sample_ratio": 0.06875,
+      "peak_abs_sample": 32768,
+      "min_sample": -32768,
+      "max_sample": 30720,
+      "child_cpu_seconds": 0.75,
+      "child_cpu_percent_one_core": 183.0,
+      "rss_peak_sampled_mb": 65.94,
+      "os_peak_working_set_mb": 66.24,
+      "sample_count": 2,
+      "stderr_tail": "{\"stage\": \"color_set_audio_index\", \"args\": [], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [0, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [1, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"built\", \"args\": [], \"variant\": \"audio_bg_color_audioindex_off\", \"playtime\": \"240\", \"tracks\": 2}\r\n{\"stage\": \"connected\", \"args\": [], \"rc\": 0}\r\n{\"stage\": \"run_returned\", \"args\": [], \"rc\": 0, \"run_ms\": 196.125}\r\n{\"stage\": \"stopped\", \"args\": [], \"rc\": \"0\"}\r\n{\"stage\": \"closed\", \"args\": []}\r\n",
+      "markers": [
+        {
+          "stage": "color_set_audio_index",
+          "args": [],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            0,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            1,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "built",
+          "args": [],
+          "variant": "audio_bg_color_audioindex_off",
+          "playtime": "240",
+          "tracks": 2
+        },
+        {
+          "stage": "connected",
+          "args": [],
+          "rc": 0
+        },
+        {
+          "stage": "run_returned",
+          "args": [],
+          "rc": 0,
+          "run_ms": 196.125
+        },
+        {
+          "stage": "stopped",
+          "args": [],
+          "rc": "0"
+        },
+        {
+          "stage": "closed",
+          "args": []
+        }
+      ],
+      "expected_bytes": 1536000,
+      "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "exact_byte_equal": false,
+      "variant": "audio_bg_color_audioindex_off",
+      "family": "single_audio",
+      "independent_oracle": "known input WAV PCM",
+      "valid_tractor_playlist_probe": true
+    },
+    {
+      "label": "audio_bg_hide_zero",
+      "returncode": 0,
+      "wall_s": 0.38,
+      "stdout_bytes": 1536000,
+      "pcm_samples": 384000,
+      "sha256": "ae4a1548c9e0d458db4222a4259de7a1cefb691c6941f587417580d77455416a",
+      "zero_sample_ratio": 0.06875,
+      "peak_abs_sample": 32768,
+      "min_sample": -32768,
+      "max_sample": 30720,
+      "child_cpu_seconds": 0.609,
+      "child_cpu_percent_one_core": 160.3,
+      "rss_peak_sampled_mb": 49.63,
+      "os_peak_working_set_mb": 50.28,
+      "sample_count": 1,
+      "stderr_tail": "{\"stage\": \"set_track\", \"args\": [0, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [1, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"built\", \"args\": [], \"variant\": \"audio_bg_hide_zero\", \"playtime\": \"240\", \"tracks\": 2}\r\n{\"stage\": \"connected\", \"args\": [], \"rc\": 0}\r\n{\"stage\": \"run_returned\", \"args\": [], \"rc\": 0, \"run_ms\": 164.036}\r\n{\"stage\": \"stopped\", \"args\": [], \"rc\": \"0\"}\r\n{\"stage\": \"closed\", \"args\": []}\r\n",
+      "markers": [
+        {
+          "stage": "set_track",
+          "args": [
+            0,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            1,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "built",
+          "args": [],
+          "variant": "audio_bg_hide_zero",
+          "playtime": "240",
+          "tracks": 2
+        },
+        {
+          "stage": "connected",
+          "args": [],
+          "rc": 0
+        },
+        {
+          "stage": "run_returned",
+          "args": [],
+          "rc": 0,
+          "run_ms": 164.036
+        },
+        {
+          "stage": "stopped",
+          "args": [],
+          "rc": "0"
+        },
+        {
+          "stage": "closed",
+          "args": []
+        }
+      ],
+      "expected_bytes": 1536000,
+      "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "exact_byte_equal": false,
+      "variant": "audio_bg_hide_zero",
+      "family": "single_audio",
+      "independent_oracle": "known input WAV PCM",
+      "valid_tractor_playlist_probe": true
+    },
+    {
+      "label": "audio_bg_hide_one",
+      "returncode": 0,
+      "wall_s": 0.725,
+      "stdout_bytes": 1536000,
+      "pcm_samples": 384000,
+      "sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "zero_sample_ratio": 0.002083,
+      "peak_abs_sample": 5000,
+      "min_sample": -5000,
+      "max_sample": 5000,
+      "child_cpu_seconds": 1.344,
+      "child_cpu_percent_one_core": 185.3,
+      "rss_peak_sampled_mb": 49.49,
+      "os_peak_working_set_mb": 49.93,
+      "sample_count": 4,
+      "stderr_tail": "{\"stage\": \"set_track\", \"args\": [0, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [1, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"built\", \"args\": [], \"variant\": \"audio_bg_hide_one\", \"playtime\": \"240\", \"tracks\": 2}\r\n{\"stage\": \"connected\", \"args\": [], \"rc\": 0}\r\n{\"stage\": \"run_returned\", \"args\": [], \"rc\": 0, \"run_ms\": 511.121}\r\n{\"stage\": \"stopped\", \"args\": [], \"rc\": \"0\"}\r\n{\"stage\": \"closed\", \"args\": []}\r\n",
+      "markers": [
+        {
+          "stage": "set_track",
+          "args": [
+            0,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            1,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "built",
+          "args": [],
+          "variant": "audio_bg_hide_one",
+          "playtime": "240",
+          "tracks": 2
+        },
+        {
+          "stage": "connected",
+          "args": [],
+          "rc": 0
+        },
+        {
+          "stage": "run_returned",
+          "args": [],
+          "rc": 0,
+          "run_ms": 511.121
+        },
+        {
+          "stage": "stopped",
+          "args": [],
+          "rc": "0"
+        },
+        {
+          "stage": "closed",
+          "args": []
+        }
+      ],
+      "expected_bytes": 1536000,
+      "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "exact_byte_equal": true,
+      "variant": "audio_bg_hide_one",
+      "family": "single_audio",
+      "independent_oracle": "known input WAV PCM",
+      "valid_tractor_playlist_probe": true
+    },
+    {
+      "label": "audio_bg_extra_blank",
+      "returncode": 0,
+      "wall_s": 0.382,
+      "stdout_bytes": 1536000,
+      "pcm_samples": 384000,
+      "sha256": "ae4a1548c9e0d458db4222a4259de7a1cefb691c6941f587417580d77455416a",
+      "zero_sample_ratio": 0.06875,
+      "peak_abs_sample": 32768,
+      "min_sample": -32768,
+      "max_sample": 30720,
+      "child_cpu_seconds": 0.609,
+      "child_cpu_percent_one_core": 159.4,
+      "rss_peak_sampled_mb": 49.49,
+      "os_peak_working_set_mb": 51.82,
+      "sample_count": 1,
+      "stderr_tail": "{\"stage\": \"set_track\", \"args\": [0, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [1, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"built\", \"args\": [], \"variant\": \"audio_bg_extra_blank\", \"playtime\": \"240\", \"tracks\": 2}\r\n{\"stage\": \"connected\", \"args\": [], \"rc\": 0}\r\n{\"stage\": \"run_returned\", \"args\": [], \"rc\": 0, \"run_ms\": 164.978}\r\n{\"stage\": \"stopped\", \"args\": [], \"rc\": \"0\"}\r\n{\"stage\": \"closed\", \"args\": []}\r\n",
+      "markers": [
+        {
+          "stage": "set_track",
+          "args": [
+            0,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            1,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "built",
+          "args": [],
+          "variant": "audio_bg_extra_blank",
+          "playtime": "240",
+          "tracks": 2
+        },
+        {
+          "stage": "connected",
+          "args": [],
+          "rc": 0
+        },
+        {
+          "stage": "run_returned",
+          "args": [],
+          "rc": 0,
+          "run_ms": 164.978
+        },
+        {
+          "stage": "stopped",
+          "args": [],
+          "rc": "0"
+        },
+        {
+          "stage": "closed",
+          "args": []
+        }
+      ],
+      "expected_bytes": 1536000,
+      "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "exact_byte_equal": false,
+      "variant": "audio_bg_extra_blank",
+      "family": "single_audio",
+      "independent_oracle": "known input WAV PCM",
+      "valid_tractor_playlist_probe": true
+    },
+    {
+      "label": "two_audio_bg",
+      "returncode": 0,
+      "wall_s": 0.502,
+      "stdout_bytes": 1536000,
+      "pcm_samples": 384000,
+      "sha256": "ae4a1548c9e0d458db4222a4259de7a1cefb691c6941f587417580d77455416a",
+      "zero_sample_ratio": 0.06875,
+      "peak_abs_sample": 32768,
+      "min_sample": -32768,
+      "max_sample": 30720,
+      "child_cpu_seconds": 0.891,
+      "child_cpu_percent_one_core": 177.5,
+      "rss_peak_sampled_mb": 50.99,
+      "os_peak_working_set_mb": 51.26,
+      "sample_count": 2,
+      "stderr_tail": "{\"stage\": \"set_track\", \"args\": [0, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [1, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [2, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"built\", \"args\": [], \"variant\": \"two_audio_bg\", \"playtime\": \"240\", \"tracks\": 3}\r\n{\"stage\": \"connected\", \"args\": [], \"rc\": 0}\r\n{\"stage\": \"run_returned\", \"args\": [], \"rc\": 0, \"run_ms\": 239.562}\r\n{\"stage\": \"stopped\", \"args\": [], \"rc\": \"0\"}\r\n{\"stage\": \"closed\", \"args\": []}\r\n",
+      "markers": [
+        {
+          "stage": "set_track",
+          "args": [
+            0,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            1,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            2,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "built",
+          "args": [],
+          "variant": "two_audio_bg",
+          "playtime": "240",
+          "tracks": 3
+        },
+        {
+          "stage": "connected",
+          "args": [],
+          "rc": 0
+        },
+        {
+          "stage": "run_returned",
+          "args": [],
+          "rc": 0,
+          "run_ms": 239.562
+        },
+        {
+          "stage": "stopped",
+          "args": [],
+          "rc": "0"
+        },
+        {
+          "stage": "closed",
+          "args": []
+        }
+      ],
+      "expected_bytes": 1536000,
+      "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "exact_byte_equal": false,
+      "variant": "two_audio_bg",
+      "family": "single_audio",
+      "independent_oracle": "known input WAV PCM",
+      "valid_tractor_playlist_probe": true
+    },
+    {
+      "label": "audio2_mix_no_bg",
+      "returncode": 0,
+      "wall_s": 0.831,
+      "stdout_bytes": 1536000,
+      "pcm_samples": 384000,
+      "sha256": "4967cc05d50a59f3d2c1a0ff883dcad072b905117cee0e37cfff3add142d340b",
+      "zero_sample_ratio": 0.002083,
+      "peak_abs_sample": 10000,
+      "min_sample": -10000,
+      "max_sample": 10000,
+      "child_cpu_seconds": 1.547,
+      "child_cpu_percent_one_core": 186.1,
+      "rss_peak_sampled_mb": 50.41,
+      "os_peak_working_set_mb": 52.48,
+      "sample_count": 4,
+      "stderr_tail": "{\"stage\": \"set_track\", \"args\": [0, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [1, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"built\", \"args\": [], \"variant\": \"audio2_mix_no_bg\", \"playtime\": \"240\", \"tracks\": 2}\r\n{\"stage\": \"connected\", \"args\": [], \"rc\": 0}\r\n{\"stage\": \"run_returned\", \"args\": [], \"rc\": 0, \"run_ms\": 577.453}\r\n{\"stage\": \"stopped\", \"args\": [], \"rc\": \"0\"}\r\n{\"stage\": \"closed\", \"args\": []}\r\n",
+      "markers": [
+        {
+          "stage": "set_track",
+          "args": [
+            0,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            1,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "built",
+          "args": [],
+          "variant": "audio2_mix_no_bg",
+          "playtime": "240",
+          "tracks": 2
+        },
+        {
+          "stage": "connected",
+          "args": [],
+          "rc": 0
+        },
+        {
+          "stage": "run_returned",
+          "args": [],
+          "rc": 0,
+          "run_ms": 577.453
+        },
+        {
+          "stage": "stopped",
+          "args": [],
+          "rc": "0"
+        },
+        {
+          "stage": "closed",
+          "args": []
+        }
+      ],
+      "expected_bytes": 1536000,
+      "expected_sha256": "4967cc05d50a59f3d2c1a0ff883dcad072b905117cee0e37cfff3add142d340b",
+      "exact_byte_equal": true,
+      "variant": "audio2_mix_no_bg",
+      "family": "two_audio_mix",
+      "independent_oracle": "2×known source PCM (no clipping at low amplitude)",
+      "valid_tractor_playlist_probe": true
+    },
+    {
+      "label": "audio2_mix_bg",
+      "returncode": 0,
+      "wall_s": 0.515,
+      "stdout_bytes": 1536000,
+      "pcm_samples": 384000,
+      "sha256": "5c29ce6560cfde279bda4604df763bdc3bb2bdb32ba069133a7ff1381aec3812",
+      "zero_sample_ratio": 0.06875,
+      "peak_abs_sample": 32768,
+      "min_sample": -32768,
+      "max_sample": 30720,
+      "child_cpu_seconds": 0.906,
+      "child_cpu_percent_one_core": 176.0,
+      "rss_peak_sampled_mb": 50.69,
+      "os_peak_working_set_mb": 51.02,
+      "sample_count": 2,
+      "stderr_tail": "{\"stage\": \"set_track\", \"args\": [0, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [1, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [2, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"built\", \"args\": [], \"variant\": \"audio2_mix_bg\", \"playtime\": \"240\", \"tracks\": 3}\r\n{\"stage\": \"connected\", \"args\": [], \"rc\": 0}\r\n{\"stage\": \"run_returned\", \"args\": [], \"rc\": 0, \"run_ms\": 264.323}\r\n{\"stage\": \"stopped\", \"args\": [], \"rc\": \"0\"}\r\n{\"stage\": \"closed\", \"args\": []}\r\n",
+      "markers": [
+        {
+          "stage": "set_track",
+          "args": [
+            0,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            1,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            2,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "built",
+          "args": [],
+          "variant": "audio2_mix_bg",
+          "playtime": "240",
+          "tracks": 3
+        },
+        {
+          "stage": "connected",
+          "args": [],
+          "rc": 0
+        },
+        {
+          "stage": "run_returned",
+          "args": [],
+          "rc": 0,
+          "run_ms": 264.323
+        },
+        {
+          "stage": "stopped",
+          "args": [],
+          "rc": "0"
+        },
+        {
+          "stage": "closed",
+          "args": []
+        }
+      ],
+      "expected_bytes": 1536000,
+      "expected_sha256": "4967cc05d50a59f3d2c1a0ff883dcad072b905117cee0e37cfff3add142d340b",
+      "exact_byte_equal": false,
+      "variant": "audio2_mix_bg",
+      "family": "two_audio_mix",
+      "independent_oracle": "2×known source PCM (no clipping at low amplitude)",
+      "valid_tractor_playlist_probe": true
+    },
+    {
+      "label": "audio2_mix_realvideo",
+      "returncode": 0,
+      "wall_s": 1.178,
+      "stdout_bytes": 1536000,
+      "pcm_samples": 384000,
+      "sha256": "4967cc05d50a59f3d2c1a0ff883dcad072b905117cee0e37cfff3add142d340b",
+      "zero_sample_ratio": 0.002083,
+      "peak_abs_sample": 10000,
+      "min_sample": -10000,
+      "max_sample": 10000,
+      "child_cpu_seconds": 2.344,
+      "child_cpu_percent_one_core": 198.9,
+      "rss_peak_sampled_mb": 67.61,
+      "os_peak_working_set_mb": 68.88,
+      "sample_count": 6,
+      "stderr_tail": "{\"stage\": \"set_track\", \"args\": [0, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [1, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [2, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"built\", \"args\": [], \"variant\": \"audio2_mix_realvideo\", \"playtime\": \"240\", \"tracks\": 3}\r\n{\"stage\": \"connected\", \"args\": [], \"rc\": 0}\r\n{\"stage\": \"run_returned\", \"args\": [], \"rc\": 0, \"run_ms\": 915.492}\r\n{\"stage\": \"stopped\", \"args\": [], \"rc\": \"0\"}\r\n{\"stage\": \"closed\", \"args\": []}\r\n",
+      "markers": [
+        {
+          "stage": "set_track",
+          "args": [
+            0,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            1,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            2,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "built",
+          "args": [],
+          "variant": "audio2_mix_realvideo",
+          "playtime": "240",
+          "tracks": 3
+        },
+        {
+          "stage": "connected",
+          "args": [],
+          "rc": 0
+        },
+        {
+          "stage": "run_returned",
+          "args": [],
+          "rc": 0,
+          "run_ms": 915.492
+        },
+        {
+          "stage": "stopped",
+          "args": [],
+          "rc": "0"
+        },
+        {
+          "stage": "closed",
+          "args": []
+        }
+      ],
+      "expected_bytes": 1536000,
+      "expected_sha256": "4967cc05d50a59f3d2c1a0ff883dcad072b905117cee0e37cfff3add142d340b",
+      "exact_byte_equal": true,
+      "variant": "audio2_mix_realvideo",
+      "family": "two_audio_mix",
+      "independent_oracle": "2×known source PCM (no clipping at low amplitude)",
+      "valid_tractor_playlist_probe": true
+    },
+    {
+      "label": "audio_color_direct",
+      "returncode": 0,
+      "wall_s": 4.359,
+      "stdout_bytes": 96000000,
+      "pcm_samples": 24000000,
+      "sha256": "9e3d4c94908c0fd0b13d852684b5cfcc2b6a7f127dd9e8f62a804b8738abae35",
+      "zero_sample_ratio": 0.9851,
+      "peak_abs_sample": 32768,
+      "min_sample": -32768,
+      "max_sample": 30720,
+      "child_cpu_seconds": 6.047,
+      "child_cpu_percent_one_core": 138.7,
+      "rss_peak_sampled_mb": 62.81,
+      "os_peak_working_set_mb": 63.09,
+      "sample_count": 28,
+      "stderr_tail": "{\"stage\": \"set_track\", \"args\": [0, \"Playlist\"], \"rc\": 0}\r\n{\"stage\": \"set_track\", \"args\": [1, \"Producer\"], \"rc\": 0}\r\n{\"stage\": \"built\", \"args\": [], \"variant\": \"audio_color_direct\", \"playtime\": \"15000\", \"tracks\": 2}\r\n{\"stage\": \"connected\", \"args\": [], \"rc\": 0}\r\n{\"stage\": \"run_returned\", \"args\": [], \"rc\": 0, \"run_ms\": 4141.126}\r\n{\"stage\": \"stopped\", \"args\": [], \"rc\": \"0\"}\r\n{\"stage\": \"closed\", \"args\": []}\r\n",
+      "markers": [
+        {
+          "stage": "set_track",
+          "args": [
+            0,
+            "Playlist"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "set_track",
+          "args": [
+            1,
+            "Producer"
+          ],
+          "rc": 0
+        },
+        {
+          "stage": "built",
+          "args": [],
+          "variant": "audio_color_direct",
+          "playtime": "15000",
+          "tracks": 2
+        },
+        {
+          "stage": "connected",
+          "args": [],
+          "rc": 0
+        },
+        {
+          "stage": "run_returned",
+          "args": [],
+          "rc": 0,
+          "run_ms": 4141.126
+        },
+        {
+          "stage": "stopped",
+          "args": [],
+          "rc": "0"
+        },
+        {
+          "stage": "closed",
+          "args": []
+        }
+      ],
+      "expected_bytes": 1536000,
+      "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "exact_byte_equal": false,
+      "variant": "audio_color_direct",
+      "family": "single_audio",
+      "independent_oracle": "known input WAV PCM",
+      "valid_tractor_playlist_probe": false
+    }
+  ],
+  "oracle_cases": [
+    {
+      "name": "single_short_8frames",
+      "description": "single PCM WAV, 8 frames=0.2667s/12800samples",
+      "oracle_method": "known input WAV slice frames[0,8)",
+      "project_json": ".cache/phase1845/projects/single_short_8frames.pure.project.json",
+      "sequence_frames": 8,
+      "expected_bytes": 51200,
+      "expected_samples": 12800,
+      "expected_sha256": "f0935a58beb3ee3aaae6529f56008b972af185fc250702936e0db29cee212ffb",
+      "expected_zero_sample_ratio": 0.002109,
+      "structure_S1_audio_only_no_background": {
+        "label": "single_short_8frames S1 audio-only no background",
+        "returncode": 0,
+        "wall_s": 0.301,
+        "stdout_bytes": 51200,
+        "pcm_samples": 12800,
+        "sha256": "f0935a58beb3ee3aaae6529f56008b972af185fc250702936e0db29cee212ffb",
+        "zero_sample_ratio": 0.002109,
+        "peak_abs_sample": 5000,
+        "min_sample": -5000,
+        "max_sample": 5000,
+        "child_cpu_seconds": 0.438,
+        "child_cpu_percent_one_core": 145.5,
+        "rss_peak_sampled_mb": 50.45,
+        "os_peak_working_set_mb": 50.77,
+        "sample_count": 1,
+        "stderr_tail": "{\"stage\": \"audio_only_graph_returned\", \"rc\": 0, \"stop\": \"0\", \"tracks\": 1, \"total_frames\": 8}\r\n",
+        "markers": [
+          {
+            "stage": "audio_only_graph_returned",
+            "rc": 0,
+            "stop": "0",
+            "tracks": 1,
+            "total_frames": 8
+          }
+        ],
+        "expected_bytes": 51200,
+        "expected_sha256": "f0935a58beb3ee3aaae6529f56008b972af185fc250702936e0db29cee212ffb",
+        "exact_byte_equal": true
+      },
+      "structure_S2_audio_plus_real_H264_placeholder": {
+        "label": "single_short_8frames S2 audio+real video placeholder via existing compiler",
+        "returncode": 0,
+        "wall_s": 0.319,
+        "stdout_bytes": 51200,
+        "pcm_samples": 12800,
+        "sha256": "f0935a58beb3ee3aaae6529f56008b972af185fc250702936e0db29cee212ffb",
+        "zero_sample_ratio": 0.002109,
+        "peak_abs_sample": 5000,
+        "min_sample": -5000,
+        "max_sample": 5000,
+        "child_cpu_seconds": 0.484,
+        "child_cpu_percent_one_core": 151.9,
+        "rss_peak_sampled_mb": 61.3,
+        "os_peak_working_set_mb": 62.97,
+        "sample_count": 1,
+        "stderr_tail": "{\"stage\": \"compiled\", \"compile_ms\": 89.155, \"tracks\": [\"video\", \"audio\"]}\r\n{\"stage\": \"stream_begin\", \"pid\": 30628, \"mode\": \"avformat_pipe\"}\r\n{\"stage\": \"run_returned\", \"rc_run\": 0, \"run_ms\": 76.129}\r\n{\"stage\": \"consumer_stopped\", \"rc\": \"0\"}\r\n{\"stage\": \"consumer_released\"}\r\n{\"stage\": \"session_closed\"}\r\n",
+        "markers": [
+          {
+            "stage": "compiled",
+            "compile_ms": 89.155,
+            "tracks": [
+              "video",
+              "audio"
+            ]
+          },
+          {
+            "stage": "stream_begin",
+            "pid": 30628,
+            "mode": "avformat_pipe"
+          },
+          {
+            "stage": "run_returned",
+            "rc_run": 0,
+            "run_ms": 76.129
+          },
+          {
+            "stage": "consumer_stopped",
+            "rc": "0"
+          },
+          {
+            "stage": "consumer_released"
+          },
+          {
+            "stage": "session_closed"
+          }
+        ],
+        "expected_bytes": 51200,
+        "expected_sha256": "f0935a58beb3ee3aaae6529f56008b972af185fc250702936e0db29cee212ffb",
+        "exact_byte_equal": true
+      }
+    },
+    {
+      "name": "single_1s_30frames",
+      "description": "single PCM WAV,30frames=1s/48000samples",
+      "oracle_method": "known input WAV slice frames[0,30)",
+      "project_json": ".cache/phase1845/projects/single_1s_30frames.pure.project.json",
+      "sequence_frames": 30,
+      "expected_bytes": 192000,
+      "expected_samples": 48000,
+      "expected_sha256": "e878414ef02e611c1cd2cf6c86de6fb72210cc85e04fad08585d8aef666dbd1e",
+      "expected_zero_sample_ratio": 0.002083,
+      "structure_S1_audio_only_no_background": {
+        "label": "single_1s_30frames S1 audio-only no background",
+        "returncode": 0,
+        "wall_s": 0.348,
+        "stdout_bytes": 192000,
+        "pcm_samples": 48000,
+        "sha256": "e878414ef02e611c1cd2cf6c86de6fb72210cc85e04fad08585d8aef666dbd1e",
+        "zero_sample_ratio": 0.002083,
+        "peak_abs_sample": 5000,
+        "min_sample": -5000,
+        "max_sample": 5000,
+        "child_cpu_seconds": 0.578,
+        "child_cpu_percent_one_core": 165.9,
+        "rss_peak_sampled_mb": 50.39,
+        "os_peak_working_set_mb": 51.33,
+        "sample_count": 1,
+        "stderr_tail": "{\"stage\": \"audio_only_graph_returned\", \"rc\": 0, \"stop\": \"0\", \"tracks\": 1, \"total_frames\": 30}\r\n",
+        "markers": [
+          {
+            "stage": "audio_only_graph_returned",
+            "rc": 0,
+            "stop": "0",
+            "tracks": 1,
+            "total_frames": 30
+          }
+        ],
+        "expected_bytes": 192000,
+        "expected_sha256": "e878414ef02e611c1cd2cf6c86de6fb72210cc85e04fad08585d8aef666dbd1e",
+        "exact_byte_equal": true
+      },
+      "structure_S2_audio_plus_real_H264_placeholder": {
+        "label": "single_1s_30frames S2 audio+real video placeholder via existing compiler",
+        "returncode": 0,
+        "wall_s": 0.422,
+        "stdout_bytes": 192000,
+        "pcm_samples": 48000,
+        "sha256": "e878414ef02e611c1cd2cf6c86de6fb72210cc85e04fad08585d8aef666dbd1e",
+        "zero_sample_ratio": 0.002083,
+        "peak_abs_sample": 5000,
+        "min_sample": -5000,
+        "max_sample": 5000,
+        "child_cpu_seconds": 0.75,
+        "child_cpu_percent_one_core": 177.7,
+        "rss_peak_sampled_mb": 61.23,
+        "os_peak_working_set_mb": 63.32,
+        "sample_count": 1,
+        "stderr_tail": "{\"stage\": \"compiled\", \"compile_ms\": 99.542, \"tracks\": [\"video\", \"audio\"]}\r\n{\"stage\": \"stream_begin\", \"pid\": 30236, \"mode\": \"avformat_pipe\"}\r\n{\"stage\": \"run_returned\", \"rc_run\": 0, \"run_ms\": 164.125}\r\n{\"stage\": \"consumer_stopped\", \"rc\": \"0\"}\r\n{\"stage\": \"consumer_released\"}\r\n{\"stage\": \"session_closed\"}\r\n",
+        "markers": [
+          {
+            "stage": "compiled",
+            "compile_ms": 99.542,
+            "tracks": [
+              "video",
+              "audio"
+            ]
+          },
+          {
+            "stage": "stream_begin",
+            "pid": 30236,
+            "mode": "avformat_pipe"
+          },
+          {
+            "stage": "run_returned",
+            "rc_run": 0,
+            "run_ms": 164.125
+          },
+          {
+            "stage": "consumer_stopped",
+            "rc": "0"
+          },
+          {
+            "stage": "consumer_released"
+          },
+          {
+            "stage": "session_closed"
+          }
+        ],
+        "expected_bytes": 192000,
+        "expected_sha256": "e878414ef02e611c1cd2cf6c86de6fb72210cc85e04fad08585d8aef666dbd1e",
+        "exact_byte_equal": true
+      }
+    },
+    {
+      "name": "single_2p5s_75frames",
+      "description": "single PCM WAV,75frames=2.5s/120000samples",
+      "oracle_method": "known input WAV slice frames[0,75)",
+      "project_json": ".cache/phase1845/projects/single_2p5s_75frames.pure.project.json",
+      "sequence_frames": 75,
+      "expected_bytes": 480000,
+      "expected_samples": 120000,
+      "expected_sha256": "59c8864f87cd8b4a56e044510bec8d61ea816b431373a13e4bab28e008b13fad",
+      "expected_zero_sample_ratio": 0.002083,
+      "structure_S1_audio_only_no_background": {
+        "label": "single_2p5s_75frames S1 audio-only no background",
+        "returncode": 0,
+        "wall_s": 0.427,
+        "stdout_bytes": 480000,
+        "pcm_samples": 120000,
+        "sha256": "59c8864f87cd8b4a56e044510bec8d61ea816b431373a13e4bab28e008b13fad",
+        "zero_sample_ratio": 0.002083,
+        "peak_abs_sample": 5000,
+        "min_sample": -5000,
+        "max_sample": 5000,
+        "child_cpu_seconds": 0.672,
+        "child_cpu_percent_one_core": 157.3,
+        "rss_peak_sampled_mb": 50.36,
+        "os_peak_working_set_mb": 51.19,
+        "sample_count": 1,
+        "stderr_tail": "{\"stage\": \"audio_only_graph_returned\", \"rc\": 0, \"stop\": \"0\", \"tracks\": 1, \"total_frames\": 75}\r\n",
+        "markers": [
+          {
+            "stage": "audio_only_graph_returned",
+            "rc": 0,
+            "stop": "0",
+            "tracks": 1,
+            "total_frames": 75
+          }
+        ],
+        "expected_bytes": 480000,
+        "expected_sha256": "59c8864f87cd8b4a56e044510bec8d61ea816b431373a13e4bab28e008b13fad",
+        "exact_byte_equal": true
+      },
+      "structure_S2_audio_plus_real_H264_placeholder": {
+        "label": "single_2p5s_75frames S2 audio+real video placeholder via existing compiler",
+        "returncode": 0,
+        "wall_s": 0.544,
+        "stdout_bytes": 480000,
+        "pcm_samples": 120000,
+        "sha256": "59c8864f87cd8b4a56e044510bec8d61ea816b431373a13e4bab28e008b13fad",
+        "zero_sample_ratio": 0.002083,
+        "peak_abs_sample": 5000,
+        "min_sample": -5000,
+        "max_sample": 5000,
+        "child_cpu_seconds": 0.875,
+        "child_cpu_percent_one_core": 160.8,
+        "rss_peak_sampled_mb": 62.87,
+        "os_peak_working_set_mb": 64.35,
+        "sample_count": 2,
+        "stderr_tail": "{\"stage\": \"compiled\", \"compile_ms\": 83.769, \"tracks\": [\"video\", \"audio\"]}\r\n{\"stage\": \"stream_begin\", \"pid\": 10916, \"mode\": \"avformat_pipe\"}\r\n{\"stage\": \"run_returned\", \"rc_run\": 0, \"run_ms\": 299.685}\r\n{\"stage\": \"consumer_stopped\", \"rc\": \"0\"}\r\n{\"stage\": \"consumer_released\"}\r\n{\"stage\": \"session_closed\"}\r\n",
+        "markers": [
+          {
+            "stage": "compiled",
+            "compile_ms": 83.769,
+            "tracks": [
+              "video",
+              "audio"
+            ]
+          },
+          {
+            "stage": "stream_begin",
+            "pid": 10916,
+            "mode": "avformat_pipe"
+          },
+          {
+            "stage": "run_returned",
+            "rc_run": 0,
+            "run_ms": 299.685
+          },
+          {
+            "stage": "consumer_stopped",
+            "rc": "0"
+          },
+          {
+            "stage": "consumer_released"
+          },
+          {
+            "stage": "session_closed"
+          }
+        ],
+        "expected_bytes": 480000,
+        "expected_sha256": "59c8864f87cd8b4a56e044510bec8d61ea816b431373a13e4bab28e008b13fad",
+        "exact_byte_equal": true
+      }
+    },
+    {
+      "name": "single_8s_240frames",
+      "description": "single PCM WAV,240frames=8s/384000samples",
+      "oracle_method": "known input WAV full payload",
+      "project_json": ".cache/phase1845/projects/single_8s_240frames.pure.project.json",
+      "sequence_frames": 240,
+      "expected_bytes": 1536000,
+      "expected_samples": 384000,
+      "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "expected_zero_sample_ratio": 0.002083,
+      "structure_S1_audio_only_no_background": {
+        "label": "single_8s_240frames S1 audio-only no background",
+        "returncode": 0,
+        "wall_s": 0.724,
+        "stdout_bytes": 1536000,
+        "pcm_samples": 384000,
+        "sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+        "zero_sample_ratio": 0.002083,
+        "peak_abs_sample": 5000,
+        "min_sample": -5000,
+        "max_sample": 5000,
+        "child_cpu_seconds": 1.266,
+        "child_cpu_percent_one_core": 174.9,
+        "rss_peak_sampled_mb": 51.41,
+        "os_peak_working_set_mb": 52.34,
+        "sample_count": 3,
+        "stderr_tail": "{\"stage\": \"audio_only_graph_returned\", \"rc\": 0, \"stop\": \"0\", \"tracks\": 1, \"total_frames\": 240}\r\n",
+        "markers": [
+          {
+            "stage": "audio_only_graph_returned",
+            "rc": 0,
+            "stop": "0",
+            "tracks": 1,
+            "total_frames": 240
+          }
+        ],
+        "expected_bytes": 1536000,
+        "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+        "exact_byte_equal": true
+      },
+      "structure_S2_audio_plus_real_H264_placeholder": {
+        "label": "single_8s_240frames S2 audio+real video placeholder via existing compiler",
+        "returncode": 0,
+        "wall_s": 1.113,
+        "stdout_bytes": 1536000,
+        "pcm_samples": 384000,
+        "sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+        "zero_sample_ratio": 0.002083,
+        "peak_abs_sample": 5000,
+        "min_sample": -5000,
+        "max_sample": 5000,
+        "child_cpu_seconds": 2.672,
+        "child_cpu_percent_one_core": 240.0,
+        "rss_peak_sampled_mb": 68.42,
+        "os_peak_working_set_mb": 69.81,
+        "sample_count": 6,
+        "stderr_tail": "{\"stage\": \"compiled\", \"compile_ms\": 91.711, \"tracks\": [\"video\", \"audio\"]}\r\n{\"stage\": \"stream_begin\", \"pid\": 33540, \"mode\": \"avformat_pipe\"}\r\n{\"stage\": \"run_returned\", \"rc_run\": 0, \"run_ms\": 861.137}\r\n{\"stage\": \"consumer_stopped\", \"rc\": \"0\"}\r\n{\"stage\": \"consumer_released\"}\r\n{\"stage\": \"session_closed\"}\r\n",
+        "markers": [
+          {
+            "stage": "compiled",
+            "compile_ms": 91.711,
+            "tracks": [
+              "video",
+              "audio"
+            ]
+          },
+          {
+            "stage": "stream_begin",
+            "pid": 33540,
+            "mode": "avformat_pipe"
+          },
+          {
+            "stage": "run_returned",
+            "rc_run": 0,
+            "run_ms": 861.137
+          },
+          {
+            "stage": "consumer_stopped",
+            "rc": "0"
+          },
+          {
+            "stage": "consumer_released"
+          },
+          {
+            "stage": "session_closed"
+          }
+        ],
+        "expected_bytes": 1536000,
+        "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+        "exact_byte_equal": true
+      }
+    },
+    {
+      "name": "single_trim_with_lead_gap",
+      "description": "asset trim source[10,40) +5frame leading gap; total35frames56000samples",
+      "oracle_method": "5frames explicit zero prefix + known source WAV slice[10,40)",
+      "project_json": ".cache/phase1845/projects/single_trim_with_lead_gap.pure.project.json",
+      "sequence_frames": 35,
+      "expected_bytes": 224000,
+      "expected_samples": 56000,
+      "expected_sha256": "02e9e1d9c48f98a59162ca8f0aac6dde339f321bca3c44d6784721b852492085",
+      "expected_zero_sample_ratio": 0.144643,
+      "structure_S1_audio_only_no_background": {
+        "label": "single_trim_with_lead_gap S1 audio-only no background",
+        "returncode": 0,
+        "wall_s": 0.347,
+        "stdout_bytes": 224000,
+        "pcm_samples": 56000,
+        "sha256": "02e9e1d9c48f98a59162ca8f0aac6dde339f321bca3c44d6784721b852492085",
+        "zero_sample_ratio": 0.144643,
+        "peak_abs_sample": 5000,
+        "min_sample": -5000,
+        "max_sample": 5000,
+        "child_cpu_seconds": 0.5,
+        "child_cpu_percent_one_core": 144.2,
+        "rss_peak_sampled_mb": 50.05,
+        "os_peak_working_set_mb": 51.39,
+        "sample_count": 1,
+        "stderr_tail": "{\"stage\": \"audio_only_graph_returned\", \"rc\": 0, \"stop\": \"0\", \"tracks\": 1, \"total_frames\": 35}\r\n",
+        "markers": [
+          {
+            "stage": "audio_only_graph_returned",
+            "rc": 0,
+            "stop": "0",
+            "tracks": 1,
+            "total_frames": 35
+          }
+        ],
+        "expected_bytes": 224000,
+        "expected_sha256": "02e9e1d9c48f98a59162ca8f0aac6dde339f321bca3c44d6784721b852492085",
+        "exact_byte_equal": true
+      },
+      "structure_S2_audio_plus_real_H264_placeholder": {
+        "label": "single_trim_with_lead_gap S2 audio+real video placeholder via existing compiler",
+        "returncode": 0,
+        "wall_s": 0.408,
+        "stdout_bytes": 224000,
+        "pcm_samples": 56000,
+        "sha256": "02e9e1d9c48f98a59162ca8f0aac6dde339f321bca3c44d6784721b852492085",
+        "zero_sample_ratio": 0.144643,
+        "peak_abs_sample": 5000,
+        "min_sample": -5000,
+        "max_sample": 5000,
+        "child_cpu_seconds": 0.703,
+        "child_cpu_percent_one_core": 172.1,
+        "rss_peak_sampled_mb": 63.21,
+        "os_peak_working_set_mb": 64.34,
+        "sample_count": 2,
+        "stderr_tail": "{\"stage\": \"compiled\", \"compile_ms\": 85.304, \"tracks\": [\"video\", \"audio\"]}\r\n{\"stage\": \"stream_begin\", \"pid\": 19728, \"mode\": \"avformat_pipe\"}\r\n{\"stage\": \"run_returned\", \"rc_run\": 0, \"run_ms\": 167.031}\r\n{\"stage\": \"consumer_stopped\", \"rc\": \"0\"}\r\n{\"stage\": \"consumer_released\"}\r\n{\"stage\": \"session_closed\"}\r\n",
+        "markers": [
+          {
+            "stage": "compiled",
+            "compile_ms": 85.304,
+            "tracks": [
+              "video",
+              "audio"
+            ]
+          },
+          {
+            "stage": "stream_begin",
+            "pid": 19728,
+            "mode": "avformat_pipe"
+          },
+          {
+            "stage": "run_returned",
+            "rc_run": 0,
+            "run_ms": 167.031
+          },
+          {
+            "stage": "consumer_stopped",
+            "rc": "0"
+          },
+          {
+            "stage": "consumer_released"
+          },
+          {
+            "stage": "session_closed"
+          }
+        ],
+        "expected_bytes": 224000,
+        "expected_sha256": "02e9e1d9c48f98a59162ca8f0aac6dde339f321bca3c44d6784721b852492085",
+        "exact_byte_equal": true
+      }
+    },
+    {
+      "name": "silent_pcm_only",
+      "description": "real silent PCM WAV track45frames=72000 zero samples",
+      "oracle_method": "all-zero reference length45frames",
+      "project_json": ".cache/phase1845/projects/silent_pcm_only.pure.project.json",
+      "sequence_frames": 45,
+      "expected_bytes": 288000,
+      "expected_samples": 72000,
+      "expected_sha256": "0e89e5d755de20a0a96681c385ffcd1c64e8ae3b7d56d1c7c0c351a81cc46513",
+      "expected_zero_sample_ratio": 1.0,
+      "structure_S1_audio_only_no_background": {
+        "label": "silent_pcm_only S1 audio-only no background",
+        "returncode": 0,
+        "wall_s": 0.358,
+        "stdout_bytes": 288000,
+        "pcm_samples": 72000,
+        "sha256": "0e89e5d755de20a0a96681c385ffcd1c64e8ae3b7d56d1c7c0c351a81cc46513",
+        "zero_sample_ratio": 1.0,
+        "peak_abs_sample": 0,
+        "min_sample": 0,
+        "max_sample": 0,
+        "child_cpu_seconds": 0.562,
+        "child_cpu_percent_one_core": 156.8,
+        "rss_peak_sampled_mb": 50.21,
+        "os_peak_working_set_mb": 50.74,
+        "sample_count": 1,
+        "stderr_tail": "{\"stage\": \"audio_only_graph_returned\", \"rc\": 0, \"stop\": \"0\", \"tracks\": 1, \"total_frames\": 45}\r\n",
+        "markers": [
+          {
+            "stage": "audio_only_graph_returned",
+            "rc": 0,
+            "stop": "0",
+            "tracks": 1,
+            "total_frames": 45
+          }
+        ],
+        "expected_bytes": 288000,
+        "expected_sha256": "0e89e5d755de20a0a96681c385ffcd1c64e8ae3b7d56d1c7c0c351a81cc46513",
+        "exact_byte_equal": true
+      },
+      "structure_S2_audio_plus_real_H264_placeholder": {
+        "label": "silent_pcm_only S2 audio+real video placeholder via existing compiler",
+        "returncode": 0,
+        "wall_s": 0.436,
+        "stdout_bytes": 288000,
+        "pcm_samples": 72000,
+        "sha256": "0e89e5d755de20a0a96681c385ffcd1c64e8ae3b7d56d1c7c0c351a81cc46513",
+        "zero_sample_ratio": 1.0,
+        "peak_abs_sample": 0,
+        "min_sample": 0,
+        "max_sample": 0,
+        "child_cpu_seconds": 0.812,
+        "child_cpu_percent_one_core": 186.1,
+        "rss_peak_sampled_mb": 61.12,
+        "os_peak_working_set_mb": 63.41,
+        "sample_count": 1,
+        "stderr_tail": "{\"stage\": \"compiled\", \"compile_ms\": 87.59, \"tracks\": [\"video\", \"audio\"]}\r\n{\"stage\": \"stream_begin\", \"pid\": 31648, \"mode\": \"avformat_pipe\"}\r\n{\"stage\": \"run_returned\", \"rc_run\": 0, \"run_ms\": 185.393}\r\n{\"stage\": \"consumer_stopped\", \"rc\": \"0\"}\r\n{\"stage\": \"consumer_released\"}\r\n{\"stage\": \"session_closed\"}\r\n",
+        "markers": [
+          {
+            "stage": "compiled",
+            "compile_ms": 87.59,
+            "tracks": [
+              "video",
+              "audio"
+            ]
+          },
+          {
+            "stage": "stream_begin",
+            "pid": 31648,
+            "mode": "avformat_pipe"
+          },
+          {
+            "stage": "run_returned",
+            "rc_run": 0,
+            "run_ms": 185.393
+          },
+          {
+            "stage": "consumer_stopped",
+            "rc": "0"
+          },
+          {
+            "stage": "consumer_released"
+          },
+          {
+            "stage": "session_closed"
+          }
+        ],
+        "expected_bytes": 288000,
+        "expected_sha256": "0e89e5d755de20a0a96681c385ffcd1c64e8ae3b7d56d1c7c0c351a81cc46513",
+        "exact_byte_equal": true
+      }
+    },
+    {
+      "name": "two_tracks_mix_gaps_trims",
+      "description": "two PCM tracks, trim+gaps+overlap:100frames160000samples; independent arithmetic sum saturate int16",
+      "oracle_method": "integer sum of known source slices at aligned sample offsets; clip to int16 [-32768,32767] (low amplitudes no clipping)",
+      "project_json": ".cache/phase1845/projects/two_tracks_mix_gaps_trims.pure.project.json",
+      "sequence_frames": 100,
+      "expected_bytes": 640000,
+      "expected_samples": 160000,
+      "expected_sha256": "abd461661a90cd38650b3a44386ad2c955ac64f9d6db1bbf6f4babd6b67b320a",
+      "expected_zero_sample_ratio": 0.051353,
+      "structure_S1_audio_only_no_background": {
+        "label": "two_tracks_mix_gaps_trims S1 audio-only no background",
+        "returncode": 0,
+        "wall_s": 0.659,
+        "stdout_bytes": 640000,
+        "pcm_samples": 160000,
+        "sha256": "abd461661a90cd38650b3a44386ad2c955ac64f9d6db1bbf6f4babd6b67b320a",
+        "zero_sample_ratio": 0.051353,
+        "peak_abs_sample": 8788,
+        "min_sample": -8788,
+        "max_sample": 8788,
+        "child_cpu_seconds": 1.172,
+        "child_cpu_percent_one_core": 177.8,
+        "rss_peak_sampled_mb": 52.92,
+        "os_peak_working_set_mb": 56.09,
+        "sample_count": 3,
+        "stderr_tail": "{\"stage\": \"audio_only_graph_returned\", \"rc\": 0, \"stop\": \"0\", \"tracks\": 2, \"total_frames\": 100}\r\n",
+        "markers": [
+          {
+            "stage": "audio_only_graph_returned",
+            "rc": 0,
+            "stop": "0",
+            "tracks": 2,
+            "total_frames": 100
+          }
+        ],
+        "expected_bytes": 640000,
+        "expected_sha256": "abd461661a90cd38650b3a44386ad2c955ac64f9d6db1bbf6f4babd6b67b320a",
+        "exact_byte_equal": true
+      },
+      "structure_S2_audio_plus_real_H264_placeholder": {
+        "label": "two_tracks_mix_gaps_trims S2 audio+real video placeholder via existing compiler",
+        "returncode": 0,
+        "wall_s": 0.824,
+        "stdout_bytes": 640000,
+        "pcm_samples": 160000,
+        "sha256": "abd461661a90cd38650b3a44386ad2c955ac64f9d6db1bbf6f4babd6b67b320a",
+        "zero_sample_ratio": 0.051353,
+        "peak_abs_sample": 8788,
+        "min_sample": -8788,
+        "max_sample": 8788,
+        "child_cpu_seconds": 1.641,
+        "child_cpu_percent_one_core": 199.1,
+        "rss_peak_sampled_mb": 66.23,
+        "os_peak_working_set_mb": 68.42,
+        "sample_count": 3,
+        "stderr_tail": "{\"stage\": \"compiled\", \"compile_ms\": 170.121, \"tracks\": [\"video\", \"audio\", \"audio\"]}\r\n{\"stage\": \"stream_begin\", \"pid\": 16224, \"mode\": \"avformat_pipe\"}\r\n{\"stage\": \"run_returned\", \"rc_run\": 0, \"run_ms\": 493.48}\r\n{\"stage\": \"consumer_stopped\", \"rc\": \"0\"}\r\n{\"stage\": \"consumer_released\"}\r\n{\"stage\": \"session_closed\"}\r\n",
+        "markers": [
+          {
+            "stage": "compiled",
+            "compile_ms": 170.121,
+            "tracks": [
+              "video",
+              "audio",
+              "audio"
+            ]
+          },
+          {
+            "stage": "stream_begin",
+            "pid": 16224,
+            "mode": "avformat_pipe"
+          },
+          {
+            "stage": "run_returned",
+            "rc_run": 0,
+            "run_ms": 493.48
+          },
+          {
+            "stage": "consumer_stopped",
+            "rc": "0"
+          },
+          {
+            "stage": "consumer_released"
+          },
+          {
+            "stage": "session_closed"
+          }
+        ],
+        "expected_bytes": 640000,
+        "expected_sha256": "abd461661a90cd38650b3a44386ad2c955ac64f9d6db1bbf6f4babd6b67b320a",
+        "exact_byte_equal": true
+      }
+    },
+    {
+      "name": "encoded_aac",
+      "description": "pure audio asset encoded aac; MLT asset frames=240; reference=system FFmpeg CLI decode same source to s16le48k stereo",
+      "oracle_method": "independent system ffmpeg CLI decode (not MLT raw)",
+      "project_json": ".cache/phase1845/projects/encoded_aac.pure.project.json",
+      "sequence_frames": 240,
+      "expected_bytes": 1536000,
+      "expected_samples": 384000,
+      "expected_sha256": "52fe51786eee43150dd1e1255c5cfdc85aa370e7ba045fb35255c3e0243f5a56",
+      "expected_zero_sample_ratio": 0.000118,
+      "structure_S1_audio_only_no_background": {
+        "label": "encoded_aac S1 audio-only no background",
+        "returncode": 0,
+        "wall_s": 0.671,
+        "stdout_bytes": 1536000,
+        "pcm_samples": 384000,
+        "sha256": "b8cb06a273959fc65d284a7127eb0158b4b694258321b77e035407f11ac91233",
+        "zero_sample_ratio": 0.001267,
+        "peak_abs_sample": 5829,
+        "min_sample": -5344,
+        "max_sample": 5829,
+        "child_cpu_seconds": 1.219,
+        "child_cpu_percent_one_core": 181.7,
+        "rss_peak_sampled_mb": 52.08,
+        "os_peak_working_set_mb": 53.11,
+        "sample_count": 3,
+        "stderr_tail": "{\"stage\": \"audio_only_graph_returned\", \"rc\": 0, \"stop\": \"0\", \"tracks\": 1, \"total_frames\": 240}\r\n",
+        "markers": [
+          {
+            "stage": "audio_only_graph_returned",
+            "rc": 0,
+            "stop": "0",
+            "tracks": 1,
+            "total_frames": 240
+          }
+        ],
+        "expected_bytes": 1536000,
+        "expected_sha256": "52fe51786eee43150dd1e1255c5cfdc85aa370e7ba045fb35255c3e0243f5a56",
+        "exact_byte_equal": false
+      },
+      "structure_S2_audio_plus_real_H264_placeholder": {
+        "label": "encoded_aac S2 audio+real video placeholder via existing compiler",
+        "returncode": 0,
+        "wall_s": 1.021,
+        "stdout_bytes": 1536000,
+        "pcm_samples": 384000,
+        "sha256": "b8cb06a273959fc65d284a7127eb0158b4b694258321b77e035407f11ac91233",
+        "zero_sample_ratio": 0.001267,
+        "peak_abs_sample": 5829,
+        "min_sample": -5344,
+        "max_sample": 5829,
+        "child_cpu_seconds": 2.25,
+        "child_cpu_percent_one_core": 220.4,
+        "rss_peak_sampled_mb": 65.88,
+        "os_peak_working_set_mb": 69.75,
+        "sample_count": 6,
+        "stderr_tail": "{\"stage\": \"compiled\", \"compile_ms\": 49.336, \"tracks\": [\"video\", \"audio\"]}\r\n{\"stage\": \"stream_begin\", \"pid\": 21836, \"mode\": \"avformat_pipe\"}\r\n{\"stage\": \"run_returned\", \"rc_run\": 0, \"run_ms\": 814.222}\r\n{\"stage\": \"consumer_stopped\", \"rc\": \"0\"}\r\n{\"stage\": \"consumer_released\"}\r\n{\"stage\": \"session_closed\"}\r\n",
+        "markers": [
+          {
+            "stage": "compiled",
+            "compile_ms": 49.336,
+            "tracks": [
+              "video",
+              "audio"
+            ]
+          },
+          {
+            "stage": "stream_begin",
+            "pid": 21836,
+            "mode": "avformat_pipe"
+          },
+          {
+            "stage": "run_returned",
+            "rc_run": 0,
+            "run_ms": 814.222
+          },
+          {
+            "stage": "consumer_stopped",
+            "rc": "0"
+          },
+          {
+            "stage": "consumer_released"
+          },
+          {
+            "stage": "session_closed"
+          }
+        ],
+        "expected_bytes": 1536000,
+        "expected_sha256": "52fe51786eee43150dd1e1255c5cfdc85aa370e7ba045fb35255c3e0243f5a56",
+        "exact_byte_equal": false
+      }
+    },
+    {
+      "name": "encoded_mp3",
+      "description": "pure audio asset encoded mp3; MLT asset frames=240; reference=system FFmpeg CLI decode same source to s16le48k stereo",
+      "oracle_method": "independent system ffmpeg CLI decode (not MLT raw)",
+      "project_json": ".cache/phase1845/projects/encoded_mp3.pure.project.json",
+      "sequence_frames": 240,
+      "expected_bytes": 1536000,
+      "expected_samples": 384000,
+      "expected_sha256": "261ccf1b00c5e8e32f6a33d27c7b37deeb6fc5b0ca85b992a3a4e5fdf1406f0b",
+      "expected_zero_sample_ratio": 0.00147,
+      "structure_S1_audio_only_no_background": {
+        "label": "encoded_mp3 S1 audio-only no background",
+        "returncode": 0,
+        "wall_s": 0.66,
+        "stdout_bytes": 1536000,
+        "pcm_samples": 384000,
+        "sha256": "261ccf1b00c5e8e32f6a33d27c7b37deeb6fc5b0ca85b992a3a4e5fdf1406f0b",
+        "zero_sample_ratio": 0.00147,
+        "peak_abs_sample": 4770,
+        "min_sample": -4770,
+        "max_sample": 4763,
+        "child_cpu_seconds": 1.234,
+        "child_cpu_percent_one_core": 187.0,
+        "rss_peak_sampled_mb": 51.25,
+        "os_peak_working_set_mb": 52.1,
+        "sample_count": 3,
+        "stderr_tail": "[mp3float @ 0000028ad7a11a80] Could not update timestamps for skipped samples.\n[mp3float @ 0000028ad7a11a80] Could not update timestamps for discarded samples.\n{\"stage\": \"audio_only_graph_returned\", \"rc\": 0, \"stop\": \"0\", \"tracks\": 1, \"total_frames\": 240}\r\n",
+        "markers": [
+          {
+            "stage": "audio_only_graph_returned",
+            "rc": 0,
+            "stop": "0",
+            "tracks": 1,
+            "total_frames": 240
+          }
+        ],
+        "expected_bytes": 1536000,
+        "expected_sha256": "261ccf1b00c5e8e32f6a33d27c7b37deeb6fc5b0ca85b992a3a4e5fdf1406f0b",
+        "exact_byte_equal": true
+      },
+      "structure_S2_audio_plus_real_H264_placeholder": {
+        "label": "encoded_mp3 S2 audio+real video placeholder via existing compiler",
+        "returncode": 0,
+        "wall_s": 1.034,
+        "stdout_bytes": 1536000,
+        "pcm_samples": 384000,
+        "sha256": "261ccf1b00c5e8e32f6a33d27c7b37deeb6fc5b0ca85b992a3a4e5fdf1406f0b",
+        "zero_sample_ratio": 0.00147,
+        "peak_abs_sample": 4770,
+        "min_sample": -4770,
+        "max_sample": 4763,
+        "child_cpu_seconds": 2.406,
+        "child_cpu_percent_one_core": 232.6,
+        "rss_peak_sampled_mb": 65.03,
+        "os_peak_working_set_mb": 69.4,
+        "sample_count": 6,
+        "stderr_tail": "{\"stage\": \"compiled\", \"compile_ms\": 47.366, \"tracks\": [\"video\", \"audio\"]}\r\n{\"stage\": \"stream_begin\", \"pid\": 22156, \"mode\": \"avformat_pipe\"}\r\n[mp3float @ 0000023eee515640] Could not update timestamps for skipped samples.\n[mp3float @ 0000023eee515640] Could not update timestamps for discarded samples.\n{\"stage\": \"run_returned\", \"rc_run\": 0, \"run_ms\": 827.693}\r\n{\"stage\": \"consumer_stopped\", \"rc\": \"0\"}\r\n{\"stage\": \"consumer_released\"}\r\n{\"stage\": \"session_closed\"}\r\n",
+        "markers": [
+          {
+            "stage": "compiled",
+            "compile_ms": 47.366,
+            "tracks": [
+              "video",
+              "audio"
+            ]
+          },
+          {
+            "stage": "stream_begin",
+            "pid": 22156,
+            "mode": "avformat_pipe"
+          },
+          {
+            "stage": "run_returned",
+            "rc_run": 0,
+            "run_ms": 827.693
+          },
+          {
+            "stage": "consumer_stopped",
+            "rc": "0"
+          },
+          {
+            "stage": "consumer_released"
+          },
+          {
+            "stage": "session_closed"
+          }
+        ],
+        "expected_bytes": 1536000,
+        "expected_sha256": "261ccf1b00c5e8e32f6a33d27c7b37deeb6fc5b0ca85b992a3a4e5fdf1406f0b",
+        "exact_byte_equal": true
+      }
+    },
+    {
+      "name": "encoded_flac",
+      "description": "pure audio asset encoded flac; MLT asset frames=240; reference=system FFmpeg CLI decode same source to s16le48k stereo",
+      "oracle_method": "independent system ffmpeg CLI decode (not MLT raw)",
+      "project_json": ".cache/phase1845/projects/encoded_flac.pure.project.json",
+      "sequence_frames": 240,
+      "expected_bytes": 1536000,
+      "expected_samples": 384000,
+      "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+      "expected_zero_sample_ratio": 0.002083,
+      "structure_S1_audio_only_no_background": {
+        "label": "encoded_flac S1 audio-only no background",
+        "returncode": 0,
+        "wall_s": 0.664,
+        "stdout_bytes": 1536000,
+        "pcm_samples": 384000,
+        "sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+        "zero_sample_ratio": 0.002083,
+        "peak_abs_sample": 5000,
+        "min_sample": -5000,
+        "max_sample": 5000,
+        "child_cpu_seconds": 1.188,
+        "child_cpu_percent_one_core": 179.0,
+        "rss_peak_sampled_mb": 51.05,
+        "os_peak_working_set_mb": 51.89,
+        "sample_count": 3,
+        "stderr_tail": "{\"stage\": \"audio_only_graph_returned\", \"rc\": 0, \"stop\": \"0\", \"tracks\": 1, \"total_frames\": 240}\r\n",
+        "markers": [
+          {
+            "stage": "audio_only_graph_returned",
+            "rc": 0,
+            "stop": "0",
+            "tracks": 1,
+            "total_frames": 240
+          }
+        ],
+        "expected_bytes": 1536000,
+        "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+        "exact_byte_equal": true
+      },
+      "structure_S2_audio_plus_real_H264_placeholder": {
+        "label": "encoded_flac S2 audio+real video placeholder via existing compiler",
+        "returncode": 0,
+        "wall_s": 1.014,
+        "stdout_bytes": 1536000,
+        "pcm_samples": 384000,
+        "sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+        "zero_sample_ratio": 0.002083,
+        "peak_abs_sample": 5000,
+        "min_sample": -5000,
+        "max_sample": 5000,
+        "child_cpu_seconds": 2.266,
+        "child_cpu_percent_one_core": 223.4,
+        "rss_peak_sampled_mb": 64.82,
+        "os_peak_working_set_mb": 66.66,
+        "sample_count": 6,
+        "stderr_tail": "{\"stage\": \"compiled\", \"compile_ms\": 48.031, \"tracks\": [\"video\", \"audio\"]}\r\n{\"stage\": \"stream_begin\", \"pid\": 13600, \"mode\": \"avformat_pipe\"}\r\n{\"stage\": \"run_returned\", \"rc_run\": 0, \"run_ms\": 804.296}\r\n{\"stage\": \"consumer_stopped\", \"rc\": \"0\"}\r\n{\"stage\": \"consumer_released\"}\r\n{\"stage\": \"session_closed\"}\r\n",
+        "markers": [
+          {
+            "stage": "compiled",
+            "compile_ms": 48.031,
+            "tracks": [
+              "video",
+              "audio"
+            ]
+          },
+          {
+            "stage": "stream_begin",
+            "pid": 13600,
+            "mode": "avformat_pipe"
+          },
+          {
+            "stage": "run_returned",
+            "rc_run": 0,
+            "run_ms": 804.296
+          },
+          {
+            "stage": "consumer_stopped",
+            "rc": "0"
+          },
+          {
+            "stage": "consumer_released"
+          },
+          {
+            "stage": "session_closed"
+          }
+        ],
+        "expected_bytes": 1536000,
+        "expected_sha256": "494e1ca6c4c67bae51d58d46bfef4fb70d0376fb77682267e628908816c79883",
+        "exact_byte_equal": true
+      }
+    },
+    {
+      "name": "encoded_opus",
+      "description": "pure audio asset encoded opus; MLT asset frames=240; reference=system FFmpeg CLI decode same source to s16le48k stereo",
+      "oracle_method": "independent system ffmpeg CLI decode (not MLT raw)",
+      "project_json": ".cache/phase1845/projects/encoded_opus.pure.project.json",
+      "sequence_frames": 240,
+      "expected_bytes": 1536000,
+      "expected_samples": 384000,
+      "expected_sha256": "f063477673817dfca819509244b15f24cd9aebb14b8aa56208e7ff4fc0dfe8ed",
+      "expected_zero_sample_ratio": 5.6e-05,
+      "structure_S1_audio_only_no_background": {
+        "label": "encoded_opus S1 audio-only no background",
+        "returncode": 0,
+        "wall_s": 0.694,
+        "stdout_bytes": 1536000,
+        "pcm_samples": 384000,
+        "sha256": "f063477673817dfca819509244b15f24cd9aebb14b8aa56208e7ff4fc0dfe8ed",
+        "zero_sample_ratio": 5.6e-05,
+        "peak_abs_sample": 5171,
+        "min_sample": -5171,
+        "max_sample": 5126,
+        "child_cpu_seconds": 1.234,
+        "child_cpu_percent_one_core": 177.8,
+        "rss_peak_sampled_mb": 52.32,
+        "os_peak_working_set_mb": 52.59,
+        "sample_count": 4,
+        "stderr_tail": "[opus @ 0000014eacd25700] Could not update timestamps for skipped samples.\n[opus @ 0000014eacd25700] Could not update timestamps for discarded samples.\n{\"stage\": \"audio_only_graph_returned\", \"rc\": 0, \"stop\": \"0\", \"tracks\": 1, \"total_frames\": 240}\r\n",
+        "markers": [
+          {
+            "stage": "audio_only_graph_returned",
+            "rc": 0,
+            "stop": "0",
+            "tracks": 1,
+            "total_frames": 240
+          }
+        ],
+        "expected_bytes": 1536000,
+        "expected_sha256": "f063477673817dfca819509244b15f24cd9aebb14b8aa56208e7ff4fc0dfe8ed",
+        "exact_byte_equal": true
+      },
+      "structure_S2_audio_plus_real_H264_placeholder": {
+        "label": "encoded_opus S2 audio+real video placeholder via existing compiler",
+        "returncode": 0,
+        "wall_s": 1.054,
+        "stdout_bytes": 1536000,
+        "pcm_samples": 384000,
+        "sha256": "f063477673817dfca819509244b15f24cd9aebb14b8aa56208e7ff4fc0dfe8ed",
+        "zero_sample_ratio": 5.6e-05,
+        "peak_abs_sample": 5171,
+        "min_sample": -5171,
+        "max_sample": 5126,
+        "child_cpu_seconds": 2.312,
+        "child_cpu_percent_one_core": 219.3,
+        "rss_peak_sampled_mb": 65.64,
+        "os_peak_working_set_mb": 70.14,
+        "sample_count": 6,
+        "stderr_tail": "{\"stage\": \"compiled\", \"compile_ms\": 48.46, \"tracks\": [\"video\", \"audio\"]}\r\n{\"stage\": \"stream_begin\", \"pid\": 31460, \"mode\": \"avformat_pipe\"}\r\n[opus @ 000002d0214b4940] Could not update timestamps for skipped samples.\n[opus @ 000002d0214b4940] Could not update timestamps for discarded samples.\n{\"stage\": \"run_returned\", \"rc_run\": 0, \"run_ms\": 848.595}\r\n{\"stage\": \"consumer_stopped\", \"rc\": \"0\"}\r\n{\"stage\": \"consumer_released\"}\r\n{\"stage\": \"session_closed\"}\r\n",
+        "markers": [
+          {
+            "stage": "compiled",
+            "compile_ms": 48.46,
+            "tracks": [
+              "video",
+              "audio"
+            ]
+          },
+          {
+            "stage": "stream_begin",
+            "pid": 31460,
+            "mode": "avformat_pipe"
+          },
+          {
+            "stage": "run_returned",
+            "rc_run": 0,
+            "run_ms": 848.595
+          },
+          {
+            "stage": "consumer_stopped",
+            "rc": "0"
+          },
+          {
+            "stage": "consumer_released"
+          },
+          {
+            "stage": "session_closed"
+          }
+        ],
+        "expected_bytes": 1536000,
+        "expected_sha256": "f063477673817dfca819509244b15f24cd9aebb14b8aa56208e7ff4fc0dfe8ed",
+        "exact_byte_equal": true
+      }
+    }
+  ],
+  "aac_independent_oracle_mismatch": {
+    "same_S1_S2_sha256": true,
+    "length_equal": true,
+    "differing_sample_frames": 94499,
+    "total_sample_frames": 384000,
+    "first_differing_sample_frames": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "last_differing_sample_frames": [
+      383992,
+      383993,
+      383994,
+      383995,
+      383996,
+      383997,
+      383998,
+      383999
+    ],
+    "segments": {
+      "0_1024": {
+        "max_abs_diff": 5489,
+        "rmse": 2160.488
+      },
+      "1024_2048": {
+        "max_abs_diff": 3,
+        "rmse": 0.538
+      },
+      "2048_end": {
+        "max_abs_diff": 31,
+        "rmse": 0.493
+      }
+    },
+    "interpretation": "AAC is lossy/codec-implementation dependent; MLT and system FFmpeg CLI both produce same length and valid amplitude but are not bit-identical. Not evidence of the uninitialized-buffer defect; no byte-exact claim is made for AAC."
+  },
+  "summary": {
+    "oracle_cases": 11,
+    "S1_exact": 10,
+    "S2_exact": 10,
+    "all_S1_exact": false,
+    "all_S2_exact": false
+  }
+}
