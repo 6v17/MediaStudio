@@ -1,0 +1,306 @@
+{
+  "schema": "mediastudio.phase184.gapless-feeder.v1",
+  "ffplay": "ffplay.EXE",
+  "ffplay_found_on_path": true,
+  "python_pid": 29760,
+  "command": "ffplay -hide_banner -loglevel error -nodisp -autoexit -i pipe:0",
+  "transport": "single RIFF/WAV header declaring full PCM byte length on stdin, followed by raw s16le stereo 48k chunks (no headers between chunks, no restart)",
+  "environment_probe": {
+    "raw_flags_returncode": 1,
+    "raw_flags_stderr": "Failed to set value '2' for option 'ac': Option not found",
+    "finding": "ffplay 9.0.1 does not accept -ar/-ac raw input options; streaming WAV header over stdin is used and validated instead."
+  },
+  "normal": {
+    "label": "normal_5.5s_6chunks",
+    "pid": 25684,
+    "returncode": 0,
+    "timed_out": false,
+    "wall_s": 6.33,
+    "stderr": "",
+    "stderr_nonempty": false,
+    "feed_reason": "complete",
+    "feed_error": null,
+    "thread_exited": true,
+    "thread_join_wait_ms": 2970.056,
+    "bytes_written_total_including_header": 1056044,
+    "stream_sha256": "bcc8209f3d63b1fb661bb988f1d49e7049283aabbee8bacd5aaf42ba9c7b5782",
+    "chunks_completed": 6,
+    "chunks_expected": 6,
+    "all_declared_payload_written": true,
+    "process_alive_samples": 206,
+    "chunk_write_events": [
+      {
+        "index": 0,
+        "bytes": 192000,
+        "write_started_at": 23384.5971287,
+        "write_done_at": 23384.6455834,
+        "elapsed_ms": 48.455
+      },
+      {
+        "index": 1,
+        "bytes": 192000,
+        "write_started_at": 23384.6455994,
+        "write_done_at": 23384.6507488,
+        "elapsed_ms": 5.15
+      },
+      {
+        "index": 2,
+        "bytes": 192000,
+        "write_started_at": 23384.6507624,
+        "write_done_at": 23384.6601643,
+        "elapsed_ms": 9.402
+      },
+      {
+        "index": 3,
+        "bytes": 192000,
+        "write_started_at": 23384.6601739,
+        "write_done_at": 23384.6604246,
+        "elapsed_ms": 0.251
+      },
+      {
+        "index": 4,
+        "bytes": 192000,
+        "write_started_at": 23384.6604282,
+        "write_done_at": 23387.1483739,
+        "elapsed_ms": 2487.946
+      },
+      {
+        "index": 5,
+        "bytes": 96000,
+        "write_started_at": 23387.1483889,
+        "write_done_at": 23387.4915599,
+        "elapsed_ms": 343.172
+      }
+    ],
+    "elapsed_minus_audio_s": 0.83,
+    "single_pid_observed": true,
+    "expected_pcm_bytes": 1056000,
+    "payload_bytes": 1056000,
+    "all_chunks_written": true,
+    "pid_alive_until_feed_complete": true
+  },
+  "pause_terminate": {
+    "pid": 30620,
+    "process_alive_before_stop": true,
+    "writer_thread_alive_before_stop": true,
+    "stop_kind": "terminate",
+    "returncode": 1,
+    "process_exit_wall_ms": 5.919,
+    "writer_thread_exited": true,
+    "writer_thread_join_ms": 5.941,
+    "feed_reason": "BrokenPipeError",
+    "feed_error": "[Errno 32] Broken pipe",
+    "bytes_written_including_header": 768044,
+    "chunks_started": 4,
+    "stderr": "",
+    "before_stop": {
+      "process_alive": true,
+      "writer_alive": true,
+      "bytes_written": 768044,
+      "chunks_completed": 4
+    }
+  },
+  "crash_kill": {
+    "pid": 24308,
+    "process_alive_before_stop": true,
+    "writer_thread_alive_before_stop": true,
+    "stop_kind": "kill",
+    "returncode": 1,
+    "process_exit_wall_ms": 6.423,
+    "writer_thread_exited": true,
+    "writer_thread_join_ms": 6.451,
+    "feed_reason": "BrokenPipeError",
+    "feed_error": "[Errno 32] Broken pipe",
+    "bytes_written_including_header": 768044,
+    "chunks_started": 4,
+    "stderr": "",
+    "before_stop": {
+      "process_alive": true,
+      "writer_alive": true,
+      "bytes_written": 768044,
+      "chunks_completed": 4
+    }
+  },
+  "seek_epoch_replace": {
+    "old": {
+      "pid": 29816,
+      "process_alive_before_stop": true,
+      "writer_thread_alive_before_stop": true,
+      "stop_kind": "terminate",
+      "returncode": 1,
+      "process_exit_wall_ms": 6.15,
+      "writer_thread_exited": true,
+      "writer_thread_join_ms": 6.186,
+      "feed_reason": "BrokenPipeError",
+      "feed_error": "[Errno 32] Broken pipe",
+      "bytes_written_including_header": 768044,
+      "chunks_started": 4,
+      "stderr": ""
+    },
+    "new": {
+      "label": "seek_new_from_sample96000",
+      "pid": 15744,
+      "returncode": 0,
+      "timed_out": false,
+      "wall_s": 6.287,
+      "stderr": "",
+      "stderr_nonempty": false,
+      "feed_reason": "complete",
+      "feed_error": null,
+      "thread_exited": true,
+      "thread_join_wait_ms": 3100.243,
+      "bytes_written_total_including_header": 1152044,
+      "stream_sha256": "85b03780b66fd96aa53eb42339d7a31d6389ccbd84e940e5ac2c76e80f823f15",
+      "chunks_completed": 6,
+      "chunks_expected": 6,
+      "all_declared_payload_written": true,
+      "process_alive_samples": 207,
+      "chunk_write_events": [
+        {
+          "index": 0,
+          "bytes": 192000,
+          "write_started_at": 23393.5977123,
+          "write_done_at": 23393.6447179,
+          "elapsed_ms": 47.006
+        },
+        {
+          "index": 1,
+          "bytes": 192000,
+          "write_started_at": 23393.6447311,
+          "write_done_at": 23393.6503543,
+          "elapsed_ms": 5.624
+        },
+        {
+          "index": 2,
+          "bytes": 192000,
+          "write_started_at": 23393.650366,
+          "write_done_at": 23393.6601328,
+          "elapsed_ms": 9.767
+        },
+        {
+          "index": 3,
+          "bytes": 192000,
+          "write_started_at": 23393.6601425,
+          "write_done_at": 23393.6604731,
+          "elapsed_ms": 0.331
+        },
+        {
+          "index": 4,
+          "bytes": 192000,
+          "write_started_at": 23393.6604793,
+          "write_done_at": 23395.672375,
+          "elapsed_ms": 2011.896
+        },
+        {
+          "index": 5,
+          "bytes": 192000,
+          "write_started_at": 23395.6723899,
+          "write_done_at": 23396.6901103,
+          "elapsed_ms": 1017.721
+        }
+      ]
+    },
+    "old_pid": 29816,
+    "new_pid": 15744,
+    "new_pid_differs": true,
+    "target_sample": 96000,
+    "expected_new_pcm_bytes": 1152000,
+    "expected_stream_sha256": "85b03780b66fd96aa53eb42339d7a31d6389ccbd84e940e5ac2c76e80f823f15",
+    "new_pcm_matches_exact_target_slice": true,
+    "old_process_dead_before_new_completion": true
+  },
+  "starvation": {
+    "label": "starvation_1.8s_gap_after_first_chunk",
+    "pid": 30160,
+    "returncode": 0,
+    "timed_out": false,
+    "wall_s": 5.12,
+    "stderr": "",
+    "stderr_nonempty": false,
+    "feed_reason": "complete",
+    "feed_error": null,
+    "thread_exited": true,
+    "thread_join_wait_ms": 1872.314,
+    "bytes_written_total_including_header": 576044,
+    "stream_sha256": "94535c885a99bf9f15c2a6da16fb7398e3325058832926e3a76fa7597c380ee0",
+    "chunks_completed": 3,
+    "chunks_expected": 3,
+    "all_declared_payload_written": true,
+    "process_alive_samples": 107,
+    "chunk_write_events": [
+      {
+        "index": 0,
+        "bytes": 192000,
+        "write_started_at": 23399.937668,
+        "write_done_at": 23399.9839531,
+        "elapsed_ms": 46.285
+      },
+      {
+        "index": 1,
+        "bytes": 192000,
+        "write_started_at": 23401.7843009,
+        "write_done_at": 23401.7892654,
+        "elapsed_ms": 4.965
+      },
+      {
+        "index": 2,
+        "bytes": 192000,
+        "write_started_at": 23401.7892774,
+        "write_done_at": 23401.7980851,
+        "elapsed_ms": 8.808
+      }
+    ],
+    "forced_starvation_s": 1.8,
+    "process_alive_samples_during_starve": 37,
+    "process_exit_samples_during_starve": 0,
+    "forced_start_delay_minimum_elapsed_s": 1.8
+  },
+  "early_eof": {
+    "label": "early_eof_declared_4s_sent_1s",
+    "pid": 29560,
+    "returncode": 0,
+    "timed_out": false,
+    "wall_s": 1.222,
+    "stderr": "",
+    "stderr_nonempty": false,
+    "feed_reason": "complete",
+    "feed_error": null,
+    "thread_exited": true,
+    "thread_join_wait_ms": 56.175,
+    "bytes_written_total_including_header": 192044,
+    "stream_sha256": "7deae74d4631f4f3833abcea75d39c750c783a845b374f3c375c2cb0eabddf76",
+    "chunks_completed": 1,
+    "chunks_expected": 1,
+    "all_declared_payload_written": false,
+    "process_alive_samples": 40,
+    "chunk_write_events": [
+      {
+        "index": 0,
+        "bytes": 192000,
+        "write_started_at": 23405.1149059,
+        "write_done_at": 23405.1631213,
+        "elapsed_ms": 48.216
+      }
+    ],
+    "declared_pcm_bytes": 768000,
+    "payload_bytes_sent": 192000,
+    "all_declared_sent": false
+  },
+  "findings": {
+    "normal": "single PID consumed all contiguous chunks+short tail; complete feed closed stdin then autoexit rc0",
+    "pipe_backpressure": "writer thread may block in os.write while ffplay buffer is full; terminate/kill must release it",
+    "pause": "terminate releases blocked feeder and exits thread; no in-place pause of stream tested",
+    "seek": "must destroy old ffplay/pipe epoch and start new process with WAV header declaring remaining PCM bytes from exact target sample",
+    "starvation": "open stdin with no data does not necessarily end ffplay; it waits; ffplay rc0 cannot distinguish complete versus early EOF",
+    "conclusion_scope": "transport/process feasibility only: does not acoustically capture speaker output, so sample-gapless audible quality still depends on continuous raw stream and zero underrun scheduling."
+  },
+  "gates": {
+    "normal_single_pid_all_chunks_rc0": true,
+    "normal_no_stderr_error": true,
+    "pause_terminate_releases_blocked_writer": true,
+    "crash_kill_releases_writer": true,
+    "seek_new_pid_exact_target_slice_completes": true,
+    "starvation_process_did_not_abnormally_exit": true,
+    "early_eof_rc0_is_ambiguous_recorded": true
+  }
+}

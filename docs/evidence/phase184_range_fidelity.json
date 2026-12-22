@@ -1,0 +1,708 @@
+{
+  "schema": "mediastudio.phase184.range-fidelity.v1",
+  "status": "complete",
+  "python_pid": 29020,
+  "method": "MltProjectSession.export_audio_wav unchanged; tractor.set_in_and_out(start_frame,end_frame inclusive) on a freshly compiled Session per range; compare WAV PCM bytes against full canonical export slice.",
+  "phase12_30fps_multitrack": {
+    "full": {
+      "path": ".cache/phase184_range/phase12_full.wav",
+      "compile_ms": 88.978,
+      "export_ms": 1256.66,
+      "channels": 2,
+      "sample_width": 2,
+      "sample_rate": 48000,
+      "samples": 384000,
+      "pcm_bytes": 1536000,
+      "pcm_sha256": "22ec5d2c3e2a5a3774db018a533c22ae84f25dfd9f364e8ae1f88e0d8aa75653"
+    },
+    "ranges": [
+      {
+        "requested_range_frames_inclusive": [
+          0,
+          29
+        ],
+        "actual_range": [
+          0,
+          29
+        ],
+        "compile_ms": 22.045,
+        "range_export_ms": 171.386,
+        "total_fresh_session_ms": 193.431,
+        "wav": {
+          "channels": 2,
+          "sample_width": 2,
+          "sample_rate": 48000,
+          "samples": 48000,
+          "pcm_bytes": 192000,
+          "sha256": "4f4f5a2a92b83f05aa956bd22d914a7c33989d3cc912d38f8fbe836114a684d8"
+        },
+        "reference_byte_offset": 0,
+        "reference_start_sample": 0,
+        "expected_bytes": 192000,
+        "exact_pcm_match": true
+      },
+      {
+        "requested_range_frames_inclusive": [
+          30,
+          59
+        ],
+        "actual_range": [
+          30,
+          59
+        ],
+        "compile_ms": 32.47,
+        "range_export_ms": 173.145,
+        "total_fresh_session_ms": 205.615,
+        "wav": {
+          "channels": 2,
+          "sample_width": 2,
+          "sample_rate": 48000,
+          "samples": 48000,
+          "pcm_bytes": 192000,
+          "sha256": "5a4931c30c1b4dd933235abd45efaff808ab9acfb96059c583920de163ea4ab3"
+        },
+        "reference_byte_offset": 192000,
+        "reference_start_sample": 48000,
+        "expected_bytes": 192000,
+        "exact_pcm_match": true
+      },
+      {
+        "requested_range_frames_inclusive": [
+          90,
+          119
+        ],
+        "actual_range": [
+          90,
+          119
+        ],
+        "compile_ms": 21.983,
+        "range_export_ms": 186.998,
+        "total_fresh_session_ms": 208.98,
+        "wav": {
+          "channels": 2,
+          "sample_width": 2,
+          "sample_rate": 48000,
+          "samples": 48000,
+          "pcm_bytes": 192000,
+          "sha256": "6710bcaaf8edd4539f08daf7371a0717ec595704ca4879ed21ac4f9bcb620d5e"
+        },
+        "reference_byte_offset": 576000,
+        "reference_start_sample": 144000,
+        "expected_bytes": 192000,
+        "exact_pcm_match": true
+      },
+      {
+        "requested_range_frames_inclusive": [
+          210,
+          239
+        ],
+        "actual_range": [
+          210,
+          239
+        ],
+        "compile_ms": 22.678,
+        "range_export_ms": 219.124,
+        "total_fresh_session_ms": 241.801,
+        "wav": {
+          "channels": 2,
+          "sample_width": 2,
+          "sample_rate": 48000,
+          "samples": 48000,
+          "pcm_bytes": 192000,
+          "sha256": "b031b36107d2013dc3202e83ef2b8070a27a4b04e8fd0b82786b6a0d508603e3"
+        },
+        "reference_byte_offset": 1344000,
+        "reference_start_sample": 336000,
+        "expected_bytes": 192000,
+        "exact_pcm_match": true
+      },
+      {
+        "requested_range_frames_inclusive": [
+          225,
+          239
+        ],
+        "actual_range": [
+          225,
+          239
+        ],
+        "compile_ms": 23.946,
+        "range_export_ms": 158.103,
+        "total_fresh_session_ms": 182.049,
+        "wav": {
+          "channels": 2,
+          "sample_width": 2,
+          "sample_rate": 48000,
+          "samples": 24000,
+          "pcm_bytes": 96000,
+          "sha256": "3efb30907881f46984540404cc2f03a93d505a06a668ddafa3402199478e50ed"
+        },
+        "reference_byte_offset": 1440000,
+        "reference_start_sample": 360000,
+        "expected_bytes": 96000,
+        "exact_pcm_match": true
+      }
+    ],
+    "all_integer_frame_ranges_exact": true,
+    "short_tail_range": {
+      "requested_range_frames_inclusive": [
+        225,
+        239
+      ],
+      "actual_range": [
+        225,
+        239
+      ],
+      "compile_ms": 23.946,
+      "range_export_ms": 158.103,
+      "total_fresh_session_ms": 182.049,
+      "wav": {
+        "channels": 2,
+        "sample_width": 2,
+        "sample_rate": 48000,
+        "samples": 24000,
+        "pcm_bytes": 96000,
+        "sha256": "3efb30907881f46984540404cc2f03a93d505a06a668ddafa3402199478e50ed"
+      },
+      "reference_byte_offset": 1440000,
+      "reference_start_sample": 360000,
+      "expected_bytes": 96000,
+      "exact_pcm_match": true
+    }
+  },
+  "gap_multitrack_clip_boundaries": {
+    "layout": "audio A1 active frames30..209 (clip boundary start30/end210); A2 active30..149 (end150); initial0..29 and tail210..239 silent",
+    "full": {
+      "path": ".cache/phase184_range/gap_full.wav",
+      "compile_ms": 23.167,
+      "export_ms": 1169.248,
+      "channels": 2,
+      "sample_width": 2,
+      "sample_rate": 48000,
+      "samples": 384000,
+      "pcm_bytes": 1536000,
+      "pcm_sha256": "cf8fefdfaed40cc3dbd38676855aedb5960d8ca52e867fa55b1334fab5ffe60b"
+    },
+    "ranges": [
+      {
+        "requested_range_frames_inclusive": [
+          0,
+          29
+        ],
+        "actual_range": [
+          0,
+          29
+        ],
+        "compile_ms": 22.937,
+        "range_export_ms": 153.021,
+        "total_fresh_session_ms": 175.958,
+        "wav": {
+          "channels": 2,
+          "sample_width": 2,
+          "sample_rate": 48000,
+          "samples": 48000,
+          "pcm_bytes": 192000,
+          "sha256": "ea0787f65f73b0013d03b359490e3125211b28ad5c1502ffb1544c0ded4192f5"
+        },
+        "reference_byte_offset": 0,
+        "reference_start_sample": 0,
+        "expected_bytes": 192000,
+        "exact_pcm_match": true,
+        "crosses_clip_start_end_or_silence": true
+      },
+      {
+        "requested_range_frames_inclusive": [
+          15,
+          44
+        ],
+        "actual_range": [
+          15,
+          44
+        ],
+        "compile_ms": 29.935,
+        "range_export_ms": 179.356,
+        "total_fresh_session_ms": 209.291,
+        "wav": {
+          "channels": 2,
+          "sample_width": 2,
+          "sample_rate": 48000,
+          "samples": 48000,
+          "pcm_bytes": 192000,
+          "sha256": "0dfea04c19768560cf0f683c689c09d3f363af13847530dab2ef14b21e354397"
+        },
+        "reference_byte_offset": 96000,
+        "reference_start_sample": 24000,
+        "expected_bytes": 192000,
+        "exact_pcm_match": true,
+        "crosses_clip_start_end_or_silence": true
+      },
+      {
+        "requested_range_frames_inclusive": [
+          120,
+          149
+        ],
+        "actual_range": [
+          120,
+          149
+        ],
+        "compile_ms": 24.843,
+        "range_export_ms": 175.354,
+        "total_fresh_session_ms": 200.197,
+        "wav": {
+          "channels": 2,
+          "sample_width": 2,
+          "sample_rate": 48000,
+          "samples": 48000,
+          "pcm_bytes": 192000,
+          "sha256": "aee2f0ea42e80018240fdbc6417c42b6cfe0ae124bcc98ab7877f632fc082857"
+        },
+        "reference_byte_offset": 768000,
+        "reference_start_sample": 192000,
+        "expected_bytes": 192000,
+        "exact_pcm_match": true,
+        "crosses_clip_start_end_or_silence": false
+      },
+      {
+        "requested_range_frames_inclusive": [
+          135,
+          164
+        ],
+        "actual_range": [
+          135,
+          164
+        ],
+        "compile_ms": 23.261,
+        "range_export_ms": 243.823,
+        "total_fresh_session_ms": 267.085,
+        "wav": {
+          "channels": 2,
+          "sample_width": 2,
+          "sample_rate": 48000,
+          "samples": 48000,
+          "pcm_bytes": 192000,
+          "sha256": "0a3b2914820cbf8df0aa515d3f985cdc8cba63591f4bbbbbee045964180bb7bc"
+        },
+        "reference_byte_offset": 864000,
+        "reference_start_sample": 216000,
+        "expected_bytes": 192000,
+        "exact_pcm_match": true,
+        "crosses_clip_start_end_or_silence": true
+      },
+      {
+        "requested_range_frames_inclusive": [
+          195,
+          224
+        ],
+        "actual_range": [
+          195,
+          224
+        ],
+        "compile_ms": 23.127,
+        "range_export_ms": 201.831,
+        "total_fresh_session_ms": 224.958,
+        "wav": {
+          "channels": 2,
+          "sample_width": 2,
+          "sample_rate": 48000,
+          "samples": 48000,
+          "pcm_bytes": 192000,
+          "sha256": "ee8e277e68a497cf8ddbbc8f70595a486dcb3b8c47e582416b85e40674020375"
+        },
+        "reference_byte_offset": 1248000,
+        "reference_start_sample": 312000,
+        "expected_bytes": 192000,
+        "exact_pcm_match": true,
+        "crosses_clip_start_end_or_silence": true
+      },
+      {
+        "requested_range_frames_inclusive": [
+          225,
+          239
+        ],
+        "actual_range": [
+          225,
+          239
+        ],
+        "compile_ms": 29.008,
+        "range_export_ms": 136.061,
+        "total_fresh_session_ms": 165.069,
+        "wav": {
+          "channels": 2,
+          "sample_width": 2,
+          "sample_rate": 48000,
+          "samples": 24000,
+          "pcm_bytes": 96000,
+          "sha256": "55873fecc61a79e87ca550c7072e38ccdd7ecb600ace286fe4717952a97c42b0"
+        },
+        "reference_byte_offset": 1440000,
+        "reference_start_sample": 360000,
+        "expected_bytes": 96000,
+        "exact_pcm_match": true,
+        "crosses_clip_start_end_or_silence": false
+      }
+    ],
+    "all_gap_boundary_ranges_exact": true,
+    "initial_silence_bytes_all_zero": true,
+    "tail_silence_bytes_all_zero": true
+  },
+  "same_session_reuse": {
+    "noreset": {
+      "child_returncode": 0,
+      "child_hex_exit": "0x0",
+      "events": [
+        {
+          "event": "attempt",
+          "start": 0,
+          "end": 29
+        },
+        {
+          "event": "result",
+          "start": 0,
+          "end": 29,
+          "wav_frames": 48000,
+          "exact": true
+        },
+        {
+          "event": "attempt",
+          "start": 30,
+          "end": 59
+        },
+        {
+          "event": "result",
+          "start": 30,
+          "end": 59,
+          "wav_frames": 48000,
+          "exact": true
+        },
+        {
+          "event": "attempt",
+          "start": 90,
+          "end": 119
+        },
+        {
+          "event": "result",
+          "start": 90,
+          "end": 119,
+          "wav_frames": 24000,
+          "exact": false
+        },
+        {
+          "event": "attempt",
+          "start": 210,
+          "end": 239
+        },
+        {
+          "event": "result",
+          "start": 210,
+          "end": 239,
+          "wav_frames": 24000,
+          "exact": false
+        },
+        {
+          "event": "completed"
+        }
+      ],
+      "stderr_tail": "",
+      "all_four_ranges_completed": true
+    },
+    "reset": {
+      "child_returncode": 0,
+      "child_hex_exit": "0x0",
+      "events": [
+        {
+          "event": "attempt",
+          "start": 0,
+          "end": 29
+        },
+        {
+          "event": "result",
+          "start": 0,
+          "end": 29,
+          "wav_frames": 48000,
+          "exact": true
+        },
+        {
+          "event": "attempt",
+          "start": 30,
+          "end": 59
+        },
+        {
+          "event": "result",
+          "start": 30,
+          "end": 59,
+          "wav_frames": 48000,
+          "exact": true
+        },
+        {
+          "event": "attempt",
+          "start": 90,
+          "end": 119
+        },
+        {
+          "event": "result",
+          "start": 90,
+          "end": 119,
+          "wav_frames": 24000,
+          "exact": false
+        },
+        {
+          "event": "attempt",
+          "start": 210,
+          "end": 239
+        },
+        {
+          "event": "result",
+          "start": 210,
+          "end": 239,
+          "wav_frames": 24000,
+          "exact": false
+        },
+        {
+          "event": "completed"
+        }
+      ],
+      "stderr_tail": "",
+      "all_four_ranges_completed": true
+    },
+    "finding": "Repeated range exports from one compiled MLT Session are unsafe in this build: an earlier identical run aborted with native heap corruption exit 0xC0000374 during the third range; this run returned rc0 but produced short/wrong PCM from the third range onward (first two exact). Restoring original in/out after each export also did not make subsequent ranges exact. Fresh Session per range is required for any further prototype."
+  },
+  "ntsc_30000_1001": {
+    "source": ".cache/phase184_range/ntsc_source.mp4",
+    "fixture_note": "real 30000/1001 H.264/AAC source synthesized with ffmpeg",
+    "full": {
+      "path": ".cache/phase184_range/ntsc_full.wav",
+      "compile_ms": 8.904,
+      "export_ms": 977.169,
+      "channels": 2,
+      "sample_width": 2,
+      "sample_rate": 48000,
+      "samples": 384384,
+      "pcm_bytes": 1537536,
+      "pcm_sha256": "9068ef6a632821cde2658cfe5de8f8bdac5d03ba1834d2d6760c68a50486eef1"
+    },
+    "reported_sequence_fps": "30000/1001",
+    "full_samples_per_frame": 1601.6,
+    "frame_ranges": [
+      {
+        "requested_range_frames_inclusive": [
+          0,
+          29
+        ],
+        "actual_range": [
+          0,
+          29
+        ],
+        "compile_ms": 9.031,
+        "range_export_ms": 138.566,
+        "total_fresh_session_ms": 147.598,
+        "wav": {
+          "channels": 2,
+          "sample_width": 2,
+          "sample_rate": 48000,
+          "samples": 48048,
+          "pcm_bytes": 192192,
+          "sha256": "a50bf9821a075c4e4d577916cbc997208d4b046db70e5d8caeb460e35fe6724d"
+        },
+        "matched_full_slice_byte_offset": 0,
+        "matched_full_slice_start_sample": 0,
+        "matched_full_slice_exact": true,
+        "nominal_round_sample": 0
+      },
+      {
+        "requested_range_frames_inclusive": [
+          30,
+          59
+        ],
+        "actual_range": [
+          30,
+          59
+        ],
+        "compile_ms": 11.332,
+        "range_export_ms": 137.117,
+        "total_fresh_session_ms": 148.449,
+        "wav": {
+          "channels": 2,
+          "sample_width": 2,
+          "sample_rate": 48000,
+          "samples": 48048,
+          "pcm_bytes": 192192,
+          "sha256": "2c4115d642d34958894e743b78bb37420008bb03f1d807925e32faf963265d2a"
+        },
+        "matched_full_slice_byte_offset": -1,
+        "matched_full_slice_start_sample": null,
+        "matched_full_slice_exact": false,
+        "nominal_round_sample": 48048
+      },
+      {
+        "requested_range_frames_inclusive": [
+          60,
+          89
+        ],
+        "actual_range": [
+          60,
+          89
+        ],
+        "compile_ms": 9.833,
+        "range_export_ms": 140.881,
+        "total_fresh_session_ms": 150.714,
+        "wav": {
+          "channels": 2,
+          "sample_width": 2,
+          "sample_rate": 48000,
+          "samples": 48048,
+          "pcm_bytes": 192192,
+          "sha256": "6ce3a605b7b4558ddca3d61cb1741b41c6fabb88aa57a12482f7fe23c4c6dc61"
+        },
+        "matched_full_slice_byte_offset": -1,
+        "matched_full_slice_start_sample": null,
+        "matched_full_slice_exact": false,
+        "nominal_round_sample": 96096
+      },
+      {
+        "requested_range_frames_inclusive": [
+          210,
+          239
+        ],
+        "actual_range": [
+          210,
+          239
+        ],
+        "compile_ms": 9.318,
+        "range_export_ms": 147.029,
+        "total_fresh_session_ms": 156.347,
+        "wav": {
+          "channels": 2,
+          "sample_width": 2,
+          "sample_rate": 48000,
+          "samples": 48048,
+          "pcm_bytes": 192192,
+          "sha256": "816e2172ae4efb0700fc2eacad7bd209924c574d219a7cf508f5472adba02b85"
+        },
+        "matched_full_slice_byte_offset": 1345344,
+        "matched_full_slice_start_sample": 336336,
+        "matched_full_slice_exact": false,
+        "nominal_round_sample": 336336
+      }
+    ],
+    "desired_fixed_1s_sample_chunk": {
+      "desired_start_sample": 48000,
+      "desired_end_sample_exclusive": 96000,
+      "desired_samples": 48000,
+      "closest_frame_range_used": [
+        30,
+        59
+      ],
+      "produced_samples": 48048,
+      "equals_full_slice_at_48000": false,
+      "equals_full_slice_at_frame30_round": false,
+      "api_note": "tractor.set_in_and_out accepts integer frame bounds only; no sample-boundary API is exposed by installed mlt7 bindings."
+    },
+    "frame_aligned_chunks_bit_exact_against_full": false,
+    "fixed_1s_sample_grid_supported_by_range_api": false
+  },
+  "long_300s_timing": {
+    "profile": {
+      "frames": 9000,
+      "fps": "30/1",
+      "sample_rate": 48000,
+      "reference_samples": 14400000,
+      "reference_file_bytes": 57600078,
+      "reference_source": "existing warm canonical Phase1.8.1 monitor WAV for the unchanged project"
+    },
+    "ranges": [
+      {
+        "requested_range_frames_inclusive": [
+          0,
+          29
+        ],
+        "actual_range": [
+          0,
+          29
+        ],
+        "compile_ms": 325.627,
+        "range_export_ms": 290.934,
+        "total_fresh_session_ms": 616.561,
+        "wav": {
+          "channels": 2,
+          "sample_width": 2,
+          "sample_rate": 48000,
+          "samples": 48000,
+          "pcm_bytes": 192000,
+          "sha256": "4f4f5a2a92b83f05aa956bd22d914a7c33989d3cc912d38f8fbe836114a684d8"
+        },
+        "reference_byte_offset": 0,
+        "reference_start_sample": 0,
+        "expected_bytes": 192000,
+        "exact_pcm_match": true,
+        "start_seconds": 0.0
+      },
+      {
+        "requested_range_frames_inclusive": [
+          2520,
+          2549
+        ],
+        "actual_range": [
+          2520,
+          2549
+        ],
+        "compile_ms": 312.913,
+        "range_export_ms": 367.181,
+        "total_fresh_session_ms": 680.094,
+        "wav": {
+          "channels": 2,
+          "sample_width": 2,
+          "sample_rate": 48000,
+          "samples": 48000,
+          "pcm_bytes": 192000,
+          "sha256": "f86157494a7ed5414d442c61fff7f8d7e5c49b4c6b5a47b3dc667bb79e1cba44"
+        },
+        "reference_byte_offset": 16128000,
+        "reference_start_sample": 4032000,
+        "expected_bytes": 192000,
+        "exact_pcm_match": true,
+        "start_seconds": 84.0
+      },
+      {
+        "requested_range_frames_inclusive": [
+          7200,
+          7229
+        ],
+        "actual_range": [
+          7200,
+          7229
+        ],
+        "compile_ms": 298.208,
+        "range_export_ms": 312.705,
+        "total_fresh_session_ms": 610.914,
+        "wav": {
+          "channels": 2,
+          "sample_width": 2,
+          "sample_rate": 48000,
+          "samples": 48000,
+          "pcm_bytes": 192000,
+          "sha256": "4f4f5a2a92b83f05aa956bd22d914a7c33989d3cc912d38f8fbe836114a684d8"
+        },
+        "reference_byte_offset": 46080000,
+        "reference_start_sample": 11520000,
+        "expected_bytes": 192000,
+        "exact_pcm_match": true,
+        "start_seconds": 240.0
+      }
+    ],
+    "all_exact": true,
+    "max_single_range_total_ms": 680.094
+  },
+  "environment": {
+    "python": "3.11.9",
+    "mlt_session": "mlt7 installed runtime via MltProjectCompiler",
+    "ffmpeg": "ffmpeg.EXE",
+    "range_api": "tractor.set_in_and_out(in_frame,out_frame inclusive); Consumer properties do not expose sample range"
+  },
+  "gates": {
+    "integer30_fresh_session_ranges_exact_including_short_tail": true,
+    "gap_multitrack_clip_boundary_ranges_exact": true,
+    "long_300s_start_mid240_exact": true,
+    "same_session_repeated_range_export_safe": false,
+    "ntsc_fixed_1s_sample_grid_exact": false
+  },
+  "finding": "Gate 1 is NOT a blanket pass for the proposed persistent-session fixed-sample-grid design. Fresh-session frame-aligned ranges are bit-exact for integer30fps; repeated in-place Session range export crashed natively in this build; NTSC frame-aligned chunks require separate boundary policy because set_in_and_out is frame-granular."
+}
