@@ -1,0 +1,6381 @@
+{
+  "schema": "mediastudio.phase1847c3.stage_s6_2.g2.short_real_mlt.v1",
+  "stage": "S.6.2/G2",
+  "started_utc": "2026-12-22T15:42:59.418109+00:00",
+  "head_before_commit": "acdc3dbe50aa033711e258fd551cc80bb5d2d349",
+  "scope": "Short real MLT S1/S2 independent handles, fixed nominal100ms plan, G1 timing/wait attribution semantics; verification-only; no300s/StageC/production integration.",
+  "status": "complete",
+  "epochs_per_kind": 2,
+  "config": {
+    "start_frame": 0,
+    "max_buffer_bytes": 384000,
+    "read_chunk_bytes": 32768,
+    "stderr_tail_bytes": 16384
+  },
+  "frames": 30,
+  "expected_pcm_bytes": 192000,
+  "normal_prebuffer_target_bytes": 96000,
+  "tick_ns": 100000000,
+  "bytes_per_second": 192000,
+  "nominal_bytes_per_tick": 19200,
+  "plan_semantics": "Immutable A_k built from t_play and planned bytes only: C_k=sum B_j, tick_due=t_play+kT, last_sample_due=t_play+ceil(C_k*1e9/BPS). Requested fixed nominal per tick even if late; overdue allocations individually dispatched; no dynamic-due/lateness-enlarged request.",
+  "wait_semantics": "Runtime verification-only instance wrapper on real production handle Condition.wait, consumer thread only, captures entry thread/reader/condition/state/buffer/capacity/request/timeout and entered/returned. No inner core-wait/reacquire hook: any real streaming buffer-shortage wait keeps full condition_wait_wall_ns diagnostic but pure upstream_wait_ns is null and attribution WAIT_ATTRIBUTION_INDETERMINATE (WAIT_WALL_NOT_SEPARABLE). Entry metadata can confirm wait cause but never fabricates pure duration.",
+  "not_using_old_verifier_as_acceptance": true,
+  "python": "3.11.9",
+  "platform": "Windows-10-10.0.26100-SP0",
+  "modes": [
+    {
+      "kind": "s1_audio_only",
+      "cycle": 0,
+      "expected_pcm_bytes": 192000,
+      "expected_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "clock": "perf_counter_ns",
+      "config": {
+        "start_frame": 0,
+        "max_buffer_bytes": 384000,
+        "read_chunk_bytes": 32768,
+        "stderr_tail_bytes": 16384
+      },
+      "tick_ns": 100000000,
+      "bytes_per_second": 192000,
+      "nominal_bytes_per_tick": 19200,
+      "normal_prebuffer_target_bytes": 96000,
+      "read_timeout_s": 2.0,
+      "ok": true,
+      "error": null,
+      "traceback_tail": null,
+      "handle_type": "PCMStreamHandle",
+      "reader_type": "PCMChunkReader",
+      "worker_pid": 27084,
+      "condition_lock_type": "RLock",
+      "condition_id": 2132004471312,
+      "consumer_thread_id": 30356,
+      "t_call_ns": 77508733832300,
+      "t_handle_return_ns": 77508816061200,
+      "call_to_handle_return_ms": 82.2289,
+      "t_play_ns": 77509098966500,
+      "buffered_at_prebuffer_target": 102400,
+      "prebuffer_wait_from_return_ms": 282.9053,
+      "prebuffer_wait_from_call_ms": 365.1342,
+      "plan_identity_before": [
+        [
+          1,
+          19200,
+          19200,
+          77509198966500,
+          77509198966500
+        ],
+        [
+          2,
+          19200,
+          38400,
+          77509298966500,
+          77509298966500
+        ],
+        [
+          3,
+          19200,
+          57600,
+          77509398966500,
+          77509398966500
+        ],
+        [
+          4,
+          19200,
+          76800,
+          77509498966500,
+          77509498966500
+        ],
+        [
+          5,
+          19200,
+          96000,
+          77509598966500,
+          77509598966500
+        ],
+        [
+          6,
+          19200,
+          115200,
+          77509698966500,
+          77509698966500
+        ],
+        [
+          7,
+          19200,
+          134400,
+          77509798966500,
+          77509798966500
+        ],
+        [
+          8,
+          19200,
+          153600,
+          77509898966500,
+          77509898966500
+        ],
+        [
+          9,
+          19200,
+          172800,
+          77509998966500,
+          77509998966500
+        ],
+        [
+          10,
+          19200,
+          192000,
+          77510098966500,
+          77510098966500
+        ]
+      ],
+      "allocations": [
+        {
+          "tick_index": 1,
+          "nominal_bytes": 19200,
+          "cumulative_target": 19200,
+          "tick_due_ns": 77509198966500,
+          "last_sample_due_ns": 77509198966500
+        },
+        {
+          "tick_index": 2,
+          "nominal_bytes": 19200,
+          "cumulative_target": 38400,
+          "tick_due_ns": 77509298966500,
+          "last_sample_due_ns": 77509298966500
+        },
+        {
+          "tick_index": 3,
+          "nominal_bytes": 19200,
+          "cumulative_target": 57600,
+          "tick_due_ns": 77509398966500,
+          "last_sample_due_ns": 77509398966500
+        },
+        {
+          "tick_index": 4,
+          "nominal_bytes": 19200,
+          "cumulative_target": 76800,
+          "tick_due_ns": 77509498966500,
+          "last_sample_due_ns": 77509498966500
+        },
+        {
+          "tick_index": 5,
+          "nominal_bytes": 19200,
+          "cumulative_target": 96000,
+          "tick_due_ns": 77509598966500,
+          "last_sample_due_ns": 77509598966500
+        },
+        {
+          "tick_index": 6,
+          "nominal_bytes": 19200,
+          "cumulative_target": 115200,
+          "tick_due_ns": 77509698966500,
+          "last_sample_due_ns": 77509698966500
+        },
+        {
+          "tick_index": 7,
+          "nominal_bytes": 19200,
+          "cumulative_target": 134400,
+          "tick_due_ns": 77509798966500,
+          "last_sample_due_ns": 77509798966500
+        },
+        {
+          "tick_index": 8,
+          "nominal_bytes": 19200,
+          "cumulative_target": 153600,
+          "tick_due_ns": 77509898966500,
+          "last_sample_due_ns": 77509898966500
+        },
+        {
+          "tick_index": 9,
+          "nominal_bytes": 19200,
+          "cumulative_target": 172800,
+          "tick_due_ns": 77509998966500,
+          "last_sample_due_ns": 77509998966500
+        },
+        {
+          "tick_index": 10,
+          "nominal_bytes": 19200,
+          "cumulative_target": 192000,
+          "tick_due_ns": 77510098966500,
+          "last_sample_due_ns": 77510098966500
+        }
+      ],
+      "t_data_ns": 77510099733200,
+      "data_bytes": 192000,
+      "data_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "data_sha_matches": true,
+      "play_to_data_ms": 1000.7667,
+      "handle_return_to_data_ms": 1283.672,
+      "read_allocations": [
+        {
+          "tick_index": 1,
+          "tick_due_ns": 77509198966500,
+          "last_sample_due_ns": 77509198966500,
+          "nominal_bytes": 19200,
+          "cumulative_target": 19200,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77509199173800,
+          "call_return_ns": 77509199299600,
+          "dispatch_late_ns": 207300,
+          "request_return_after_due_ns": 333100,
+          "read_wall_ns": 125800,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 0,
+          "actual_X_after": 19200,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 192000,
+          "buffer_after": 172800,
+          "plan_C_at_tick": 19200,
+          "actual_R": 19200,
+          "actual_X": 19200,
+          "actual_Y": 192000,
+          "actual_buffer_B": 172800,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77509198966500,
+              77509198966500
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77509298966500,
+              77509298966500
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77509398966500,
+              77509398966500
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77509498966500,
+              77509498966500
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77509598966500,
+              77509598966500
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77509698966500,
+              77509698966500
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77509798966500,
+              77509798966500
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77509898966500,
+              77509898966500
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77509998966500,
+              77509998966500
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77510098966500,
+              77510098966500
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 125800,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77509199173800,
+                "end_ns": 77509199299600
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 2,
+          "tick_due_ns": 77509298966500,
+          "last_sample_due_ns": 77509298966500,
+          "nominal_bytes": 19200,
+          "cumulative_target": 38400,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77509299548700,
+          "call_return_ns": 77509299648100,
+          "dispatch_late_ns": 582200,
+          "request_return_after_due_ns": 681600,
+          "read_wall_ns": 99400,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 19200,
+          "actual_X_after": 38400,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 172800,
+          "buffer_after": 153600,
+          "plan_C_at_tick": 38400,
+          "actual_R": 19200,
+          "actual_X": 38400,
+          "actual_Y": 192000,
+          "actual_buffer_B": 153600,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77509198966500,
+              77509198966500
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77509298966500,
+              77509298966500
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77509398966500,
+              77509398966500
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77509498966500,
+              77509498966500
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77509598966500,
+              77509598966500
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77509698966500,
+              77509698966500
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77509798966500,
+              77509798966500
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77509898966500,
+              77509898966500
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77509998966500,
+              77509998966500
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77510098966500,
+              77510098966500
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 99400,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77509299548700,
+                "end_ns": 77509299648100
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 3,
+          "tick_due_ns": 77509398966500,
+          "last_sample_due_ns": 77509398966500,
+          "nominal_bytes": 19200,
+          "cumulative_target": 57600,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77509399456900,
+          "call_return_ns": 77509399549300,
+          "dispatch_late_ns": 490400,
+          "request_return_after_due_ns": 582800,
+          "read_wall_ns": 92400,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 38400,
+          "actual_X_after": 57600,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 153600,
+          "buffer_after": 134400,
+          "plan_C_at_tick": 57600,
+          "actual_R": 19200,
+          "actual_X": 57600,
+          "actual_Y": 192000,
+          "actual_buffer_B": 134400,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77509198966500,
+              77509198966500
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77509298966500,
+              77509298966500
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77509398966500,
+              77509398966500
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77509498966500,
+              77509498966500
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77509598966500,
+              77509598966500
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77509698966500,
+              77509698966500
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77509798966500,
+              77509798966500
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77509898966500,
+              77509898966500
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77509998966500,
+              77509998966500
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77510098966500,
+              77510098966500
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 92400,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77509399456900,
+                "end_ns": 77509399549300
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 4,
+          "tick_due_ns": 77509498966500,
+          "last_sample_due_ns": 77509498966500,
+          "nominal_bytes": 19200,
+          "cumulative_target": 76800,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77509499105100,
+          "call_return_ns": 77509499198600,
+          "dispatch_late_ns": 138600,
+          "request_return_after_due_ns": 232100,
+          "read_wall_ns": 93500,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 57600,
+          "actual_X_after": 76800,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 134400,
+          "buffer_after": 115200,
+          "plan_C_at_tick": 76800,
+          "actual_R": 19200,
+          "actual_X": 76800,
+          "actual_Y": 192000,
+          "actual_buffer_B": 115200,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77509198966500,
+              77509198966500
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77509298966500,
+              77509298966500
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77509398966500,
+              77509398966500
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77509498966500,
+              77509498966500
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77509598966500,
+              77509598966500
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77509698966500,
+              77509698966500
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77509798966500,
+              77509798966500
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77509898966500,
+              77509898966500
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77509998966500,
+              77509998966500
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77510098966500,
+              77510098966500
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 93500,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77509499105100,
+                "end_ns": 77509499198600
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 5,
+          "tick_due_ns": 77509598966500,
+          "last_sample_due_ns": 77509598966500,
+          "nominal_bytes": 19200,
+          "cumulative_target": 96000,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77509599488300,
+          "call_return_ns": 77509599597300,
+          "dispatch_late_ns": 521800,
+          "request_return_after_due_ns": 630800,
+          "read_wall_ns": 109000,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 76800,
+          "actual_X_after": 96000,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 115200,
+          "buffer_after": 96000,
+          "plan_C_at_tick": 96000,
+          "actual_R": 19200,
+          "actual_X": 96000,
+          "actual_Y": 192000,
+          "actual_buffer_B": 96000,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77509198966500,
+              77509198966500
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77509298966500,
+              77509298966500
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77509398966500,
+              77509398966500
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77509498966500,
+              77509498966500
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77509598966500,
+              77509598966500
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77509698966500,
+              77509698966500
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77509798966500,
+              77509798966500
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77509898966500,
+              77509898966500
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77509998966500,
+              77509998966500
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77510098966500,
+              77510098966500
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 109000,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77509599488300,
+                "end_ns": 77509599597300
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 6,
+          "tick_due_ns": 77509698966500,
+          "last_sample_due_ns": 77509698966500,
+          "nominal_bytes": 19200,
+          "cumulative_target": 115200,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77509699544600,
+          "call_return_ns": 77509699641400,
+          "dispatch_late_ns": 578100,
+          "request_return_after_due_ns": 674900,
+          "read_wall_ns": 96800,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 96000,
+          "actual_X_after": 115200,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 96000,
+          "buffer_after": 76800,
+          "plan_C_at_tick": 115200,
+          "actual_R": 19200,
+          "actual_X": 115200,
+          "actual_Y": 192000,
+          "actual_buffer_B": 76800,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77509198966500,
+              77509198966500
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77509298966500,
+              77509298966500
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77509398966500,
+              77509398966500
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77509498966500,
+              77509498966500
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77509598966500,
+              77509598966500
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77509698966500,
+              77509698966500
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77509798966500,
+              77509798966500
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77509898966500,
+              77509898966500
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77509998966500,
+              77509998966500
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77510098966500,
+              77510098966500
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 96800,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77509699544600,
+                "end_ns": 77509699641400
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 7,
+          "tick_due_ns": 77509798966500,
+          "last_sample_due_ns": 77509798966500,
+          "nominal_bytes": 19200,
+          "cumulative_target": 134400,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77509799522400,
+          "call_return_ns": 77509799611800,
+          "dispatch_late_ns": 555900,
+          "request_return_after_due_ns": 645300,
+          "read_wall_ns": 89400,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 115200,
+          "actual_X_after": 134400,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 76800,
+          "buffer_after": 57600,
+          "plan_C_at_tick": 134400,
+          "actual_R": 19200,
+          "actual_X": 134400,
+          "actual_Y": 192000,
+          "actual_buffer_B": 57600,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77509198966500,
+              77509198966500
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77509298966500,
+              77509298966500
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77509398966500,
+              77509398966500
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77509498966500,
+              77509498966500
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77509598966500,
+              77509598966500
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77509698966500,
+              77509698966500
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77509798966500,
+              77509798966500
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77509898966500,
+              77509898966500
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77509998966500,
+              77509998966500
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77510098966500,
+              77510098966500
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 89400,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77509799522400,
+                "end_ns": 77509799611800
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 8,
+          "tick_due_ns": 77509898966500,
+          "last_sample_due_ns": 77509898966500,
+          "nominal_bytes": 19200,
+          "cumulative_target": 153600,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77509899244000,
+          "call_return_ns": 77509899384700,
+          "dispatch_late_ns": 277500,
+          "request_return_after_due_ns": 418200,
+          "read_wall_ns": 140700,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 134400,
+          "actual_X_after": 153600,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 57600,
+          "buffer_after": 38400,
+          "plan_C_at_tick": 153600,
+          "actual_R": 19200,
+          "actual_X": 153600,
+          "actual_Y": 192000,
+          "actual_buffer_B": 38400,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77509198966500,
+              77509198966500
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77509298966500,
+              77509298966500
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77509398966500,
+              77509398966500
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77509498966500,
+              77509498966500
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77509598966500,
+              77509598966500
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77509698966500,
+              77509698966500
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77509798966500,
+              77509798966500
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77509898966500,
+              77509898966500
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77509998966500,
+              77509998966500
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77510098966500,
+              77510098966500
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 140700,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77509899244000,
+                "end_ns": 77509899384700
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 9,
+          "tick_due_ns": 77509998966500,
+          "last_sample_due_ns": 77509998966500,
+          "nominal_bytes": 19200,
+          "cumulative_target": 172800,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77509999136300,
+          "call_return_ns": 77509999220900,
+          "dispatch_late_ns": 169800,
+          "request_return_after_due_ns": 254400,
+          "read_wall_ns": 84600,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 153600,
+          "actual_X_after": 172800,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 38400,
+          "buffer_after": 19200,
+          "plan_C_at_tick": 172800,
+          "actual_R": 19200,
+          "actual_X": 172800,
+          "actual_Y": 192000,
+          "actual_buffer_B": 19200,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77509198966500,
+              77509198966500
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77509298966500,
+              77509298966500
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77509398966500,
+              77509398966500
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77509498966500,
+              77509498966500
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77509598966500,
+              77509598966500
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77509698966500,
+              77509698966500
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77509798966500,
+              77509798966500
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77509898966500,
+              77509898966500
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77509998966500,
+              77509998966500
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77510098966500,
+              77510098966500
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 84600,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77509999136300,
+                "end_ns": 77509999220900
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 10,
+          "tick_due_ns": 77510098966500,
+          "last_sample_due_ns": 77510098966500,
+          "nominal_bytes": 19200,
+          "cumulative_target": 192000,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77510099500000,
+          "call_return_ns": 77510099590000,
+          "dispatch_late_ns": 533500,
+          "request_return_after_due_ns": 623500,
+          "read_wall_ns": 90000,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 172800,
+          "actual_X_after": 192000,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 19200,
+          "buffer_after": 0,
+          "plan_C_at_tick": 192000,
+          "actual_R": 19200,
+          "actual_X": 192000,
+          "actual_Y": 192000,
+          "actual_buffer_B": 0,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77509198966500,
+              77509198966500
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77509298966500,
+              77509298966500
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77509398966500,
+              77509398966500
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77509498966500,
+              77509498966500
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77509598966500,
+              77509598966500
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77509698966500,
+              77509698966500
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77509798966500,
+              77509798966500
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77509898966500,
+              77509898966500
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77509998966500,
+              77509998966500
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77510098966500,
+              77510098966500
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 90000,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77510099500000,
+                "end_ns": 77510099590000
+              }
+            ]
+          }
+        }
+      ],
+      "plan_identity_after": [
+        [
+          1,
+          19200,
+          19200,
+          77509198966500,
+          77509198966500
+        ],
+        [
+          2,
+          19200,
+          38400,
+          77509298966500,
+          77509298966500
+        ],
+        [
+          3,
+          19200,
+          57600,
+          77509398966500,
+          77509398966500
+        ],
+        [
+          4,
+          19200,
+          76800,
+          77509498966500,
+          77509498966500
+        ],
+        [
+          5,
+          19200,
+          96000,
+          77509598966500,
+          77509598966500
+        ],
+        [
+          6,
+          19200,
+          115200,
+          77509698966500,
+          77509698966500
+        ],
+        [
+          7,
+          19200,
+          134400,
+          77509798966500,
+          77509798966500
+        ],
+        [
+          8,
+          19200,
+          153600,
+          77509898966500,
+          77509898966500
+        ],
+        [
+          9,
+          19200,
+          172800,
+          77509998966500,
+          77509998966500
+        ],
+        [
+          10,
+          19200,
+          192000,
+          77510098966500,
+          77510098966500
+        ]
+      ],
+      "plan_unchanged": true,
+      "max_overdue_allocations_seen": 1,
+      "real_consumer_wait_calls": 0,
+      "nonconsumer_wait_calls_not_recorded": 40,
+      "t_core_ns": 77510101812500,
+      "t_closed_ns": 77510101827300,
+      "total_call_to_closed_ms": 1367.995,
+      "core": {
+        "state": "completed",
+        "outcome": "completed",
+        "expected": 192000,
+        "delivered": 192000,
+        "consumed": 192000,
+        "discarded": 0,
+        "peak_buffer": 192000,
+        "worker_returncode": 0,
+        "consumer_run_rc": 0,
+        "consumer_stop_called": true,
+        "worker_cleanup_verified": true,
+        "lease_cleanup_ok": true
+      },
+      "cleanup": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "worker_returncode": 0,
+        "lease_exists": false,
+        "pcm_threads_remaining": [],
+        "observer_restored": true
+      },
+      "cleanup_ok": true,
+      "core_ok": true,
+      "supply_classification_counts": {
+        "SUPPLY_OK_FULL": 10
+      },
+      "all_reads_full_nominal": true,
+      "condition_wait_wall_total_ns": 0,
+      "pure_upstream_wait_ns_total": 0,
+      "all_observed_shortage_wait_durations_indeterminate": true,
+      "acceptance_gates": {
+        "sha_matches": true,
+        "consumed_equals_expected": true,
+        "core_ok": true,
+        "cleanup_ok": true,
+        "all_reads_full_nominal": true,
+        "plan_unchanged": true,
+        "all_timing_transactions_ok": true,
+        "all_supply_classifications_ok_full": true,
+        "no_confirmed_upstream_wait_cause_or_pure_wait": true
+      },
+      "cleanup_finally": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "lease_exists": false,
+        "pcm_threads_remaining": []
+      }
+    },
+    {
+      "kind": "s2_video_placeholder",
+      "cycle": 0,
+      "expected_pcm_bytes": 192000,
+      "expected_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "clock": "perf_counter_ns",
+      "config": {
+        "start_frame": 0,
+        "max_buffer_bytes": 384000,
+        "read_chunk_bytes": 32768,
+        "stderr_tail_bytes": 16384
+      },
+      "tick_ns": 100000000,
+      "bytes_per_second": 192000,
+      "nominal_bytes_per_tick": 19200,
+      "normal_prebuffer_target_bytes": 96000,
+      "read_timeout_s": 2.0,
+      "ok": true,
+      "error": null,
+      "traceback_tail": null,
+      "handle_type": "PCMStreamHandle",
+      "reader_type": "PCMChunkReader",
+      "worker_pid": 33248,
+      "condition_lock_type": "RLock",
+      "condition_id": 2132004476560,
+      "consumer_thread_id": 30356,
+      "t_call_ns": 77510105793400,
+      "t_handle_return_ns": 77510117261400,
+      "call_to_handle_return_ms": 11.468,
+      "t_play_ns": 77510497360200,
+      "buffered_at_prebuffer_target": 96000,
+      "prebuffer_wait_from_return_ms": 380.0988,
+      "prebuffer_wait_from_call_ms": 391.5668,
+      "plan_identity_before": [
+        [
+          1,
+          19200,
+          19200,
+          77510597360200,
+          77510597360200
+        ],
+        [
+          2,
+          19200,
+          38400,
+          77510697360200,
+          77510697360200
+        ],
+        [
+          3,
+          19200,
+          57600,
+          77510797360200,
+          77510797360200
+        ],
+        [
+          4,
+          19200,
+          76800,
+          77510897360200,
+          77510897360200
+        ],
+        [
+          5,
+          19200,
+          96000,
+          77510997360200,
+          77510997360200
+        ],
+        [
+          6,
+          19200,
+          115200,
+          77511097360200,
+          77511097360200
+        ],
+        [
+          7,
+          19200,
+          134400,
+          77511197360200,
+          77511197360200
+        ],
+        [
+          8,
+          19200,
+          153600,
+          77511297360200,
+          77511297360200
+        ],
+        [
+          9,
+          19200,
+          172800,
+          77511397360200,
+          77511397360200
+        ],
+        [
+          10,
+          19200,
+          192000,
+          77511497360200,
+          77511497360200
+        ]
+      ],
+      "allocations": [
+        {
+          "tick_index": 1,
+          "nominal_bytes": 19200,
+          "cumulative_target": 19200,
+          "tick_due_ns": 77510597360200,
+          "last_sample_due_ns": 77510597360200
+        },
+        {
+          "tick_index": 2,
+          "nominal_bytes": 19200,
+          "cumulative_target": 38400,
+          "tick_due_ns": 77510697360200,
+          "last_sample_due_ns": 77510697360200
+        },
+        {
+          "tick_index": 3,
+          "nominal_bytes": 19200,
+          "cumulative_target": 57600,
+          "tick_due_ns": 77510797360200,
+          "last_sample_due_ns": 77510797360200
+        },
+        {
+          "tick_index": 4,
+          "nominal_bytes": 19200,
+          "cumulative_target": 76800,
+          "tick_due_ns": 77510897360200,
+          "last_sample_due_ns": 77510897360200
+        },
+        {
+          "tick_index": 5,
+          "nominal_bytes": 19200,
+          "cumulative_target": 96000,
+          "tick_due_ns": 77510997360200,
+          "last_sample_due_ns": 77510997360200
+        },
+        {
+          "tick_index": 6,
+          "nominal_bytes": 19200,
+          "cumulative_target": 115200,
+          "tick_due_ns": 77511097360200,
+          "last_sample_due_ns": 77511097360200
+        },
+        {
+          "tick_index": 7,
+          "nominal_bytes": 19200,
+          "cumulative_target": 134400,
+          "tick_due_ns": 77511197360200,
+          "last_sample_due_ns": 77511197360200
+        },
+        {
+          "tick_index": 8,
+          "nominal_bytes": 19200,
+          "cumulative_target": 153600,
+          "tick_due_ns": 77511297360200,
+          "last_sample_due_ns": 77511297360200
+        },
+        {
+          "tick_index": 9,
+          "nominal_bytes": 19200,
+          "cumulative_target": 172800,
+          "tick_due_ns": 77511397360200,
+          "last_sample_due_ns": 77511397360200
+        },
+        {
+          "tick_index": 10,
+          "nominal_bytes": 19200,
+          "cumulative_target": 192000,
+          "tick_due_ns": 77511497360200,
+          "last_sample_due_ns": 77511497360200
+        }
+      ],
+      "t_data_ns": 77511497799300,
+      "data_bytes": 192000,
+      "data_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "data_sha_matches": true,
+      "play_to_data_ms": 1000.4391,
+      "handle_return_to_data_ms": 1380.5379,
+      "read_allocations": [
+        {
+          "tick_index": 1,
+          "tick_due_ns": 77510597360200,
+          "last_sample_due_ns": 77510597360200,
+          "nominal_bytes": 19200,
+          "cumulative_target": 19200,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77510597742200,
+          "call_return_ns": 77510597895800,
+          "dispatch_late_ns": 382000,
+          "request_return_after_due_ns": 535600,
+          "read_wall_ns": 153600,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 0,
+          "actual_X_after": 19200,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 192000,
+          "buffer_after": 172800,
+          "plan_C_at_tick": 19200,
+          "actual_R": 19200,
+          "actual_X": 19200,
+          "actual_Y": 192000,
+          "actual_buffer_B": 172800,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77510597360200,
+              77510597360200
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77510697360200,
+              77510697360200
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77510797360200,
+              77510797360200
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77510897360200,
+              77510897360200
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77510997360200,
+              77510997360200
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77511097360200,
+              77511097360200
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77511197360200,
+              77511197360200
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77511297360200,
+              77511297360200
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77511397360200,
+              77511397360200
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77511497360200,
+              77511497360200
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 153600,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77510597742200,
+                "end_ns": 77510597895800
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 2,
+          "tick_due_ns": 77510697360200,
+          "last_sample_due_ns": 77510697360200,
+          "nominal_bytes": 19200,
+          "cumulative_target": 38400,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77510697908200,
+          "call_return_ns": 77510698020400,
+          "dispatch_late_ns": 548000,
+          "request_return_after_due_ns": 660200,
+          "read_wall_ns": 112200,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 19200,
+          "actual_X_after": 38400,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 172800,
+          "buffer_after": 153600,
+          "plan_C_at_tick": 38400,
+          "actual_R": 19200,
+          "actual_X": 38400,
+          "actual_Y": 192000,
+          "actual_buffer_B": 153600,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77510597360200,
+              77510597360200
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77510697360200,
+              77510697360200
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77510797360200,
+              77510797360200
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77510897360200,
+              77510897360200
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77510997360200,
+              77510997360200
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77511097360200,
+              77511097360200
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77511197360200,
+              77511197360200
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77511297360200,
+              77511297360200
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77511397360200,
+              77511397360200
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77511497360200,
+              77511497360200
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 112200,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77510697908200,
+                "end_ns": 77510698020400
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 3,
+          "tick_due_ns": 77510797360200,
+          "last_sample_due_ns": 77510797360200,
+          "nominal_bytes": 19200,
+          "cumulative_target": 57600,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77510797770100,
+          "call_return_ns": 77510798029900,
+          "dispatch_late_ns": 409900,
+          "request_return_after_due_ns": 669700,
+          "read_wall_ns": 259800,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 38400,
+          "actual_X_after": 57600,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 153600,
+          "buffer_after": 134400,
+          "plan_C_at_tick": 57600,
+          "actual_R": 19200,
+          "actual_X": 57600,
+          "actual_Y": 192000,
+          "actual_buffer_B": 134400,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77510597360200,
+              77510597360200
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77510697360200,
+              77510697360200
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77510797360200,
+              77510797360200
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77510897360200,
+              77510897360200
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77510997360200,
+              77510997360200
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77511097360200,
+              77511097360200
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77511197360200,
+              77511197360200
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77511297360200,
+              77511297360200
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77511397360200,
+              77511397360200
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77511497360200,
+              77511497360200
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 259800,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77510797770100,
+                "end_ns": 77510798029900
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 4,
+          "tick_due_ns": 77510897360200,
+          "last_sample_due_ns": 77510897360200,
+          "nominal_bytes": 19200,
+          "cumulative_target": 76800,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77510897541300,
+          "call_return_ns": 77510897631000,
+          "dispatch_late_ns": 181100,
+          "request_return_after_due_ns": 270800,
+          "read_wall_ns": 89700,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 57600,
+          "actual_X_after": 76800,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 134400,
+          "buffer_after": 115200,
+          "plan_C_at_tick": 76800,
+          "actual_R": 19200,
+          "actual_X": 76800,
+          "actual_Y": 192000,
+          "actual_buffer_B": 115200,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77510597360200,
+              77510597360200
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77510697360200,
+              77510697360200
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77510797360200,
+              77510797360200
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77510897360200,
+              77510897360200
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77510997360200,
+              77510997360200
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77511097360200,
+              77511097360200
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77511197360200,
+              77511197360200
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77511297360200,
+              77511297360200
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77511397360200,
+              77511397360200
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77511497360200,
+              77511497360200
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 89700,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77510897541300,
+                "end_ns": 77510897631000
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 5,
+          "tick_due_ns": 77510997360200,
+          "last_sample_due_ns": 77510997360200,
+          "nominal_bytes": 19200,
+          "cumulative_target": 96000,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77510997490200,
+          "call_return_ns": 77510997591000,
+          "dispatch_late_ns": 130000,
+          "request_return_after_due_ns": 230800,
+          "read_wall_ns": 100800,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 76800,
+          "actual_X_after": 96000,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 115200,
+          "buffer_after": 96000,
+          "plan_C_at_tick": 96000,
+          "actual_R": 19200,
+          "actual_X": 96000,
+          "actual_Y": 192000,
+          "actual_buffer_B": 96000,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77510597360200,
+              77510597360200
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77510697360200,
+              77510697360200
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77510797360200,
+              77510797360200
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77510897360200,
+              77510897360200
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77510997360200,
+              77510997360200
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77511097360200,
+              77511097360200
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77511197360200,
+              77511197360200
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77511297360200,
+              77511297360200
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77511397360200,
+              77511397360200
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77511497360200,
+              77511497360200
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 100800,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77510997490200,
+                "end_ns": 77510997591000
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 6,
+          "tick_due_ns": 77511097360200,
+          "last_sample_due_ns": 77511097360200,
+          "nominal_bytes": 19200,
+          "cumulative_target": 115200,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77511097904700,
+          "call_return_ns": 77511097990000,
+          "dispatch_late_ns": 544500,
+          "request_return_after_due_ns": 629800,
+          "read_wall_ns": 85300,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 96000,
+          "actual_X_after": 115200,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 96000,
+          "buffer_after": 76800,
+          "plan_C_at_tick": 115200,
+          "actual_R": 19200,
+          "actual_X": 115200,
+          "actual_Y": 192000,
+          "actual_buffer_B": 76800,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77510597360200,
+              77510597360200
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77510697360200,
+              77510697360200
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77510797360200,
+              77510797360200
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77510897360200,
+              77510897360200
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77510997360200,
+              77510997360200
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77511097360200,
+              77511097360200
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77511197360200,
+              77511197360200
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77511297360200,
+              77511297360200
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77511397360200,
+              77511397360200
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77511497360200,
+              77511497360200
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 85300,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77511097904700,
+                "end_ns": 77511097990000
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 7,
+          "tick_due_ns": 77511197360200,
+          "last_sample_due_ns": 77511197360200,
+          "nominal_bytes": 19200,
+          "cumulative_target": 134400,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77511197714500,
+          "call_return_ns": 77511197795000,
+          "dispatch_late_ns": 354300,
+          "request_return_after_due_ns": 434800,
+          "read_wall_ns": 80500,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 115200,
+          "actual_X_after": 134400,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 76800,
+          "buffer_after": 57600,
+          "plan_C_at_tick": 134400,
+          "actual_R": 19200,
+          "actual_X": 134400,
+          "actual_Y": 192000,
+          "actual_buffer_B": 57600,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77510597360200,
+              77510597360200
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77510697360200,
+              77510697360200
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77510797360200,
+              77510797360200
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77510897360200,
+              77510897360200
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77510997360200,
+              77510997360200
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77511097360200,
+              77511097360200
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77511197360200,
+              77511197360200
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77511297360200,
+              77511297360200
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77511397360200,
+              77511397360200
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77511497360200,
+              77511497360200
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 80500,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77511197714500,
+                "end_ns": 77511197795000
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 8,
+          "tick_due_ns": 77511297360200,
+          "last_sample_due_ns": 77511297360200,
+          "nominal_bytes": 19200,
+          "cumulative_target": 153600,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77511297809300,
+          "call_return_ns": 77511297896800,
+          "dispatch_late_ns": 449100,
+          "request_return_after_due_ns": 536600,
+          "read_wall_ns": 87500,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 134400,
+          "actual_X_after": 153600,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 57600,
+          "buffer_after": 38400,
+          "plan_C_at_tick": 153600,
+          "actual_R": 19200,
+          "actual_X": 153600,
+          "actual_Y": 192000,
+          "actual_buffer_B": 38400,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77510597360200,
+              77510597360200
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77510697360200,
+              77510697360200
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77510797360200,
+              77510797360200
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77510897360200,
+              77510897360200
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77510997360200,
+              77510997360200
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77511097360200,
+              77511097360200
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77511197360200,
+              77511197360200
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77511297360200,
+              77511297360200
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77511397360200,
+              77511397360200
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77511497360200,
+              77511497360200
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 87500,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77511297809300,
+                "end_ns": 77511297896800
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 9,
+          "tick_due_ns": 77511397360200,
+          "last_sample_due_ns": 77511397360200,
+          "nominal_bytes": 19200,
+          "cumulative_target": 172800,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77511397900400,
+          "call_return_ns": 77511397996800,
+          "dispatch_late_ns": 540200,
+          "request_return_after_due_ns": 636600,
+          "read_wall_ns": 96400,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 153600,
+          "actual_X_after": 172800,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 38400,
+          "buffer_after": 19200,
+          "plan_C_at_tick": 172800,
+          "actual_R": 19200,
+          "actual_X": 172800,
+          "actual_Y": 192000,
+          "actual_buffer_B": 19200,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77510597360200,
+              77510597360200
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77510697360200,
+              77510697360200
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77510797360200,
+              77510797360200
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77510897360200,
+              77510897360200
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77510997360200,
+              77510997360200
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77511097360200,
+              77511097360200
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77511197360200,
+              77511197360200
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77511297360200,
+              77511297360200
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77511397360200,
+              77511397360200
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77511497360200,
+              77511497360200
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 96400,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77511397900400,
+                "end_ns": 77511397996800
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 10,
+          "tick_due_ns": 77511497360200,
+          "last_sample_due_ns": 77511497360200,
+          "nominal_bytes": 19200,
+          "cumulative_target": 192000,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77511497557800,
+          "call_return_ns": 77511497659900,
+          "dispatch_late_ns": 197600,
+          "request_return_after_due_ns": 299700,
+          "read_wall_ns": 102100,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 172800,
+          "actual_X_after": 192000,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 19200,
+          "buffer_after": 0,
+          "plan_C_at_tick": 192000,
+          "actual_R": 19200,
+          "actual_X": 192000,
+          "actual_Y": 192000,
+          "actual_buffer_B": 0,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77510597360200,
+              77510597360200
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77510697360200,
+              77510697360200
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77510797360200,
+              77510797360200
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77510897360200,
+              77510897360200
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77510997360200,
+              77510997360200
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77511097360200,
+              77511097360200
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77511197360200,
+              77511197360200
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77511297360200,
+              77511297360200
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77511397360200,
+              77511397360200
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77511497360200,
+              77511497360200
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 102100,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77511497557800,
+                "end_ns": 77511497659900
+              }
+            ]
+          }
+        }
+      ],
+      "plan_identity_after": [
+        [
+          1,
+          19200,
+          19200,
+          77510597360200,
+          77510597360200
+        ],
+        [
+          2,
+          19200,
+          38400,
+          77510697360200,
+          77510697360200
+        ],
+        [
+          3,
+          19200,
+          57600,
+          77510797360200,
+          77510797360200
+        ],
+        [
+          4,
+          19200,
+          76800,
+          77510897360200,
+          77510897360200
+        ],
+        [
+          5,
+          19200,
+          96000,
+          77510997360200,
+          77510997360200
+        ],
+        [
+          6,
+          19200,
+          115200,
+          77511097360200,
+          77511097360200
+        ],
+        [
+          7,
+          19200,
+          134400,
+          77511197360200,
+          77511197360200
+        ],
+        [
+          8,
+          19200,
+          153600,
+          77511297360200,
+          77511297360200
+        ],
+        [
+          9,
+          19200,
+          172800,
+          77511397360200,
+          77511397360200
+        ],
+        [
+          10,
+          19200,
+          192000,
+          77511497360200,
+          77511497360200
+        ]
+      ],
+      "plan_unchanged": true,
+      "max_overdue_allocations_seen": 1,
+      "real_consumer_wait_calls": 0,
+      "nonconsumer_wait_calls_not_recorded": 40,
+      "t_core_ns": 77511499956500,
+      "t_closed_ns": 77511499965800,
+      "total_call_to_closed_ms": 1394.1724,
+      "core": {
+        "state": "completed",
+        "outcome": "completed",
+        "expected": 192000,
+        "delivered": 192000,
+        "consumed": 192000,
+        "discarded": 0,
+        "peak_buffer": 192000,
+        "worker_returncode": 0,
+        "consumer_run_rc": 0,
+        "consumer_stop_called": true,
+        "worker_cleanup_verified": true,
+        "lease_cleanup_ok": true
+      },
+      "cleanup": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "worker_returncode": 0,
+        "lease_exists": false,
+        "pcm_threads_remaining": [],
+        "observer_restored": true
+      },
+      "cleanup_ok": true,
+      "core_ok": true,
+      "supply_classification_counts": {
+        "SUPPLY_OK_FULL": 10
+      },
+      "all_reads_full_nominal": true,
+      "condition_wait_wall_total_ns": 0,
+      "pure_upstream_wait_ns_total": 0,
+      "all_observed_shortage_wait_durations_indeterminate": true,
+      "acceptance_gates": {
+        "sha_matches": true,
+        "consumed_equals_expected": true,
+        "core_ok": true,
+        "cleanup_ok": true,
+        "all_reads_full_nominal": true,
+        "plan_unchanged": true,
+        "all_timing_transactions_ok": true,
+        "all_supply_classifications_ok_full": true,
+        "no_confirmed_upstream_wait_cause_or_pure_wait": true
+      },
+      "cleanup_finally": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "lease_exists": false,
+        "pcm_threads_remaining": []
+      }
+    },
+    {
+      "kind": "s2_video_placeholder",
+      "cycle": 1,
+      "expected_pcm_bytes": 192000,
+      "expected_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "clock": "perf_counter_ns",
+      "config": {
+        "start_frame": 0,
+        "max_buffer_bytes": 384000,
+        "read_chunk_bytes": 32768,
+        "stderr_tail_bytes": 16384
+      },
+      "tick_ns": 100000000,
+      "bytes_per_second": 192000,
+      "nominal_bytes_per_tick": 19200,
+      "normal_prebuffer_target_bytes": 96000,
+      "read_timeout_s": 2.0,
+      "ok": true,
+      "error": null,
+      "traceback_tail": null,
+      "handle_type": "PCMStreamHandle",
+      "reader_type": "PCMChunkReader",
+      "worker_pid": 34724,
+      "condition_lock_type": "RLock",
+      "condition_id": 2132004472912,
+      "consumer_thread_id": 30356,
+      "t_call_ns": 77511503870700,
+      "t_handle_return_ns": 77511515738000,
+      "call_to_handle_return_ms": 11.8673,
+      "t_play_ns": 77511893372300,
+      "buffered_at_prebuffer_target": 96000,
+      "prebuffer_wait_from_return_ms": 377.6343,
+      "prebuffer_wait_from_call_ms": 389.5016,
+      "plan_identity_before": [
+        [
+          1,
+          19200,
+          19200,
+          77511993372300,
+          77511993372300
+        ],
+        [
+          2,
+          19200,
+          38400,
+          77512093372300,
+          77512093372300
+        ],
+        [
+          3,
+          19200,
+          57600,
+          77512193372300,
+          77512193372300
+        ],
+        [
+          4,
+          19200,
+          76800,
+          77512293372300,
+          77512293372300
+        ],
+        [
+          5,
+          19200,
+          96000,
+          77512393372300,
+          77512393372300
+        ],
+        [
+          6,
+          19200,
+          115200,
+          77512493372300,
+          77512493372300
+        ],
+        [
+          7,
+          19200,
+          134400,
+          77512593372300,
+          77512593372300
+        ],
+        [
+          8,
+          19200,
+          153600,
+          77512693372300,
+          77512693372300
+        ],
+        [
+          9,
+          19200,
+          172800,
+          77512793372300,
+          77512793372300
+        ],
+        [
+          10,
+          19200,
+          192000,
+          77512893372300,
+          77512893372300
+        ]
+      ],
+      "allocations": [
+        {
+          "tick_index": 1,
+          "nominal_bytes": 19200,
+          "cumulative_target": 19200,
+          "tick_due_ns": 77511993372300,
+          "last_sample_due_ns": 77511993372300
+        },
+        {
+          "tick_index": 2,
+          "nominal_bytes": 19200,
+          "cumulative_target": 38400,
+          "tick_due_ns": 77512093372300,
+          "last_sample_due_ns": 77512093372300
+        },
+        {
+          "tick_index": 3,
+          "nominal_bytes": 19200,
+          "cumulative_target": 57600,
+          "tick_due_ns": 77512193372300,
+          "last_sample_due_ns": 77512193372300
+        },
+        {
+          "tick_index": 4,
+          "nominal_bytes": 19200,
+          "cumulative_target": 76800,
+          "tick_due_ns": 77512293372300,
+          "last_sample_due_ns": 77512293372300
+        },
+        {
+          "tick_index": 5,
+          "nominal_bytes": 19200,
+          "cumulative_target": 96000,
+          "tick_due_ns": 77512393372300,
+          "last_sample_due_ns": 77512393372300
+        },
+        {
+          "tick_index": 6,
+          "nominal_bytes": 19200,
+          "cumulative_target": 115200,
+          "tick_due_ns": 77512493372300,
+          "last_sample_due_ns": 77512493372300
+        },
+        {
+          "tick_index": 7,
+          "nominal_bytes": 19200,
+          "cumulative_target": 134400,
+          "tick_due_ns": 77512593372300,
+          "last_sample_due_ns": 77512593372300
+        },
+        {
+          "tick_index": 8,
+          "nominal_bytes": 19200,
+          "cumulative_target": 153600,
+          "tick_due_ns": 77512693372300,
+          "last_sample_due_ns": 77512693372300
+        },
+        {
+          "tick_index": 9,
+          "nominal_bytes": 19200,
+          "cumulative_target": 172800,
+          "tick_due_ns": 77512793372300,
+          "last_sample_due_ns": 77512793372300
+        },
+        {
+          "tick_index": 10,
+          "nominal_bytes": 19200,
+          "cumulative_target": 192000,
+          "tick_due_ns": 77512893372300,
+          "last_sample_due_ns": 77512893372300
+        }
+      ],
+      "t_data_ns": 77512894057500,
+      "data_bytes": 192000,
+      "data_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "data_sha_matches": true,
+      "play_to_data_ms": 1000.6852,
+      "handle_return_to_data_ms": 1378.3195,
+      "read_allocations": [
+        {
+          "tick_index": 1,
+          "tick_due_ns": 77511993372300,
+          "last_sample_due_ns": 77511993372300,
+          "nominal_bytes": 19200,
+          "cumulative_target": 19200,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77511993806300,
+          "call_return_ns": 77511993930400,
+          "dispatch_late_ns": 434000,
+          "request_return_after_due_ns": 558100,
+          "read_wall_ns": 124100,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 0,
+          "actual_X_after": 19200,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 192000,
+          "buffer_after": 172800,
+          "plan_C_at_tick": 19200,
+          "actual_R": 19200,
+          "actual_X": 19200,
+          "actual_Y": 192000,
+          "actual_buffer_B": 172800,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77511993372300,
+              77511993372300
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77512093372300,
+              77512093372300
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77512193372300,
+              77512193372300
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77512293372300,
+              77512293372300
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77512393372300,
+              77512393372300
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77512493372300,
+              77512493372300
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77512593372300,
+              77512593372300
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77512693372300,
+              77512693372300
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77512793372300,
+              77512793372300
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77512893372300,
+              77512893372300
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 124100,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77511993806300,
+                "end_ns": 77511993930400
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 2,
+          "tick_due_ns": 77512093372300,
+          "last_sample_due_ns": 77512093372300,
+          "nominal_bytes": 19200,
+          "cumulative_target": 38400,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77512093555700,
+          "call_return_ns": 77512093648800,
+          "dispatch_late_ns": 183400,
+          "request_return_after_due_ns": 276500,
+          "read_wall_ns": 93100,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 19200,
+          "actual_X_after": 38400,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 172800,
+          "buffer_after": 153600,
+          "plan_C_at_tick": 38400,
+          "actual_R": 19200,
+          "actual_X": 38400,
+          "actual_Y": 192000,
+          "actual_buffer_B": 153600,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77511993372300,
+              77511993372300
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77512093372300,
+              77512093372300
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77512193372300,
+              77512193372300
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77512293372300,
+              77512293372300
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77512393372300,
+              77512393372300
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77512493372300,
+              77512493372300
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77512593372300,
+              77512593372300
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77512693372300,
+              77512693372300
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77512793372300,
+              77512793372300
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77512893372300,
+              77512893372300
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 93100,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77512093555700,
+                "end_ns": 77512093648800
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 3,
+          "tick_due_ns": 77512193372300,
+          "last_sample_due_ns": 77512193372300,
+          "nominal_bytes": 19200,
+          "cumulative_target": 57600,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77512193870000,
+          "call_return_ns": 77512193990600,
+          "dispatch_late_ns": 497700,
+          "request_return_after_due_ns": 618300,
+          "read_wall_ns": 120600,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 38400,
+          "actual_X_after": 57600,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 153600,
+          "buffer_after": 134400,
+          "plan_C_at_tick": 57600,
+          "actual_R": 19200,
+          "actual_X": 57600,
+          "actual_Y": 192000,
+          "actual_buffer_B": 134400,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77511993372300,
+              77511993372300
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77512093372300,
+              77512093372300
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77512193372300,
+              77512193372300
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77512293372300,
+              77512293372300
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77512393372300,
+              77512393372300
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77512493372300,
+              77512493372300
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77512593372300,
+              77512593372300
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77512693372300,
+              77512693372300
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77512793372300,
+              77512793372300
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77512893372300,
+              77512893372300
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 120600,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77512193870000,
+                "end_ns": 77512193990600
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 4,
+          "tick_due_ns": 77512293372300,
+          "last_sample_due_ns": 77512293372300,
+          "nominal_bytes": 19200,
+          "cumulative_target": 76800,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77512293988400,
+          "call_return_ns": 77512294079400,
+          "dispatch_late_ns": 616100,
+          "request_return_after_due_ns": 707100,
+          "read_wall_ns": 91000,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 57600,
+          "actual_X_after": 76800,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 134400,
+          "buffer_after": 115200,
+          "plan_C_at_tick": 76800,
+          "actual_R": 19200,
+          "actual_X": 76800,
+          "actual_Y": 192000,
+          "actual_buffer_B": 115200,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77511993372300,
+              77511993372300
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77512093372300,
+              77512093372300
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77512193372300,
+              77512193372300
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77512293372300,
+              77512293372300
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77512393372300,
+              77512393372300
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77512493372300,
+              77512493372300
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77512593372300,
+              77512593372300
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77512693372300,
+              77512693372300
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77512793372300,
+              77512793372300
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77512893372300,
+              77512893372300
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 91000,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77512293988400,
+                "end_ns": 77512294079400
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 5,
+          "tick_due_ns": 77512393372300,
+          "last_sample_due_ns": 77512393372300,
+          "nominal_bytes": 19200,
+          "cumulative_target": 96000,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77512393919300,
+          "call_return_ns": 77512394019200,
+          "dispatch_late_ns": 547000,
+          "request_return_after_due_ns": 646900,
+          "read_wall_ns": 99900,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 76800,
+          "actual_X_after": 96000,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 115200,
+          "buffer_after": 96000,
+          "plan_C_at_tick": 96000,
+          "actual_R": 19200,
+          "actual_X": 96000,
+          "actual_Y": 192000,
+          "actual_buffer_B": 96000,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77511993372300,
+              77511993372300
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77512093372300,
+              77512093372300
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77512193372300,
+              77512193372300
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77512293372300,
+              77512293372300
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77512393372300,
+              77512393372300
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77512493372300,
+              77512493372300
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77512593372300,
+              77512593372300
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77512693372300,
+              77512693372300
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77512793372300,
+              77512793372300
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77512893372300,
+              77512893372300
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 99900,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77512393919300,
+                "end_ns": 77512394019200
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 6,
+          "tick_due_ns": 77512493372300,
+          "last_sample_due_ns": 77512493372300,
+          "nominal_bytes": 19200,
+          "cumulative_target": 115200,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77512493464800,
+          "call_return_ns": 77512493580400,
+          "dispatch_late_ns": 92500,
+          "request_return_after_due_ns": 208100,
+          "read_wall_ns": 115600,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 96000,
+          "actual_X_after": 115200,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 96000,
+          "buffer_after": 76800,
+          "plan_C_at_tick": 115200,
+          "actual_R": 19200,
+          "actual_X": 115200,
+          "actual_Y": 192000,
+          "actual_buffer_B": 76800,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77511993372300,
+              77511993372300
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77512093372300,
+              77512093372300
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77512193372300,
+              77512193372300
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77512293372300,
+              77512293372300
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77512393372300,
+              77512393372300
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77512493372300,
+              77512493372300
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77512593372300,
+              77512593372300
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77512693372300,
+              77512693372300
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77512793372300,
+              77512793372300
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77512893372300,
+              77512893372300
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 115600,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77512493464800,
+                "end_ns": 77512493580400
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 7,
+          "tick_due_ns": 77512593372300,
+          "last_sample_due_ns": 77512593372300,
+          "nominal_bytes": 19200,
+          "cumulative_target": 134400,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77512593527500,
+          "call_return_ns": 77512593639100,
+          "dispatch_late_ns": 155200,
+          "request_return_after_due_ns": 266800,
+          "read_wall_ns": 111600,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 115200,
+          "actual_X_after": 134400,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 76800,
+          "buffer_after": 57600,
+          "plan_C_at_tick": 134400,
+          "actual_R": 19200,
+          "actual_X": 134400,
+          "actual_Y": 192000,
+          "actual_buffer_B": 57600,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77511993372300,
+              77511993372300
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77512093372300,
+              77512093372300
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77512193372300,
+              77512193372300
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77512293372300,
+              77512293372300
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77512393372300,
+              77512393372300
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77512493372300,
+              77512493372300
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77512593372300,
+              77512593372300
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77512693372300,
+              77512693372300
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77512793372300,
+              77512793372300
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77512893372300,
+              77512893372300
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 111600,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77512593527500,
+                "end_ns": 77512593639100
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 8,
+          "tick_due_ns": 77512693372300,
+          "last_sample_due_ns": 77512693372300,
+          "nominal_bytes": 19200,
+          "cumulative_target": 153600,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77512693853100,
+          "call_return_ns": 77512693937800,
+          "dispatch_late_ns": 480800,
+          "request_return_after_due_ns": 565500,
+          "read_wall_ns": 84700,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 134400,
+          "actual_X_after": 153600,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 57600,
+          "buffer_after": 38400,
+          "plan_C_at_tick": 153600,
+          "actual_R": 19200,
+          "actual_X": 153600,
+          "actual_Y": 192000,
+          "actual_buffer_B": 38400,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77511993372300,
+              77511993372300
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77512093372300,
+              77512093372300
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77512193372300,
+              77512193372300
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77512293372300,
+              77512293372300
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77512393372300,
+              77512393372300
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77512493372300,
+              77512493372300
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77512593372300,
+              77512593372300
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77512693372300,
+              77512693372300
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77512793372300,
+              77512793372300
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77512893372300,
+              77512893372300
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 84700,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77512693853100,
+                "end_ns": 77512693937800
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 9,
+          "tick_due_ns": 77512793372300,
+          "last_sample_due_ns": 77512793372300,
+          "nominal_bytes": 19200,
+          "cumulative_target": 172800,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77512793905200,
+          "call_return_ns": 77512794036500,
+          "dispatch_late_ns": 532900,
+          "request_return_after_due_ns": 664200,
+          "read_wall_ns": 131300,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 153600,
+          "actual_X_after": 172800,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 38400,
+          "buffer_after": 19200,
+          "plan_C_at_tick": 172800,
+          "actual_R": 19200,
+          "actual_X": 172800,
+          "actual_Y": 192000,
+          "actual_buffer_B": 19200,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77511993372300,
+              77511993372300
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77512093372300,
+              77512093372300
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77512193372300,
+              77512193372300
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77512293372300,
+              77512293372300
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77512393372300,
+              77512393372300
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77512493372300,
+              77512493372300
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77512593372300,
+              77512593372300
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77512693372300,
+              77512693372300
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77512793372300,
+              77512793372300
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77512893372300,
+              77512893372300
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 131300,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77512793905200,
+                "end_ns": 77512794036500
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 10,
+          "tick_due_ns": 77512893372300,
+          "last_sample_due_ns": 77512893372300,
+          "nominal_bytes": 19200,
+          "cumulative_target": 192000,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77512893855200,
+          "call_return_ns": 77512893963200,
+          "dispatch_late_ns": 482900,
+          "request_return_after_due_ns": 590900,
+          "read_wall_ns": 108000,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 172800,
+          "actual_X_after": 192000,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 19200,
+          "buffer_after": 0,
+          "plan_C_at_tick": 192000,
+          "actual_R": 19200,
+          "actual_X": 192000,
+          "actual_Y": 192000,
+          "actual_buffer_B": 0,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77511993372300,
+              77511993372300
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77512093372300,
+              77512093372300
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77512193372300,
+              77512193372300
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77512293372300,
+              77512293372300
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77512393372300,
+              77512393372300
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77512493372300,
+              77512493372300
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77512593372300,
+              77512593372300
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77512693372300,
+              77512693372300
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77512793372300,
+              77512793372300
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77512893372300,
+              77512893372300
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 108000,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77512893855200,
+                "end_ns": 77512893963200
+              }
+            ]
+          }
+        }
+      ],
+      "plan_identity_after": [
+        [
+          1,
+          19200,
+          19200,
+          77511993372300,
+          77511993372300
+        ],
+        [
+          2,
+          19200,
+          38400,
+          77512093372300,
+          77512093372300
+        ],
+        [
+          3,
+          19200,
+          57600,
+          77512193372300,
+          77512193372300
+        ],
+        [
+          4,
+          19200,
+          76800,
+          77512293372300,
+          77512293372300
+        ],
+        [
+          5,
+          19200,
+          96000,
+          77512393372300,
+          77512393372300
+        ],
+        [
+          6,
+          19200,
+          115200,
+          77512493372300,
+          77512493372300
+        ],
+        [
+          7,
+          19200,
+          134400,
+          77512593372300,
+          77512593372300
+        ],
+        [
+          8,
+          19200,
+          153600,
+          77512693372300,
+          77512693372300
+        ],
+        [
+          9,
+          19200,
+          172800,
+          77512793372300,
+          77512793372300
+        ],
+        [
+          10,
+          19200,
+          192000,
+          77512893372300,
+          77512893372300
+        ]
+      ],
+      "plan_unchanged": true,
+      "max_overdue_allocations_seen": 1,
+      "real_consumer_wait_calls": 0,
+      "nonconsumer_wait_calls_not_recorded": 40,
+      "t_core_ns": 77512896488300,
+      "t_closed_ns": 77512896506500,
+      "total_call_to_closed_ms": 1392.6358,
+      "core": {
+        "state": "completed",
+        "outcome": "completed",
+        "expected": 192000,
+        "delivered": 192000,
+        "consumed": 192000,
+        "discarded": 0,
+        "peak_buffer": 192000,
+        "worker_returncode": 0,
+        "consumer_run_rc": 0,
+        "consumer_stop_called": true,
+        "worker_cleanup_verified": true,
+        "lease_cleanup_ok": true
+      },
+      "cleanup": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "worker_returncode": 0,
+        "lease_exists": false,
+        "pcm_threads_remaining": [],
+        "observer_restored": true
+      },
+      "cleanup_ok": true,
+      "core_ok": true,
+      "supply_classification_counts": {
+        "SUPPLY_OK_FULL": 10
+      },
+      "all_reads_full_nominal": true,
+      "condition_wait_wall_total_ns": 0,
+      "pure_upstream_wait_ns_total": 0,
+      "all_observed_shortage_wait_durations_indeterminate": true,
+      "acceptance_gates": {
+        "sha_matches": true,
+        "consumed_equals_expected": true,
+        "core_ok": true,
+        "cleanup_ok": true,
+        "all_reads_full_nominal": true,
+        "plan_unchanged": true,
+        "all_timing_transactions_ok": true,
+        "all_supply_classifications_ok_full": true,
+        "no_confirmed_upstream_wait_cause_or_pure_wait": true
+      },
+      "cleanup_finally": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "lease_exists": false,
+        "pcm_threads_remaining": []
+      }
+    },
+    {
+      "kind": "s1_audio_only",
+      "cycle": 1,
+      "expected_pcm_bytes": 192000,
+      "expected_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "clock": "perf_counter_ns",
+      "config": {
+        "start_frame": 0,
+        "max_buffer_bytes": 384000,
+        "read_chunk_bytes": 32768,
+        "stderr_tail_bytes": 16384
+      },
+      "tick_ns": 100000000,
+      "bytes_per_second": 192000,
+      "nominal_bytes_per_tick": 19200,
+      "normal_prebuffer_target_bytes": 96000,
+      "read_timeout_s": 2.0,
+      "ok": true,
+      "error": null,
+      "traceback_tail": null,
+      "handle_type": "PCMStreamHandle",
+      "reader_type": "PCMChunkReader",
+      "worker_pid": 8264,
+      "condition_lock_type": "RLock",
+      "condition_id": 2132004428624,
+      "consumer_thread_id": 30356,
+      "t_call_ns": 77512900554400,
+      "t_handle_return_ns": 77512912647100,
+      "call_to_handle_return_ms": 12.0927,
+      "t_play_ns": 77513222878700,
+      "buffered_at_prebuffer_target": 96000,
+      "prebuffer_wait_from_return_ms": 310.2316,
+      "prebuffer_wait_from_call_ms": 322.3243,
+      "plan_identity_before": [
+        [
+          1,
+          19200,
+          19200,
+          77513322878700,
+          77513322878700
+        ],
+        [
+          2,
+          19200,
+          38400,
+          77513422878700,
+          77513422878700
+        ],
+        [
+          3,
+          19200,
+          57600,
+          77513522878700,
+          77513522878700
+        ],
+        [
+          4,
+          19200,
+          76800,
+          77513622878700,
+          77513622878700
+        ],
+        [
+          5,
+          19200,
+          96000,
+          77513722878700,
+          77513722878700
+        ],
+        [
+          6,
+          19200,
+          115200,
+          77513822878700,
+          77513822878700
+        ],
+        [
+          7,
+          19200,
+          134400,
+          77513922878700,
+          77513922878700
+        ],
+        [
+          8,
+          19200,
+          153600,
+          77514022878700,
+          77514022878700
+        ],
+        [
+          9,
+          19200,
+          172800,
+          77514122878700,
+          77514122878700
+        ],
+        [
+          10,
+          19200,
+          192000,
+          77514222878700,
+          77514222878700
+        ]
+      ],
+      "allocations": [
+        {
+          "tick_index": 1,
+          "nominal_bytes": 19200,
+          "cumulative_target": 19200,
+          "tick_due_ns": 77513322878700,
+          "last_sample_due_ns": 77513322878700
+        },
+        {
+          "tick_index": 2,
+          "nominal_bytes": 19200,
+          "cumulative_target": 38400,
+          "tick_due_ns": 77513422878700,
+          "last_sample_due_ns": 77513422878700
+        },
+        {
+          "tick_index": 3,
+          "nominal_bytes": 19200,
+          "cumulative_target": 57600,
+          "tick_due_ns": 77513522878700,
+          "last_sample_due_ns": 77513522878700
+        },
+        {
+          "tick_index": 4,
+          "nominal_bytes": 19200,
+          "cumulative_target": 76800,
+          "tick_due_ns": 77513622878700,
+          "last_sample_due_ns": 77513622878700
+        },
+        {
+          "tick_index": 5,
+          "nominal_bytes": 19200,
+          "cumulative_target": 96000,
+          "tick_due_ns": 77513722878700,
+          "last_sample_due_ns": 77513722878700
+        },
+        {
+          "tick_index": 6,
+          "nominal_bytes": 19200,
+          "cumulative_target": 115200,
+          "tick_due_ns": 77513822878700,
+          "last_sample_due_ns": 77513822878700
+        },
+        {
+          "tick_index": 7,
+          "nominal_bytes": 19200,
+          "cumulative_target": 134400,
+          "tick_due_ns": 77513922878700,
+          "last_sample_due_ns": 77513922878700
+        },
+        {
+          "tick_index": 8,
+          "nominal_bytes": 19200,
+          "cumulative_target": 153600,
+          "tick_due_ns": 77514022878700,
+          "last_sample_due_ns": 77514022878700
+        },
+        {
+          "tick_index": 9,
+          "nominal_bytes": 19200,
+          "cumulative_target": 172800,
+          "tick_due_ns": 77514122878700,
+          "last_sample_due_ns": 77514122878700
+        },
+        {
+          "tick_index": 10,
+          "nominal_bytes": 19200,
+          "cumulative_target": 192000,
+          "tick_due_ns": 77514222878700,
+          "last_sample_due_ns": 77514222878700
+        }
+      ],
+      "t_data_ns": 77514223452900,
+      "data_bytes": 192000,
+      "data_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+      "data_sha_matches": true,
+      "play_to_data_ms": 1000.5742,
+      "handle_return_to_data_ms": 1310.8058,
+      "read_allocations": [
+        {
+          "tick_index": 1,
+          "tick_due_ns": 77513322878700,
+          "last_sample_due_ns": 77513322878700,
+          "nominal_bytes": 19200,
+          "cumulative_target": 19200,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77513323378000,
+          "call_return_ns": 77513323468100,
+          "dispatch_late_ns": 499300,
+          "request_return_after_due_ns": 589400,
+          "read_wall_ns": 90100,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 0,
+          "actual_X_after": 19200,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 192000,
+          "buffer_after": 172800,
+          "plan_C_at_tick": 19200,
+          "actual_R": 19200,
+          "actual_X": 19200,
+          "actual_Y": 192000,
+          "actual_buffer_B": 172800,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77513322878700,
+              77513322878700
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77513422878700,
+              77513422878700
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77513522878700,
+              77513522878700
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77513622878700,
+              77513622878700
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77513722878700,
+              77513722878700
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77513822878700,
+              77513822878700
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77513922878700,
+              77513922878700
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77514022878700,
+              77514022878700
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77514122878700,
+              77514122878700
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77514222878700,
+              77514222878700
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 90100,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77513323378000,
+                "end_ns": 77513323468100
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 2,
+          "tick_due_ns": 77513422878700,
+          "last_sample_due_ns": 77513422878700,
+          "nominal_bytes": 19200,
+          "cumulative_target": 38400,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77513423055500,
+          "call_return_ns": 77513423177300,
+          "dispatch_late_ns": 176800,
+          "request_return_after_due_ns": 298600,
+          "read_wall_ns": 121800,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 19200,
+          "actual_X_after": 38400,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 172800,
+          "buffer_after": 153600,
+          "plan_C_at_tick": 38400,
+          "actual_R": 19200,
+          "actual_X": 38400,
+          "actual_Y": 192000,
+          "actual_buffer_B": 153600,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77513322878700,
+              77513322878700
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77513422878700,
+              77513422878700
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77513522878700,
+              77513522878700
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77513622878700,
+              77513622878700
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77513722878700,
+              77513722878700
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77513822878700,
+              77513822878700
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77513922878700,
+              77513922878700
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77514022878700,
+              77514022878700
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77514122878700,
+              77514122878700
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77514222878700,
+              77514222878700
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 121800,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77513423055500,
+                "end_ns": 77513423177300
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 3,
+          "tick_due_ns": 77513522878700,
+          "last_sample_due_ns": 77513522878700,
+          "nominal_bytes": 19200,
+          "cumulative_target": 57600,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77513523400700,
+          "call_return_ns": 77513523513400,
+          "dispatch_late_ns": 522000,
+          "request_return_after_due_ns": 634700,
+          "read_wall_ns": 112700,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 38400,
+          "actual_X_after": 57600,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 153600,
+          "buffer_after": 134400,
+          "plan_C_at_tick": 57600,
+          "actual_R": 19200,
+          "actual_X": 57600,
+          "actual_Y": 192000,
+          "actual_buffer_B": 134400,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77513322878700,
+              77513322878700
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77513422878700,
+              77513422878700
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77513522878700,
+              77513522878700
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77513622878700,
+              77513622878700
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77513722878700,
+              77513722878700
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77513822878700,
+              77513822878700
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77513922878700,
+              77513922878700
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77514022878700,
+              77514022878700
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77514122878700,
+              77514122878700
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77514222878700,
+              77514222878700
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 112700,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77513523400700,
+                "end_ns": 77513523513400
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 4,
+          "tick_due_ns": 77513622878700,
+          "last_sample_due_ns": 77513622878700,
+          "nominal_bytes": 19200,
+          "cumulative_target": 76800,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77513623511300,
+          "call_return_ns": 77513623646300,
+          "dispatch_late_ns": 632600,
+          "request_return_after_due_ns": 767600,
+          "read_wall_ns": 135000,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 57600,
+          "actual_X_after": 76800,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 134400,
+          "buffer_after": 115200,
+          "plan_C_at_tick": 76800,
+          "actual_R": 19200,
+          "actual_X": 76800,
+          "actual_Y": 192000,
+          "actual_buffer_B": 115200,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77513322878700,
+              77513322878700
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77513422878700,
+              77513422878700
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77513522878700,
+              77513522878700
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77513622878700,
+              77513622878700
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77513722878700,
+              77513722878700
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77513822878700,
+              77513822878700
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77513922878700,
+              77513922878700
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77514022878700,
+              77514022878700
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77514122878700,
+              77514122878700
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77514222878700,
+              77514222878700
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 135000,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77513623511300,
+                "end_ns": 77513623646300
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 5,
+          "tick_due_ns": 77513722878700,
+          "last_sample_due_ns": 77513722878700,
+          "nominal_bytes": 19200,
+          "cumulative_target": 96000,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77513723055200,
+          "call_return_ns": 77513723152100,
+          "dispatch_late_ns": 176500,
+          "request_return_after_due_ns": 273400,
+          "read_wall_ns": 96900,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 76800,
+          "actual_X_after": 96000,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 115200,
+          "buffer_after": 96000,
+          "plan_C_at_tick": 96000,
+          "actual_R": 19200,
+          "actual_X": 96000,
+          "actual_Y": 192000,
+          "actual_buffer_B": 96000,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77513322878700,
+              77513322878700
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77513422878700,
+              77513422878700
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77513522878700,
+              77513522878700
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77513622878700,
+              77513622878700
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77513722878700,
+              77513722878700
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77513822878700,
+              77513822878700
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77513922878700,
+              77513922878700
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77514022878700,
+              77514022878700
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77514122878700,
+              77514122878700
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77514222878700,
+              77514222878700
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 96900,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77513723055200,
+                "end_ns": 77513723152100
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 6,
+          "tick_due_ns": 77513822878700,
+          "last_sample_due_ns": 77513822878700,
+          "nominal_bytes": 19200,
+          "cumulative_target": 115200,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77513823152400,
+          "call_return_ns": 77513823243100,
+          "dispatch_late_ns": 273700,
+          "request_return_after_due_ns": 364400,
+          "read_wall_ns": 90700,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 96000,
+          "actual_X_after": 115200,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 96000,
+          "buffer_after": 76800,
+          "plan_C_at_tick": 115200,
+          "actual_R": 19200,
+          "actual_X": 115200,
+          "actual_Y": 192000,
+          "actual_buffer_B": 76800,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77513322878700,
+              77513322878700
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77513422878700,
+              77513422878700
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77513522878700,
+              77513522878700
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77513622878700,
+              77513622878700
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77513722878700,
+              77513722878700
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77513822878700,
+              77513822878700
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77513922878700,
+              77513922878700
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77514022878700,
+              77514022878700
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77514122878700,
+              77514122878700
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77514222878700,
+              77514222878700
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 90700,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77513823152400,
+                "end_ns": 77513823243100
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 7,
+          "tick_due_ns": 77513922878700,
+          "last_sample_due_ns": 77513922878700,
+          "nominal_bytes": 19200,
+          "cumulative_target": 134400,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77513923050800,
+          "call_return_ns": 77513923156600,
+          "dispatch_late_ns": 172100,
+          "request_return_after_due_ns": 277900,
+          "read_wall_ns": 105800,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 115200,
+          "actual_X_after": 134400,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 76800,
+          "buffer_after": 57600,
+          "plan_C_at_tick": 134400,
+          "actual_R": 19200,
+          "actual_X": 134400,
+          "actual_Y": 192000,
+          "actual_buffer_B": 57600,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77513322878700,
+              77513322878700
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77513422878700,
+              77513422878700
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77513522878700,
+              77513522878700
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77513622878700,
+              77513622878700
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77513722878700,
+              77513722878700
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77513822878700,
+              77513822878700
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77513922878700,
+              77513922878700
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77514022878700,
+              77514022878700
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77514122878700,
+              77514122878700
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77514222878700,
+              77514222878700
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 105800,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77513923050800,
+                "end_ns": 77513923156600
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 8,
+          "tick_due_ns": 77514022878700,
+          "last_sample_due_ns": 77514022878700,
+          "nominal_bytes": 19200,
+          "cumulative_target": 153600,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77514023077700,
+          "call_return_ns": 77514023202400,
+          "dispatch_late_ns": 199000,
+          "request_return_after_due_ns": 323700,
+          "read_wall_ns": 124700,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 134400,
+          "actual_X_after": 153600,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 57600,
+          "buffer_after": 38400,
+          "plan_C_at_tick": 153600,
+          "actual_R": 19200,
+          "actual_X": 153600,
+          "actual_Y": 192000,
+          "actual_buffer_B": 38400,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77513322878700,
+              77513322878700
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77513422878700,
+              77513422878700
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77513522878700,
+              77513522878700
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77513622878700,
+              77513622878700
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77513722878700,
+              77513722878700
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77513822878700,
+              77513822878700
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77513922878700,
+              77513922878700
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77514022878700,
+              77514022878700
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77514122878700,
+              77514122878700
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77514222878700,
+              77514222878700
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 124700,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77514023077700,
+                "end_ns": 77514023202400
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 9,
+          "tick_due_ns": 77514122878700,
+          "last_sample_due_ns": 77514122878700,
+          "nominal_bytes": 19200,
+          "cumulative_target": 172800,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77514123424000,
+          "call_return_ns": 77514123552300,
+          "dispatch_late_ns": 545300,
+          "request_return_after_due_ns": 673600,
+          "read_wall_ns": 128300,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 153600,
+          "actual_X_after": 172800,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 38400,
+          "buffer_after": 19200,
+          "plan_C_at_tick": 172800,
+          "actual_R": 19200,
+          "actual_X": 172800,
+          "actual_Y": 192000,
+          "actual_buffer_B": 19200,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77513322878700,
+              77513322878700
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77513422878700,
+              77513422878700
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77513522878700,
+              77513522878700
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77513622878700,
+              77513622878700
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77513722878700,
+              77513722878700
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77513822878700,
+              77513822878700
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77513922878700,
+              77513922878700
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77514022878700,
+              77514022878700
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77514122878700,
+              77514122878700
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77514222878700,
+              77514222878700
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 128300,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77514123424000,
+                "end_ns": 77514123552300
+              }
+            ]
+          }
+        },
+        {
+          "tick_index": 10,
+          "tick_due_ns": 77514222878700,
+          "last_sample_due_ns": 77514222878700,
+          "nominal_bytes": 19200,
+          "cumulative_target": 192000,
+          "requested_bytes": 19200,
+          "returned_bytes": 19200,
+          "call_start_ns": 77514223194300,
+          "call_return_ns": 77514223297500,
+          "dispatch_late_ns": 315600,
+          "request_return_after_due_ns": 418800,
+          "read_wall_ns": 103200,
+          "try_kind": "full",
+          "block_kind": null,
+          "blocking_start_ns": null,
+          "blocking_end_ns": null,
+          "returned_equals_nominal": true,
+          "actual_X_before": 172800,
+          "actual_X_after": 192000,
+          "actual_Y_before": 192000,
+          "actual_Y_after": 192000,
+          "buffer_before": 19200,
+          "buffer_after": 0,
+          "plan_C_at_tick": 192000,
+          "actual_R": 19200,
+          "actual_X": 192000,
+          "actual_Y": 192000,
+          "actual_buffer_B": 0,
+          "plan_identity_after": [
+            [
+              1,
+              19200,
+              19200,
+              77513322878700,
+              77513322878700
+            ],
+            [
+              2,
+              19200,
+              38400,
+              77513422878700,
+              77513422878700
+            ],
+            [
+              3,
+              19200,
+              57600,
+              77513522878700,
+              77513522878700
+            ],
+            [
+              4,
+              19200,
+              76800,
+              77513622878700,
+              77513622878700
+            ],
+            [
+              5,
+              19200,
+              96000,
+              77513722878700,
+              77513722878700
+            ],
+            [
+              6,
+              19200,
+              115200,
+              77513822878700,
+              77513822878700
+            ],
+            [
+              7,
+              19200,
+              134400,
+              77513922878700,
+              77513922878700
+            ],
+            [
+              8,
+              19200,
+              153600,
+              77514022878700,
+              77514022878700
+            ],
+            [
+              9,
+              19200,
+              172800,
+              77514122878700,
+              77514122878700
+            ],
+            [
+              10,
+              19200,
+              192000,
+              77514222878700,
+              77514222878700
+            ]
+          ],
+          "supply_classification": "SUPPLY_OK_FULL",
+          "consumer_wait_calls": 0,
+          "wait_events": [],
+          "wait_summary": {
+            "status": "NO_UPSTREAM_WAIT",
+            "upstream_wait_ns": 0,
+            "condition_wait_wall_ns": 0,
+            "categories": [],
+            "reason": null
+          },
+          "timing_transaction": {
+            "ok": true,
+            "reasons": [],
+            "sum_ns": 103200,
+            "wait_overlaps_service": false,
+            "segments": [
+              {
+                "name": "tail_service_gap",
+                "kind": "service_gap",
+                "start_ns": 77514223194300,
+                "end_ns": 77514223297500
+              }
+            ]
+          }
+        }
+      ],
+      "plan_identity_after": [
+        [
+          1,
+          19200,
+          19200,
+          77513322878700,
+          77513322878700
+        ],
+        [
+          2,
+          19200,
+          38400,
+          77513422878700,
+          77513422878700
+        ],
+        [
+          3,
+          19200,
+          57600,
+          77513522878700,
+          77513522878700
+        ],
+        [
+          4,
+          19200,
+          76800,
+          77513622878700,
+          77513622878700
+        ],
+        [
+          5,
+          19200,
+          96000,
+          77513722878700,
+          77513722878700
+        ],
+        [
+          6,
+          19200,
+          115200,
+          77513822878700,
+          77513822878700
+        ],
+        [
+          7,
+          19200,
+          134400,
+          77513922878700,
+          77513922878700
+        ],
+        [
+          8,
+          19200,
+          153600,
+          77514022878700,
+          77514022878700
+        ],
+        [
+          9,
+          19200,
+          172800,
+          77514122878700,
+          77514122878700
+        ],
+        [
+          10,
+          19200,
+          192000,
+          77514222878700,
+          77514222878700
+        ]
+      ],
+      "plan_unchanged": true,
+      "max_overdue_allocations_seen": 1,
+      "real_consumer_wait_calls": 0,
+      "nonconsumer_wait_calls_not_recorded": 40,
+      "t_core_ns": 77514225864100,
+      "t_closed_ns": 77514225876400,
+      "total_call_to_closed_ms": 1325.322,
+      "core": {
+        "state": "completed",
+        "outcome": "completed",
+        "expected": 192000,
+        "delivered": 192000,
+        "consumed": 192000,
+        "discarded": 0,
+        "peak_buffer": 192000,
+        "worker_returncode": 0,
+        "consumer_run_rc": 0,
+        "consumer_stop_called": true,
+        "worker_cleanup_verified": true,
+        "lease_cleanup_ok": true
+      },
+      "cleanup": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "worker_returncode": 0,
+        "lease_exists": false,
+        "pcm_threads_remaining": [],
+        "observer_restored": true
+      },
+      "cleanup_ok": true,
+      "core_ok": true,
+      "supply_classification_counts": {
+        "SUPPLY_OK_FULL": 10
+      },
+      "all_reads_full_nominal": true,
+      "condition_wait_wall_total_ns": 0,
+      "pure_upstream_wait_ns_total": 0,
+      "all_observed_shortage_wait_durations_indeterminate": true,
+      "acceptance_gates": {
+        "sha_matches": true,
+        "consumed_equals_expected": true,
+        "core_ok": true,
+        "cleanup_ok": true,
+        "all_reads_full_nominal": true,
+        "plan_unchanged": true,
+        "all_timing_transactions_ok": true,
+        "all_supply_classifications_ok_full": true,
+        "no_confirmed_upstream_wait_cause_or_pure_wait": true
+      },
+      "cleanup_finally": {
+        "closed": true,
+        "reader_alive": false,
+        "coord_alive": false,
+        "lease_exists": false,
+        "pcm_threads_remaining": []
+      }
+    }
+  ],
+  "source_wav_sha256": "b3e239e5ec6b3c6395b9b3caa642ea57e07ec1e177ff727275b7fcd168157b3e",
+  "expected_pcm_sha256": "0ce9e98472cf2a08615e645e0fc44ffb2f527791e34ce0e05b560275173e0af7",
+  "placeholder_sha256": "2d198d1d9bd6fbe80472404253609da1eac35dce056191fae669686c1b0f0214",
+  "summary_by_kind": {
+    "s1_audio_only": {
+      "epochs": 2,
+      "ok_epochs": 2,
+      "unique_worker_pids": 2,
+      "bytes_all_expected": true,
+      "sha_all_match": true,
+      "all_10_fixed_allocations": true,
+      "all_allocations_full_nominal": true,
+      "all_cleanup_ok": true,
+      "all_core_ok": true,
+      "all_plans_unchanged": true,
+      "real_consumer_wait_calls": 0,
+      "condition_wait_wall_total_ns": 0,
+      "supply_counts": [
+        {
+          "SUPPLY_OK_FULL": 10
+        },
+        {
+          "SUPPLY_OK_FULL": 10
+        }
+      ],
+      "failures": []
+    },
+    "s2_video_placeholder": {
+      "epochs": 2,
+      "ok_epochs": 2,
+      "unique_worker_pids": 2,
+      "bytes_all_expected": true,
+      "sha_all_match": true,
+      "all_10_fixed_allocations": true,
+      "all_allocations_full_nominal": true,
+      "all_cleanup_ok": true,
+      "all_core_ok": true,
+      "all_plans_unchanged": true,
+      "real_consumer_wait_calls": 0,
+      "condition_wait_wall_total_ns": 0,
+      "supply_counts": [
+        {
+          "SUPPLY_OK_FULL": 10
+        },
+        {
+          "SUPPLY_OK_FULL": 10
+        }
+      ],
+      "failures": []
+    }
+  },
+  "all_ok": true,
+  "finished_utc": "2026-12-22T15:43:05.087982+00:00"
+}
