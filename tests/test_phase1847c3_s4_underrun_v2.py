@@ -5,8 +5,9 @@ real-time playback, legacy P0 result or production module is used or changed.
 """
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import fields, replace
 from array import array
+import copy
 import sys
 import threading
 import time
@@ -755,7 +756,7 @@ def test_s47_unattested_bad_seq_no_exception_safe_rejection_and_cannot_clear_inv
     try: v.observe(forged); caught = False
     except BaseException: caught = True
     assert not caught and v._instrumentation_errors == ["EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED"]
-    assert v.ring_snapshot()[-1]["kind"] == "unattested_demand_rejected" and v.ring_snapshot()[-1]["seq"] is None and v._ring.dropped == 0 and not v._ring.overflowed
+    assert v.ring_snapshot()[-1]["kind"] == "unattested_demand_rejected" and "seq" not in v.ring_snapshot()[-1] and v._ring.dropped == 0 and not v._ring.overflowed
     # A subsequent structurally valid minted probe records evidence but cannot erase the existing invalid state.
     good = _probe(clock, stream, 1, due=t, d=19200); v.observe(good)
     assert "EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED" in v._instrumentation_errors and v._last_seq == 0 and not v._finished
@@ -789,3 +790,70 @@ def test_s47_unknown_internal_record_exception_is_not_swallowed(monkeypatch):
         m.setattr(underrun_v2_module, "_freeze", internal_bug)
         with pytest.raises(RuntimeError, match="injected unknown internal failure"): v.observe(p)
     assert (v.ring_snapshot(), v._ring.dropped, v._ring.overflowed, list(v._instrumentation_errors)) == before
+
+
+@pytest.mark.parametrize("mode", ["public_construction", "dataclasses_replace", "delete_mint", "mint_none", "mint_wrong_object", "mint_string", "mint_true", "bare_missing_fields"])
+def test_s48_missing_wrong_or_replaced_attestation_is_deterministic_unattested_and_never_pass(mode):
+    clock = ControlledClock(); stream = ControlledMemoryStream(expected_bytes=19200, y=19200); t = TBASE + PERIOD; clock.advance_to(t)
+    valid = _probe(clock, stream, 1, due=t, d=19200); assert valid.attested and valid.__dict__["_mint"] is underrun_v2_module._EVIDENCE_MINT
+    if mode == "public_construction":
+        p = DemandProbe(**{f.name: getattr(valid, f.name) for f in fields(DemandProbe) if f.init})
+    elif mode == "dataclasses_replace":
+        p = replace(valid)
+    elif mode == "delete_mint":
+        p = copy.copy(valid); object.__delattr__(p, "_mint"); assert "_mint" not in p.__dict__
+    elif mode == "mint_none":
+        p = copy.copy(valid); object.__setattr__(p, "_mint", None)
+    elif mode == "mint_wrong_object":
+        p = copy.copy(valid); object.__setattr__(p, "_mint", object())
+    elif mode == "mint_string":
+        p = copy.copy(valid); object.__setattr__(p, "_mint", "not-the-module-sentinel")
+    elif mode == "mint_true":
+        p = copy.copy(valid); object.__setattr__(p, "_mint", True)
+    else:
+        p = object.__new__(DemandProbe)
+    assert p.attested is False  # missing _mint is a safe False, never AttributeError
+    v = _verifier(expected=19200); v.start_play(TBASE, buffered_bytes=19200)
+    try: v.observe(p); escaped = False
+    except BaseException: escaped = True
+    assert not escaped and not v._finished and v._final_result is None
+    assert v._instrumentation_errors == ["EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED"] and v._last_seq == 0
+    rejection = v.ring_snapshot()[-1]
+    assert set(rejection) == {"kind", "reason"} and rejection["kind"] == "unattested_demand_rejected"
+    assert all(type(x) is str for x in rejection.values()) and all(x is not p for x in rejection.values())
+    assert v._ring.dropped == 0 and not v._ring.overflowed
+    # A later valid minted Probe records evidence but cannot clear the prior INVALID state.
+    assert valid.attested
+    v.observe(valid)
+    assert v._instrumentation_errors == ["EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED"] and v._last_seq == 0
+    r = v.finish(core_outcome="completed", consumed_bytes=19200)
+    assert r.final_status is FinalStatus.INSTRUMENTATION_INVALID and not r.passed and r.findings == ()
+    assert r.instrumentation_errors == ("EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED",)
+    assert [e["kind"] for e in r.ring_events] == ["play_start", "unattested_demand_rejected", "demand_probe"]
+    assert set(r.ring_events[1]) == {"kind", "reason"}  # no untrusted field was read or copied into evidence
+    assert json.loads(json.dumps(r.to_dict()))["final_status"] == "INSTRUMENTATION_INVALID"
+
+
+def test_s48_missing_mint_with_all_other_fields_missing_does_not_read_probe_and_never_pass():
+    # Bare object: no initialized dataclass fields at all, including no seq/Counters.
+    bare = object.__new__(DemandProbe)
+    assert bare.attested is False
+    v = _verifier(expected=19200); v.start_play(TBASE, buffered_bytes=19200)
+    try: v.observe(bare); escaped = False
+    except BaseException: escaped = True
+    assert not escaped and v._instrumentation_errors == ["EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED"]
+    assert v.ring_snapshot()[-1] == {"kind": "unattested_demand_rejected", "reason": "missing, invalid, or replaced module-private adapter mint"}
+    r = v.finish(core_outcome="completed", consumed_bytes=19200)
+    assert r.final_status is FinalStatus.INSTRUMENTATION_INVALID and not r.passed and r.instrumentation_errors == ("EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED",)
+    assert r.ring_dropped == 0 and len(r.ring_events) == 2
+
+
+def test_s48_unknown_internal_attestation_error_still_propagates_without_mutation(monkeypatch):
+    clock = ControlledClock(); stream = ControlledMemoryStream(expected_bytes=19200, y=19200); t = TBASE + PERIOD; clock.advance_to(t)
+    v = _verifier(expected=19200); v.start_play(TBASE, buffered_bytes=19200); p = _probe(clock, stream, 1, due=t, d=19200)
+    before = (v.ring_snapshot(), v._ring.dropped, v._ring.overflowed, list(v._instrumentation_errors), v._last_seq)
+    def broken_attestation(self): raise RuntimeError("injected unknown attestation failure")
+    with monkeypatch.context() as m:
+        m.setattr(DemandProbe, "attested", property(broken_attestation))
+        with pytest.raises(RuntimeError, match="injected unknown attestation failure"): v.observe(p)
+    assert (v.ring_snapshot(), v._ring.dropped, v._ring.overflowed, list(v._instrumentation_errors), v._last_seq) == before

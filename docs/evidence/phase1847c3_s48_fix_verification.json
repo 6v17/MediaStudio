@@ -1,0 +1,235 @@
+{
+  "schema": "mediastudio.phase1847c3.stage_s48.fix_verification.v1",
+  "head_before_commit": "33e820a",
+  "scope": "Post-fix verification of missing/invalid attestation access boundary; trusted internal component; no production/realtime.",
+  "attestation_rejection_cases": {
+    "public_construction": {
+      "attested": false,
+      "attested_exception": null,
+      "observe_exception": null,
+      "errors": [
+        "EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED"
+      ],
+      "last_seq": 0,
+      "ring_dropped": 0,
+      "ring_overflow": false,
+      "rejection_keys": [
+        "kind",
+        "reason"
+      ],
+      "rejection_all_strings": true,
+      "rejection_contains_probe": false,
+      "after_later_valid_errors": [
+        "EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED"
+      ],
+      "finish_status": "INSTRUMENTATION_INVALID",
+      "passed": false,
+      "ring_kinds": [
+        "play_start",
+        "unattested_demand_rejected",
+        "demand_probe"
+      ]
+    },
+    "dataclasses_replace": {
+      "attested": false,
+      "attested_exception": null,
+      "observe_exception": null,
+      "errors": [
+        "EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED"
+      ],
+      "last_seq": 0,
+      "ring_dropped": 0,
+      "ring_overflow": false,
+      "rejection_keys": [
+        "kind",
+        "reason"
+      ],
+      "rejection_all_strings": true,
+      "rejection_contains_probe": false,
+      "after_later_valid_errors": [
+        "EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED"
+      ],
+      "finish_status": "INSTRUMENTATION_INVALID",
+      "passed": false,
+      "ring_kinds": [
+        "play_start",
+        "unattested_demand_rejected",
+        "demand_probe"
+      ]
+    },
+    "delete_mint": {
+      "attested": false,
+      "attested_exception": null,
+      "observe_exception": null,
+      "errors": [
+        "EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED"
+      ],
+      "last_seq": 0,
+      "ring_dropped": 0,
+      "ring_overflow": false,
+      "rejection_keys": [
+        "kind",
+        "reason"
+      ],
+      "rejection_all_strings": true,
+      "rejection_contains_probe": false,
+      "after_later_valid_errors": [
+        "EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED"
+      ],
+      "finish_status": "INSTRUMENTATION_INVALID",
+      "passed": false,
+      "ring_kinds": [
+        "play_start",
+        "unattested_demand_rejected",
+        "demand_probe"
+      ]
+    },
+    "mint_none": {
+      "attested": false,
+      "attested_exception": null,
+      "observe_exception": null,
+      "errors": [
+        "EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED"
+      ],
+      "last_seq": 0,
+      "ring_dropped": 0,
+      "ring_overflow": false,
+      "rejection_keys": [
+        "kind",
+        "reason"
+      ],
+      "rejection_all_strings": true,
+      "rejection_contains_probe": false,
+      "after_later_valid_errors": [
+        "EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED"
+      ],
+      "finish_status": "INSTRUMENTATION_INVALID",
+      "passed": false,
+      "ring_kinds": [
+        "play_start",
+        "unattested_demand_rejected",
+        "demand_probe"
+      ]
+    },
+    "mint_wrong_object": {
+      "attested": false,
+      "attested_exception": null,
+      "observe_exception": null,
+      "errors": [
+        "EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED"
+      ],
+      "last_seq": 0,
+      "ring_dropped": 0,
+      "ring_overflow": false,
+      "rejection_keys": [
+        "kind",
+        "reason"
+      ],
+      "rejection_all_strings": true,
+      "rejection_contains_probe": false,
+      "after_later_valid_errors": [
+        "EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED"
+      ],
+      "finish_status": "INSTRUMENTATION_INVALID",
+      "passed": false,
+      "ring_kinds": [
+        "play_start",
+        "unattested_demand_rejected",
+        "demand_probe"
+      ]
+    },
+    "mint_true": {
+      "attested": false,
+      "attested_exception": null,
+      "observe_exception": null,
+      "errors": [
+        "EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED"
+      ],
+      "last_seq": 0,
+      "ring_dropped": 0,
+      "ring_overflow": false,
+      "rejection_keys": [
+        "kind",
+        "reason"
+      ],
+      "rejection_all_strings": true,
+      "rejection_contains_probe": false,
+      "after_later_valid_errors": [
+        "EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED"
+      ],
+      "finish_status": "INSTRUMENTATION_INVALID",
+      "passed": false,
+      "ring_kinds": [
+        "play_start",
+        "unattested_demand_rejected",
+        "demand_probe"
+      ]
+    },
+    "bare_missing_fields": {
+      "attested": false,
+      "attested_exception": null,
+      "observe_exception": null,
+      "errors": [
+        "EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED"
+      ],
+      "last_seq": 0,
+      "ring_dropped": 0,
+      "ring_overflow": false,
+      "rejection_keys": [
+        "kind",
+        "reason"
+      ],
+      "rejection_all_strings": true,
+      "rejection_contains_probe": false,
+      "after_later_valid_errors": [
+        "EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED"
+      ],
+      "finish_status": "INSTRUMENTATION_INVALID",
+      "passed": false,
+      "ring_kinds": [
+        "play_start",
+        "unattested_demand_rejected",
+        "demand_probe"
+      ]
+    }
+  },
+  "normal_adapter_unchanged": {
+    "attested": true,
+    "final_status": "PASS",
+    "passed": true,
+    "findings": 0,
+    "errors": [],
+    "ring_events": 2
+  },
+  "unknown_internal_attestation_error": {
+    "exception": [
+      "RuntimeError",
+      "injected unknown attestation failure"
+    ],
+    "state_unchanged": true
+  },
+  "deterministic_test_count": 89,
+  "test_result": "89 passed in 0.67s",
+  "full_regression": "389 passed in 108.38s",
+  "overhead_sha256": "52e95777c0e28db889ed1a05fef13f2c03cc94a4c755c605e1d86ef49fabbd8e",
+  "deterministic_acceptance_sha256": "9fd13af38cb98917bcb2f9ed429e0f126993cb6ea3dbf7020b02081af89e0c52",
+  "overhead_trials": {
+    "trials": 7,
+    "probes_per_trial": 50000,
+    "memory_only_median_ns": 550.278,
+    "disabled_median_ns": 643.712,
+    "enabled_median_ns": 30383.51,
+    "enabled_min_ns": 30257.586,
+    "enabled_max_ns": 33204.63,
+    "enabled_cpu_median_ns": 30312.5,
+    "enabled_over_memory_only": 55.21483686427587,
+    "all_pass": true,
+    "ring_events": [
+      50001
+    ],
+    "ring_dropped": [
+      0
+    ]
+  },
+  "overhead_delta_vs_s47_official_ns": -421.97000000000116
+}

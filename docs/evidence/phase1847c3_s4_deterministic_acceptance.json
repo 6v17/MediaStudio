@@ -1,11 +1,11 @@
 {
   "schema": "mediastudio.phase1847c3.stage_s4.deterministic_acceptance.v1",
-  "stage": "S.4.7",
+  "stage": "S.4.8",
   "command": ".venv\\Scripts\\python.exe -m pytest tests\\test_phase1847c3_s4_underrun_v2.py -q",
-  "result": "79 passed in 0.56s",
+  "result": "89 passed in 0.67s",
   "exit_code": 0,
-  "scope": "Controlled memory producer/reader and candidate clock; verification-only trusted-internal classifier including S4.7 failure paths; no MLT/PCM realtime, gate not enabled.",
-  "test_count": 79,
+  "scope": "Controlled memory producer/reader and candidate clock; verification-only trusted-internal classifier including S4.8 missing attestation paths; no MLT/PCM realtime, gate not enabled.",
+  "test_count": 89,
   "test_node_ids": [
     "tests/test_phase1847c3_s4_underrun_v2.py::test_t01_normal_prebuffer_ready_full_consumption_passes_with_no_findings",
     "tests/test_phase1847c3_s4_underrun_v2.py::test_t02_data_always_ready_but_legacy_read_crosses_coarse_tick_is_phase_only_and_keeps_legacy",
@@ -85,8 +85,18 @@
     "tests/test_phase1847c3_s4_underrun_v2.py::test_s47_malformed_minted_probe_all_fields_are_deterministic_invalid_not_exception_and_never_pass[block_snapshot_race_possible-1]",
     "tests/test_phase1847c3_s4_underrun_v2.py::test_s47_unattested_bad_seq_no_exception_safe_rejection_and_cannot_clear_invalid",
     "tests/test_phase1847c3_s4_underrun_v2.py::test_s47_record_serialization_boundary_failure_is_instrumentation_error_without_ring_count_pollution",
-    "tests/test_phase1847c3_s4_underrun_v2.py::test_s47_unknown_internal_record_exception_is_not_swallowed"
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s47_unknown_internal_record_exception_is_not_swallowed",
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s48_missing_wrong_or_replaced_attestation_is_deterministic_unattested_and_never_pass[public_construction]",
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s48_missing_wrong_or_replaced_attestation_is_deterministic_unattested_and_never_pass[dataclasses_replace]",
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s48_missing_wrong_or_replaced_attestation_is_deterministic_unattested_and_never_pass[delete_mint]",
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s48_missing_wrong_or_replaced_attestation_is_deterministic_unattested_and_never_pass[mint_none]",
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s48_missing_wrong_or_replaced_attestation_is_deterministic_unattested_and_never_pass[mint_wrong_object]",
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s48_missing_wrong_or_replaced_attestation_is_deterministic_unattested_and_never_pass[mint_string]",
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s48_missing_wrong_or_replaced_attestation_is_deterministic_unattested_and_never_pass[mint_true]",
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s48_missing_wrong_or_replaced_attestation_is_deterministic_unattested_and_never_pass[bare_missing_fields]",
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s48_missing_mint_with_all_other_fields_missing_does_not_read_probe_and_never_pass",
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s48_unknown_internal_attestation_error_still_propagates_without_mutation"
   ],
   "overhead_evidence": "docs\\evidence\\phase1847c3_s4_telemetry_overhead.json",
-  "overhead_sha256": "77a9d0b09c1538b5436048efbd01abe701bbbb9ee51e1abd5fb409ba1acd214e"
+  "overhead_sha256": "52e95777c0e28db889ed1a05fef13f2c03cc94a4c755c605e1d86ef49fabbd8e"
 }

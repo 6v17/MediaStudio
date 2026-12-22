@@ -263,7 +263,10 @@ class DemandProbe:
 
     @property
     def attested(self) -> bool:
-        return self._mint is _EVIDENCE_MINT
+        # Missing attestation is a rejected public/incomplete object, not an
+        # internal exception. Unknown errors from the property itself still
+        # propagate (only a missing _mint is defaulted).
+        return getattr(self, "_mint", None) is _EVIDENCE_MINT
 
 
 _EVIDENCE_MINT = object()
@@ -507,14 +510,9 @@ class RTUnderrunV2Verifier:
         if self._finished: raise RuntimeError("epoch finished")
         if type(p) is not DemandProbe or not p.attested:
             self._invalidate("EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED")
-            safe_seq = None
-            if type(p) is DemandProbe:
-                try:
-                    candidate = p.seq
-                    if type(candidate) is int: safe_seq = candidate
-                except AttributeError:
-                    safe_seq = None
-            self._record("unattested_demand_rejected", {"seq": safe_seq, "reason": "no module-private adapter mint"})
+            # No attribute of the untrusted Probe is read/serialized here.
+            # The rejection summary contains only fixed module-owned literals.
+            self._record("unattested_demand_rejected", {"reason": "missing, invalid, or replaced module-private adapter mint"})
             return
         # Validate the complete field structure before reading nested counters,
         # building a payload, appending to the ring, or mutating sequence state.
