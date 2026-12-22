@@ -9,6 +9,16 @@ from .compiler import (
 )
 from .project_engine import MltProjectEngine
 from .runtime import MltRuntimeUnavailable, RuntimeInfo, runtime_info
+from .audio_export_plan import (
+    AudioExportEligibility,
+    AudioExportIssue,
+    AudioExportMode,
+    AudioExportPlan,
+    AudioExportPolicy,
+    AudioExportReason,
+    classify_audio_export,
+    plan_audio_export,
+)
 
 __all__ = [
     "MltRuntimeUnavailable",
@@ -20,4 +30,12 @@ __all__ = [
     "MltProjectSession",
     "ProjectCompileError",
     "MltProjectEngine",
+    "AudioExportEligibility",
+    "AudioExportIssue",
+    "AudioExportMode",
+    "AudioExportPlan",
+    "AudioExportPolicy",
+    "AudioExportReason",
+    "classify_audio_export",
+    "plan_audio_export",
 ]
