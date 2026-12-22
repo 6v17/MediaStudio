@@ -4,7 +4,7 @@
 
 在`8b97ebc`连续PCM实现之上，仅加固PCM模块生命周期/协议；未接正式播放，未改TimelineWindow/Feeder/旧WAV/预览/Compiler默认/UI，未改`expected_pcm_sample_frames()`。
 
-- 版本：`0.32.1a0`
+- 版本：`0.32.2a0`（顶部摘要已同步最终严格rc类型加固；下述追加节为同版内容）
 - PCM模块：**36 passed in18.18s**（原17 + 加固14 + 严格rc类型5）
 - 全量：**Python 240 passed in101.06s**
 - 最终无残留pcm_stream worker/fake进程、无`mediastudio-pcm-*`租约。
