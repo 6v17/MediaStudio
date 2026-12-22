@@ -51,6 +51,42 @@ class BoundedRecords:
 
 
 @dataclass(frozen=True)
+class PreconditionValidation:
+    ok: bool
+    reasons: tuple[str, ...]
+    conditions: dict[str, bool]
+
+
+def validate_play_preconditions(*, delivered_at_play: int, expected_bytes: int, worker_alive_at_play: bool, state_at_play: str,
+                                buffer_at_play: int, buffered_at_target: int, prebuffer_target_bytes: int = 96_000) -> PreconditionValidation:
+    """Hard pre-read gate: all four facts must hold BEFORE plan/read creation."""
+    reasons: list[str] = []
+    ints_ok = all(type(v) is int for v in (delivered_at_play, expected_bytes, buffer_at_play, buffered_at_target, prebuffer_target_bytes))
+    if not ints_ok:
+        reasons.append("PRECONDITION_TYPE_INVALID")
+    if type(worker_alive_at_play) is not bool:
+        reasons.append("PRECONDITION_TYPE_INVALID:worker_alive_at_play")
+    if type(state_at_play) is not str:
+        reasons.append("PRECONDITION_TYPE_INVALID:state_at_play")
+    delivered_ok = bool(ints_ok and 0 <= delivered_at_play < expected_bytes)
+    worker_ok = worker_alive_at_play is True
+    state_ok = type(state_at_play) is str and state_at_play == "streaming"
+    buffer_at_play_ok = bool(ints_ok and buffer_at_play >= prebuffer_target_bytes)
+    buffered_target_ok = bool(ints_ok and buffered_at_target >= prebuffer_target_bytes)
+    if ints_ok and delivered_at_play >= expected_bytes: reasons.append("DELIVERED_NOT_LESS_THAN_EXPECTED")
+    elif ints_ok and delivered_at_play < 0: reasons.append("DELIVERED_NEGATIVE")
+    if not worker_ok: reasons.append("WORKER_NOT_ALIVE_AT_PLAY")
+    if not state_ok: reasons.append("STATE_NOT_STREAMING_AT_PLAY")
+    if ints_ok and buffer_at_play < prebuffer_target_bytes: reasons.append("BUFFER_AT_PLAY_BELOW_PREBUFFER")
+    if ints_ok and buffered_at_target < prebuffer_target_bytes: reasons.append("BUFFERED_AT_TARGET_BELOW_PREBUFFER")
+    if ints_ok and expected_bytes <= 0: reasons.append("EXPECTED_BYTES_INVALID")
+    if ints_ok and prebuffer_target_bytes <= 0: reasons.append("PREBUFFER_TARGET_INVALID")
+    conditions = {"delivered_less_than_expected": delivered_ok, "worker_alive_is_true": worker_ok, "state_is_streaming": state_ok,
+                  "buffer_at_play_meets_prebuffer": buffer_at_play_ok, "buffered_at_target_meets_prebuffer": buffered_target_ok}
+    return PreconditionValidation(all(conditions.values()) and not reasons, tuple(reasons), conditions)
+
+
+@dataclass(frozen=True)
 class ExecutionRecord:
     tick_index: int
     execution_index: int
@@ -107,13 +143,46 @@ def validate_ledger(plan: Sequence[PlannedAllocation], rows: Sequence[ExecutionR
     ident = plan_identity(plan); identity_ok = original_identity is None or ident == original_identity
     if not identity_ok: reasons.append("PLAN_IDENTITY_MUTATED")
     if expected_n == 0: reasons.append("EMPTY_PLAN")
+    plan_types_ok = True
+    _plan_int_fields = ("tick_index", "nominal_bytes", "cumulative_target", "tick_due_ns", "last_sample_due_ns")
     for alloc in plan:
+        for field in _plan_int_fields:
+            value = getattr(alloc, field)
+            if type(value) is not int:
+                reasons.append(f"PLAN_FIELD_TYPE_INVALID:{field}:{type(value).__name__}"); plan_types_ok = False
+        if not all(type(getattr(alloc, f)) is int for f in _plan_int_fields): continue
         if alloc.nominal_bytes != OFFICIAL_NOMINAL: reasons.append(f"PLAN_NOMINAL_NOT_19200:{alloc.tick_index}")
         if alloc.cumulative_target != OFFICIAL_NOMINAL * alloc.tick_index: reasons.append(f"PLAN_C_INVALID:{alloc.tick_index}")
+    if not plan_types_ok:
+        return LedgerValidation(False, tuple(reasons), (), len(rows), len(recovery_rows), identity_ok)
     if len(rows) > read_capacity: reasons.append("READ_CAPACITY_EXCEEDED")
     if len(rows) != expected_n: reasons.append(f"READ_COUNT_MISMATCH:{len(rows)}!={expected_n}")
+    _row_int_fields = ("tick_index", "execution_index", "nominal_bytes", "cumulative_target", "original_tick_due_ns", "last_sample_due_ns",
+                       "requested_bytes", "call_start_ns", "call_return_ns", "dispatch_late_ns")
+    _row_bool_fields = ("overdue", "catch_up_execution")
     seen_tick: set[int] = set(); seen_exec: set[int] = set()
     for pos, row in enumerate(rows):
+        row_types_ok = True
+        for field in _row_int_fields:
+            value = getattr(row, field)
+            if type(value) is not int:
+                reasons.append(f"TYPE_INVALID:{pos}:{field}:{type(value).__name__}"); row_types_ok = False
+        for field in _row_bool_fields:
+            value = getattr(row, field)
+            if type(value) is not bool:
+                reasons.append(f"TYPE_INVALID:{pos}:{field}:{type(value).__name__}"); row_types_ok = False
+        if row.returned_bytes is not None and type(row.returned_bytes) is not int:
+            reasons.append(f"TYPE_INVALID:{pos}:returned_bytes:{type(row.returned_bytes).__name__}"); row_types_ok = False
+        if type(row.wait_entry_causes) is not tuple or any(type(c) is not str for c in row.wait_entry_causes):
+            reasons.append(f"TYPE_INVALID:{pos}:wait_entry_causes:{type(row.wait_entry_causes).__name__}"); row_types_ok = False
+        if type(row.credited_tick_indices) is not tuple or any(type(c) is not int for c in row.credited_tick_indices):
+            reasons.append(f"TYPE_INVALID:{pos}:credited_tick_indices:{type(row.credited_tick_indices).__name__}"); row_types_ok = False
+        if type(row.supply_classification) is not str:
+            reasons.append(f"TYPE_INVALID:{pos}:supply_classification:{type(row.supply_classification).__name__}"); row_types_ok = False
+        if not row_types_ok:
+            # Fail closed solely on protocol types; do not rely on Python
+            # equality where True==1 or 19200.0==19200.
+            continue
         k = row.tick_index
         if type(k) is not int or k < 1 or k > expected_n:
             reasons.append(f"TICK_INDEX_OUT_OF_RANGE:{pos}:{k}"); continue
@@ -140,7 +209,9 @@ def validate_ledger(plan: Sequence[PlannedAllocation], rows: Sequence[ExecutionR
         _row_ok_for_class(row, reasons)
     missing = sorted(set(range(1, expected_n + 1)) - seen_tick)
     if missing: reasons.append("MISSING_TICKS:" + ",".join(map(str, missing[:20])))
-    hard = tuple(row.tick_index for row in rows if row.supply_classification != SUPPLY_OK_FULL or any(c.startswith("UPSTREAM_WAIT_CAUSE") for c in row.wait_entry_causes))
+    hard = tuple(row.tick_index for row in rows if type(row.tick_index) is int and type(row.supply_classification) is str and type(row.wait_entry_causes) is tuple
+                 and all(type(c) is str for c in row.wait_entry_causes)
+                 and (row.supply_classification != SUPPLY_OK_FULL or any(c.startswith("UPSTREAM_WAIT_CAUSE") for c in row.wait_entry_causes)))
     # Recovery rows are deliberately never used to fill normal_tick gaps/C/hard-event state.
     return LedgerValidation(not reasons, tuple(reasons), hard, len(rows), len(recovery_rows), identity_ok)
 
@@ -195,4 +266,4 @@ def evidence_capacity_check(*, reads: int, waits: int, resource_samples: int, fi
 
 __all__ = ["MAX_READ_ROWS", "MAX_WAIT_RECORDS", "MAX_RESOURCE_SAMPLES", "MAX_FINAL_JSON_BYTES", "OFFICIAL_EXPECTED_BYTES", "OFFICIAL_NOMINAL", "OFFICIAL_TICKS",
            "SUPPLY_OK_FULL", "SUPPLY_PARTIAL", "SUPPLY_TIMEOUT_SHORT", "SUPPLY_EMPTY", "SUPPLY_EARLY_EOF", "SUPPLY_PROVIDER_FAILURE", "SUPPLY_BLOCKING_WAIT_FULL", "HARD_SUPPLY_CLASSES",
-           "BoundedRecords", "ExecutionRecord", "LedgerValidation", "validate_ledger", "FixedPlanCursor", "evidence_capacity_check", "plan_identity", "replace"]
+           "BoundedRecords", "PreconditionValidation", "validate_play_preconditions", "ExecutionRecord", "LedgerValidation", "validate_ledger", "FixedPlanCursor", "evidence_capacity_check", "plan_identity", "replace"]

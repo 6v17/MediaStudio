@@ -13,7 +13,7 @@ from s6_2_g1_timing import build_fixed_plan, plan_identity
 from s6_4_fixed_acceptance import (
     MAX_READ_ROWS, MAX_WAIT_RECORDS, MAX_RESOURCE_SAMPLES, MAX_FINAL_JSON_BYTES, OFFICIAL_EXPECTED_BYTES,
     SUPPLY_OK_FULL, SUPPLY_PARTIAL, SUPPLY_TIMEOUT_SHORT, SUPPLY_EMPTY, SUPPLY_EARLY_EOF, SUPPLY_PROVIDER_FAILURE, SUPPLY_BLOCKING_WAIT_FULL,
-    BoundedRecords, FixedPlanCursor, validate_ledger, evidence_capacity_check,
+    BoundedRecords, FixedPlanCursor, validate_ledger, validate_play_preconditions, evidence_capacity_check,
 )
 
 T = 100_000_000
@@ -179,3 +179,78 @@ def test_evidence_capacity_limits_and_json_budget_fail_closed():
                        ({"resource_samples": 801}, "RESOURCE_SAMPLE_CAPACITY_EXCEEDED"), ({"final_json_bytes": MAX_FINAL_JSON_BYTES + 1}, "FINAL_JSON_CAPACITY_EXCEEDED")]:
         base = dict(reads=1, waits=0, resource_samples=1, final_json_bytes=1); base.update(kw)
         result = evidence_capacity_check(**base); assert not result["ok"] and reason in result["reasons"]
+
+
+def _preconditions(**changes):
+    base = dict(delivered_at_play=96_000, expected_bytes=5_760_000, worker_alive_at_play=True, state_at_play="streaming",
+                buffer_at_play=96_000, buffered_at_target=96_000, prebuffer_target_bytes=96_000)
+    base.update(changes); return validate_play_preconditions(**base)
+
+
+def test_play_preconditions_all_satisfied_before_plan_and_reads():
+    p = _preconditions()
+    assert p.ok and p.reasons == ()
+    assert p.conditions == {"delivered_less_than_expected": True, "worker_alive_is_true": True, "state_is_streaming": True,
+                            "buffer_at_play_meets_prebuffer": True, "buffered_at_target_meets_prebuffer": True}
+
+
+@pytest.mark.parametrize("changes,reason", [
+    ({"worker_alive_at_play": False}, "WORKER_NOT_ALIVE_AT_PLAY"),
+    ({"delivered_at_play": 5_760_000}, "DELIVERED_NOT_LESS_THAN_EXPECTED"),
+    ({"delivered_at_play": 5_760_001}, "DELIVERED_NOT_LESS_THAN_EXPECTED"),
+    ({"state_at_play": "completed"}, "STATE_NOT_STREAMING_AT_PLAY"),
+    ({"state_at_play": "cancelling"}, "STATE_NOT_STREAMING_AT_PLAY"),
+    ({"state_at_play": "source_eof"}, "STATE_NOT_STREAMING_AT_PLAY"),
+    ({"buffer_at_play": 95_996}, "BUFFER_AT_PLAY_BELOW_PREBUFFER"),
+    ({"buffered_at_target": 95_996}, "BUFFERED_AT_TARGET_BELOW_PREBUFFER"),
+    ({"worker_alive_at_play": 1}, "PRECONDITION_TYPE_INVALID:worker_alive_at_play"),
+    ({"state_at_play": None}, "PRECONDITION_TYPE_INVALID:state_at_play"),
+    ({"delivered_at_play": 96_000.0}, "PRECONDITION_TYPE_INVALID"),
+    ({"buffer_at_play": True}, "PRECONDITION_TYPE_INVALID"),
+])
+def test_play_preconditions_fail_closed_before_plan_creation(changes, reason):
+    p = _preconditions(**changes)
+    assert not p.ok and reason in p.reasons
+    assert not all(p.conditions.values())
+
+
+@pytest.mark.parametrize("field,kind", [
+    ("tick_index", "true"), ("execution_index", "true"), ("execution_index", "float_one"),
+    ("nominal_bytes", "true_19200"), ("nominal_bytes", "float_value"), ("cumulative_target", "float_value"),
+    ("original_tick_due_ns", "float_value"), ("last_sample_due_ns", "float_value"), ("requested_bytes", "true"),
+    ("returned_bytes", "float_value"), ("returned_bytes", "true"), ("call_start_ns", "float_value"), ("call_return_ns", "float_value"),
+    ("dispatch_late_ns", "float_value"), ("overdue", "one"), ("catch_up_execution", "one"),
+    ("credited_tick_indices", "list_value"), ("wait_entry_causes", "list_empty"), ("supply_classification", "int_value"),
+])
+def test_ledger_rejects_forged_protocol_field_types_even_when_python_equality_passes(field, kind):
+    c, rows = _full_cursor(SMALL); row = rows[2]; k = row.tick_index
+    if kind == "true": bad = True
+    elif kind == "true_19200": bad = True
+    elif kind == "one": bad = 1
+    elif kind == "float_one": bad = 1.0
+    elif kind == "float_value": bad = float(getattr(row, field))
+    elif kind == "list_value": bad = [k]
+    elif kind == "list_empty": bad = []
+    elif kind == "int_value": bad = 123
+    else: raise AssertionError(kind)
+    forged = list(rows); forged[2] = replace(row, **{field: bad})
+    v = validate_ledger(SMALL, forged, original_identity=c.initial_identity)
+    assert not v.ok
+    assert any(r.startswith("TYPE_INVALID:") and f":{field}:" in r for r in v.reasons), v.reasons
+
+
+def test_ledger_rejects_nonint_plan_protocol_fields_fail_closed():
+    c, rows = _full_cursor(SMALL); mutated = list(SMALL)
+    mutated[2] = replace(mutated[2], nominal_bytes=19200.0)
+    v = validate_ledger(mutated, rows, original_identity=c.initial_identity)
+    assert not v.ok and any(r.startswith("PLAN_FIELD_TYPE_INVALID:nominal_bytes") for r in v.reasons)
+    changed = list(SMALL); changed[1] = replace(changed[1], tick_index=True)  # bool must not satisfy int protocol
+    v2 = validate_ledger(changed, rows, original_identity=c.initial_identity)
+    assert not v2.ok and any(r.startswith("PLAN_FIELD_TYPE_INVALID:tick_index") for r in v2.reasons)
+
+
+def test_s6_4_script_enforces_preconditions_before_plan_and_in_final_verdict():
+    source = (ROOT / "scripts/verify_phase1847c3_stage_s6_4_300s.py").read_text(encoding="utf-8")
+    assert source.index("if not preconditions.ok:") < source.index("plan = build_fixed_plan(t_play, expected")
+    assert '"hard_preconditions": "FAIL"' in source and '"hard_preconditions": "PASS" if preconditions.ok else "FAIL"' in source
+    assert "row[\"ok\"] = bool(preconditions.ok and hard_data and hard_supply and lifecycle_ok and capacity_ready)" in source

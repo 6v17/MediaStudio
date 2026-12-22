@@ -34,7 +34,7 @@ from underrun_v2 import BlockingProductionReaderAdapter
 from s6_2_g1_timing import WaitRoleRegistry, WaitObservation, attribute_wait, build_fixed_plan, partition_timeline, plan_identity, summarize_waits, validate_transaction, ROLE_UNKNOWN
 from s6_4_fixed_acceptance import (
     MAX_READ_ROWS, MAX_WAIT_RECORDS, MAX_RESOURCE_SAMPLES, MAX_FINAL_JSON_BYTES, OFFICIAL_NOMINAL, OFFICIAL_TICKS, OFFICIAL_EXPECTED_BYTES,
-    BoundedRecords, FixedPlanCursor, ExecutionRecord, validate_ledger, evidence_capacity_check, SUPPLY_OK_FULL,
+    BoundedRecords, FixedPlanCursor, ExecutionRecord, validate_ledger, evidence_capacity_check, SUPPLY_OK_FULL, validate_play_preconditions,
 )
 from verify_phase1847c3_stage_s6_2_g2 import _entry_cause, _wait_dict, _classify_attempt
 from verify_phase1847c3_stage_s6_2_g21_overlap import _tone, _s2
@@ -155,7 +155,25 @@ def run_real(mode: str, project, raw: bytes | None, expected_sha: str, frames: i
         with cv:
             delivered_at_play = int(h._delivered); buffer_at_play = len(h._buffer); state_at_play = h._state.value
         worker_alive_at_play = h._proc.poll() is None
+        preconditions = validate_play_preconditions(delivered_at_play=delivered_at_play, expected_bytes=expected, worker_alive_at_play=worker_alive_at_play,
+                                                     state_at_play=state_at_play, buffer_at_play=buffer_at_play, buffered_at_target=buffered_at_target,
+                                                     prebuffer_target_bytes=PREBUFFER)
+        row["preconditions"] = {"observed": {"delivered_at_play": delivered_at_play, "expected_bytes": expected, "worker_alive_at_play": worker_alive_at_play,
+                                             "state_at_play": state_at_play, "buffer_at_play": buffer_at_play, "buffered_at_target": buffered_at_target,
+                                             "prebuffer_target_bytes": PREBUFFER}, "conditions": preconditions.conditions, "reasons": list(preconditions.reasons), "ok": preconditions.ok}
+        row["hard_preconditions_ok"] = preconditions.ok
+        if not preconditions.ok:
+            # Hard pre-read gate: do NOT call build_fixed_plan or any read.
+            failure = "NOT_EVALUATED_PRECONDITION_FAILED"
+            row["verdict_pre_serialization"] = {"hard_preconditions": "FAIL", "hard_data_integrity": failure, "hard_supply": failure,
+                                                "hard_lifecycle_cleanup": failure, "evidence_clock_capacity": failure,
+                                                "realtime": "NOT_EVALUATED_PRECONDITION_FAILED", "resource": "NOT_EVALUATED_PRECONDITION_FAILED"}
+            row.update({"ok": False, "status": "preflight_precondition_failed" if preflight else "official_precondition_failed", "acceptance_eligible": False,
+                        "reads_executed": 0, "plan_created": False, "plan_identity_before": None, "plan_identity_after": None, "hard_supply_events_latched": [],
+                        "error": "PLAY_PRECONDITIONS_FAILED: " + ",".join(preconditions.reasons), "finished_utc": datetime.now(timezone.utc).isoformat()})
+            return row
         plan = build_fixed_plan(t_play, expected, tick_ns=TICK_NS, bps=BPS); initial_identity = plan_identity(plan)
+        row["plan_created"] = True
         if len(plan) != expected // OFFICIAL_NOMINAL or any(a.nominal_bytes != OFFICIAL_NOMINAL for a in plan): raise AssertionError("S.6.4 plan shape invalid")
         cursor = FixedPlanCursor(plan, max_read_rows=MAX_READ_ROWS)
         row.update({"handle_type": type(h).__name__, "reader_type": type(h.reader).__name__, "worker_pid": h.worker_pid, "condition_id": cv_id, "consumer_thread_id": main_tid,
@@ -248,9 +266,10 @@ def run_real(mode: str, project, raw: bytes | None, expected_sha: str, frames: i
                     "resource_observation": {"status": "RESOURCE_OBSERVED" if resources["sample_count"] > 0 and resource_overflow == 0 else "RESOURCE_SAMPLING_INCOMPLETE_OR_CAPACITY_EXCEEDED",
                                              "note": "No threshold/no leak claim; host includes script/observer/evidence/sampler."}})
         row["verdict_pre_serialization"] = {"hard_data_integrity": "PASS" if hard_data else "FAIL", "hard_supply": "PASS" if hard_supply else "FAIL",
-                                            "hard_lifecycle_cleanup": "PASS" if lifecycle_ok else "FAIL", "evidence_clock_capacity": "VALID" if capacity_ready else "INVALID",
+                                            "hard_preconditions": "PASS" if preconditions.ok else "FAIL", "hard_lifecycle_cleanup": "PASS" if lifecycle_ok else "FAIL",
+                                            "evidence_clock_capacity": "VALID" if capacity_ready else "INVALID",
                                             "realtime": "DIAGNOSTIC_ONLY / POLICY_NOT_APPROVED", "resource": row["resource_observation"]["status"]}
-        row["ok"] = bool(hard_data and hard_supply and lifecycle_ok and capacity_ready)
+        row["ok"] = bool(preconditions.ok and hard_data and hard_supply and lifecycle_ok and capacity_ready)
         if preflight:
             row["status"] = "preflight_wiring_pass" if row["ok"] else "preflight_checks_failed"
             row["acceptance_eligible"] = False
