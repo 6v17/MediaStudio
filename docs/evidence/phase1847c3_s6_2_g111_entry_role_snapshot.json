@@ -1,0 +1,101 @@
+{
+  "schema": "mediastudio.phase1847c3.stage_s6_2.g111.entry_role_snapshot.v1",
+  "stage": "S.6.2/G1.1.1",
+  "head_before_commit": "82b0fe451182e467b5762ab99e2e0bcf223c751a",
+  "status": "G1.1.1 verification-only entry-role snapshot fix/tests complete; awaiting independent review",
+  "scope": {
+    "modified_code_files": [
+      "scripts/s6_2_g1_timing.py",
+      "tests/test_phase1847c3_s6_2_g1_timing.py"
+    ],
+    "new_docs": "report/evidence/README/pytest summary only",
+    "no_production_or_old_verifier_threshold_changes": true,
+    "no_mlt_300_stageC": true,
+    "historical_82b0fe4_and_all_evidence_preserved": true,
+    "historical_G11_evidence_sha256": "1d7c76e4cdc80dec868a4bcf79f919b942a03eda2e9b0df3ed7c288dd4232a03"
+  },
+  "fix": {
+    "file": "scripts/s6_2_g1_timing.py",
+    "method": "AuditedCondition.wait",
+    "before": "entered/thread/state/buffer/cap/request captured, then real self._cv.wait(timeout), returned, then role_registry.role_of(tid) sampled AFTER wake/return.",
+    "after": "role = role_registry.role_of(tid) if registry is not None else ROLE_UNKNOWN is captured BEFORE real self._cv.wait(timeout), alongside thread_id/state/buffer/capacity/requested/entered. Returned/after-wake path performs no role lookup or overwrite. Observation records captured entry-role value.",
+    "unknown_no_registry": "ROLE_UNKNOWN",
+    "registry": "Explicit WaitRoleRegistry registration preserved. No inference producer from thread_id!=consumer or buffer-full. Registry role edits still supported for fixture mutation but do not alter already recorded entry role.",
+    "unchanged": "condition_wait_wall diagnostic, core/reacquire separation, INDETERMINATE/null rules, attribution identity/same-lock/buffer/streaming logic unchanged."
+  },
+  "new_tests": {
+    "file": "tests/test_phase1847c3_s6_2_g1_timing.py",
+    "mechanism": "Uses real threading.Condition/RLock and threading.Event. _SignallingRoleRegistry signals when a waiting thread looks up its own role. Test waits for that entry lookup event, then acquires the SAME underlying RLock. Acquisition can succeed only after waiting thread actually entered real Condition.wait and released lock. Main thread then mutates registry role and notify_all while holding lock; waiting thread wakes/reacquires/returns.",
+    "cases": [
+      {
+        "name": "test_wait_role_is_entry_snapshot_when_other_changes_to_producer_while_real_waiting",
+        "entry_role": "other explicitly registered before wait",
+        "mutation_while_really_waiting": "other -> producer",
+        "recorded_role_after_return": "other",
+        "current_registry_role_after_return": "producer",
+        "self_role_lookup_count_from_waiting_thread": 1,
+        "attribution_after_mutation": {
+          "category": "WAIT_ATTRIBUTION_INDETERMINATE",
+          "reason": "ROLE_NOT_TRUSTED",
+          "upstream_wait_ns": null,
+          "wall_preserved": true
+        }
+      },
+      {
+        "name": "test_wait_role_stays_entry_producer_when_registry_changed_to_other_during_real_wait",
+        "entry_role": "producer explicitly registered before wait",
+        "mutation_while_really_waiting": "producer -> other",
+        "recorded_role_after_return": "producer",
+        "current_registry_role_after_return": "other",
+        "self_role_lookup_count_from_waiting_thread": 1,
+        "attribution_after_mutation": {
+          "category": "WAIT_ATTRIBUTION_INDETERMINATE",
+          "reason": "UNTRUSTED_PRODUCER_ROLE",
+          "upstream_wait_ns": null,
+          "wall_preserved": true
+        }
+      }
+    ],
+    "forgery_guard": "Both tests compare recorded entry role with current registry. Post-entry registry mutation cannot retroactively make record producer or other. attribute_wait rejects mismatch (ROLE_NOT_TRUSTED or UNTRUSTED_PRODUCER_ROLE) with upstream null; never accepts forged/stale role as producer-full or upstream. Existing unknown/forged-role tests retained."
+  },
+  "regression": {
+    "prior_G11_53_cases_retained": true,
+    "new_total_functions": 25,
+    "new_collected_cases": 55,
+    "all_previous_wait_wall_core_reacquire_INDETERMINATE_rules_tests_passed": true
+  },
+  "test_results": {
+    "new_file_first": "55 passed in 0.38s",
+    "stability_repeats": [
+      "55 passed in 0.23s",
+      "55 passed in 0.24s",
+      "55 passed in 0.23s",
+      "55 passed in 0.30s",
+      "55 passed in 0.25s"
+    ],
+    "targeted": "178 passed in 1.63s",
+    "full": "478 passed in 115.43s",
+    "full_exit_code": 0,
+    "logs": {
+      ".cache/pytest-phase1847c3-s6-2-g111-unit.log": "55",
+      ".cache/pytest-phase1847c3-s6-2-g111-targeted.log": "178",
+      ".cache/pytest-phase1847c3-s6-2-g111-full.log": "478"
+    }
+  },
+  "hashes": {
+    "scripts/s6_2_g1_timing.py": "fc922e02e41e7666fc2789e289672839a9b2016bfc1471f7602614dfbe95e0a7",
+    "tests/test_phase1847c3_s6_2_g1_timing.py": "b4b47975f66817bfb2cdcc82b9b0ebc4b1dfe4e493d98cdd27671259643a50e7",
+    "docs/evidence/phase1847c3_s6_2_g11_wait_core_attribution.json": "1d7c76e4cdc80dec868a4bcf79f919b942a03eda2e9b0df3ed7c288dd4232a03",
+    "scripts/underrun_v2.py": "9c225f006289ee1cbb214c3876466fd769c54af8ca50f1fe6d263cc823796770",
+    "src/mediastudio/engines/mlt/pcm_stream.py": "342cf98757dcb23becbbd1024939d6d370a9fff228c08b50fb99aeca1905aca5",
+    "src/mediastudio/engines/mlt/pcm_stream_worker.py": "7205b4a7052f3fa159f970853a5d11bed4e9400f2f3434a8e74c83a703dd263e",
+    "docs/evidence/phase1847c3_s5_g2_real_blocking.json": "95db6e51d56c59bef318c280f88f82873c7f216c2cd3e570c99abee1c7b1629f",
+    "docs/evidence/phase1847c3_s6_300s.json": "9653c564cf780f3008d0ab6ac74d4841e58bbb521c6e740f0dce91612c4c22a0"
+  },
+  "not_done": [
+    "No production PCM/Worker/MLT/Feeder/Timeline/playback changes",
+    "No old verifier/threshold changes; helper remains verification fixture wrapper not production hook",
+    "No real MLT/300s/StageC",
+    "No new policy/StageS acceptance PASS claim"
+  ]
+}

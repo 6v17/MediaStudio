@@ -299,8 +299,11 @@ class AuditedCondition:
         owned = bool(self._cv._lock._is_owned())
         if not owned: raise RuntimeError("AuditedCondition.wait requires same real lock ownership at entry")
         entered = self.clock(); tid = threading.get_ident(); state = self._state_getter(); buf = self._buffer_getter(); cap = self._capacity_getter(); requested = self._requested_getter()
-        result = self._cv.wait(timeout=timeout); returned = self.clock()
+        # Snapshot the trusted role together with all other wait-entry metadata,
+        # BEFORE entering the real Condition.wait. Never re-query after wake or
+        # return: the record must describe entry, not a later registry edit.
         role = self.role_registry.role_of(tid) if self.role_registry is not None else ROLE_UNKNOWN
+        result = self._cv.wait(timeout=timeout); returned = self.clock()
         # Full Condition.wait API wall only. No core/reacquire boundaries are
         # observable here, so these separation fields stay None: pure upstream
         # attribution must be INDETERMINATE/null for a streaming shortage.

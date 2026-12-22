@@ -308,9 +308,9 @@ def test_real_g2_historical_blocking_probe_exact_phases_wait_attribution_and_tot
 
 
 class ToyReader:
-    def __init__(self, *, capacity=8, buffer=0, requested=4, state="streaming"):
+    def __init__(self, *, capacity=8, buffer=0, requested=4, state="streaming", role_registry=None):
         self.reader_id="toy-reader-A"; self.capacity=capacity; self.buffer_bytes=buffer; self.requested_bytes=requested; self.state=state
-        self.roles=WaitRoleRegistry(threading.get_ident())
+        self.roles=role_registry if role_registry is not None else WaitRoleRegistry(threading.get_ident())
         self.cv=AuditedCondition(reader_id=self.reader_id,state_getter=lambda:self.state,buffer_getter=lambda:self.buffer_bytes,capacity_getter=lambda:self.capacity,
                                  requested_getter=lambda:self.requested_bytes,clock=time.perf_counter_ns,role_registry=self.roles)
     def expected(self, consumer_tid): return dict(expected_consumer_thread_id=consumer_tid,expected_reader_id=self.reader_id,expected_condition_id=self.cv.condition_id,expected_requested_bytes=self.requested_bytes,role_registry=self.roles)
@@ -537,3 +537,74 @@ def test_role_registry_unknown_and_forged_producer_never_become_producer_full_wa
     assert summarize_waits([forged],**exp).status==WAIT_ATTRIBUTION_INDETERMINATE
     assert summarize_waits([trusted],**exp).status=="NO_UPSTREAM_WAIT" and summarize_waits([trusted],**exp).upstream_wait_ns==0
     for obs in (unknown,forged,trusted): _assert_obs_transaction(obs,attribute_wait(obs,**exp))
+
+
+class _SignallingRoleRegistry(WaitRoleRegistry):
+    """Test registry that signals when wait-entry role lookup occurs."""
+    def __init__(self, consumer_thread_id):
+        super().__init__(consumer_thread_id); self.snapshot_event=threading.Event(); self._call_lock=threading.Lock(); self._calls={}
+    def role_of(self, thread_id):
+        role=super().role_of(thread_id)
+        caller=threading.get_ident()
+        with self._call_lock:
+            if thread_id is not None and thread_id==caller: self._calls[thread_id]=self._calls.get(thread_id,0)+1
+        if thread_id is not None and thread_id==caller and thread_id!=self._consumer: self.snapshot_event.set()
+        return role
+    def calls_from(self, thread_id):
+        with self._call_lock: return self._calls.get(thread_id,0)
+
+
+def test_wait_role_is_entry_snapshot_when_other_changes_to_producer_while_real_waiting():
+    main_tid=threading.get_ident(); registry=_SignallingRoleRegistry(main_tid)
+    r=ToyReader(capacity=8,buffer=8,requested=4,role_registry=registry); ready=threading.Event(); box={}
+    def waiting_thread():
+        tid=threading.get_ident(); box["tid"]=tid; registry.register_other(tid)  # explicit entry role OTHER
+        with r.cv:
+            ready.set(); box["woke"]=r.cv.wait(timeout=2.0)
+        box["returned"]=True
+    th=threading.Thread(target=waiting_thread,name="g111-entry-other"); th.start()
+    assert ready.wait(1.0) and registry.snapshot_event.wait(1.0)
+    # Acquiring this same RLock is possible only after the waiting thread has
+    # really entered threading.Condition.wait and released the lock.
+    with r.cv:
+        assert registry.role_of(box["tid"])==ROLE_OTHER
+        registry.register_producer(box["tid"])  # change AFTER entry snapshot, while really waiting
+        assert registry.role_of(box["tid"])==ROLE_PRODUCER
+        r.cv.notify_all()
+    th.join(2.0); assert not th.is_alive() and box.get("returned") is True and box.get("woke") is True
+    rec=r.cv.snapshot(); assert len(rec)==1; o=rec[0]
+    assert o.role==ROLE_OTHER and registry.role_of(o.thread_id)==ROLE_PRODUCER and o.role!=registry.role_of(o.thread_id)
+    assert registry.calls_from(o.thread_id)==1  # one lookup at entry, none after wake/return
+    assert o.condition_wait_wall_ns==o.returned_ns-o.entered_ns>0 and o.core_wait_start_ns is None and o.lock_reacquire_start_ns is None
+    attr=attribute_wait(o,**r.expected(main_tid))
+    assert attr.category==WAIT_ATTRIBUTION_INDETERMINATE and attr.reason=="ROLE_NOT_TRUSTED" and attr.upstream is False and attr.upstream_wait_ns is None
+    assert attr.condition_wait_wall_ns==o.condition_wait_wall_ns>0
+    summary,segs=_wait_partition(r,o.entered_ns-1,o.returned_ns+1,rec,main_tid)
+    assert summary.status==WAIT_ATTRIBUTION_INDETERMINATE and summary.upstream_wait_ns is None and "upstream_wait" not in [s.kind for s in segs]
+
+
+def test_wait_role_stays_entry_producer_when_registry_changed_to_other_during_real_wait():
+    main_tid=threading.get_ident(); registry=_SignallingRoleRegistry(main_tid)
+    r=ToyReader(capacity=8,buffer=8,requested=4,role_registry=registry); ready=threading.Event(); box={}
+    def waiting_thread():
+        tid=threading.get_ident(); box["tid"]=tid; registry.register_producer(tid)  # explicit entry role PRODUCER
+        with r.cv:
+            ready.set(); box["woke"]=r.cv.wait(timeout=2.0)
+        box["returned"]=True
+    th=threading.Thread(target=waiting_thread,name="g111-entry-producer"); th.start()
+    assert ready.wait(1.0) and registry.snapshot_event.wait(1.0)
+    with r.cv:
+        assert registry.role_of(box["tid"])==ROLE_PRODUCER
+        registry.register_other(box["tid"])  # change AFTER entry snapshot, while really waiting
+        assert registry.role_of(box["tid"])==ROLE_OTHER
+        r.cv.notify_all()
+    th.join(2.0); assert not th.is_alive() and box.get("returned") is True and box.get("woke") is True
+    rec=r.cv.snapshot(); assert len(rec)==1; o=rec[0]
+    assert o.role==ROLE_PRODUCER and registry.role_of(o.thread_id)==ROLE_OTHER and o.role!=registry.role_of(o.thread_id)
+    assert registry.calls_from(o.thread_id)==1
+    assert o.condition_wait_wall_ns==o.returned_ns-o.entered_ns>0 and o.core_wait_start_ns is None and o.lock_reacquire_start_ns is None
+    attr=attribute_wait(o,**r.expected(main_tid))
+    assert attr.category==WAIT_ATTRIBUTION_INDETERMINATE and attr.reason=="UNTRUSTED_PRODUCER_ROLE" and attr.upstream is False and attr.upstream_wait_ns is None
+    assert attr.condition_wait_wall_ns==o.condition_wait_wall_ns>0
+    summary,segs=_wait_partition(r,o.entered_ns-1,o.returned_ns+1,rec,main_tid)
+    assert summary.status==WAIT_ATTRIBUTION_INDETERMINATE and summary.upstream_wait_ns is None and "upstream_wait" not in [s.kind for s in segs]
