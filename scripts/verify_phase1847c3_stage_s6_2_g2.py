@@ -70,8 +70,8 @@ class ProductionConsumerWaitObserver:
         if self._installed: raise RuntimeError("observer already installed")
         original = self._original_wait; observer = self
         def observed_wait(*args, **kwargs):
-            if args or kwargs.keys() - {"timeout"}: raise TypeError("unexpected Condition.wait arguments")
-            timeout = kwargs.get("timeout", args[0] if args else None)
+            if len(args) > 1 or (args and kwargs) or kwargs.keys() - {"timeout"}: raise TypeError("unexpected Condition.wait arguments")
+            timeout = args[0] if args else kwargs.get("timeout")
             tid = threading.get_ident()
             if tid != observer.consumer_tid:
                 with observer._records_lock: observer.nonconsumer_wait_calls += 1
