@@ -35,6 +35,17 @@ from .audio_export_s2 import (
     S2PlaceholderRejected,
     build_s2_audio_graph,
 )
+from .audio_export_session import (
+    AudioDecodeAuthorization,
+    AudioExportAuthorizationError,
+    AudioExportCancelled,
+    AudioExportRenderError,
+    AudioExportResult,
+    AudioExportSession,
+    AudioExportSessionError,
+    AudioExportSessionState,
+    AudioExportSessionStateError,
+)
 
 __all__ = [
     "MltRuntimeUnavailable",
@@ -66,4 +77,13 @@ __all__ = [
     "S2PlaceholderInfo",
     "S2PlaceholderRejected",
     "build_s2_audio_graph",
+    "AudioDecodeAuthorization",
+    "AudioExportAuthorizationError",
+    "AudioExportCancelled",
+    "AudioExportRenderError",
+    "AudioExportResult",
+    "AudioExportSession",
+    "AudioExportSessionError",
+    "AudioExportSessionState",
+    "AudioExportSessionStateError",
 ]
