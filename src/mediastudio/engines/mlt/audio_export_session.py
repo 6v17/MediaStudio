@@ -41,6 +41,10 @@ class AudioExportRenderError(AudioExportSessionError):
     """Consumer setup/render/publish failed before a valid result was published."""
 
 
+class AudioExportCompletenessError(AudioExportRenderError):
+    """Expected sample count is not exactly computable or rendered PCM is incomplete."""
+
+
 class AudioExportCancelled(AudioExportSessionError):
     """Stop was requested while the one-shot WAV render was in progress."""
 
@@ -107,6 +111,29 @@ class AudioExportResult:
             "sample_frames": self.sample_frames, "pcm_bytes": self.pcm_bytes,
             "authorized_profiles": list(self.authorized_profiles), "authorization_basis": self.authorization_basis,
         }
+
+
+def expected_pcm_sample_frames(total_frames: int, fps_num: int, fps_den: int, sample_rate: int) -> int:
+    """Return exact expected PCM sample frames using rational/integer arithmetic only.
+
+    MLT's WAV duration must be exactly representable on the sample grid. If the
+    rational result is fractional, rounding would guess at the writer's boundary
+    policy, so completeness cannot be established reliably and the session must
+    refuse publication rather than accept a near count.
+    """
+
+    for name, value in (("total_frames", total_frames), ("fps_num", fps_num), ("fps_den", fps_den), ("sample_rate", sample_rate)):
+        if type(value) is not int or value <= 0:
+            raise AudioExportCompletenessError(f"{name} must be a positive int for exact sample-frame calculation")
+    numerator = total_frames * sample_rate * fps_den
+    frames, remainder = divmod(numerator, fps_num)
+    if remainder != 0:
+        raise AudioExportCompletenessError(
+            f"expected PCM sample frames are not an exact integer: {total_frames}*{sample_rate}*{fps_den}/{fps_num} has remainder {remainder}"
+        )
+    if frames <= 0:
+        raise AudioExportCompletenessError("expected PCM sample frames must be positive")
+    return frames
 
 
 class AudioExportSession:
@@ -189,7 +216,14 @@ class AudioExportSession:
             self._stop_requested = False
             self._consumer = None
         try:
+            expected_frames = expected_pcm_sample_frames(
+                graph.info.total_frames, graph.info.fps_num, graph.info.fps_den, graph.info.audio_sample_rate,
+            )
             output.parent.mkdir(parents=True, exist_ok=True)
+        except AudioExportSessionError:
+            with self._lock:
+                self._state = AudioExportSessionState.FAILED
+            raise
         except Exception as exc:
             with self._lock:
                 self._state = AudioExportSessionState.FAILED
@@ -233,8 +267,21 @@ class AudioExportSession:
             with wave.open(str(partial), "rb") as wav:
                 channels, width, rate = wav.getnchannels(), wav.getsampwidth(), wav.getframerate()
                 frames = wav.getnframes()
-            if (channels, width, rate) != (2, 2, graph.info.audio_sample_rate) or frames <= 0:
-                raise AudioExportRenderError(f"rendered WAV contract mismatch: channels={channels}, width={width}, rate={rate}, frames={frames}")
+                if (channels, width, rate) != (2, 2, graph.info.audio_sample_rate) or frames <= 0:
+                    raise AudioExportRenderError(f"rendered WAV contract mismatch: channels={channels}, width={width}, rate={rate}, frames={frames}")
+                if frames != expected_frames:
+                    raise AudioExportCompletenessError(f"rendered WAV sample_frames {frames} != expected {expected_frames}")
+                expected_payload_bytes = expected_frames * channels * width
+                payload_bytes = 0
+                while True:
+                    block = wav.readframes(65536)
+                    if not block:
+                        break
+                    payload_bytes += len(block)
+                if payload_bytes != expected_payload_bytes:
+                    raise AudioExportCompletenessError(
+                        f"rendered WAV PCM payload incomplete/mismatched: available {payload_bytes} bytes != expected {expected_payload_bytes} (declared_frames={frames}, expected_frames={expected_frames})"
+                    )
             os.replace(partial, output)
             result = AudioExportResult(
                 plan_id=graph.plan.plan_id, graph_kind=graph.info.graph_kind, output_path=str(output),
@@ -321,7 +368,7 @@ class AudioExportSession:
 
 
 __all__ = [
-    "AudioDecodeAuthorization", "AudioExportAuthorizationError", "AudioExportCancelled", "AudioExportRenderError",
+    "AudioDecodeAuthorization", "AudioExportAuthorizationError", "AudioExportCancelled", "AudioExportCompletenessError", "AudioExportRenderError",
     "AudioExportResult", "AudioExportSession", "AudioExportSessionError", "AudioExportSessionState",
-    "AudioExportSessionStateError",
+    "AudioExportSessionStateError", "expected_pcm_sample_frames",
 ]

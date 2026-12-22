@@ -39,12 +39,14 @@ from .audio_export_session import (
     AudioDecodeAuthorization,
     AudioExportAuthorizationError,
     AudioExportCancelled,
+    AudioExportCompletenessError,
     AudioExportRenderError,
     AudioExportResult,
     AudioExportSession,
     AudioExportSessionError,
     AudioExportSessionState,
     AudioExportSessionStateError,
+    expected_pcm_sample_frames,
 )
 
 __all__ = [
@@ -80,10 +82,12 @@ __all__ = [
     "AudioDecodeAuthorization",
     "AudioExportAuthorizationError",
     "AudioExportCancelled",
+    "AudioExportCompletenessError",
     "AudioExportRenderError",
     "AudioExportResult",
     "AudioExportSession",
     "AudioExportSessionError",
     "AudioExportSessionState",
     "AudioExportSessionStateError",
+    "expected_pcm_sample_frames",
 ]

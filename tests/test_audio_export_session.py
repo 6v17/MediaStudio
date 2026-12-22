@@ -18,12 +18,15 @@ from mediastudio.engines.mlt.audio_export_s2 import build_s2_audio_graph
 from mediastudio.engines.mlt.audio_export_session import (
     AudioDecodeAuthorization,
     AudioExportAuthorizationError,
+    AudioExportCompletenessError,
     AudioExportRenderError,
     AudioExportSession,
     AudioExportSessionError,
     AudioExportSessionState,
     AudioExportSessionStateError,
+    expected_pcm_sample_frames,
 )
+import mediastudio.engines.mlt.audio_export_session as session_module
 
 
 FPS = FrameRate(30, 1)
@@ -159,3 +162,87 @@ def test_authorization_is_immutable_validated_and_session_rejects_invalid_adopti
         AudioExportSession(object())  # type: ignore[arg-type]
     with pytest.raises(TypeError):
         AudioExportSession(None)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(("total_frames", "fps_num", "fps_den", "sample_rate", "expected"), [
+    (30, 30, 1, 48000, 48000),
+    (30, 25, 1, 48000, 57600),
+    (30, 24, 1, 48000, 60000),
+    (60, 60, 1, 48000, 48000),
+    (30, 30000, 1001, 48000, 48048),
+    (24, 24000, 1001, 48000, 48048),
+    (27, 27000, 1001, 48000, 48048),
+])
+def test_expected_pcm_sample_frames_uses_exact_rational_integer_boundaries(total_frames, fps_num, fps_den, sample_rate, expected):
+    assert expected_pcm_sample_frames(total_frames, fps_num, fps_den, sample_rate) == expected
+    assert isinstance(expected, int)
+
+
+@pytest.mark.parametrize("bad", [
+    (31, 30000, 1001, 48000),   # exact value 49649.6: never float-round to 49650
+    (1, 30000, 1001, 48000),
+    (0, 30, 1, 48000),
+    (30, 0, 1, 48000),
+    (30, 30, 0, 48000),
+    (30, 30, 1, 48000.0),
+    (True, 30, 1, 48000),
+])
+def test_expected_sample_frames_rejects_unreliable_or_invalid_arithmetic(bad):
+    with pytest.raises(AudioExportCompletenessError):
+        expected_pcm_sample_frames(*bad)
+
+
+def test_unreliable_non_integral_expected_length_fails_before_consumer_and_keeps_existing_target(tmp_path: Path):
+    from types import SimpleNamespace
+    source, _ = _source(tmp_path)
+    graph = build_s1_audio_graph(_s1_project(source), base_dir=tmp_path)
+    real_info = graph.info
+    # 31 frames at 30000/1001 would be49649.6 sample frames: no reliable integer count exists.
+    graph.info = SimpleNamespace(total_frames=31, fps_num=30000, fps_den=1001, audio_sample_rate=48000, graph_kind=real_info.graph_kind)
+    session = AudioExportSession(graph)
+    target = tmp_path / "existing_good.wav"; original = b"EXISTING-GOOD-TARGET-MUST-SURVIVE"; target.write_bytes(original)
+    with pytest.raises(AudioExportCompletenessError, match="not an exact integer"):
+        session.render_wav(target, decode_authorization=_grant(session))
+    assert session.state is AudioExportSessionState.FAILED and not session.consumer_attached
+    assert target.read_bytes() == original and _partials(target) == []
+    session.close()
+    assert session.closed and graph.closed and graph._owned == [] and graph._tractor is None
+
+
+@pytest.mark.parametrize("fault", ["header_short", "header_long", "payload_short"])
+def test_truncated_or_header_mismatched_wav_is_rejected_without_overwriting_old_target(tmp_path: Path, monkeypatch, fault: str):
+    source, _ = _source(tmp_path)
+    graph = build_s1_audio_graph(_s1_project(source), base_dir=tmp_path)
+    session = AudioExportSession(graph)
+    target = tmp_path / "existing_good.wav"; original = b"EXISTING-GOOD-WAV-MUST-NOT-BE-REPLACED"; target.write_bytes(original)
+    real_open = wave.open
+    class HeaderProxy:
+        def __init__(self, inner, frames): self._inner = inner; self._frames = frames
+        def __enter__(self): return self
+        def __exit__(self, *args): return self._inner.__exit__(*args)
+        def getnframes(self): return self._frames
+        def __getattr__(self, name): return getattr(self._inner, name)
+    def fake_open(file, mode="rb"):
+        wav = real_open(file, mode)
+        if mode != "rb" or not str(file).endswith(".partial.wav"):
+            return wav
+        if fault == "payload_short":
+            # Real WAV header still declares48000 frames, but physical PCM is cut in half.
+            wav.close(); partial = Path(file); size = partial.stat().st_size
+            with partial.open("r+b") as handle:
+                handle.truncate(max(44, size // 2))
+            return real_open(file, "rb")
+        frames = wav.getnframes()
+        return HeaderProxy(wav, frames - 1 if fault == "header_short" else frames + 1)
+    monkeypatch.setattr(session_module.wave, "open", fake_open)
+    with pytest.raises(AudioExportCompletenessError) as exc:
+        session.render_wav(target, decode_authorization=_grant(session))
+    if fault == "payload_short":
+        assert "payload incomplete" in str(exc.value)
+    else:
+        assert "sample_frames" in str(exc.value) and "!= expected" in str(exc.value)
+    assert session.state is AudioExportSessionState.FAILED and not session.consumer_attached
+    assert target.read_bytes() == original and _partials(target) == []
+    assert not graph.closed
+    session.close()
+    assert session.state is AudioExportSessionState.CLOSED and graph.closed and graph._owned == [] and graph._tractor is None

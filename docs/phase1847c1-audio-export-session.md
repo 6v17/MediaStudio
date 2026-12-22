@@ -7,8 +7,8 @@
 - 模块：[audio_export_session.py](../src/mediastudio/engines/mlt/audio_export_session.py)
 - 测试：[test_audio_export_session.py](../tests/test_audio_export_session.py)
 - 从`mediastudio.engines.mlt`导出Session、状态/错误类型、授权/结果类型。
-- 版本：`0.30.0a0`
-- 新测试4项真实MLT；全量 **Python 186 passed in87.71s**。
+- 版本：`0.30.1a0`（审查后补WAV完整性校验）
+- Session真实MLT/单元测试共22项；全量 **Python 204 passed in88.05s**。
 
 ## 1. 职责边界：Builder只出图，Session持生命周期
 
@@ -49,11 +49,11 @@ with AudioExportSession(graph) as session:       # 所有权交给Session
 
 `render_wav(output_path, *, decode_authorization=None) -> AudioExportResult`：
 
-1. 在创建任何Consumer/触碰输出前检查状态、显式授权和授权`plan_id`完全匹配。
+1. 在创建任何Consumer/触碰输出前检查状态、显式授权和授权`plan_id`完全匹配；用精确有理数计算预期PCM sample frames，无法整除则进入FAILED且不创建Consumer。
 2. 仅接受`.wav`输出；在目标目录创建唯一隐藏partial WAV路径。
 3. 创建`mlt.Consumer(graph._profile, "avformat")`，校验valid；Session保存当前Consumer引用。
 4. 配置`format=wav,acodec=pcm_s16le,ar=图采样率,ac=2,vn=1,real_time=-1`；tractor speed1/seek0/connect/run。
-5. 检查stop标志和返回码；读取WAV头验证2ch/16-bit/图采样率/正帧数。
+5. 检查stop标志和返回码；读取WAV头验证2ch/16-bit/图采样率，**精确比较`getnframes()`与预期sample frames**，并实际读完PCM payload验证字节数恰为`expected_frames*channels*width`。
 6. **只有完整成功后才`os.replace(partial, output)`**。
 7. `finally`调用Consumer.stop并脱附native引用；无论成功/失败/取消，partial若仍在即删除。目标已有文件不会在失败时被partial覆盖。
 
@@ -64,6 +64,23 @@ with AudioExportSession(graph) as session:       # 所有权交给Session
 - 实际采用的授权profiles与basis，便于日志解释
 
 `AudioExportRenderError`覆盖Consumer不存在/property/connect/run失败、空输出、WAV契约不符、原子发布失败等；底层异常保留cause。取消使用`AudioExportCancelled`。
+
+### 3.1 完整性修正：不能用`sample_frames > 0`代替完整时长
+
+审查指出提前EOF/截断WAV可能头合法、Consumer返回0、但只有半段PCM；仅检查正帧数不足。现`expected_pcm_sample_frames(total_frames,fps_num,fps_den,sample_rate)`只用正整数运算：
+
+```text
+numerator = total_frames * sample_rate * fps_den
+expected_frames, remainder = divmod(numerator, fps_num)
+```
+
+- 输入必须正int（拒绝bool/float/≤0）；
+- `remainder != 0`即有理数不能精确落在整数sample边界时，抛`AudioExportCompletenessError`并进入FAILED，不用float猜测四舍五入；
+- 已有验证的30/25/24/60/30000:1001/24000:1001/27000:1001帧率边界全部保持精确；
+- WAV头`getnframes()`必须精确等于expected（少了/多了都拒绝）；
+- 同时完整流式读完PCM，实际字节必须精确等于`expected_frames * channels * sample_width`，保护“头声明完整但物理数据被截断”的情况。
+
+只有三项同时成立才`os.replace`。完整性失败统一`AudioExportCompletenessError`（`AudioExportRenderError`子类）、状态FAILED；旧目标不覆盖、partial删、Consumer脱附、Session仍可close。
 
 ## 4. decode_profile_authorized仍是显式运行时门槛
 
@@ -108,6 +125,15 @@ with AudioExportSession(graph) as session:       # 所有权交给Session
 
 - profiles可规范化为tuple且可hash；空profiles/空plan_id/空basis拒绝。
 - `AudioExportSession`拒绝任意非S1/S2图对象。
+
+### 5.5 完整性/截断修正测试（18项新增参数化/场景）
+
+- 7种已验证fps帧数的精确预期sample frames全部通过（30→48000、25→57600、24→60000、60帧@60→48000、NTSC三种→48048）。
+- 不可精确表示例：31帧@30000/1001预期49649.6，必须拒绝，不float-round成49650；bool/float/零/负/非正fps等无效输入同样拒绝。
+- 非整数预期路径通过真实S1 Session触发：状态FAILED、无Consumer/输出、既有目标sentinel保持不变、partial无、Graph close正常释放。
+- `payload_short`真实把partial WAV物理数据截半：头仍声明的48000帧，但实际payload不足，拒绝发布。
+- `header_short`/`header_long`：头分别少1/多1帧，均精确拒绝。
+- 三种故障均确认：状态FAILED、Consumer脱附、旧目标sentinel完全未覆盖、无partial残留、Graph仍可close并释放native引用。
 
 ## 6. 未实现 / 未修改
 
