@@ -75,7 +75,6 @@ def audio_only_child(project_path):
     from mediastudio.engines.mlt.runtime import initialize_mlt
     from mediastudio.engines.mlt.compiler import MltProjectCompiler, ProjectCompileError
     path=Path(project_path).resolve(); project=Project.load(path,check_files=False); seq=project.active_sequence; project.validate(check_files=True,base_dir=path.parent)
-    if seq.frame_rate.num!=30 or seq.frame_rate.den!=1: raise ProjectCompileError("this independent probe currently supports 30fps fixtures")
     if seq.audio_sample_rate!=48000: raise ProjectCompileError("expected48k")
     total=seq.duration_frames; mlt,_=initialize_mlt(); profile=MltProjectCompiler._make_profile(mlt,seq); owned=[]; tractor=mlt.Tractor(profile); owned.append(tractor); assets={a.id:a for a in project.media_assets}; tracks=[t for t in seq.tracks if t.kind is TrackKind.AUDIO and t.enabled and t.clips]; indices=[]; idx=0
     try:
