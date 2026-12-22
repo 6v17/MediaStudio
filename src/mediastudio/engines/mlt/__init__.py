@@ -26,6 +26,15 @@ from .audio_export_s1 import (
     S1AudioGraphNotEligible,
     build_s1_audio_graph,
 )
+from .audio_export_s2 import (
+    S2AudioGraph,
+    S2AudioGraphError,
+    S2AudioGraphInfo,
+    S2AudioGraphNotEligible,
+    S2PlaceholderInfo,
+    S2PlaceholderRejected,
+    build_s2_audio_graph,
+)
 
 __all__ = [
     "MltRuntimeUnavailable",
@@ -50,4 +59,11 @@ __all__ = [
     "S1AudioGraphInfo",
     "S1AudioGraphNotEligible",
     "build_s1_audio_graph",
+    "S2AudioGraph",
+    "S2AudioGraphError",
+    "S2AudioGraphInfo",
+    "S2AudioGraphNotEligible",
+    "S2PlaceholderInfo",
+    "S2PlaceholderRejected",
+    "build_s2_audio_graph",
 ]
