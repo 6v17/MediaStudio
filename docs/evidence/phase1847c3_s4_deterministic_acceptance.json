@@ -1,10 +1,11 @@
 {
   "schema": "mediastudio.phase1847c3.stage_s4.deterministic_acceptance.v1",
+  "stage": "S.4.1",
   "command": ".venv\\Scripts\\python.exe -m pytest tests\\test_phase1847c3_s4_underrun_v2.py -q",
-  "result": "27 passed in 0.28s",
+  "result": "34 passed in 0.57s",
   "exit_code": 0,
-  "scope": "Controlled memory producer/reader and candidate clock only; verification-only classifier; no MLT/PCM realtime and gate not enabled for acceptance.",
-  "test_count": 27,
+  "scope": "Controlled memory producer/reader and candidate clock only; verification-only classifier; no MLT/PCM realtime and gate not enabled for acceptance. Actual PCMChunkReader contract is fake-handle same-thread read-only, no worker.",
+  "test_count": 34,
   "test_node_ids": [
     "tests/test_phase1847c3_s4_underrun_v2.py::test_t01_normal_prebuffer_ready_full_consumption_passes_with_no_findings",
     "tests/test_phase1847c3_s4_underrun_v2.py::test_t02_data_always_ready_but_legacy_read_crosses_coarse_tick_is_phase_only_and_keeps_legacy",
@@ -32,8 +33,15 @@
     "tests/test_phase1847c3_s4_underrun_v2.py::test_t19b_inflight_consumer_lag_never_observed_resolving_is_not_allowed_to_pass",
     "tests/test_phase1847c3_s4_underrun_v2.py::test_t20_legacy_positive_without_raw_cannot_be_reinterpreted_or_pass_v2",
     "tests/test_phase1847c3_s4_underrun_v2.py::test_telemetry_is_default_off_and_fixed_ring_retains_exact_capacity_without_unbounded_history",
-    "tests/test_phase1847c3_s4_underrun_v2.py::test_production_try_read_chunk_ownership_state_and_same_consumer_lock_contract"
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_production_try_read_chunk_ownership_state_and_same_consumer_lock_contract",
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s41_atomic_flag_is_backed_by_real_rlock_and_producer_blocks_inside_probe",
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s41_concurrent_producer_deliver_snapshot_try_never_torn_and_sequence_consistent",
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s41_exception_in_probe_releases_rlock_and_repeated_call_does_not_deadlock",
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s41_wrong_lock_identity_and_claimed_atomic_without_ownership_evidence_are_invalid",
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s41_clock_authorization_distinguishes_test_s3_limited_and_out_of_scope",
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s41_production_reader_adapter_same_condition_rlock_snapshot_try_after_and_owner",
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s41_production_reader_adapter_concurrent_producer_cannot_forge_atomic_snapshot"
   ],
   "overhead_evidence": "docs/evidence/phase1847c3_s4_telemetry_overhead.json",
-  "overhead_sha256": "b5534edd9fcd657eb060dec07f651db3c51969bf79450655a9d97ed9b7f18972"
+  "overhead_sha256": "c29148cb44258eac15a36e81152c501dc7af3e842ccd4ff963296f38772f73d9"
 }

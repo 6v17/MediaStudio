@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import asdict, dataclass, field
 from enum import Enum
+import threading
 import time
 from typing import Any, Callable, Mapping
 
@@ -37,12 +38,56 @@ class FinalStatus(str, Enum):
     DISABLED = "DISABLED"
 
 
+class ClockAuthorizationKind(str, Enum):
+    TEST_CONTROLLED = "TEST_CONTROLLED"
+    S3_LIMITED = "S3_LIMITED"
+    UNAUTHORIZED = "UNAUTHORIZED"
+
+
+class ClockUse(str, Enum):
+    DETERMINISTIC_TEST_ONLY = "S4_DETERMINISTIC_TEST_ONLY"
+    S3_LIMITED_VERIFICATION_EVENT_CANDIDATE = "S3_LIMITED_VERIFICATION_EVENT_CANDIDATE_SAME_HOST_AC_CONTROLLED_TRIALS"
+
+
 @dataclass(frozen=True)
 class ClockAuthorization:
+    """Explicit kind + allowed-use scope; clock-name equality alone grants nothing."""
     clock_name: str
+    kind: ClockAuthorizationKind
+    allowed_uses: frozenset[ClockUse]
     authorized: bool = True
-    scope: str = "verification-layer controlled trials"
-    evidence: str = "S.3 limited authorization"
+    evidence: str = ""
+    conditions: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.kind, ClockAuthorizationKind): raise TypeError("authorization kind must be ClockAuthorizationKind")
+        if not self.authorized: return
+        uses = frozenset(self.allowed_uses)
+        if any(not isinstance(x, ClockUse) for x in uses): raise TypeError("allowed_uses must contain ClockUse")
+        if self.kind is ClockAuthorizationKind.TEST_CONTROLLED:
+            if uses != frozenset({ClockUse.DETERMINISTIC_TEST_ONLY}): raise ValueError("TEST_CONTROLLED may authorize deterministic tests only; no production/S3 scope")
+        elif self.kind is ClockAuthorizationKind.S3_LIMITED:
+            if uses != frozenset({ClockUse.S3_LIMITED_VERIFICATION_EVENT_CANDIDATE}): raise ValueError("S3_LIMITED scope cannot be expanded")
+            if self.clock_name != "perf_counter_ns": raise ValueError("S3 limited authorization applies only to perf_counter_ns")
+            required = {"same_host_windows_python", "ac_power", "same_power_scheme_observed_state", "controlled_verification_trials_only", "not_production_timebase", "no_os_s3_s0_or_battery_transition_claim"}
+            if not required.issubset(set(self.conditions)): raise ValueError("S3 limited authorization conditions missing")
+        else: raise ValueError("UNAUTHORIZED kind cannot grant uses")
+
+    def allows(self, use: ClockUse) -> bool:
+        return bool(self.authorized and self.kind is not ClockAuthorizationKind.UNAUTHORIZED and use in self.allowed_uses)
+
+    @classmethod
+    def test_controlled(cls, clock_name: str) -> "ClockAuthorization":
+        return cls(clock_name, ClockAuthorizationKind.TEST_CONTROLLED, frozenset({ClockUse.DETERMINISTIC_TEST_ONLY}), True, "S.4 controlled deterministic test fixture only", ("not_time_perf_counter_authorization", "not_production", "tests_only"))
+
+    @classmethod
+    def s3_limited(cls) -> "ClockAuthorization":
+        return cls("perf_counter_ns", ClockAuthorizationKind.S3_LIMITED, frozenset({ClockUse.S3_LIMITED_VERIFICATION_EVENT_CANDIDATE}), True,
+                   "Stage S.3 limited authorization; original evidence unchanged", ("same_host_windows_python", "ac_power", "same_power_scheme_observed_state", "controlled_verification_trials_only", "not_production_timebase", "no_os_s3_s0_or_battery_transition_claim"))
+
+    @classmethod
+    def unauthorized(cls, clock_name: str) -> "ClockAuthorization":
+        return cls(clock_name, ClockAuthorizationKind.UNAUTHORIZED, frozenset(), False, "explicitly unauthorized")
 
 
 @dataclass(frozen=True)
@@ -74,9 +119,12 @@ class DemandProbe:
     requested_bytes: int
     try_kind: str                 # full | partial | empty | eof | failure | cancelled
     returned_bytes: int | None
-    atomic_same_lock: bool = True
+    atomic_same_lock: bool = False
     race_possible: bool = False
     consumer_owner_ok: bool = True
+    lock_identity: int | None = None
+    lock_owned_before: bool = False
+    lock_owned_after: bool = False
     pipe_available_bytes: int | None = None
     worker_alive: bool | None = None
     blocking_start_ns: int | None = None
@@ -145,17 +193,29 @@ class FixedEventRing:
 
 class RTUnderrunV2Verifier:
     def __init__(self, *, expected_bytes: int, prebuffer_target_bytes: int = 96_000, clock: Callable[[], int] = time.perf_counter_ns, clock_name: str = "perf_counter_ns",
-                 authorization: ClockAuthorization | None = None, telemetry_enabled: bool = False, ring_capacity: int = 16_384, prebuffer_timeout_ns: int = 30_000_000_000) -> None:
+                 authorization: ClockAuthorization | None = None, required_use: ClockUse = ClockUse.S3_LIMITED_VERIFICATION_EVENT_CANDIDATE,
+                 telemetry_enabled: bool = False, ring_capacity: int = 16_384, prebuffer_timeout_ns: int = 30_000_000_000, expected_lock_identity: int | None = None) -> None:
         if type(expected_bytes) is not int or expected_bytes <= 0 or expected_bytes % 4: raise ValueError("expected_bytes must be positive multiple of 4")
         if type(prebuffer_target_bytes) is not int or prebuffer_target_bytes <= 0 or prebuffer_target_bytes % 4: raise ValueError("prebuffer_target must be positive multiple of 4")
         self.expected_bytes = expected_bytes; self.prebuffer_target_bytes = prebuffer_target_bytes; self.effective_prebuffer_target = min(expected_bytes, prebuffer_target_bytes)
-        self.clock = clock; self.clock_name = clock_name; self.authorization = authorization; self.telemetry_enabled = telemetry_enabled; self.prebuffer_timeout_ns = int(prebuffer_timeout_ns)
+        self.clock = clock; self.clock_name = clock_name; self.authorization = authorization; self.required_use = required_use; self.telemetry_enabled = telemetry_enabled; self.prebuffer_timeout_ns = int(prebuffer_timeout_ns)
         self.ring = FixedEventRing(ring_capacity); self._findings: list[Finding] = []; self._advisories: list[str] = []; self._instrumentation_errors: list[str] = []
         self._last_seq = 0; self._last_monotonic_ns: int | None = None; self._started = False; self._playing = False; self._finished = False
         self._t_play_ns: int | None = None; self._b0 = 0; self._t_prebuffer_start_ns: int | None = None; self._last_state: Counters | None = None
-        self._open_supply: dict[str, Any] | None = None; self._next_event = 0; self._clock_failed = False; self._legacy: dict[str, Any] | None = None; self._pending_inflight = False
-        if telemetry_enabled and authorization is not None and (not authorization.authorized or authorization.clock_name != clock_name):
-            self._invalidate("CLOCK_UNVALIDATED")
+        self._open_supply: dict[str, Any] | None = None; self._next_event = 0; self._clock_failed = False; self._legacy: dict[str, Any] | None = None; self._pending_inflight = False; self._lock_identity: int | None = expected_lock_identity
+        if expected_lock_identity is not None and (type(expected_lock_identity) is not int or expected_lock_identity <= 0): raise ValueError("expected_lock_identity must be positive int")
+        if telemetry_enabled: self._check_authorization()
+
+    def _check_authorization(self) -> bool:
+        a = self.authorization
+        if a is None: self._invalidate("CLOCK_UNVALIDATED"); return False
+        if not isinstance(a, ClockAuthorization) or not a.authorized or a.kind is ClockAuthorizationKind.UNAUTHORIZED:
+            self._invalidate("CLOCK_UNVALIDATED"); return False
+        if a.clock_name != self.clock_name: self._invalidate("CLOCK_NAME_MISMATCH"); return False
+        if not a.allows(self.required_use): self._invalidate("CLOCK_SCOPE_NOT_AUTHORIZED"); return False
+        if a.kind is ClockAuthorizationKind.S3_LIMITED and self.clock is not time.perf_counter_ns: self._invalidate("CLOCK_KIND_MISMATCH"); return False
+        if a.kind is ClockAuthorizationKind.TEST_CONTROLLED and self.clock is time.perf_counter_ns: self._invalidate("CLOCK_KIND_MISMATCH"); return False
+        return True
 
     def _invalidate(self, reason: str) -> None:
         if reason not in self._instrumentation_errors: self._instrumentation_errors.append(reason)
@@ -180,8 +240,7 @@ class RTUnderrunV2Verifier:
     def begin_prebuffer(self, t0_ns: int | None = None) -> int | None:
         if not self.telemetry_enabled: return None
         if self._started: raise RuntimeError("epoch already started")
-        if self.authorization is None or not self.authorization.authorized or self.authorization.clock_name != self.clock_name:
-            self._invalidate("CLOCK_UNVALIDATED")
+        self._check_authorization()
         t = self._read_clock() if t0_ns is None else int(t0_ns)
         self._started = True; self._t_prebuffer_start_ns = t; self._record("prebuffer_begin", {"t_ns": t, "target_bytes": self.effective_prebuffer_target})
         return t
@@ -201,7 +260,7 @@ class RTUnderrunV2Verifier:
     def start_play(self, t_play_ns: int, *, buffered_bytes: int) -> None:
         """Controlled-test convenience; production consumers should use prebuffer_sample."""
         if not self.telemetry_enabled: return
-        if self.authorization is None or not self.authorization.authorized or self.authorization.clock_name != self.clock_name: self._invalidate("CLOCK_UNVALIDATED")
+        self._check_authorization()
         if buffered_bytes < self.effective_prebuffer_target: raise ValueError("prebuffer target not reached")
         self._started = True; self._playing = True; self._t_play_ns = t_play_ns; self._b0 = 0; self._last_monotonic_ns = t_play_ns; self._record("play_start", {"t_ns": t_play_ns, "buffered_bytes": buffered_bytes})
 
@@ -247,6 +306,9 @@ class RTUnderrunV2Verifier:
         if p.seq != self._last_seq + 1: self._invalidate("EVENT_SEQUENCE_GAP_OR_OUT_OF_ORDER"); return
         self._last_seq = p.seq
         if not p.atomic_same_lock or p.race_possible or not p.consumer_owner_ok: self._invalidate("SNAPSHOT_TRY_NOT_ATOMIC_OR_RACE_OR_WRONG_OWNER"); return
+        if type(p.lock_identity) is not int or p.lock_identity <= 0 or not p.lock_owned_before or not p.lock_owned_after: self._invalidate("LOCK_OWNERSHIP_EVIDENCE_MISSING"); return
+        if self._lock_identity is None: self._lock_identity = p.lock_identity
+        elif p.lock_identity != self._lock_identity: self._invalidate("LOCK_IDENTITY_CHANGED_WRONG_LOCK"); return
         if not self._valid_counters(p.before) or not self._valid_counters(p.after): self._invalidate("SNAPSHOT_COUNTER_INCONSISTENT"); return
         if p.after.Y != p.before.Y or p.after.X < p.before.X or p.after.B != p.after.Y - p.after.X: self._invalidate("SNAPSHOT_TRANSITION_INCONSISTENT"); return
         q = 0 if p.returned_bytes is None else p.returned_bytes
@@ -388,46 +450,121 @@ def probe_from_atomic_memory(seq: int, clock: Callable[[], int], stream: "Contro
                              block_deliver_bytes: int | None = None) -> DemandProbe:
     """Small deterministic in-memory reader adapter used by S.4 tests.
 
-    The snapshot and consumption happen under one verification RLock on the
-    consumer thread. No probe/helper thread ever touches the reader.
+    It acquires stream._lock (a real threading.RLock) and records actual
+    ownership before/after snapshot and try inside that one lock interval.
+    atomic_same_lock is derived from those checks, never a fixture constant.
+    No probe/helper thread calls try; a concurrent producer uses deliver() on
+    the same lock and cannot interleave a before/try/after interval.
     """
     return stream._probe(seq, clock, scheduled_due_ns=scheduled_due_ns, requested_bytes=requested_bytes, force_try=force_try, pipe_available_bytes=pipe_available_bytes, worker_alive=worker_alive, block_wait_ns=block_wait_ns, block_kind=block_kind, block_bytes=block_bytes, block_deliver_bytes=block_deliver_bytes)
 
 
+class ReadOnlyProductionReaderContractAdapter:
+    """S.4.1 verification-only adapter for the real production PCMChunkReader + fake handle.
+
+    Must be called by the one consumer thread that owns the reader. It never
+    starts a probe thread and never starts an MLT worker/pipe. The handle's
+    existing Condition RLock is acquired once; before snapshot, reentrant
+    try_read_chunk, and after snapshot all occur inside that same ownership
+    interval. Producer updates must also take handle._cv (the contract fixture
+    deliver() does), otherwise this is not a valid atomic usage.
+    """
+    def __init__(self, handle: Any, clock: Callable[[], int]) -> None:
+        self.handle = handle; self.reader = handle.reader; self.cv = handle._cv; self.clock = clock
+        if getattr(self.reader, "_handle", None) is not handle: raise ValueError("reader does not belong to handle")
+        if getattr(self.cv, "_lock", None) is None or not hasattr(self.cv, "_is_owned"): raise ValueError("handle Condition RLock evidence unavailable")
+
+    def _snapshot_locked(self) -> Counters:
+        h = self.handle; return Counters(int(h._consumed), int(h._delivered), len(h._buffer), str(getattr(h._state, "value", h._state)))
+
+    def probe(self, seq: int, *, scheduled_due_ns: int, requested_bytes: int, pipe_available_bytes: int | None = None, worker_alive: bool | None = None) -> DemandProbe:
+        if type(requested_bytes) is not int or requested_bytes <= 0 or requested_bytes % 4: raise ValueError("requested_bytes must be positive multiple of 4")
+        lock_before = self.clock()
+        with self.cv:
+            obtained = bool(self.cv._is_owned()); lock_acquired = self.clock(); before = self._snapshot_locked(); returned = None; kind = "empty"; declared: int | None = None
+            try:
+                result = self.reader.try_read_chunk(max_bytes=requested_bytes)
+                if result is None: kind = "empty"; declared = None
+                elif isinstance(result, bytes) and len(result) == 0: kind = "eof"; declared = 0
+                elif isinstance(result, bytes):
+                    declared = len(result); kind = "full" if declared == requested_bytes else "partial"
+                else: raise TypeError("production try_read_chunk returned neither bytes nor None")
+            except BaseException as exc:
+                name = type(exc).__name__
+                if name == "PCMStreamFailure": kind = "failure"; declared = 0
+                elif name == "PCMStreamCancelled": kind = "cancelled"; declared = 0
+                else: raise
+            after = self._snapshot_locked(); try_completed = self.clock(); owned_after = bool(self.cv._is_owned()); lock_released = self.clock()
+        owned_after_release = bool(self.cv._is_owned()); atomic = bool(obtained and owned_after and not owned_after_release)
+        return DemandProbe(seq=seq, scheduled_due_ns=scheduled_due_ns, lock_before_ns=lock_before, lock_acquired_ns=lock_acquired, try_completed_ns=try_completed, lock_released_ns=lock_released,
+                           before=before, after=after, requested_bytes=requested_bytes, try_kind=kind, returned_bytes=declared, atomic_same_lock=atomic, race_possible=not atomic, consumer_owner_ok=obtained,
+                           lock_identity=id(self.cv), lock_owned_before=obtained, lock_owned_after=owned_after, pipe_available_bytes=pipe_available_bytes, worker_alive=worker_alive)
+
+
 class ControlledMemoryStream:
-    """Memory-only bounded counters used to produce deterministic DemandProbes."""
+    """Memory-only counters with a real RLock shared by producer/snapshot/try."""
     def __init__(self, *, expected_bytes: int, x: int = 0, y: int = 0, state: str = "streaming") -> None:
-        self.expected_bytes = expected_bytes; self.X = x; self.Y = y; self.state = state
+        if type(expected_bytes) is not int or expected_bytes <= 0 or expected_bytes % 4: raise ValueError("expected_bytes invalid")
+        if any(type(v) is not int or v < 0 for v in (x, y)) or x > y or y > expected_bytes: raise ValueError("invalid initial counters")
+        self.expected_bytes = expected_bytes; self._x = x; self._y = y; self.state = state; self._lock = threading.RLock()
     @property
-    def B(self) -> int: return self.Y - self.X
+    def X(self) -> int:
+        with self._lock: return self._x
+    @property
+    def Y(self) -> int:
+        with self._lock: return self._y
+    @property
+    def B(self) -> int:
+        with self._lock: return self._y - self._x
+    @property
+    def lock_identity(self) -> int: return id(self._lock)
     def deliver(self, nbytes: int) -> None:
-        if type(nbytes) is not int or nbytes < 0 or self.Y + nbytes > self.expected_bytes: raise ValueError("invalid delivery")
-        self.Y += nbytes
-    def _counters(self) -> Counters: return Counters(self.X, self.Y, self.B, self.state)
+        with self._lock:
+            if type(nbytes) is not int or nbytes < 0 or self._y + nbytes > self.expected_bytes: raise ValueError("invalid delivery")
+            if self.state != "streaming": raise ValueError("delivery only in streaming state")
+            self._y += nbytes
+    def snapshot(self) -> Counters:
+        with self._lock: return self._counters_locked()
+    def consume_direct(self, nbytes: int) -> None:
+        """Only for memory-only overhead baseline; still uses the same real RLock."""
+        with self._lock:
+            if type(nbytes) is not int or nbytes <= 0 or nbytes % 4 or nbytes > self._y - self._x: raise ValueError("invalid direct memory consumption")
+            self._x += nbytes
+    def _counters_locked(self) -> Counters: return Counters(self._x, self._y, self._y - self._x, self.state)
     def _probe(self, seq: int, clock: Callable[[], int], *, scheduled_due_ns: int, requested_bytes: int, force_try: str | None, pipe_available_bytes: int | None, worker_alive: bool | None, block_wait_ns: int, block_kind: str | None, block_bytes: int | None, block_deliver_bytes: int | None) -> DemandProbe:
-        lock_before = clock(); lock_acquired = clock(); before = self._counters(); q = 0; kind = force_try
-        if kind is None:
-            if self.B >= requested_bytes: kind = "full"; q = requested_bytes
-            elif self.B > 0: kind = "partial"; q = self.B
-            else: kind = "empty"; q = 0
-        elif kind == "full": q = requested_bytes
-        elif kind == "partial": q = requested_bytes // 2
-        if kind in ("full", "partial"):
-            if q > self.B: raise ValueError("not enough memory-buffer bytes for requested try result")
-            self.X += q
-        after = self._counters(); try_completed = clock(); lock_released = clock()
+        lock_before = clock()
+        with self._lock:
+            obtained = bool(self._lock._is_owned()); lock_acquired = clock(); before = self._counters_locked(); q = 0; kind = force_try
+            if kind is None:
+                if before.B >= requested_bytes: kind = "full"; q = requested_bytes
+                elif before.B > 0: kind = "partial"; q = before.B
+                else: kind = "empty"; q = 0
+            elif kind == "full": q = requested_bytes
+            elif kind == "partial": q = requested_bytes // 2
+            if kind in ("full", "partial"):
+                if q > before.B: raise ValueError("not enough memory-buffer bytes for requested try result")
+                self._x += q
+            after = self._counters_locked(); try_completed = clock(); released_owned = bool(self._lock._is_owned()); lock_released = clock()
+        owned_after_release = bool(self._lock._is_owned())
+        atomic = bool(obtained and released_owned and not owned_after_release and self.lock_identity == id(self._lock))
         block_start = block_end = None; aft_block = None; br = 0
         if kind == "empty" and block_kind is not None:
             block_start = lock_released
             if block_kind == "bytes":
                 br = int(block_bytes if block_bytes is not None else requested_bytes)
                 delivered = int(block_deliver_bytes if block_deliver_bytes is not None else br)
-                if br <= 0 or delivered < 0 or delivered > self.expected_bytes - self.Y: raise ValueError("invalid block delivery")
-                self.Y += delivered
-                if br > self.Y - self.X: raise ValueError("invalid block bytes")
-                self.X += br
-            block_end = block_start + int(block_wait_ns); aft_block = self._counters()
+                if br <= 0 or delivered < 0: raise ValueError("invalid block delivery")
+                self.deliver(delivered)
+                with self._lock:
+                    if br > self._y - self._x: raise ValueError("invalid block bytes")
+                    self._x += br; aft_block = self._counters_locked()
+            elif block_kind == "timeout":
+                with self._lock: aft_block = self._counters_locked()
+            block_end = block_start + int(block_wait_ns)
+            if aft_block is None:
+                with self._lock: aft_block = self._counters_locked()
             if hasattr(clock, "advance_to"): clock.advance_to(block_end)
         return DemandProbe(seq=seq, scheduled_due_ns=scheduled_due_ns, lock_before_ns=lock_before, lock_acquired_ns=lock_acquired, try_completed_ns=try_completed, lock_released_ns=lock_released,
-                           before=before, after=after, requested_bytes=requested_bytes, try_kind=kind, returned_bytes=q, pipe_available_bytes=pipe_available_bytes, worker_alive=worker_alive,
+                           before=before, after=after, requested_bytes=requested_bytes, try_kind=kind, returned_bytes=q, atomic_same_lock=atomic, race_possible=not atomic, consumer_owner_ok=obtained,
+                           lock_identity=self.lock_identity, lock_owned_before=obtained, lock_owned_after=released_owned, pipe_available_bytes=pipe_available_bytes, worker_alive=worker_alive,
                            blocking_start_ns=block_start, blocking_end_ns=block_end, block_kind=block_kind, block_returned_bytes=br, after_block=aft_block)

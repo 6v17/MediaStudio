@@ -19,11 +19,11 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]; sys.path.insert(0, str(ROOT / "scripts"))
-from underrun_v2 import ClockAuthorization, ControlledMemoryStream, RTUnderrunV2Verifier, probe_from_atomic_memory, FinalStatus
+from underrun_v2 import ClockAuthorization, ClockUse, ControlledMemoryStream, RTUnderrunV2Verifier, probe_from_atomic_memory, FinalStatus
 
 OUT = ROOT / "docs/evidence/phase1847c3_s4_telemetry_overhead.json"
 TBASE = 1_000_000_000; RATE = 192_000; N = 50_000; BYTES_PER_PROBE = 4; EXPECTED = N * BYTES_PER_PROBE; TRIALS = 7
-AUTH = ClockAuthorization("controlled_perf_counter_ns", True, "S.4 deterministic memory overhead fixture", "test fixture")
+AUTH = ClockAuthorization.test_controlled("controlled_perf_counter_ns")
 
 
 class ControlledClock:
@@ -38,12 +38,12 @@ def _due(i: int) -> int:
 
 def _memory_only(clock: ControlledClock, stream: ControlledMemoryStream) -> None:
     for i in range(1, N + 1):
-        clock.advance_to(_due(i)); stream.X += BYTES_PER_PROBE
+        clock.advance_to(_due(i)); stream.consume_direct(BYTES_PER_PROBE)
 
 
 def _observer_disabled(clock: ControlledClock, stream: ControlledMemoryStream, verifier: RTUnderrunV2Verifier) -> None:
     for i in range(1, N + 1):
-        clock.advance_to(_due(i)); stream.X += BYTES_PER_PROBE; verifier.observe(None)
+        clock.advance_to(_due(i)); stream.consume_direct(BYTES_PER_PROBE); verifier.observe(None)
 
 
 def _enabled(clock: ControlledClock, stream: ControlledMemoryStream, verifier: RTUnderrunV2Verifier) -> None:
@@ -54,7 +54,7 @@ def _enabled(clock: ControlledClock, stream: ControlledMemoryStream, verifier: R
 
 def _one(variant: str) -> dict:
     clock = ControlledClock(); stream = ControlledMemoryStream(expected_bytes=EXPECTED, y=EXPECTED)
-    v = RTUnderrunV2Verifier(expected_bytes=EXPECTED, prebuffer_target_bytes=96_000, clock_name="controlled_perf_counter_ns", authorization=AUTH, telemetry_enabled=variant == "enabled", ring_capacity=65_536)
+    v = RTUnderrunV2Verifier(expected_bytes=EXPECTED, prebuffer_target_bytes=96_000, clock=clock, clock_name="controlled_perf_counter_ns", authorization=AUTH, required_use=ClockUse.DETERMINISTIC_TEST_ONLY, telemetry_enabled=variant == "enabled", ring_capacity=65_536)
     v.start_play(TBASE, buffered_bytes=EXPECTED)
     fn = {"memory_only": lambda: _memory_only(clock, stream), "observer_disabled": lambda: _observer_disabled(clock, stream, v), "enabled": lambda: _enabled(clock, stream, v)}[variant]
     gc.collect(); wall0 = time.perf_counter_ns(); cpu0 = time.thread_time_ns(); fn(); wall1 = time.perf_counter_ns(); cpu1 = time.thread_time_ns()
@@ -67,7 +67,7 @@ def _one(variant: str) -> dict:
 def main() -> int:
     # Warm imports/allocators with a smaller enabled batch, not timed.
     print("warmup", flush=True)
-    warm = ControlledClock(); ws = ControlledMemoryStream(expected_bytes=8_000, y=8_000); wv = RTUnderrunV2Verifier(expected_bytes=8_000, clock_name="controlled_perf_counter_ns", authorization=AUTH, telemetry_enabled=True, ring_capacity=16_384); wv.start_play(TBASE, buffered_bytes=8_000)
+    warm = ControlledClock(); ws = ControlledMemoryStream(expected_bytes=8_000, y=8_000); wv = RTUnderrunV2Verifier(expected_bytes=8_000, clock=warm, clock_name="controlled_perf_counter_ns", authorization=AUTH, required_use=ClockUse.DETERMINISTIC_TEST_ONLY, telemetry_enabled=True, ring_capacity=16_384); wv.start_play(TBASE, buffered_bytes=8_000)
     for i in range(1, 2_001): wv.observe(probe_from_atomic_memory(i, warm, ws, scheduled_due_ns=TBASE, requested_bytes=4, force_try="full"))
     raw = {"memory_only": [], "observer_disabled": [], "enabled": []}; order = []
     for trial in range(TRIALS):

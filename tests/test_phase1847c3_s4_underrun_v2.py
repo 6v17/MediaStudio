@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import replace
 import sys
 import threading
+import time
 from types import SimpleNamespace
 from pathlib import Path
 
@@ -15,14 +16,14 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from underrun_v2 import (  # noqa: E402
-    ClockAuthorization, ControlledMemoryStream, Counters, DemandProbe, EventClass, FinalStatus,
-    FixedEventRing, RTUnderrunV2Verifier, probe_from_atomic_memory,
+    ClockAuthorization, ClockAuthorizationKind, ClockUse, ControlledMemoryStream, Counters, DemandProbe, EventClass, FinalStatus,
+    FixedEventRing, ReadOnlyProductionReaderContractAdapter, RTUnderrunV2Verifier, probe_from_atomic_memory,
 )
 from mediastudio.engines.mlt.pcm_stream import PCMChunkReader, PCMStreamCancelled, PCMStreamConfig, PCMStreamConsumerOwnershipError, PCMStreamFailure, PCMStreamState  # noqa: E402
 
 TBASE = 1_000_000_000
 PERIOD = 100_000_000      # 100ms => 19,200 bytes
-AUTH = ClockAuthorization("controlled_perf_counter_ns", True, "deterministic S.4 controlled clock", "test fixture")
+AUTH = ClockAuthorization.test_controlled("controlled_perf_counter_ns")
 
 
 class ControlledClock:
@@ -34,8 +35,8 @@ class ControlledClock:
         self.ns = int(ns)
 
 
-def _verifier(expected: int = 96_000, *, authorization: ClockAuthorization | None = AUTH, enabled: bool = True, capacity: int = 4096, timeout_ns: int = 30_000_000_000) -> RTUnderrunV2Verifier:
-    return RTUnderrunV2Verifier(expected_bytes=expected, prebuffer_target_bytes=96_000, clock_name="controlled_perf_counter_ns", authorization=authorization, telemetry_enabled=enabled, ring_capacity=capacity, prebuffer_timeout_ns=timeout_ns)
+def _verifier(expected: int = 96_000, *, authorization: ClockAuthorization | None = AUTH, enabled: bool = True, capacity: int = 4096, timeout_ns: int = 30_000_000_000, expected_lock_identity: int | None = None) -> RTUnderrunV2Verifier:
+    return RTUnderrunV2Verifier(expected_bytes=expected, prebuffer_target_bytes=96_000, clock=lambda: TBASE, clock_name="controlled_perf_counter_ns", authorization=authorization, required_use=ClockUse.DETERMINISTIC_TEST_ONLY, telemetry_enabled=enabled, ring_capacity=capacity, prebuffer_timeout_ns=timeout_ns, expected_lock_identity=expected_lock_identity)
 
 
 def _probe(clock: ControlledClock, stream: ControlledMemoryStream, seq: int, *, due: int, d: int, **kw) -> DemandProbe:
@@ -305,9 +306,18 @@ def test_telemetry_is_default_off_and_fixed_ring_retains_exact_capacity_without_
 
 class _FakeProductionHandle:
     """Only the existing reader-relevant fields; never starts a worker or pipe."""
-    def __init__(self, data: bytes = b"", state: PCMStreamState = PCMStreamState.STREAMING) -> None:
-        self._cv = threading.Condition(threading.RLock()); self._buffer = bytearray(data); self._consumed = 0; self._state = state
-        self._consumer_owner = None; self._config = PCMStreamConfig(max_buffer_bytes=32, read_chunk_bytes=8); self._result = None
+    def __init__(self, data: bytes = b"", state: PCMStreamState = PCMStreamState.STREAMING, *, max_buffer_bytes: int = 32, read_chunk_bytes: int = 8) -> None:
+        self._cv = threading.Condition(threading.RLock()); self._buffer = bytearray(data); self._consumed = 0; self._delivered = len(data); self._state = state
+        self._consumer_owner = None; self._config = PCMStreamConfig(max_buffer_bytes=max_buffer_bytes, read_chunk_bytes=read_chunk_bytes); self._result = None
+        self._reader = PCMChunkReader(self)
+    @property
+    def reader(self) -> PCMChunkReader: return self._reader
+    def deliver(self, data: bytes) -> None:
+        """Fake producer: every update uses the same handle Condition RLock as try/snapshot."""
+        if type(data) is not bytes or not data or len(data) % 4: raise ValueError("delivery must be nonempty aligned bytes")
+        with self._cv:
+            if self._state is not PCMStreamState.STREAMING: raise ValueError("delivery only in streaming state")
+            self._buffer.extend(data); self._delivered += len(data)
 
 
 def test_production_try_read_chunk_ownership_state_and_same_consumer_lock_contract():
@@ -334,3 +344,152 @@ def test_production_try_read_chunk_ownership_state_and_same_consumer_lock_contra
     with pytest.raises(PCMStreamFailure): PCMChunkReader(failed).try_read_chunk(4)
     cancelled = _FakeProductionHandle(b"", PCMStreamState.CANCELLED); cancelled._result = terminal_result
     with pytest.raises(PCMStreamCancelled): PCMChunkReader(cancelled).try_read_chunk(4)
+
+
+def test_s41_atomic_flag_is_backed_by_real_rlock_and_producer_blocks_inside_probe():
+    clock = ControlledClock(); stream = ControlledMemoryStream(expected_bytes=192_000, y=96_000)
+    v = _verifier(expected=192_000); v.start_play(TBASE, buffered_bytes=96_000)
+    t = TBASE + PERIOD; clock.advance_to(t)
+    producer_started = threading.Event(); producer_done = threading.Event()
+    class WitnessClock(ControlledClock):
+        def __init__(self, inner): super().__init__(inner.ns); self.calls = 0
+        def __call__(self):
+            self.calls += 1
+            if self.calls == 3:  # try_completed, inside the same RLock interval
+                assert stream._lock._is_owned()
+                producer_started.set(); assert not producer_done.wait(0.05)  # deliver cannot interleave before after snapshot
+                assert stream._lock._is_owned()
+            return self.ns
+    witness = WitnessClock(clock)
+    def producer():
+        producer_started.wait(); stream.deliver(4); producer_done.set()
+    th = threading.Thread(target=producer); th.start()
+    p = _probe(witness, stream, 1, due=t, d=19_200); assert producer_done.wait(1.0); th.join(1.0); assert not th.is_alive()
+    assert witness.calls == 4 and p.atomic_same_lock and p.lock_owned_before and p.lock_owned_after and not p.race_possible and p.consumer_owner_ok
+    assert p.lock_identity == stream.lock_identity == id(stream._lock) and not stream._lock._is_owned()
+    assert (p.before.X, p.before.Y, p.before.B) == (0, 96_000, 96_000)
+    assert (p.after.X, p.after.Y, p.after.B) == (19_200, 96_000, 76_800)
+    assert (stream.X, stream.Y, stream.B) == (19_200, 96_004, 76_804)
+    v.observe(p); r = v.finish()
+    assert r.final_status is FinalStatus.PASS and not r.instrumentation_errors and not r.findings and r.ring_events[-1]["seq"] == 1
+
+
+def test_s41_concurrent_producer_deliver_snapshot_try_never_torn_and_sequence_consistent():
+    clock = ControlledClock(TBASE)
+    stream = ControlledMemoryStream(expected_bytes=4_000, y=4)
+    v = RTUnderrunV2Verifier(expected_bytes=4_000, prebuffer_target_bytes=4, clock=lambda: TBASE, clock_name="controlled_perf_counter_ns", authorization=AUTH,
+                             required_use=ClockUse.DETERMINISTIC_TEST_ONLY, telemetry_enabled=True, ring_capacity=8192)
+    v.start_play(TBASE, buffered_bytes=4); barrier = threading.Barrier(2)
+    def producer():
+        barrier.wait()
+        for _ in range(999): stream.deliver(4)
+    th = threading.Thread(target=producer); th.start(); barrier.wait(); seq = 0
+    while seq < 5000 and stream.X < 4_000:
+        next_x = stream.X + 4; due = TBASE + (next_x * 1_000_000_000 + 191_999) // 192_000; clock.advance_to(due); seq += 1
+        p = _probe(clock, stream, seq, due=due, d=4)
+        assert p.seq == seq and p.atomic_same_lock and p.lock_owned_before and p.lock_owned_after and p.lock_identity == stream.lock_identity
+        assert p.before.Y == p.before.X + p.before.B and p.after.Y == p.after.X + p.after.B and p.after.Y == p.before.Y
+        q = 0 if p.returned_bytes is None else p.returned_bytes
+        assert p.after.X == p.before.X + q and p.after.B == p.before.B - q
+        v.observe(p)
+    th.join(5.0); assert not th.is_alive() and stream.X == stream.Y == 4_000 and stream.B == 0 and seq < 5000
+    r = v.finish(); assert not r.instrumentation_errors and all(f.classification is EventClass.SUPPLY_SHORTFALL for f in r.findings)
+    assert r.final_status in (FinalStatus.PASS, FinalStatus.FAIL_SUPPLY) and r.ring_events[-1]["seq"] == seq
+    assert len([e for e in r.ring_events if e["kind"] == "demand_probe"]) == seq
+
+
+class _RaisingClock(ControlledClock):
+    def __init__(self, inner, fail_call=3): super().__init__(inner.ns); self.calls = 0; self.fail_call = fail_call
+    def __call__(self):
+        self.calls += 1
+        if self.calls == self.fail_call: raise RuntimeError("controlled clock exception inside probe")
+        return self.ns
+
+
+def test_s41_exception_in_probe_releases_rlock_and_repeated_call_does_not_deadlock():
+    clock = ControlledClock(); stream = ControlledMemoryStream(expected_bytes=192_000, y=96_000); t = TBASE + PERIOD; clock.advance_to(t)
+    with pytest.raises(RuntimeError): _probe(_RaisingClock(clock, 3), stream, 1, due=t, d=19_200)
+    assert not stream._lock._is_owned() and (stream.X, stream.Y, stream.B) == (19_200, 96_000, 76_800)  # try occurred before clock failed; lock released, no rollback claimed
+    acquired = threading.Event()
+    def contender():
+        with stream._lock: acquired.set()
+    th = threading.Thread(target=contender); th.start(); assert acquired.wait(1.0); th.join(1.0); assert not th.is_alive()
+    stream.deliver(4); assert stream.B == 76_804
+    # Invalid forced result also raises while holding the lock, then the SAME stream is usable repeatedly.
+    # force_try full needs 4 buffered; use an empty-state stream to hit the exception without consuming.
+    empty = ControlledMemoryStream(expected_bytes=16, y=0)
+    with pytest.raises(ValueError): _probe(clock, empty, 1, due=t, d=4, force_try="full")
+    assert not empty._lock._is_owned(); empty.deliver(4); p = _probe(clock, empty, 1, due=t, d=4); assert p.atomic_same_lock and p.try_kind == "full"
+    p_again = _probe(clock, stream, 3, due=t + 2, d=4); assert p_again.atomic_same_lock and p_again.seq == 3 and p_again.lock_owned_before and p_again.lock_owned_after
+
+
+def test_s41_wrong_lock_identity_and_claimed_atomic_without_ownership_evidence_are_invalid():
+    clock = ControlledClock(); stream = ControlledMemoryStream(expected_bytes=192_000, y=192_000); v = _verifier(expected=192_000, expected_lock_identity=stream.lock_identity); v.start_play(TBASE, buffered_bytes=192_000)
+    t = TBASE + PERIOD; clock.advance_to(t); p = _probe(clock, stream, 1, due=t, d=19_200)
+    wrong_lock = replace(p, lock_identity=p.lock_identity + 1); v.observe(wrong_lock); r = v.finish()
+    assert r.final_status is FinalStatus.INSTRUMENTATION_INVALID and "LOCK_IDENTITY_CHANGED_WRONG_LOCK" in r.instrumentation_errors and not r.passed
+    v2 = _verifier(expected=192_000); stream2 = ControlledMemoryStream(expected_bytes=192_000, y=192_000); v2.start_play(TBASE, buffered_bytes=192_000)
+    p2 = _probe(clock, stream2, 1, due=t, d=19_200); forged = replace(p2, atomic_same_lock=True, race_possible=False, lock_owned_before=False)
+    assert forged.lock_identity is not None and forged.lock_owned_after  # even explicit True + real identity alone is insufficient
+    v2.observe(forged); r2 = v2.finish(); assert r2.final_status is FinalStatus.INSTRUMENTATION_INVALID and "LOCK_OWNERSHIP_EVIDENCE_MISSING" in r2.instrumentation_errors
+
+
+def test_s41_clock_authorization_distinguishes_test_s3_limited_and_out_of_scope():
+    assert AUTH.kind is ClockAuthorizationKind.TEST_CONTROLLED and AUTH.allows(ClockUse.DETERMINISTIC_TEST_ONLY) and not AUTH.allows(ClockUse.S3_LIMITED_VERIFICATION_EVENT_CANDIDATE)
+    s3 = ClockAuthorization.s3_limited(); assert s3.kind is ClockAuthorizationKind.S3_LIMITED and s3.allows(ClockUse.S3_LIMITED_VERIFICATION_EVENT_CANDIDATE) and not s3.allows(ClockUse.DETERMINISTIC_TEST_ONLY)
+    # Same clock_name is not enough: a controlled fixture named perf_counter_ns has TEST scope only.
+    same_name_test = ClockAuthorization.test_controlled("perf_counter_ns"); fixture = ControlledClock()
+    v = RTUnderrunV2Verifier(expected_bytes=96_000, clock=fixture, clock_name="perf_counter_ns", authorization=same_name_test, telemetry_enabled=True)
+    assert v._instrumentation_errors == ["CLOCK_SCOPE_NOT_AUTHORIZED"] and v.finish().final_status is FinalStatus.INSTRUMENTATION_INVALID
+    # S3 limited authorization can be accepted only for the real perf_counter_ns callable and its exact allowed use.
+    accepted = RTUnderrunV2Verifier(expected_bytes=96_000, clock=time.perf_counter_ns, clock_name="perf_counter_ns", authorization=s3, telemetry_enabled=True)
+    assert accepted._check_authorization() and accepted._instrumentation_errors == []
+    wrong_use = RTUnderrunV2Verifier(expected_bytes=96_000, clock=time.perf_counter_ns, clock_name="perf_counter_ns", authorization=s3, required_use=ClockUse.DETERMINISTIC_TEST_ONLY, telemetry_enabled=True)
+    assert wrong_use._instrumentation_errors == ["CLOCK_SCOPE_NOT_AUTHORIZED"]
+    wrong_callable = RTUnderrunV2Verifier(expected_bytes=96_000, clock=lambda: TBASE, clock_name="perf_counter_ns", authorization=s3, telemetry_enabled=True)
+    assert wrong_callable._instrumentation_errors == ["CLOCK_KIND_MISMATCH"]
+    unauthorized = _verifier(authorization=ClockAuthorization.unauthorized("controlled_perf_counter_ns"))
+    assert unauthorized._instrumentation_errors == ["CLOCK_UNVALIDATED"] and not unauthorized.finish().passed
+    # A caller cannot construct an S3 authorization with extra uses: scope expansion fails closed.
+    with pytest.raises(ValueError): replace(s3, allowed_uses=frozenset({ClockUse.S3_LIMITED_VERIFICATION_EVENT_CANDIDATE, ClockUse.DETERMINISTIC_TEST_ONLY}))
+    with pytest.raises(ValueError): ClockAuthorization.test_controlled("controlled_perf_counter_ns").__class__("controlled_perf_counter_ns", ClockAuthorizationKind.S3_LIMITED, frozenset({ClockUse.DETERMINISTIC_TEST_ONLY}), True)
+
+
+def test_s41_production_reader_adapter_same_condition_rlock_snapshot_try_after_and_owner():
+    clock = ControlledClock(); h = _FakeProductionHandle(b"x" * 96_000, max_buffer_bytes=384_000, read_chunk_bytes=32_768); adapter = ReadOnlyProductionReaderContractAdapter(h, clock); t = TBASE + PERIOD; clock.advance_to(t)
+    v = RTUnderrunV2Verifier(expected_bytes=192_000, prebuffer_target_bytes=96_000, clock=clock, clock_name="controlled_perf_counter_ns", authorization=AUTH, required_use=ClockUse.DETERMINISTIC_TEST_ONLY,
+                             telemetry_enabled=True, ring_capacity=4096, expected_lock_identity=id(h._cv)); v.start_play(TBASE, buffered_bytes=96_000)
+    p = adapter.probe(1, scheduled_due_ns=t, requested_bytes=19_200)
+    assert p.atomic_same_lock and p.lock_owned_before and p.lock_owned_after and not p.race_possible and p.consumer_owner_ok and p.lock_identity == id(h._cv)
+    assert (p.before.X, p.before.Y, p.before.B) == (0, 96_000, 96_000) and (p.after.X, p.after.Y, p.after.B) == (19_200, 96_000, 76_800)
+    assert p.try_kind == "full" and p.returned_bytes == 19_200 and not h._cv._is_owned()
+    v.observe(p); r = v.finish(); assert r.final_status is FinalStatus.PASS and not r.instrumentation_errors and not r.findings
+    # A foreign thread cannot borrow the adapter to probe: production owner claim rejects it and leaves counters untouched.
+    errors = []; before = (h._consumed, h._delivered, len(h._buffer))
+    def foreign():
+        try: adapter.probe(2, scheduled_due_ns=t + 1, requested_bytes=4)
+        except BaseException as exc: errors.append(exc)
+    th = threading.Thread(target=foreign); th.start(); th.join(1.0); assert not th.is_alive() and len(errors) == 1 and isinstance(errors[0], PCMStreamConsumerOwnershipError)
+    assert (h._consumed, h._delivered, len(h._buffer)) == before and not h._cv._is_owned()
+
+
+def test_s41_production_reader_adapter_concurrent_producer_cannot_forge_atomic_snapshot():
+    clock = ControlledClock(); h = _FakeProductionHandle(b"\0" * 4, max_buffer_bytes=384_000, read_chunk_bytes=32_768); adapter = ReadOnlyProductionReaderContractAdapter(h, clock)
+    v = RTUnderrunV2Verifier(expected_bytes=4_000, prebuffer_target_bytes=4, clock=clock, clock_name="controlled_perf_counter_ns", authorization=AUTH, required_use=ClockUse.DETERMINISTIC_TEST_ONLY,
+                             telemetry_enabled=True, ring_capacity=8192, expected_lock_identity=id(h._cv)); v.start_play(TBASE, buffered_bytes=4)
+    barrier = threading.Barrier(2)
+    def producer():
+        barrier.wait()
+        for _ in range(999): h.deliver(b"\0" * 4)
+    th = threading.Thread(target=producer); th.start(); barrier.wait(); seq = 0
+    while seq < 5000 and h._consumed < 4_000:
+        next_x = h._consumed + 4; due = TBASE + (next_x * 1_000_000_000 + 191_999) // 192_000; clock.advance_to(due); seq += 1
+        p = adapter.probe(seq, scheduled_due_ns=due, requested_bytes=4)
+        assert p.seq == seq and p.atomic_same_lock and p.lock_owned_before and p.lock_owned_after and p.lock_identity == id(h._cv)
+        assert p.before.Y == p.before.X + p.before.B and p.after.Y == p.after.X + p.after.B and p.after.Y == p.before.Y
+        q = 0 if p.returned_bytes is None else p.returned_bytes
+        assert p.after.X == p.before.X + q and p.after.B == p.before.B - q
+        v.observe(p)
+    th.join(5.0); assert not th.is_alive() and h._consumed == h._delivered == 4_000 and len(h._buffer) == 0 and seq < 5000 and not h._cv._is_owned()
+    r = v.finish(); assert not r.instrumentation_errors and all(f.classification is EventClass.SUPPLY_SHORTFALL for f in r.findings)
+    assert r.final_status in (FinalStatus.PASS, FinalStatus.FAIL_SUPPLY) and r.ring_events[-1]["seq"] == seq
