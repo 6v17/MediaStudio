@@ -122,7 +122,7 @@ class RealtimePCMConsumer:
         self._clock_ns = clock_ns
         self._sleep = sleep
 
-    def consume(self, handle: Any, expected_bytes: int, *, t_call_start_ns: int | None = None, t_handle_return_ns: int | None = None) -> RealtimeConsumptionReport:
+    def consume(self, handle: Any, expected_bytes: int, *, t_call_start_ns: int | None = None, t_handle_return_ns: int | None = None, record_raw_events: bool = True) -> RealtimeConsumptionReport:
         config = self.config
         effective = config.effective_target(expected_bytes)
         clock = self._clock_ns
@@ -167,7 +167,7 @@ class RealtimePCMConsumer:
             else:
                 close_open(now)
             state["last_planned"] = planned
-            if len(samples) < 100_000:
+            if record_raw_events and len(samples) < 100_000:
                 samples.append({"t_offset_ms": round(elapsed / 1_000_000, 3), "planned_bytes": planned, "actual_bytes": actual, "deficit_bytes": deficit, "tail": tail})
             return planned
 
@@ -249,7 +249,7 @@ class RealtimePCMConsumer:
                     after = state["consumed"]
                     due_ns = t_play + ((after - B0) * 1_000_000_000 + config.bytes_per_second - 1) // config.bytes_per_second
                     deficit_now = max(sample(actual_done) - after, 0)
-                    if len(chunks) < 100_000:
+                    if record_raw_events and len(chunks) < 100_000:
                         chunks.append({"bytes_completed": after, "actual_read_completed_monotonic_ns": actual_done, "planned_due_monotonic_ns": due_ns, "lateness_ms": round((actual_done - due_ns) / 1_000_000, 3), "deficit_after_bytes": deficit_now})
                     continue
                 # b"" is verified core completion, but harness has not consumed expected bytes.
