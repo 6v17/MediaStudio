@@ -1,7 +1,7 @@
 {
   "schema": "mediastudio.phase1847c3.stage_s4.telemetry_overhead.v1",
   "scope": "Short memory-only observer overhead comparison; NOT real MLT/PCM throughput or realtime acceptance; no claim of zero overhead.",
-  "started_utc": "2026-12-22T10:10:40.450040+00:00",
+  "started_utc": "2026-12-22T10:24:41.492833+00:00",
   "python": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
   "platform": "Windows-10-10.0.26100-SP0",
   "os_cpu_count": 16,
@@ -99,7 +99,7 @@
     "memory_only": [
       {
         "variant": "memory_only",
-        "wall_elapsed_ns": 36771300,
+        "wall_elapsed_ns": 37686400,
         "thread_cpu_ns": 31250000,
         "consumed_bytes": 200000,
         "ring_events": 0,
@@ -108,7 +108,16 @@
       },
       {
         "variant": "memory_only",
-        "wall_elapsed_ns": 28057700,
+        "wall_elapsed_ns": 44917500,
+        "thread_cpu_ns": 46875000,
+        "consumed_bytes": 200000,
+        "ring_events": 0,
+        "ring_dropped": 0,
+        "final_status": "DISABLED"
+      },
+      {
+        "variant": "memory_only",
+        "wall_elapsed_ns": 25994100,
         "thread_cpu_ns": 31250000,
         "consumed_bytes": 200000,
         "ring_events": 0,
@@ -117,7 +126,7 @@
       },
       {
         "variant": "memory_only",
-        "wall_elapsed_ns": 31342100,
+        "wall_elapsed_ns": 35123100,
         "thread_cpu_ns": 31250000,
         "consumed_bytes": 200000,
         "ring_events": 0,
@@ -126,7 +135,7 @@
       },
       {
         "variant": "memory_only",
-        "wall_elapsed_ns": 27323100,
+        "wall_elapsed_ns": 31942700,
         "thread_cpu_ns": 31250000,
         "consumed_bytes": 200000,
         "ring_events": 0,
@@ -135,8 +144,8 @@
       },
       {
         "variant": "memory_only",
-        "wall_elapsed_ns": 27311500,
-        "thread_cpu_ns": 31250000,
+        "wall_elapsed_ns": 43616100,
+        "thread_cpu_ns": 46875000,
         "consumed_bytes": 200000,
         "ring_events": 0,
         "ring_dropped": 0,
@@ -144,16 +153,7 @@
       },
       {
         "variant": "memory_only",
-        "wall_elapsed_ns": 29669200,
-        "thread_cpu_ns": 31250000,
-        "consumed_bytes": 200000,
-        "ring_events": 0,
-        "ring_dropped": 0,
-        "final_status": "DISABLED"
-      },
-      {
-        "variant": "memory_only",
-        "wall_elapsed_ns": 29661500,
+        "wall_elapsed_ns": 30555800,
         "thread_cpu_ns": 31250000,
         "consumed_bytes": 200000,
         "ring_events": 0,
@@ -164,7 +164,16 @@
     "observer_disabled": [
       {
         "variant": "observer_disabled",
-        "wall_elapsed_ns": 48642100,
+        "wall_elapsed_ns": 56117900,
+        "thread_cpu_ns": 62500000,
+        "consumed_bytes": 200000,
+        "ring_events": 0,
+        "ring_dropped": 0,
+        "final_status": "DISABLED"
+      },
+      {
+        "variant": "observer_disabled",
+        "wall_elapsed_ns": 49300400,
         "thread_cpu_ns": 46875000,
         "consumed_bytes": 200000,
         "ring_events": 0,
@@ -173,7 +182,7 @@
       },
       {
         "variant": "observer_disabled",
-        "wall_elapsed_ns": 31291400,
+        "wall_elapsed_ns": 32461300,
         "thread_cpu_ns": 31250000,
         "consumed_bytes": 200000,
         "ring_events": 0,
@@ -182,7 +191,7 @@
       },
       {
         "variant": "observer_disabled",
-        "wall_elapsed_ns": 34437500,
+        "wall_elapsed_ns": 35929200,
         "thread_cpu_ns": 31250000,
         "consumed_bytes": 200000,
         "ring_events": 0,
@@ -191,7 +200,7 @@
       },
       {
         "variant": "observer_disabled",
-        "wall_elapsed_ns": 34849200,
+        "wall_elapsed_ns": 38900700,
         "thread_cpu_ns": 31250000,
         "consumed_bytes": 200000,
         "ring_events": 0,
@@ -200,8 +209,8 @@
       },
       {
         "variant": "observer_disabled",
-        "wall_elapsed_ns": 31310500,
-        "thread_cpu_ns": 31250000,
+        "wall_elapsed_ns": 45086300,
+        "thread_cpu_ns": 46875000,
         "consumed_bytes": 200000,
         "ring_events": 0,
         "ring_dropped": 0,
@@ -209,16 +218,7 @@
       },
       {
         "variant": "observer_disabled",
-        "wall_elapsed_ns": 32865500,
-        "thread_cpu_ns": 31250000,
-        "consumed_bytes": 200000,
-        "ring_events": 0,
-        "ring_dropped": 0,
-        "final_status": "DISABLED"
-      },
-      {
-        "variant": "observer_disabled",
-        "wall_elapsed_ns": 32581300,
+        "wall_elapsed_ns": 41034000,
         "thread_cpu_ns": 31250000,
         "consumed_bytes": 200000,
         "ring_events": 0,
@@ -229,8 +229,8 @@
     "enabled": [
       {
         "variant": "enabled",
-        "wall_elapsed_ns": 1593708200,
-        "thread_cpu_ns": 1578125000,
+        "wall_elapsed_ns": 3317379700,
+        "thread_cpu_ns": 3312500000,
         "consumed_bytes": 200000,
         "ring_events": 50001,
         "ring_dropped": 0,
@@ -238,8 +238,8 @@
       },
       {
         "variant": "enabled",
-        "wall_elapsed_ns": 1248879200,
-        "thread_cpu_ns": 1203125000,
+        "wall_elapsed_ns": 3253298500,
+        "thread_cpu_ns": 3203125000,
         "consumed_bytes": 200000,
         "ring_events": 50001,
         "ring_dropped": 0,
@@ -247,8 +247,8 @@
       },
       {
         "variant": "enabled",
-        "wall_elapsed_ns": 1321196500,
-        "thread_cpu_ns": 1328125000,
+        "wall_elapsed_ns": 3109485700,
+        "thread_cpu_ns": 3109375000,
         "consumed_bytes": 200000,
         "ring_events": 50001,
         "ring_dropped": 0,
@@ -256,8 +256,8 @@
       },
       {
         "variant": "enabled",
-        "wall_elapsed_ns": 1326863700,
-        "thread_cpu_ns": 1328125000,
+        "wall_elapsed_ns": 3439098100,
+        "thread_cpu_ns": 3437500000,
         "consumed_bytes": 200000,
         "ring_events": 50001,
         "ring_dropped": 0,
@@ -265,8 +265,8 @@
       },
       {
         "variant": "enabled",
-        "wall_elapsed_ns": 1266992300,
-        "thread_cpu_ns": 1250000000,
+        "wall_elapsed_ns": 3145686300,
+        "thread_cpu_ns": 3140625000,
         "consumed_bytes": 200000,
         "ring_events": 50001,
         "ring_dropped": 0,
@@ -274,8 +274,8 @@
       },
       {
         "variant": "enabled",
-        "wall_elapsed_ns": 1342418200,
-        "thread_cpu_ns": 1343750000,
+        "wall_elapsed_ns": 3280569500,
+        "thread_cpu_ns": 3234375000,
         "consumed_bytes": 200000,
         "ring_events": 50001,
         "ring_dropped": 0,
@@ -283,8 +283,8 @@
       },
       {
         "variant": "enabled",
-        "wall_elapsed_ns": 1278246800,
-        "thread_cpu_ns": 1281250000,
+        "wall_elapsed_ns": 3213134800,
+        "thread_cpu_ns": 3171875000,
         "consumed_bytes": 200000,
         "ring_events": 50001,
         "ring_dropped": 0,
@@ -295,47 +295,17 @@
   "summary": {
     "memory_only": {
       "wall_ns_per_probe": {
-        "min": 546.23,
-        "median": 593.23,
-        "max": 735.426,
+        "min": 519.882,
+        "median": 702.462,
+        "max": 898.35,
         "all": [
-          735.426,
-          561.154,
-          626.842,
-          546.462,
-          546.23,
-          593.384,
-          593.23
-        ]
-      },
-      "thread_cpu_ns_per_probe": {
-        "min": 625.0,
-        "median": 625.0,
-        "max": 625.0,
-        "all": [
-          625.0,
-          625.0,
-          625.0,
-          625.0,
-          625.0,
-          625.0,
-          625.0
-        ]
-      }
-    },
-    "observer_disabled": {
-      "wall_ns_per_probe": {
-        "min": 625.828,
-        "median": 657.31,
-        "max": 972.842,
-        "all": [
-          972.842,
-          625.828,
-          688.75,
-          696.984,
-          626.21,
-          657.31,
-          651.626
+          753.728,
+          898.35,
+          519.882,
+          702.462,
+          638.854,
+          872.322,
+          611.116
         ]
       },
       "thread_cpu_ns_per_probe": {
@@ -343,56 +313,86 @@
         "median": 625.0,
         "max": 937.5,
         "all": [
+          625.0,
           937.5,
           625.0,
           625.0,
           625.0,
+          937.5,
+          625.0
+        ]
+      }
+    },
+    "observer_disabled": {
+      "wall_ns_per_probe": {
+        "min": 649.226,
+        "median": 820.68,
+        "max": 1122.358,
+        "all": [
+          1122.358,
+          986.008,
+          649.226,
+          718.584,
+          778.014,
+          901.726,
+          820.68
+        ]
+      },
+      "thread_cpu_ns_per_probe": {
+        "min": 625.0,
+        "median": 625.0,
+        "max": 1250.0,
+        "all": [
+          1250.0,
+          937.5,
           625.0,
           625.0,
+          625.0,
+          937.5,
           625.0
         ]
       }
     },
     "enabled": {
       "wall_ns_per_probe": {
-        "min": 24977.584,
-        "median": 26423.93,
-        "max": 31874.164,
+        "min": 62189.714,
+        "median": 65065.97,
+        "max": 68781.962,
         "all": [
-          31874.164,
-          24977.584,
-          26423.93,
-          26537.274,
-          25339.846,
-          26848.364,
-          25564.936
+          66347.594,
+          65065.97,
+          62189.714,
+          68781.962,
+          62913.726,
+          65611.39,
+          64262.696
         ]
       },
       "thread_cpu_ns_per_probe": {
-        "min": 24062.5,
-        "median": 26562.5,
-        "max": 31562.5,
+        "min": 62187.5,
+        "median": 64062.5,
+        "max": 68750.0,
         "all": [
-          31562.5,
-          24062.5,
-          26562.5,
-          26562.5,
-          25000.0,
-          26875.0,
-          25625.0
+          66250.0,
+          64062.5,
+          62187.5,
+          68750.0,
+          62812.5,
+          64687.5,
+          63437.5
         ]
       }
     }
   },
   "deltas": {
-    "enabled_minus_memory_only_wall_ns_per_probe": 25830.7,
-    "enabled_over_memory_only_wall": 44.54247087975996,
-    "enabled_over_observer_disabled_wall": 40.200103451948095,
-    "observer_disabled_minus_memory_only_wall_ns_per_probe": 64.07999999999993,
-    "enabled_minus_observer_disabled_wall_ns_per_probe": 25766.62,
-    "enabled_minus_memory_only_thread_cpu_ns_per_probe": 25937.5,
-    "enabled_over_memory_only_thread_cpu": 42.5,
-    "enabled_over_observer_disabled_thread_cpu": 42.5
+    "enabled_minus_memory_only_wall_ns_per_probe": 64363.508,
+    "enabled_over_memory_only_wall": 92.62560821795343,
+    "enabled_over_observer_disabled_wall": 79.28299702685578,
+    "observer_disabled_minus_memory_only_wall_ns_per_probe": 118.21799999999996,
+    "enabled_minus_observer_disabled_wall_ns_per_probe": 64245.29,
+    "enabled_minus_memory_only_thread_cpu_ns_per_probe": 63437.5,
+    "enabled_over_memory_only_thread_cpu": 102.5,
+    "enabled_over_observer_disabled_thread_cpu": 102.5
   },
   "limitations": [
     "ControlledClock is a Python fake; enabled path obtains four snapshot timestamps from it. It is NOT time.perf_counter_ns cost; S.3 separately measured real perf_counter_ns ~58ns/call/incl loop.",

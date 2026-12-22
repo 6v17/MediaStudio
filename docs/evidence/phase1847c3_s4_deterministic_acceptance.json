@@ -1,11 +1,11 @@
 {
   "schema": "mediastudio.phase1847c3.stage_s4.deterministic_acceptance.v1",
-  "stage": "S.4.1",
+  "stage": "S.4.3",
   "command": ".venv\\Scripts\\python.exe -m pytest tests\\test_phase1847c3_s4_underrun_v2.py -q",
-  "result": "34 passed in 0.57s",
+  "result": "38 passed in 0.55s",
   "exit_code": 0,
-  "scope": "Controlled memory producer/reader and candidate clock only; verification-only classifier; no MLT/PCM realtime and gate not enabled for acceptance. Actual PCMChunkReader contract is fake-handle same-thread read-only, no worker.",
-  "test_count": 34,
+  "scope": "Controlled memory producer/reader and candidate clock only; verification-only classifier and trusted-internal adapter evidence; no MLT/PCM realtime, gate not enabled.",
+  "test_count": 38,
   "test_node_ids": [
     "tests/test_phase1847c3_s4_underrun_v2.py::test_t01_normal_prebuffer_ready_full_consumption_passes_with_no_findings",
     "tests/test_phase1847c3_s4_underrun_v2.py::test_t02_data_always_ready_but_legacy_read_crosses_coarse_tick_is_phase_only_and_keeps_legacy",
@@ -40,8 +40,12 @@
     "tests/test_phase1847c3_s4_underrun_v2.py::test_s41_wrong_lock_identity_and_claimed_atomic_without_ownership_evidence_are_invalid",
     "tests/test_phase1847c3_s4_underrun_v2.py::test_s41_clock_authorization_distinguishes_test_s3_limited_and_out_of_scope",
     "tests/test_phase1847c3_s4_underrun_v2.py::test_s41_production_reader_adapter_same_condition_rlock_snapshot_try_after_and_owner",
-    "tests/test_phase1847c3_s4_underrun_v2.py::test_s41_production_reader_adapter_concurrent_producer_cannot_forge_atomic_snapshot"
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s41_production_reader_adapter_concurrent_producer_cannot_forge_atomic_snapshot",
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s43_audit_a2_b_authorization_fields_normalized_and_strict_bool_closes_mutable_scope_alias",
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s43_audit_c_d_public_probe_or_replace_is_unattested_and_cannot_pass_or_rebind_lock",
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s43_audit_e_f_finish_is_idempotent_and_finished_verifier_rejects_all_mutation",
+    "tests/test_phase1847c3_s4_underrun_v2.py::test_s43_audit_g_h_returned_ring_findings_legacy_are_deep_readonly_and_to_dict_is_plain_copy"
   ],
-  "overhead_evidence": "docs/evidence/phase1847c3_s4_telemetry_overhead.json",
-  "overhead_sha256": "c29148cb44258eac15a36e81152c501dc7af3e842ccd4ff963296f38772f73d9"
+  "overhead_evidence": "docs\\evidence\\phase1847c3_s4_telemetry_overhead.json",
+  "overhead_sha256": "b4b4cc83c3db4dae4200a33b4b68eb6e2e3922aaee6cab006f3dafcaf74016c7"
 }

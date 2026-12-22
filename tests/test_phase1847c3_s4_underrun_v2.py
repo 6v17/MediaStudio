@@ -9,6 +9,7 @@ from dataclasses import replace
 import sys
 import threading
 import time
+import json
 from types import SimpleNamespace
 from pathlib import Path
 
@@ -41,6 +42,29 @@ def _verifier(expected: int = 96_000, *, authorization: ClockAuthorization | Non
 
 def _probe(clock: ControlledClock, stream: ControlledMemoryStream, seq: int, *, due: int, d: int, **kw) -> DemandProbe:
     return probe_from_atomic_memory(seq, clock, stream, scheduled_due_ns=due, requested_bytes=d, **kw)
+
+
+def _internal_fault_reseal(probe: DemandProbe, **changes) -> DemandProbe:
+    """Test-only simulation of an internally faulty trusted adapter.
+
+    Normal public replace() deliberately drops the issuance witness. These
+    tests need a minted-but-inconsistent probe to exercise downstream validators.
+    """
+    assert probe.attested
+    tampered = replace(probe, **changes)
+    assert not tampered.attested
+    object.__setattr__(tampered, "_mint", probe._mint)
+    return tampered
+
+
+class _AdvanceOnCallClock(ControlledClock):
+    """Authentic adapter clock that advances during the atomic interval."""
+    def __init__(self, ns: int, call_number: int, delta_ns: int) -> None:
+        super().__init__(ns); self.call_number = call_number; self.delta_ns = delta_ns; self.calls = 0
+    def __call__(self) -> int:
+        self.calls += 1
+        if self.calls == self.call_number: self.ns += self.delta_ns
+        return self.ns
 
 
 def _complete_initial_buffer(v: RTUnderrunV2Verifier, clock: ControlledClock, stream: ControlledMemoryStream, *, expected: int = 96_000, tplay: int = TBASE, seq_start: int = 1, start_tick: int = 1) -> int:
@@ -197,7 +221,7 @@ def test_t13_prebuffer_timeout_is_startup_failure_not_post_play_starvation():
 
 def test_t14_planned_y_bracket_ambiguity_is_indeterminate_not_pass_or_false_shortfall():
     clock = ControlledClock(); v = _verifier(expected=192_000); stream = ControlledMemoryStream(expected_bytes=192_000, y=96_000); v.start_play(TBASE, buffered_bytes=96_000)
-    t = TBASE + 500_000_000; clock.advance_to(t); p = _probe(clock, stream, 1, due=t, d=96_000); p = replace(p, try_completed_ns=t + 16_000_000, lock_released_ns=t + 16_000_000)
+    t = TBASE + 500_000_000; clock.advance_to(t); stepping = _AdvanceOnCallClock(t, 3, 16_000_000); p = _probe(stepping, stream, 1, due=t, d=96_000)
     assert p.before.Y == 96_000 and p.try_kind == "full"; v.observe(p); r = v.finish()
     assert r.final_status is FinalStatus.INDETERMINATE and not r.passed and not r.by_class(EventClass.SUPPLY_SHORTFALL)
     e = r.by_class(EventClass.INDETERMINATE)[0]; assert e.subtype == "G_CLOCK_PHASE_AMBIGUOUS" and e.affects_verdict
@@ -253,7 +277,7 @@ def test_t18b_sequence_gap_or_lost_event_is_instrumentation_invalid():
 
 def test_t18c_non_atomic_snapshot_try_race_keeps_bracket_and_is_invalid_never_pretends_atomic():
     clock = ControlledClock(); v = _verifier(expected=192_000); stream = ControlledMemoryStream(expected_bytes=192_000, y=192_000); v.start_play(TBASE, buffered_bytes=192_000)
-    t = TBASE + PERIOD; clock.advance_to(t); p = replace(_probe(clock, stream, 1, due=t, d=19_200), atomic_same_lock=False, race_possible=True); v.observe(p); r = v.finish()
+    t = TBASE + PERIOD; clock.advance_to(t); p = _internal_fault_reseal(_probe(clock, stream, 1, due=t, d=19_200), atomic_same_lock=False, race_possible=True); v.observe(p); r = v.finish()
     assert r.final_status is FinalStatus.INSTRUMENTATION_INVALID and "SNAPSHOT_TRY_NOT_ATOMIC_OR_RACE_OR_WRONG_OWNER" in r.instrumentation_errors and not r.passed
     raw = [e for e in r.ring_events if e["kind"] == "demand_probe"][0]; assert raw["lock_before_ns"] == t and raw["lock_released_ns"] == t and raw["race_possible"] is True and raw["atomic_same_lock"] is False
     assert not r.by_class(EventClass.SUPPLY_SHORTFALL) and r.authorization["clock_name"] == "controlled_perf_counter_ns"
@@ -261,17 +285,17 @@ def test_t18c_non_atomic_snapshot_try_race_keeps_bracket_and_is_invalid_never_pr
 
 def test_t18d_inconsistent_same_lock_counters_is_instrumentation_invalid():
     clock = ControlledClock(); v = _verifier(expected=192_000); stream = ControlledMemoryStream(expected_bytes=192_000, y=192_000); v.start_play(TBASE, buffered_bytes=192_000)
-    t = TBASE + PERIOD; clock.advance_to(t); p = _probe(clock, stream, 1, due=t, d=19_200); p = replace(p, after=Counters(p.after.X, p.after.Y - 100, p.after.B - 100, p.after.state)); v.observe(p); r = v.finish()
+    t = TBASE + PERIOD; clock.advance_to(t); p = _probe(clock, stream, 1, due=t, d=19_200); p = _internal_fault_reseal(p, after=Counters(p.after.X, p.after.Y - 100, p.after.B - 100, p.after.state)); v.observe(p); r = v.finish()
     assert r.final_status is FinalStatus.INSTRUMENTATION_INVALID and not r.passed and "SNAPSHOT_TRANSITION_INCONSISTENT" in r.instrumentation_errors and not r.by_class(EventClass.SUPPLY_SHORTFALL)
 
 
 def test_t19_late_inflight_success_with_already_ready_bytes_is_transient_consumer_catchup_and_can_pass_after_catchup():
     clock = ControlledClock(); v = _verifier(expected=192_000); stream = ControlledMemoryStream(expected_bytes=192_000, y=192_000); v.start_play(TBASE, buffered_bytes=192_000)
-    t = TBASE + PERIOD; clock.advance_to(t); p = _probe(clock, stream, 1, due=t, d=19_200); p = replace(p, try_completed_ns=t + 20_000_000, lock_released_ns=t + 20_000_000)
+    t = TBASE + PERIOD; stepping = _AdvanceOnCallClock(t, 3, 20_000_000); p = _probe(stepping, stream, 1, due=t, d=19_200)
     v.observe(p); assert p.try_kind == "full"; seq = 2
     for end in range(200_000_000, 1_000_000_001, 100_000_000):
-        tt = TBASE + end; clock.advance_to(tt); d = min(192_000, end * 192_000 // 1_000_000_000) - stream.X
-        if d: v.observe(_probe(clock, stream, seq, due=tt, d=d)); seq += 1
+        tt = TBASE + end; stepping.advance_to(tt); d = min(192_000, end * 192_000 // 1_000_000_000) - stream.X
+        if d: v.observe(_probe(stepping, stream, seq, due=tt, d=d)); seq += 1
     r = v.finish(core_outcome="completed")
     assert stream.X == stream.Y == 192_000 and r.final_status is FinalStatus.PASS and r.passed and not r.by_class(EventClass.SUPPLY_SHORTFALL)
     e = r.by_class(EventClass.CONSUMER_LAG); assert len(e) == 1 and e[0].subtype == "INFLIGHT_CATCHUP" and not e[0].affects_verdict
@@ -281,7 +305,7 @@ def test_t19_late_inflight_success_with_already_ready_bytes_is_transient_consume
 
 def test_t19b_inflight_consumer_lag_never_observed_resolving_is_not_allowed_to_pass():
     clock = ControlledClock(); v = _verifier(expected=192_000); stream = ControlledMemoryStream(expected_bytes=192_000, y=192_000); v.start_play(TBASE, buffered_bytes=192_000)
-    t = TBASE + PERIOD; clock.advance_to(t); p = _probe(clock, stream, 1, due=t, d=19_200); p = replace(p, try_completed_ns=t + 20_000_000, lock_released_ns=t + 20_000_000); v.observe(p)
+    t = TBASE + PERIOD; stepping = _AdvanceOnCallClock(t, 3, 20_000_000); p = _probe(stepping, stream, 1, due=t, d=19_200); v.observe(p)
     r = v.finish()
     assert r.final_status is FinalStatus.NOT_PASS_CONSUMER and not r.passed and not r.by_class(EventClass.SUPPLY_SHORTFALL)
     c = r.by_class(EventClass.CONSUMER_LAG); assert [x.subtype for x in c] == ["INFLIGHT_CATCHUP", "UNRESOLVED_INFLIGHT_CONSUMER_LAG"]
@@ -292,8 +316,9 @@ def test_t19b_inflight_consumer_lag_never_observed_resolving_is_not_allowed_to_p
 def test_t20_legacy_positive_without_raw_cannot_be_reinterpreted_or_pass_v2():
     v = _verifier(expected=192_000); legacy = {"legacy_p0_deficit_bytes": 2880, "positive": True, "raw_available": False, "records": ["historical_unchanged"]}; r = v.finish(legacy=legacy)
     assert r.final_status is FinalStatus.INDETERMINATE and not r.passed and not r.by_class(EventClass.SUPPLY_SHORTFALL)
-    e = r.by_class(EventClass.INDETERMINATE)[0]; assert e.subtype == "LEGACY_AMBIGUOUS_RAW_MISSING" and e.affects_verdict and e.details["legacy_preserved"] == legacy
-    assert r.legacy == legacy and r.ring_events == () and not r.instrumentation_errors
+    e = r.by_class(EventClass.INDETERMINATE)[0]; assert e.subtype == "LEGACY_AMBIGUOUS_RAW_MISSING" and e.affects_verdict
+    assert e.details["legacy_preserved"]["records"] == ("historical_unchanged",) and r.legacy["records"] == ("historical_unchanged",)
+    assert r.legacy["legacy_p0_deficit_bytes"] == 2880 and r.ring_events == () and not r.instrumentation_errors
 
 
 def test_telemetry_is_default_off_and_fixed_ring_retains_exact_capacity_without_unbounded_history():
@@ -426,10 +451,10 @@ def test_s41_exception_in_probe_releases_rlock_and_repeated_call_does_not_deadlo
 def test_s41_wrong_lock_identity_and_claimed_atomic_without_ownership_evidence_are_invalid():
     clock = ControlledClock(); stream = ControlledMemoryStream(expected_bytes=192_000, y=192_000); v = _verifier(expected=192_000, expected_lock_identity=stream.lock_identity); v.start_play(TBASE, buffered_bytes=192_000)
     t = TBASE + PERIOD; clock.advance_to(t); p = _probe(clock, stream, 1, due=t, d=19_200)
-    wrong_lock = replace(p, lock_identity=p.lock_identity + 1); v.observe(wrong_lock); r = v.finish()
+    wrong_lock = _internal_fault_reseal(p, lock_identity=p.lock_identity + 1); v.observe(wrong_lock); r = v.finish()
     assert r.final_status is FinalStatus.INSTRUMENTATION_INVALID and "LOCK_IDENTITY_CHANGED_WRONG_LOCK" in r.instrumentation_errors and not r.passed
     v2 = _verifier(expected=192_000); stream2 = ControlledMemoryStream(expected_bytes=192_000, y=192_000); v2.start_play(TBASE, buffered_bytes=192_000)
-    p2 = _probe(clock, stream2, 1, due=t, d=19_200); forged = replace(p2, atomic_same_lock=True, race_possible=False, lock_owned_before=False)
+    p2 = _probe(clock, stream2, 1, due=t, d=19_200); forged = _internal_fault_reseal(p2, atomic_same_lock=True, race_possible=False, lock_owned_before=False)
     assert forged.lock_identity is not None and forged.lock_owned_after  # even explicit True + real identity alone is insufficient
     v2.observe(forged); r2 = v2.finish(); assert r2.final_status is FinalStatus.INSTRUMENTATION_INVALID and "LOCK_OWNERSHIP_EVIDENCE_MISSING" in r2.instrumentation_errors
 
@@ -493,3 +518,65 @@ def test_s41_production_reader_adapter_concurrent_producer_cannot_forge_atomic_s
     th.join(5.0); assert not th.is_alive() and h._consumed == h._delivered == 4_000 and len(h._buffer) == 0 and seq < 5000 and not h._cv._is_owned()
     r = v.finish(); assert not r.instrumentation_errors and all(f.classification is EventClass.SUPPLY_SHORTFALL for f in r.findings)
     assert r.final_status in (FinalStatus.PASS, FinalStatus.FAIL_SUPPLY) and r.ring_events[-1]["seq"] == seq
+
+
+def test_s43_audit_a2_b_authorization_fields_normalized_and_strict_bool_closes_mutable_scope_alias():
+    mutable = {ClockUse.S3_LIMITED_VERIFICATION_EVENT_CANDIDATE}; conditions = list(ClockAuthorization.s3_limited().conditions)
+    auth = ClockAuthorization("perf_counter_ns", ClockAuthorizationKind.S3_LIMITED, mutable, True, "normalized-input", conditions)
+    assert type(auth.allowed_uses) is frozenset and type(auth.conditions) is tuple
+    assert auth.allows(ClockUse.S3_LIMITED_VERIFICATION_EVENT_CANDIDATE) and not auth.allows(ClockUse.DETERMINISTIC_TEST_ONLY)
+    mutable.add(ClockUse.DETERMINISTIC_TEST_ONLY); conditions.clear()
+    assert not auth.allows(ClockUse.DETERMINISTIC_TEST_ONLY) and len(auth.conditions) == 6
+    with pytest.raises(TypeError): replace(auth, authorized="yes")
+    with pytest.raises(TypeError): replace(auth, authorized=1)
+    with pytest.raises(ValueError): replace(auth, authorized=False)  # only explicitly UNAUTHORIZED may be revoked/non-granting
+    with pytest.raises(ValueError): replace(auth, allowed_uses=mutable)  # retained immutable snapshot now has two uses, rejecting expansion
+
+
+def test_s43_audit_c_d_public_probe_or_replace_is_unattested_and_cannot_pass_or_rebind_lock():
+    E = 96_000; t = TBASE + 500_000_000
+    forged = DemandProbe(seq=1, scheduled_due_ns=t, lock_before_ns=t, lock_acquired_ns=t, try_completed_ns=t, lock_released_ns=t, before=Counters(0, E, E), after=Counters(E, E, 0), requested_bytes=E, try_kind="full", returned_bytes=E, atomic_same_lock=True, race_possible=False, consumer_owner_ok=True, lock_identity=424242, lock_owned_before=True, lock_owned_after=True)
+    assert not forged.attested
+    v = _verifier(expected=E); v.start_play(TBASE, buffered_bytes=E); v.observe(forged); r = v.finish()
+    assert r.final_status is FinalStatus.INSTRUMENTATION_INVALID and not r.passed and not r.by_class(EventClass.SUPPLY_SHORTFALL)
+    assert r.instrumentation_errors == ("EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED",) and r.findings == ()
+    assert any(e["kind"] == "unattested_demand_rejected" for e in r.ring_events)
+    # A genuine adapter-minted probe loses the private issuance witness when publicly replaced.
+    clock = ControlledClock(); stream = ControlledMemoryStream(expected_bytes=19200, y=19200); clock.advance_to(TBASE + PERIOD)
+    valid = _probe(clock, stream, 1, due=TBASE + PERIOD, d=19200); assert valid.attested
+    tampered = replace(valid, lock_identity=valid.lock_identity + 123456789); assert not tampered.attested
+    v2 = _verifier(expected=19200); v2.start_play(TBASE, buffered_bytes=19200); v2.observe(tampered); r2 = v2.finish(core_outcome="completed")
+    assert not r2.passed and r2.final_status is FinalStatus.INSTRUMENTATION_INVALID and "EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED" in r2.instrumentation_errors
+
+
+def test_s43_audit_e_f_finish_is_idempotent_and_finished_verifier_rejects_all_mutation():
+    clock = ControlledClock(); v = _verifier(expected=19200); v.start_play(TBASE, buffered_bytes=19200)
+    r1 = v.finish(core_outcome="completed"); r2 = v.finish(core_outcome="completed"); r3 = v.finish(core_outcome=None, consumed_bytes=19200)
+    assert r1 is r2 is r3 and r1.final_status is FinalStatus.FAIL_CORE and [f.subtype for f in r1.findings] == ["COMPLETED_BUT_UNDERCONSUMED"]
+    assert len(r1.findings) == 1 and "NO_PLAY_START_OR_TERMINAL_EVIDENCE" not in r1.instrumentation_errors
+    legacy = {"positive": True, "raw_available": False}; vl = _verifier(expected=19200); l1 = vl.finish(legacy=legacy); l2 = vl.finish(legacy=legacy); l3 = vl.finish(legacy={"positive": False})
+    assert l1 is l2 is l3 and l1.final_status is FinalStatus.INDETERMINATE and len(l1.findings) == 1
+    # After finalization all mutating entry points fail before changing state.
+    clock = ControlledClock(); stream = ControlledMemoryStream(expected_bytes=19200, y=19200); t = TBASE + PERIOD; clock.advance_to(t); vn = _verifier(expected=19200); vn.start_play(TBASE, buffered_bytes=19200)
+    vn.observe(_probe(clock, stream, 1, due=t, d=19200)); rn = vn.finish(core_outcome="completed"); assert rn.final_status is FinalStatus.PASS and vn._t_play_ns == TBASE
+    for action in (lambda: vn.start_play(TBASE + 12345, buffered_bytes=19200), lambda: vn.begin_prebuffer(TBASE), lambda: vn.note_core_failure("TAMPER", t_ns=TBASE + 1), lambda: vn.note_buffered_jitter(TBASE, TBASE + 1), lambda: vn.observe(None), lambda: vn.prebuffer_sample(TBASE + 1, 19200)):
+        with pytest.raises(RuntimeError, match="finished"): action()
+    assert vn._t_play_ns == TBASE and vn.finish(core_outcome="failed") is rn and rn.final_status is FinalStatus.PASS
+
+
+def test_s43_audit_g_h_returned_ring_findings_legacy_are_deep_readonly_and_to_dict_is_plain_copy():
+    clock = ControlledClock(); stream = ControlledMemoryStream(expected_bytes=19200, y=19200); t = TBASE + PERIOD; clock.advance_to(t); v = _verifier(expected=19200); v.start_play(TBASE, buffered_bytes=19200)
+    p = _probe(clock, stream, 1, due=t, d=19200); v.observe(p); r = v.finish(core_outcome="completed"); assert r.final_status is FinalStatus.PASS and r.passed
+    idx = next(i for i, e in enumerate(r.ring_events) if e.get("kind") == "demand_probe"); assert r.ring_events[idx]["before"]["X"] == 0
+    with pytest.raises(TypeError): r.ring_events[idx]["before"]["X"] = 888888
+    assert r.ring_events[idx]["before"]["X"] == 0 and v.ring.snapshot()[idx]["before"]["X"] == 0
+    # details is an immutable mapping; frozen dataclass no longer exposes a mutable dict.
+    vbad = _verifier(expected=19200); vbad.start_play(TBASE, buffered_bytes=19200); rb = vbad.finish(core_outcome="completed"); f = rb.findings[0]
+    with pytest.raises(TypeError): f.details["tampered"] = "caller"
+    vl = _verifier(expected=19200); legacy = {"positive": True, "raw_available": False, "records": ["historical_unchanged"]}; rl = vl.finish(legacy=legacy)
+    assert type(rl.legacy["records"]) is tuple and rl.legacy["records"] == ("historical_unchanged",)
+    with pytest.raises(TypeError): rl.legacy["records"][0] = "x"
+    with pytest.raises(TypeError): rl.findings[0].details["legacy_preserved"]["records"][0] = "x"
+    plain = r.to_dict(); assert json.loads(json.dumps(plain))["final_status"] == "PASS" and plain["ring_events"][idx]["before"]["X"] == 0
+    # to_dict is an independent plain-data copy; mutating it cannot alter retained ring/finding evidence.
+    plain["ring_events"][idx]["before"]["X"] = 777; assert v.ring.snapshot()[idx]["before"]["X"] == 0

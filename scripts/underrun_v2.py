@@ -12,9 +12,29 @@ from dataclasses import asdict, dataclass, field
 from enum import Enum
 import threading
 import time
+from types import MappingProxyType
 from typing import Any, Callable, Mapping
 
 RATE = 192_000
+
+
+def _freeze(value: Any) -> Any:
+    """Recursively immutable returned/stored evidence (no shared mutable nested dict/list)."""
+    if isinstance(value, Mapping):
+        return MappingProxyType({k: _freeze(v) for k, v in value.items()})
+    if isinstance(value, (set, frozenset)):
+        return frozenset(_freeze(v) for v in value)
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze(v) for v in value)
+    return value
+
+
+def _thaw(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return {k: _thaw(v) for k, v in value.items()}
+    if isinstance(value, (set, frozenset)): return [_thaw(v) for v in value]
+    if isinstance(value, (list, tuple)): return [_thaw(v) for v in value]
+    return value
 
 
 class EventClass(str, Enum):
@@ -61,9 +81,17 @@ class ClockAuthorization:
 
     def __post_init__(self) -> None:
         if not isinstance(self.kind, ClockAuthorizationKind): raise TypeError("authorization kind must be ClockAuthorizationKind")
-        if not self.authorized: return
+        if type(self.authorized) is not bool: raise TypeError("authorized must be strict bool")
         uses = frozenset(self.allowed_uses)
         if any(not isinstance(x, ClockUse) for x in uses): raise TypeError("allowed_uses must contain ClockUse")
+        # Normalize caller-owned containers into immutable values on the frozen
+        # object. Validating a temporary copy while retaining a mutable original
+        # was a S.4.2 confirmed scope-expansion bug.
+        object.__setattr__(self, "allowed_uses", uses)
+        object.__setattr__(self, "conditions", tuple(self.conditions))
+        if not self.authorized:
+            if self.kind is not ClockAuthorizationKind.UNAUTHORIZED: raise ValueError("only UNAUTHORIZED kind may be unauthorized")
+            return
         if self.kind is ClockAuthorizationKind.TEST_CONTROLLED:
             if uses != frozenset({ClockUse.DETERMINISTIC_TEST_ONLY}): raise ValueError("TEST_CONTROLLED may authorize deterministic tests only; no production/S3 scope")
         elif self.kind is ClockAuthorizationKind.S3_LIMITED:
@@ -133,6 +161,26 @@ class DemandProbe:
     block_returned_bytes: int = 0
     after_block: Counters | None = None
     block_snapshot_race_possible: bool = False
+    # Module-private issuance witness. init=False means public construction and
+    # dataclasses.replace() cannot copy it onto a new/tampered value. Only the
+    # trusted adapters in this module issue evidence via _issue_demand_probe().
+    # This is an internal-component provenance guard, not a cryptographic
+    # capability against arbitrary in-process code.
+    _mint: Any = field(default=None, init=False, repr=False, compare=False)
+
+    @property
+    def attested(self) -> bool:
+        return self._mint is _EVIDENCE_MINT
+
+
+_EVIDENCE_MINT = object()
+
+
+def _issue_demand_probe(**fields: Any) -> DemandProbe:
+    """Trusted-adapter issuance only (module internal; not a public security API)."""
+    probe = DemandProbe(**fields)
+    object.__setattr__(probe, "_mint", _EVIDENCE_MINT)
+    return probe
 
 
 @dataclass(frozen=True)
@@ -151,6 +199,9 @@ class Finding:
     seq: int | None = None
     details: dict[str, Any] = field(default_factory=dict)
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "details", _freeze(self.details))
+
 
 @dataclass(frozen=True)
 class VerificationResult:
@@ -159,36 +210,35 @@ class VerificationResult:
     findings: tuple[Finding, ...]
     advisories: tuple[str, ...]
     instrumentation_errors: tuple[str, ...]
-    ring_events: tuple[dict[str, Any], ...]
+    ring_events: tuple[Any, ...]
     ring_capacity: int
     ring_dropped: int
-    legacy: dict[str, Any] | None
-    authorization: dict[str, Any] | None
+    legacy: Any
+    authorization: Any
     telemetry_enabled: bool
 
     def by_class(self, classification: EventClass) -> list[Finding]:
         return [f for f in self.findings if f.classification is classification]
 
     def to_dict(self) -> dict[str, Any]:
-        d = asdict(self)
-        d["final_status"] = self.final_status.value
-        for f in d["findings"]: f["classification"] = EventClass(f["classification"]).value
-        return d
+        return {"final_status": self.final_status.value, "passed": self.passed,
+                "findings": [{"classification": f.classification.value, "subtype": f.subtype, "start_ns": f.start_ns, "end_ns": f.end_ns, "duration_ns": f.duration_ns, "requested_bytes": f.requested_bytes, "returned_bytes": f.returned_bytes, "gap_bytes": f.gap_bytes, "peak_gap_bytes": f.peak_gap_bytes, "timeout": f.timeout, "affects_verdict": f.affects_verdict, "seq": f.seq, "details": _thaw(f.details)} for f in self.findings],
+                "advisories": list(self.advisories), "instrumentation_errors": list(self.instrumentation_errors), "ring_events": _thaw(self.ring_events), "ring_capacity": self.ring_capacity, "ring_dropped": self.ring_dropped, "legacy": _thaw(self.legacy), "authorization": _thaw(self.authorization), "telemetry_enabled": self.telemetry_enabled}
 
 
 class FixedEventRing:
     """Fixed-capacity event ring. Any eviction sets overflow and invalidates a run."""
     def __init__(self, capacity: int) -> None:
         if type(capacity) is not int or capacity <= 0: raise ValueError("ring capacity must be positive int")
-        self.capacity = capacity; self._items: deque[dict[str, Any]] = deque(maxlen=capacity); self.dropped = 0; self.overflowed = False; self.last_key: tuple[int, int] | None = None
+        self.capacity = capacity; self._items: deque[Any] = deque(maxlen=capacity); self.dropped = 0; self.overflowed = False; self.last_key: tuple[int, int] | None = None
 
     def append(self, event: dict[str, Any]) -> None:
         if len(self._items) == self.capacity:
             self.overflowed = True; self.dropped += 1
-        self._items.append(dict(event))
+        self._items.append(_freeze(event))
 
-    def snapshot(self) -> list[dict[str, Any]]:
-        return [dict(x) for x in self._items]
+    def snapshot(self) -> list[Any]:
+        return list(self._items)
 
 
 class RTUnderrunV2Verifier:
@@ -202,7 +252,7 @@ class RTUnderrunV2Verifier:
         self.ring = FixedEventRing(ring_capacity); self._findings: list[Finding] = []; self._advisories: list[str] = []; self._instrumentation_errors: list[str] = []
         self._last_seq = 0; self._last_monotonic_ns: int | None = None; self._started = False; self._playing = False; self._finished = False
         self._t_play_ns: int | None = None; self._b0 = 0; self._t_prebuffer_start_ns: int | None = None; self._last_state: Counters | None = None
-        self._open_supply: dict[str, Any] | None = None; self._next_event = 0; self._clock_failed = False; self._legacy: dict[str, Any] | None = None; self._pending_inflight = False; self._lock_identity: int | None = expected_lock_identity
+        self._open_supply: dict[str, Any] | None = None; self._next_event = 0; self._clock_failed = False; self._legacy: Any = None; self._pending_inflight = False; self._lock_identity: int | None = expected_lock_identity; self._final_result: VerificationResult | None = None
         if expected_lock_identity is not None and (type(expected_lock_identity) is not int or expected_lock_identity <= 0): raise ValueError("expected_lock_identity must be positive int")
         if telemetry_enabled: self._check_authorization()
 
@@ -239,6 +289,7 @@ class RTUnderrunV2Verifier:
 
     def begin_prebuffer(self, t0_ns: int | None = None) -> int | None:
         if not self.telemetry_enabled: return None
+        if self._finished: raise RuntimeError("epoch finished")
         if self._started: raise RuntimeError("epoch already started")
         self._check_authorization()
         t = self._read_clock() if t0_ns is None else int(t0_ns)
@@ -260,6 +311,7 @@ class RTUnderrunV2Verifier:
     def start_play(self, t_play_ns: int, *, buffered_bytes: int) -> None:
         """Controlled-test convenience; production consumers should use prebuffer_sample."""
         if not self.telemetry_enabled: return
+        if self._finished: raise RuntimeError("epoch finished")
         self._check_authorization()
         if buffered_bytes < self.effective_prebuffer_target: raise ValueError("prebuffer target not reached")
         self._started = True; self._playing = True; self._t_play_ns = t_play_ns; self._b0 = 0; self._last_monotonic_ns = t_play_ns; self._record("play_start", {"t_ns": t_play_ns, "buffered_bytes": buffered_bytes})
@@ -292,6 +344,10 @@ class RTUnderrunV2Verifier:
         """Process one demand event. Disabled telemetry deliberately does nothing."""
         if not self.telemetry_enabled: return
         if self._finished: raise RuntimeError("epoch finished")
+        if not isinstance(p, DemandProbe) or not p.attested:
+            self._invalidate("EVIDENCE_UNATTESTED_PUBLIC_CONSTRUCTION_OR_REPLACED")
+            self._record("unattested_demand_rejected", {"seq": getattr(p, "seq", None), "reason": "no module-private adapter mint"})
+            return
         self._record("demand_probe", {"seq": p.seq, "scheduled_due_ns": p.scheduled_due_ns, "lock_before_ns": p.lock_before_ns, "lock_acquired_ns": p.lock_acquired_ns, "try_completed_ns": p.try_completed_ns,
                                       "lock_released_ns": p.lock_released_ns, "before": asdict(p.before), "after": asdict(p.after), "requested_bytes": p.requested_bytes, "try_kind": p.try_kind, "returned_bytes": p.returned_bytes,
                                       "atomic_same_lock": p.atomic_same_lock, "race_possible": p.race_possible, "consumer_owner_ok": p.consumer_owner_ok, "pipe_available_bytes": p.pipe_available_bytes, "worker_alive": p.worker_alive,
@@ -400,6 +456,7 @@ class RTUnderrunV2Verifier:
     def note_buffered_jitter(self, start_ns: int, end_ns: int) -> None:
         """Advisory only: caller observed upstream pause absorbed by already-delivered credit."""
         if not self.telemetry_enabled: return
+        if self._finished: raise RuntimeError("epoch finished")
         if self._last_state is None or self._t_play_ns is None: self._advisories.append("BUFFERED_PRODUCER_JITTER_OBSERVED"); return
         p_end = self._planned(end_ns); p_before = self._planned(start_ns)
         # Only advisory when parent delivered Y already covered planned throughout this interval.
@@ -409,12 +466,15 @@ class RTUnderrunV2Verifier:
 
     def note_core_failure(self, outcome: str, *, t_ns: int) -> None:
         if not self.telemetry_enabled: return
+        if self._finished: raise RuntimeError("epoch finished")
         self._findings.append(Finding(EventClass.CORE_FAILURE, outcome, t_ns, t_ns, 0)); self._finished = True
 
     def finish(self, *, core_outcome: str | None = None, legacy: Mapping[str, Any] | None = None, consumed_bytes: int | None = None) -> VerificationResult:
+        if self._final_result is not None: return self._final_result
         if not self.telemetry_enabled:
-            return VerificationResult(FinalStatus.DISABLED, False, (), (), (), (), self.ring.capacity, self.ring.dropped, None if legacy is None else dict(legacy), None if self.authorization is None else asdict(self.authorization), False)
-        self._finished = True; self._legacy = None if legacy is None else dict(legacy)
+            self._final_result = VerificationResult(FinalStatus.DISABLED, False, (), (), (), (), self.ring.capacity, self.ring.dropped, None if legacy is None else _freeze(legacy), None if self.authorization is None else _freeze(asdict(self.authorization)), False)
+            return self._final_result
+        self._finished = True; self._legacy = None if legacy is None else _freeze(legacy)
         if self.ring.overflowed: self._invalidate("RING_OVERFLOW_EVENT_DROPPED")
         if self._open_supply is not None:
             o = self._open_supply; self._findings.append(Finding(EventClass.SUPPLY_SHORTFALL, o["attribution"] + "_PENDING_AT_FINISH", o["start_ns"], None, None, o["requested_bytes"], o["returned_bytes"], o["gap_bytes"], o["peak_gap_bytes"], False, seq=o["seq"], details={"event_id": o["id"], "initial_try_kind": o["initial_kind"], "block_kind": None})); self._open_supply = None
@@ -441,8 +501,9 @@ class RTUnderrunV2Verifier:
         elif any(f.classification is EventClass.INDETERMINATE and f.affects_verdict for f in self._findings): status = FinalStatus.INDETERMINATE
         elif core_outcome == "completed" and (x is None or x < self.expected_bytes): status = FinalStatus.FAIL_CORE
         else: status = FinalStatus.PASS
-        return VerificationResult(status, status is FinalStatus.PASS, tuple(self._findings), tuple(self._advisories), tuple(self._instrumentation_errors), tuple(self.ring.snapshot()), self.ring.capacity, self.ring.dropped,
-                                  self._legacy, None if self.authorization is None else asdict(self.authorization), True)
+        self._final_result = VerificationResult(status, status is FinalStatus.PASS, tuple(self._findings), tuple(self._advisories), tuple(self._instrumentation_errors), tuple(self.ring.snapshot()), self.ring.capacity, self.ring.dropped,
+                                                self._legacy, None if self.authorization is None else _freeze(asdict(self.authorization)), True)
+        return self._final_result
 
 
 def probe_from_atomic_memory(seq: int, clock: Callable[[], int], stream: "ControlledMemoryStream", *, scheduled_due_ns: int, requested_bytes: int, force_try: str | None = None,
@@ -496,7 +557,7 @@ class ReadOnlyProductionReaderContractAdapter:
                 else: raise
             after = self._snapshot_locked(); try_completed = self.clock(); owned_after = bool(self.cv._is_owned()); lock_released = self.clock()
         owned_after_release = bool(self.cv._is_owned()); atomic = bool(obtained and owned_after and not owned_after_release)
-        return DemandProbe(seq=seq, scheduled_due_ns=scheduled_due_ns, lock_before_ns=lock_before, lock_acquired_ns=lock_acquired, try_completed_ns=try_completed, lock_released_ns=lock_released,
+        return _issue_demand_probe(seq=seq, scheduled_due_ns=scheduled_due_ns, lock_before_ns=lock_before, lock_acquired_ns=lock_acquired, try_completed_ns=try_completed, lock_released_ns=lock_released,
                            before=before, after=after, requested_bytes=requested_bytes, try_kind=kind, returned_bytes=declared, atomic_same_lock=atomic, race_possible=not atomic, consumer_owner_ok=obtained,
                            lock_identity=id(self.cv), lock_owned_before=obtained, lock_owned_after=owned_after, pipe_available_bytes=pipe_available_bytes, worker_alive=worker_alive)
 
@@ -564,7 +625,7 @@ class ControlledMemoryStream:
             if aft_block is None:
                 with self._lock: aft_block = self._counters_locked()
             if hasattr(clock, "advance_to"): clock.advance_to(block_end)
-        return DemandProbe(seq=seq, scheduled_due_ns=scheduled_due_ns, lock_before_ns=lock_before, lock_acquired_ns=lock_acquired, try_completed_ns=try_completed, lock_released_ns=lock_released,
+        return _issue_demand_probe(seq=seq, scheduled_due_ns=scheduled_due_ns, lock_before_ns=lock_before, lock_acquired_ns=lock_acquired, try_completed_ns=try_completed, lock_released_ns=lock_released,
                            before=before, after=after, requested_bytes=requested_bytes, try_kind=kind, returned_bytes=q, atomic_same_lock=atomic, race_possible=not atomic, consumer_owner_ok=obtained,
                            lock_identity=self.lock_identity, lock_owned_before=obtained, lock_owned_after=released_owned, pipe_available_bytes=pipe_available_bytes, worker_alive=worker_alive,
                            blocking_start_ns=block_start, blocking_end_ns=block_end, block_kind=block_kind, block_returned_bytes=br, after_block=aft_block)
