@@ -2,17 +2,17 @@
 
 **PROPOSAL ONLY / NOT APPROVED.** 本文件是待独立审查草案，不生效、不授权实现或测量、不给任何项目发PASS，也不表示Stage S/正式播放通过。
 
-- 基线HEAD：`392362ed2e8ad9e6e65a431e6367fa0470ffe327`（v1.2提交）。
+- 初稿基线HEAD：`392362ed2e8ad9e6e65a431e6367fa0470ffe327`（v1.2提交）；本次小修基线`e566ac74f01754c9e43d64da08e8a33da5d335eb`（v1.3初稿）。
 - 只新增本设计文档；v1/v1.1/v1.2、三轮审查、provenance附注、历史raw全部原样保留。
 - 本轮无代码/测试/MLT/300秒/Stage C/正式播放改动或运行。
-- 当前事实不变：S6.4硬数据/供给/容量PASS、历史provenance关闭；RT-CA未批准、不追授S6.4；UX未建立；资源容量/泄漏NOT_EVALUATED；旧S6失败与旧WAV路径保留。
+- 当前事实不变：S6.4硬数据完整性、硬供给、播放前置和**证据容量/清理**有通过证据，历史provenance关闭；**资源容量与泄漏只是RESOURCE_OBSERVED，不是PASS，仍NOT_EVALUATED**；RT-CA未批准、不追授S6.4；UX未建立；旧S6失败与旧WAV路径保留。
 
 ## 1. 保留的边界与版本标识
 
 1. 固定profile ID仍为**`S6-normal-fixed-100ms-v1.1`**（历史profile标识，不因标准版本改名）；`T=100_000_000ns`、nominal19200B/tick、192000B/s、normal prebuffer96000B、caps384000B/readchunk32768B固定，不从run参数放宽。
 2. `time.perf_counter_ns`同运行同单调clock；仅批准对齐计划（逐tick验证`S_k==D_k`）；所有预定ticks必须`call_start_ns<D_k+T`且`call_return_ns<D_k+T`，最后tick检查虚拟`D_last+T`；prebuffer等待不纳入。
 3. 全ticks、不删首尾/outlier、不best-of；分布只强制报告，不参与弱准入；`overdue`布尔不作通过条件；非对齐/其它profile→NOT_EVALUATED。
-4. ≥2个程序性独立新验证进程/新Worker/新Handle正式runs，各≥300s/≥3000ticks；所有注册run完整有效且within才PASS，全部AND。预检不算正式run。
+4. ≥2个程序性独立新验证进程/新Worker/新Handle正式runs，各≥300s/≥3000ticks；每个最终**宣称的S1/S2 scope各自至少2个有效正式runs**；所有注册run完整有效且within才PASS，全部AND。预检不算正式run；跨scope联合PASS须各scope独立满足最低集合（两scope至少4个正式runs）。
 5. RT-CA仅是弱catch-up准入，不是UX/质量/长期稳定性/容量。没有任何UX数值SLO；RS-F容量/泄漏在工具与协议未批准前NOT_EVALUATED；不因标准修订启动Stage C/正式播放。
 6. 本v1.3批准前仍不生效。保留机器token兼容：
    - **`rt_quality.status`字面值仍固定为`NOT_DEFINED_IN_V1_2`**，不因标准版本更新重命名。它在这条标准线v1.2/v1.3中语义均为“RT质量/余量标准未定义”，不是对历史结果的追溯。
@@ -107,12 +107,14 @@ SHA-256对UTF-8 canonical bytes（不是显示文本的加换行/pretty形式）
 
 ### 3.2 必须评估/验证的不可变执行机制
 
-未来实现应优先评估并满足至少一种：
+以下三个保证层必须**全部成立**；可以组合多种Windows机制实现同一层，但三层的保证不能互相替代：
 
-1. 从经批准source snapshot materialize出的**专用只读副本**执行；副本由批准git blob/外部文件创建并核hash，置于独立只读目录/存储，运行身份无写/改ACL权限；主工作区与原文件之后的变动不能影响该副本。
-2. 使用受控token/ACL/只读共享等方式禁止测量进程及其Worker写/删/替换source；不能仅靠“只读属性”或同用户自愿不改。必须在真实Windows环境验证ACL有效、无symlink/reparse逃逸、无其它可写副本替代import路径。
-3. 验证**实际加载/执行**的生产文件对snapshot的绑定：进程启动路径/command line/继承的import路径指向只读snapshot；核loaded module/文件路径与hash（跨进程由受信orchestrator/批准的只读telemetry采集，不能仅由被测代码自报“我没改”）。Worker必须从同一只读snapshot启动，不落回可写工作区。
-4. 运行中若检测到修改/替换/加载路径偏离，立即latch `SOURCE_RUNTIME_MUTATED/SOURCE_INVALID`；即便恢复、最终SHA正确也不能清。
+1. **执行内容来源（正确副本）**：从经批准source snapshot materialize出的专用副本执行；副本由批准git blob/外部文件创建并核hash，置于与可写工作区分开的独立存储。只证明“我们有一个正确副本”，不等于实际运行读该副本，也不防执行期间被替换。
+2. **写入隔离（不可变执行环境）**：用受控restricted token/ACL/只读共享/只读沙箱等禁止测量进程及其Worker写、删、替换、重定向source/import路径；仅“只读属性”或同用户自愿不改不够。必须真实Windows验证无symlink/reparse逃逸、无其它可写副本/缓存顶替import路径、运行身份不能自行改回ACL权限。只证明“不可写”，不证明内容正确或实际加载哪些文件。
+3. **实际执行绑定（验证加载的就是批准字节）**：验证验证进程及真实Worker的启动路径/command line/继承的受控import路径指向该只读snapshot；核实际加载的生产模块/文件（Windows加载器/批准只读telemetry或等价，不能只信被测代码自报）的规范路径、file identity（卷/file ID/creation time适宜字段）及字节hash与snapshot一致。Worker必须从同一只读snapshot启动并加载同一批准生产文件，不落回可写工作区或其它副本。只做加载后hash检查而允许运行中替换，只能检测不能防止，不补足第2层。
+4. 三层都必须有可审计证明且互相绑定同一snapshot digest/run id。运行中若检测到修改/替换/加载路径或file identity偏离，立即latch `SOURCE_RUNTIME_MUTATED/SOURCE_INVALID`；即便恢复、最终SHA正确也不能清。
+
+缺少任一层、无法验证实际加载字节、只做前后hash或只有文档措施，均为`RUNTIME_IMMUTABILITY_UNVERIFIED`（前置无效、RT NOT_EVALUATED），不是PASS。
 
 仅改文档机制不等于实现；任何生产启动方式/ACL/sandbox/加载路径改变要单独设计、威胁审查、Windows验证，不得在本轮或偷偷通过测试脚本改生产。若实现后仍有无法封堵的TOCTOU窗口，必须明确并在标准中降级/拒绝PASS，不能把“验证边界”写成全保证。
 
@@ -129,7 +131,7 @@ SHA-256对UTF-8 canonical bytes（不是显示文本的加换行/pretty形式）
 
 `manifest_body`至少：campaign_id UUID、manifest_version、standard_id冻结标识/source_snapshot digest/id/profile_id、approved_code_commit、run_plan、required_run_count、coverage_scope、environment_profile指定class/环境、approval_target（待审角色/对象，不嵌最终不可计算commit）、aggregation固定AND、staging_root/allowlist。
 
-- `required_run_count == len(run_plan) >= 2`；缺失/不等/非整数→manifest INVALID。run_id为规范UUID全局唯一；order必须1..N连续唯一；每个scope合法S1/S2枚举/明确覆盖；staging路径按§2.3 canonical唯一且与source/protected不相交；coverage_scope等于计划覆盖并集的声明（未声明不能外推）。
+- `required_run_count == len(run_plan) >= max(2, 2*len(coverage_scope))`；缺失/不等/非整数→manifest INVALID。run_id为规范UUID全局唯一；order必须1..N连续唯一；每个scope合法S1/S2枚举；staging路径按§2.3 canonical唯一且与source/protected不相交；**coverage_scope是预先声明要宣称的范围，必须等于run_plan.scope并集，且每个列出的scope在run_plan中至少有2个不同run_id**。计划超出宣称范围、宣称范围仅1个run或未声明scope不能外推→manifest INVALID。
 - 批准锚点必须是**独立不可变对象**，不能是可变分支名或普通字符串：建议由独立审查者在批准流程生成`approval_record`并提交到Git，记录`approval_commit`（完整commit SHA）、`approval_record_path`及git blob id。`approval_record`至少：
   `schema`、campaign_id、manifest_sha256、source_snapshot_sha256/id、profile_id、approved_by（角色/独立审查者标识）、approved_at UTC、approved_scope/restrictions、`manifest_ref`（immutable blob/commit）。
 - 审批记录/锚点必须与manifest/source/profile逐项一致；首run receipts/raw引用manifest_sha与approval commit/blob。批准记录只能在实际审批后产生，不能在manifest body内自循环hash；审批提交可形成证据only后代，不能改source snapshot。审批对象是canonical manifest bytes digest，不是文件名。
@@ -176,7 +178,7 @@ TICK_BOUND_VIOLATED
 
 1. `NOT_STARTED`：无本run持久化START_RECEIPT且未启动；manifest预列不等于启动。
 2. `INCOMPLETE_INTERRUPTED`：有收据但无完整封存raw，或超时/崩溃/强杀/父中断/只半写；部分raw仅保留证据，不因其展示越界就授valid FAIL或PASS。
-3. `INVALID_EVIDENCE`：完整raw存在，但schema/类型/全ticks数量/clock/timing partition/source snapshot/dirty/ancestry/provenance/staging/observer/capacity/收据绑定/机器字段任一无有效证明或不一致，或未知额外正式run污染campaign。来源类问题保留各自独立`source_integrity`结果并可同时INVALID，不把它悄悄归为供给。
+3. `INVALID_EVIDENCE`：完整raw存在，但**该run局部**的raw schema/类型/全ticks数量/clock/timing partition/该run source snapshot或dirty/ancestry/raw-to-receipt绑定/provenance/staging/observer/capacity/机器字段任一无有效证明或不一致。来源类问题保留各自独立`source_integrity`结果并可同时INVALID，不把它悄悄归为供给。此状态是**run-local**，不应单独把`campaign_integrity`设为INVALID；未知额外正式run等campaign-global协议违反见§5.2，不归作某个run的局部错误。
 4. `HARD_PREREQUISITE_FAIL`：raw/source/证据形式有效，但hard supply、t_play前置、生命周期清理或其它既定硬前置FAIL。raw可保留越界诊断值，但本次RT弱准入不评价（不得当有效TICK_BOUND_VIOLATED）。
 5. 前置全有效后，对全部预定ticks计算：任一`call_start_ns>=D_k+T`或`call_return_ns>=D_k+T`→`TICK_BOUND_VIOLATED`；否则全部ticks满足、数量≥3000且覆盖≥300s→`TICK_BOUND_WITHIN`。不能删除/重试/挑选。
 
@@ -184,30 +186,48 @@ TICK_BOUND_VIOLATED
 
 ### 5.2 Campaign完整性及RT状态
 
-最终campaign先验证manifest/审批锚点、required count/unique IDs/order/scope/profile、所有receipts、额外正式run、source一致性。`campaign_integrity.status`仅`VALID`或`INVALID`。
+**必须把run-local证据问题和campaign-global协议/锚点问题分开；只有全局失效才令`campaign_integrity=INVALID`。**
 
-- `campaign_integrity=INVALID`：整个campaign没有有效最终验收结论；`rt_ca_admission.status=NOT_EVALUATED`。保留每个run/provenance/hard独立证据和任何可疑tick诊断，但不发PASS；如实际run有明确hard失败另记其独立FAIL。Campaign无效不能借另一个看似within的run补。
-- `campaign_integrity=VALID`时，`rt_ca_admission.status`规则：
+#### 5.2.1 Campaign-global INVALID的严格范围
 
-|已注册runs最终per-run状态组合|campaign `rt_ca_admission.status`|说明|
+只有以下campaign级事实令`campaign_integrity.status=INVALID`：
+
+- 审批锚点缺失/不可取得/不被信任，不能绑定manifest canonical bytes；approval record的manifest_sha256/source_snapshot/id/approved_code_commit/profile_id/scope等与manifest或source不一致；审批对象不是被使用的manifest。
+- manifest canonical/body/schema无效，`required_run_count != len(run_plan)`、run_id重复、order重复/不连续、scope非法、宣称scope无足够注册runs、staging/source重叠等manifest全局结构错误。
+- 全局receipt ledger完整性失效：链/sequence重复冲突、收据被删改、有manifest外额外正式run；或无法确定正式run集合。单个已注册run自己的收据缺失/raw绑定失败只影响该run（NOT_STARTED/INVALID_EVIDENCE），不等于ledger全局失效；若不能判断是本地缺失还是全局篡改则按全局INVALID保守fail-closed。
+- orchestrator/approved tool/source snapshot全局锚点本身不匹配或不可验证，无法确定campaign是否按批准source；或全局provenance/staging/审批证据缺失至无法确定协议身份。
+- 非上述全局问题的单个run raw schema/type/timing/该run source dirty或hash mismatch/观察器或局部清理错误，**只把该run置INVALID_EVIDENCE（或相应run状态）**，不得升级campaign INVALID。
+
+`campaign_integrity=INVALID`：整个campaign没有有效最终验收结论，`rt_ca_admission.status=NOT_EVALUATED`；不得借另一个看似within的run补PASS。仍完整保留每个run的独立`run_tick_bound_observation`（若有有效越界事实，显示其`TICK_BOUND_VIOLATED`，不能删除）、hard/provenance结果；它们不能产生campaign-level RT PASS。此全局规则与“一个有效run越界锁存campaign FAIL”不同，后者只用于`campaign_integrity=VALID`、无效发生在另一个run的局部证据的情况。
+
+#### 5.2.2 Campaign-integrity VALID的聚合与scope覆盖
+
+`campaign_integrity=VALID`时，RT campaign按以下顺序：
+
+1. **PASS**：manifest每个注册run均存在、完整、有效、前置全部通过且状态全为`TICK_BOUND_WITHIN`；并且`coverage_scope`中**每个宣称scope各至少2个不同run_id的正式run都within**（每run≥300s/≥3000ticks）。全局最低≥2不替代每scope≥2。
+2. **FAIL**：只要存在至少一个完整有效run为`TICK_BOUND_VIOLATED`，即使其它run局部INVALID/中断/hardfail或某scope数量不足，也FAIL；不能抹去已成立的越界事实。`campaign_integrity`仍VALID。
+3. **NOT_EVALUATED**：无任何有效`TICK_BOUND_VIOLATED`，但存在NOT_STARTED/INCOMPLETE_INTERRUPTED/INVALID_EVIDENCE/HARD_PREREQUISITE_FAIL，或某宣称scope少于2个有效within正式run。无有效collection不能PASS。
+
+|已注册runs最终per-run状态（campaign integrity VALID）|campaign `rt_ca_admission.status`|说明|
 |---|---|---|
-|全部且只有`TICK_BOUND_WITHIN`|**PASS**|全部注册完整、source有效、前置通过、全部ticks within；最低2run/AND已满足|
-|至少一个`TICK_BOUND_VIOLATED`，其余可任意|**FAIL**|一个完整有效run的真实越界事实已成立，即使另有INVALID/中断/hardfail也不能抹去|
-|无`TICK_BOUND_VIOLATED`，但至少一个`NOT_STARTED`/`INCOMPLETE_INTERRUPTED`/`INVALID_EVIDENCE`/`HARD_PREREQUISITE_FAIL`|**NOT_EVALUATED**|无有效越界证据，但campaign不完整或RT前置不成立，不能PASS|
+|全部`TICK_BOUND_WITHIN`且每个宣称scope≥2个有效正式runs|**PASS**|全部完整有效、前置通过、全部ticks within|
+|至少一个`TICK_BOUND_VIOLATED`，其余可任意/scope数量可不足|**FAIL**|一个完整有效run的真实越界已成立，不被其它局部无效抹去|
+|无`TICK_BOUND_VIOLATED`，但任一run非`TICK_BOUND_WITHIN`，或某scope有效within runs<2|**NOT_EVALUATED**|无有效越界证据，但集合不完整/RT前置失败/scope覆盖不足，不能PASS|
 
-具体必测组合：
+|Run1|Run2|Campaign-global|RT campaign|独立结果|
+|---|---|---|---|---|
+|VIOLATED|INVALID_EVIDENCE（run-local）|VALID|FAIL|Run1有效越界保留；Run2局部无效保留；不升级campaign INVALID|
+|HARD_PREREQUISITE_FAIL|WITHIN|VALID|NOT_EVALUATED|hard supply/lifecycle/precondition各自FAIL；不改写成RT FAIL或PASS|
+|NOT_STARTED|WITHIN|VALID|NOT_EVALUATED|未启动run不能以另一个pass补足|
+|WITHIN|INCOMPLETE_INTERRUPTED|VALID|NOT_EVALUATED|所有有效runwithin仍无完整集合PASS|
+|WITHIN|WITHIN，scope覆盖足够|VALID|PASS|仅此时campaign弱准入PASS|
+|WITHIN|INVALID_EVIDENCE（run-local）|VALID|NOT_EVALUATED|缺有效集合，不能PASS|
+|VIOLATED|HARD_PREREQUISITE_FAIL|VALID|FAIL|有效run越界已成立；hard独立FAIL保留|
+|全部局部INVALID/中断/未启动|—|VALID|NOT_EVALUATED|不发部分PASS|
+|任一行内有效run VIOLATED|任一行内其它状态|INVALID（真实全局失效）|NOT_EVALUATED|无有效campaign verdict，但保留该run VIOLATED原始观察|
+|S1×1 WITHIN + S2×1 WITHIN且claim两scope|—|VALID|NOT_EVALUATED|每scope仅1个；联合宣称需每scope≥2（总≥4）；不能借总2次PASS|
 
-|Run1|Run2|RT campaign|独立结果|
-|---|---|---|---|
-|VIOLATED|INVALID_EVIDENCE|FAIL|Run1有效越界保留；Run2 INVALID记录保留|
-|HARD_PREREQUISITE_FAIL|WITHIN|NOT_EVALUATED|hard supply/lifecycle/precondition各自FAIL；不能改写成RT FAIL或PASS|
-|NOT_STARTED|WITHIN|NOT_EVALUATED|未启动run不能以另一个pass补足|
-|WITHIN|INCOMPLETE_INTERRUPTED|NOT_EVALUATED|所有有效runwithin仍无完整集合PASS|
-|WITHIN|WITHIN|PASS|仅当campaign_integrity VALID、全部注册≥2且所有前置有效|
-|WITHIN|INVALID_EVIDENCE|NOT_EVALUATED|缺有效集合，不能PASS|
-|VIOLATED|HARD_PREREQUISITE_FAIL|FAIL|有效run越界已成立；hard独立FAIL保留|
-|全部INVALID/中断/未启动|无有效within集合|NOT_EVALUATED|不发部分PASS|
-
+- `rt_ca_admission.scope`必须精确等于manifest `coverage_scope`，只包括每个scope都满足PASS条件的范围；本campaign不支持只挑选某个scope从中宣称PASS除非manifest/批准本来只宣称该scope且有2个该scope runs。跨scope联合认证不得用一个scope的结果补另一个。
 - PASS仅是对manifest列明profile/scope/环境的弱准入；不是UX/质量/长期稳定性/容量。
 - `rt_quality.status`无论campaign integrity、RT status为何都严格`NOT_DEFINED_IN_V1_2`；`ux_slo.status`始终`NOT_ESTABLISHED`；`weak_admission_only`始终true。它们不由RT状态推导。
 
@@ -256,9 +276,9 @@ TICK_BOUND_VIOLATED
 |第三轮 Finding|修订位置|解决方式|
 |---|---|---|
 |F1 canonical/路径/工具/敏感env|§2|SSC1确定性字节规范、排序/拒绝规则、Windows path/file identity/reparse、tool实际hash、环境分类与脱敏、2个可复现digest向量与拒绝例|
-|F2 运行期不可变|§3|明确before/after只证明两时刻；要求只读snapshot副本/ACL/实际加载hash验证；未实现则RUNTIME_IMMUTABILITY_UNVERIFIED/NOT_EVALUATED，不假称证明了整个运行期|
+|F2 运行期不可变|§3|明确before/after只证明两时刻；不可变执行环境、实际加载路径/file identity/hash绑定三层必须全部成立，不得互相替代；未实现完整组合则RUNTIME_IMMUTABILITY_UNVERIFIED/NOT_EVALUATED|
 |F3 manifest anchor/收据/失败|§4|approval record在不可变Git commit/blob作锚；版本统一；manifest必填/唯一/去重；suspended child→持久化START_RECEIPT→resume；核对parent-child identity；crash/diskfull/spawn/extra run fail-closed|
-|F4 per-run/campaign状态|§5|六值per-run封闭enum+首匹配优先级；campaign_integrity独立；全AND PASS；有效VIOLATED latch FAIL；其它缺/无效/前置失败NOT_EVALUATED；完整真值表|
+|F4 per-run/campaign状态|§5|六值per-run封闭enum+首匹配优先级；run-local INVALID不升级campaign-global INVALID；只有审批/锚点/receipt ledger等全局失效才NOT_EVALUATED；campaign VALID下有效VIOLATED仍锁存FAIL；PASS全AND且每个宣称S1/S2 scope至少2个有效正式run|
 |F5 independence/PID|§6|必须新验证进程/Worker/Handle；父OS API creation FILETIME等可信关联；PID复用边界；UUID非kernel identity；程序性独立非统计|
 |F6 schema|§7|JSON Schema闭合additionalProperties false递归、独立enum非竖线字符串、严格type/null、weak bool const true、固定quality/ux、单run不能campaign PASS、合法结构示例|
 
@@ -271,5 +291,13 @@ TICK_BOUND_VIOLATED
 5. RS-F的Handle type/owner/age、PrivateBytes/Commit遥测仍缺；现有ProcessResourceSampler只有总数/RSS/WorkingSet/累计CPU等。新只读Windows instrumentation设计/实现/验证前，资源容量/泄漏仍NOT_EVALUATED；Handles29,934仍未查明。
 6. UX-SLO未建立，StageS整体/正式播放仍未通过，StageC不启动；旧WAV保持正式路径。
 7. 本v1.3只形成提案；须下一轮独立证伪/批准后才可谈实现，任何实现为后续单独任务。
+
+## 10. v1.3小修记录（第四轮审查前）
+
+- **历史结论纠正**：将含糊的“S6.4硬数据/供给/容量PASS”改正为“硬数据完整性、硬供给、播放前置和证据容量/清理通过；资源容量/泄漏仅RESOURCE_OBSERVED，仍NOT_EVALUATED”。资源容量没有PASS，不追授。
+- **F2补强**：§3.2从“至少一种机制”改为三层**全部成立且互补**：正确只读snapshot副本、不可写执行环境、实际加载路径/文件身份/hash与批准snapshot绑定；仅只读副本/仅ACL/仅加载后hash均不能替代完整不可变证明。
+- **F4边界**：§5.1/§5.2明确run-local INVALID_EVIDENCE与campaign-global INVALID的范围；局部run无效不再升级campaign invalid，因此有效run的TICK_BOUND_VIOLATED仍锁存RT FAIL；只有审批/manifest/全局receipt ledger/source锚点等全局失效才令campaign_integrity INVALID、RT NOT_EVALUATED，并保留每run观察。
+- **Scope覆盖**：§1/§4/§5明确每个最终宣称的S1/S2 scope各至少2个不同run_id的有效正式run；两scope联合宣称至少4个（每scope2个），全局总数≥2不能替代；每scope仍≥300s/≥3000ticks、全部注册run AND。
+- 修订仍为PROPOSAL ONLY/NOT APPROVED；v1/v1.1/v1.2历史审查/raw不改，新增工具仍未实现，不启动第四轮以外实验/审批或Stage C。
 
 **v1.3 PROPOSAL ONLY / NOT APPROVED.**
