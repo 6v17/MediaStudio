@@ -1,0 +1,264 @@
+{
+  "schema": "mediastudio.g52.1.host-runtime-preflight.v1",
+  "scope": "Full Host runtime prototype (PySide6+QtWebEngine+MediaStudio+MLT+ffplay/ffprobe) built under one root; real Windows owner/runner ACL; real ProductionPCMPlayback+Feeder+Worker+ffplay as pcm-runner; offscreen QApplication only, no window/UI wiring/G5.3",
+  "owner": {
+    "account": "LIUV17\\liuwe",
+    "runner_account": "LIUV17\\pcm-runner",
+    "runner_is_admin": false,
+    "deployment_root": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install",
+    "closure_manifest_sha256": "f28f117bc0c9acb657d76fc7ee7af38ce9d1bbef87ced8c722c209fba8db16bc",
+    "closure_file_count": 5358,
+    "closure_total_bytes": 1491012464,
+    "host_build": {
+      "base": "G5.1 Worker-only standalone Python tree",
+      "installed_wheels": [
+        "PySide6-Essentials 6.12.1",
+        "PySide6-Addons 6.12.1",
+        "PySide6-WebEngine 6.12.1.140",
+        "shiboken6 6.12.1"
+      ],
+      "pyside_installed_under": "python/Lib/site-packages",
+      "no_editable_install": true,
+      "no_pycache_in_artifact": true
+    },
+    "acl_model": {
+      "install_tree": "pcm-runner RX only, inherited; no write/delete/rename/writeDAC grants",
+      "runner_out": "pcm-runner Modify, outside closure",
+      "runner_tmp": "pcm-runner Modify, outside closure",
+      "runner_userdata": "pcm-runner Modify, explicit per-runner data dir outside install",
+      "localappdata_note": "C:\\Users\\pcm-runner\\AppData\\Local\\MediaStudio was not creatable by the test runner profile; preflight provisions runner_userdata explicitly instead of assuming profile path writable"
+    },
+    "acl_samples": {
+      "work": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight liuv17\\pcm-runner:(OI)(CI)(RX)\n                                                                                         LIUV17\\liuwe:(OI)(CI)(F)\n                                                                                         BUILTIN\\Administrators:(OI)(CI)(F)\n                                                                                         NT AUTHORITY\\SYSTEM:(OI)(CI)(F)\n                                                                                         Mandatory Label\\Low Mandatory Level:(I)(OI)(CI)(NW)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+      "install": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install liuv17\\pcm-runner:(I)(OI)(CI)(RX)\n                                                                                                 LIUV17\\liuwe:(I)(OI)(CI)(F)\n                                                                                                 BUILTIN\\Administrators:(I)(OI)(CI)(F)\n                                                                                                 NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n                                                                                                 Mandatory Label\\Low Mandatory Level:(I)(OI)(CI)(NW)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+      "install/python": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\python liuv17\\pcm-runner:(I)(OI)(CI)(RX)\n                                                                                                        LIUV17\\liuwe:(I)(OI)(CI)(F)\n                                                                                                        BUILTIN\\Administrators:(I)(OI)(CI)(F)\n                                                                                                        NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n                                                                                                        Mandatory Label\\Low Mandatory Level:(I)(OI)(CI)(NW)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+      "install/runtime": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\runtime liuv17\\pcm-runner:(I)(OI)(CI)(RX)\n                                                                                                         LIUV17\\liuwe:(I)(OI)(CI)(F)\n                                                                                                         BUILTIN\\Administrators:(I)(OI)(CI)(F)\n                                                                                                         NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n                                                                                                         Mandatory Label\\Low Mandatory Level:(I)(OI)(CI)(NW)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+      "probe": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\probe liuv17\\pcm-runner:(I)(OI)(CI)(RX)\n                                                                                               LIUV17\\liuwe:(I)(OI)(CI)(F)\n                                                                                               BUILTIN\\Administrators:(I)(OI)(CI)(F)\n                                                                                               NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n                                                                                               Mandatory Label\\Low Mandatory Level:(I)(OI)(CI)(NW)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+      "runner_out": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\runner_out liuv17\\pcm-runner:(OI)(CI)(M)\n                                                                                                    liuv17\\pcm-runner:(I)(OI)(CI)(RX)\n                                                                                                    LIUV17\\liuwe:(I)(OI)(CI)(F)\n                                                                                                    BUILTIN\\Administrators:(I)(OI)(CI)(F)\n                                                                                                    NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n                                                                                                    Mandatory Label\\Low Mandatory Level:(I)(OI)(CI)(NW)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+      "runner_tmp": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\runner_tmp liuv17\\pcm-runner:(OI)(CI)(M)\n                                                                                                    liuv17\\pcm-runner:(I)(OI)(CI)(RX)\n                                                                                                    LIUV17\\liuwe:(I)(OI)(CI)(F)\n                                                                                                    BUILTIN\\Administrators:(I)(OI)(CI)(F)\n                                                                                                    NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n                                                                                                    Mandatory Label\\Low Mandatory Level:(I)(OI)(CI)(NW)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+      "runner_userdata": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\runner_userdata liuv17\\pcm-runner:(OI)(CI)(M)\n                                                                                                         liuv17\\pcm-runner:(I)(OI)(CI)(RX)\n                                                                                                         LIUV17\\liuwe:(I)(OI)(CI)(F)\n                                                                                                         BUILTIN\\Administrators:(I)(OI)(CI)(F)\n                                                                                                         NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n                                                                                                         Mandatory Label\\Low Mandatory Level:(I)(OI)(CI)(NW)\n\nSuccessfully processed 1 files; Failed processing 0 files"
+    },
+    "owner_checks": {
+      "owner_closure_unchanged_after_host_preflight": true,
+      "owner_closure_files_and_bytes_unchanged": true,
+      "runner_is_not_local_administrator": true,
+      "launcher_child_exit_zero": true,
+      "host_runtime_no_pycache_after_run": true,
+      "numpy_not_bundled_dev_only": true
+    }
+  },
+  "launch": {
+    "method": "current-user scheduled task in normal session -> CreateProcessWithLogonW -> pcm-runner",
+    "child_executable": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\python\\python.exe",
+    "child_flags": [
+      "-I",
+      "-B"
+    ],
+    "qt_env": {
+      "QT_QPA_PLATFORM": "offscreen",
+      "QTWEBENGINE_DISABLE_SANDBOX": "1",
+      "QTWEBENGINE_CHROMIUM_FLAGS": "--no-sandbox"
+    },
+    "headless_audio": "SDL_AUDIODRIVER=dummy injected only into probe ffplay env wrapper; production code untouched"
+  },
+  "launcher": {
+    "created": true,
+    "winerror": 0,
+    "pid": 14428,
+    "exit_code": 0,
+    "wait_result": 0
+  },
+  "child": {
+    "schema": "mediastudio.g52.1.host-runtime-preflight.v1",
+    "started_utc": "2026-12-23T16:50:50.628061+00:00",
+    "install_root": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install",
+    "runtime_root": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\runtime",
+    "runner_out": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\runner_out",
+    "runner_tmp": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\runner_tmp",
+    "runner_account_expected": "LIUV17\\pcm-runner",
+    "environment": {
+      "PYTHONPATH": null,
+      "PYTHONHOME": null,
+      "PYTHONNOUSERSITE": null,
+      "TEMP": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\runner_tmp",
+      "TMP": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\runner_tmp",
+      "MEDIASTUDIO_RUNTIME_DIR": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\runtime",
+      "QT_QPA_PLATFORM": "offscreen",
+      "QTWEBENGINE_DISABLE_SANDBOX": "1",
+      "SDL_AUDIODRIVER": null,
+      "LOCALAPPDATA": "C:\\Users\\pcm-runner\\AppData\\Local",
+      "USERNAME": "pcm-runner",
+      "USERDOMAIN": "LIUV17"
+    },
+    "checks": {
+      "ran_as_pcm_runner": true,
+      "standalone_python_isolated": true,
+      "host_dependencies_imported_under_install": true,
+      "expected_pyside_versions": true,
+      "qapplication_created_offscreen_without_window": true,
+      "owner_expected_host_closure_digest": true,
+      "production_readonly_audit_before_authorize": true,
+      "manual_acl_audit_before_authorize": true,
+      "authorize_allowed": true,
+      "real_worker_ffplay_reached_playing": true,
+      "real_worker_ffplay_completed_naturally": true,
+      "real_worker_terminal_cleanup_confirmed": true,
+      "real_worker_permit_released": true,
+      "real_worker_lease_removed": true,
+      "real_worker_handle_closed": true,
+      "real_worker_cleanup_verified": true,
+      "ffplay_exited_zero": true,
+      "ffplay_used_host_runtime_bin": true,
+      "runner_writable_temp_out_userdata": true,
+      "revoke_closed_grant": true,
+      "production_readonly_audit_after_worker": true,
+      "manual_acl_audit_after_worker": true,
+      "headless_audio_dummy_only": true
+    },
+    "failure": null,
+    "all_checks_ok": true,
+    "whoami_user": "\"用户名\",\"SID\"\n\"liuv17\\pcm-runner\",\"S-1-5-21-2768993284-2615026990-3935475725-1004\"",
+    "whoami_returncode": 0,
+    "sys_executable": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\python\\python.exe",
+    "sys_prefix": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\python",
+    "sys_flags": {
+      "isolated": true,
+      "dont_write_bytecode": true,
+      "safe_path": true
+    },
+    "sys_path": [
+      "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\probe",
+      "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\python\\python311.zip",
+      "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\python\\DLLs",
+      "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\python\\Lib",
+      "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\python",
+      "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\python\\Lib\\site-packages"
+    ],
+    "host_modules": {
+      "PySide6": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\python\\Lib\\site-packages\\PySide6\\__init__.py",
+      "QtCore": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\python\\Lib\\site-packages\\PySide6\\QtCore.pyd",
+      "QtGui": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\python\\Lib\\site-packages\\PySide6\\QtGui.pyd",
+      "QtWidgets": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\python\\Lib\\site-packages\\PySide6\\QtWidgets.pyd",
+      "QtWebEngineCore": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\python\\Lib\\site-packages\\PySide6\\QtWebEngineCore.pyd",
+      "QtWebEngineWidgets": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\python\\Lib\\site-packages\\PySide6\\QtWebEngineWidgets.pyd",
+      "QtWebChannel": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\python\\Lib\\site-packages\\PySide6\\QtWebChannel.pyd",
+      "mediastudio": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\python\\Lib\\site-packages\\mediastudio\\__init__.py",
+      "pcm_production": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\python\\Lib\\site-packages\\mediastudio\\playback\\pcm_production.py",
+      "pcm_host_adapter": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\python\\Lib\\site-packages\\mediastudio\\playback\\pcm_host_adapter.py",
+      "timeline_window": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\python\\Lib\\site-packages\\mediastudio\\ui\\timeline_window.py"
+    },
+    "host_modules_all_under_install": true,
+    "versions": {
+      "mediastudio": "0.33.0a0",
+      "PySide6-Essentials": "6.12.1",
+      "PySide6-Addons": "6.12.1",
+      "PySide6-WebEngine": "6.12.1.140",
+      "shiboken6": "6.12.1"
+    },
+    "pyside_version": "6.12.1",
+    "qapplication_class": "QApplication",
+    "qapplication_created_offscreen": true,
+    "no_window_created": true,
+    "headless_audio_override": "SDL_AUDIODRIVER=dummy only for probe ffplay env",
+    "closure_capture_s": 10.699,
+    "closure_manifest_sha256_before": "f28f117bc0c9acb657d76fc7ee7af38ce9d1bbef87ced8c722c209fba8db16bc",
+    "closure_expected_manifest_sha256": "f28f117bc0c9acb657d76fc7ee7af38ce9d1bbef87ced8c722c209fba8db16bc",
+    "closure_file_count": 5358,
+    "closure_total_bytes": 1491012464,
+    "verify_before_authorize_s": 5.622,
+    "permission_audit_before_authorize": {
+      "ok": true,
+      "checked_files": 5358,
+      "checked_dirs": 417,
+      "violations": []
+    },
+    "manual_audit_before_authorize": {
+      "files": 5361,
+      "dirs": 411,
+      "file_write": 0,
+      "file_delete": 0,
+      "file_write_dac": 0,
+      "dir_write": 0,
+      "dir_delete_child": 0,
+      "dir_write_dac": 0,
+      "samples_allowed": [],
+      "all_write_denied": true
+    },
+    "runner_writable_locations": {
+      "runner_out": {
+        "created_readback_deleted": true
+      },
+      "runner_tmp": {
+        "created_readback_deleted": true
+      },
+      "tempfile_gettempdir": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\runner_tmp",
+      "temp_is_runner_tmp": true,
+      "user_data_dir": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\runner_userdata",
+      "user_data": {
+        "created_readback_deleted": true
+      }
+    },
+    "authorize": {
+      "allowed": true,
+      "denial": null
+    },
+    "real_host_playback": {
+      "saw_playing": true,
+      "controller_state": "idle",
+      "active_epochs": 0,
+      "activity": "IDLE",
+      "lifecycle": "OPEN",
+      "terminal_kind": "completed",
+      "terminal_cleanup_confirmed": true,
+      "permit_released": true,
+      "cleanup_failed": false,
+      "start_error": null,
+      "worker_pid": 28072,
+      "ffplay_pid": 7408,
+      "ffplay_returncode": 0,
+      "ffplay_exe": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_1_host_runtime_preflight\\install\\bin\\ffplay.exe",
+      "handle_closed": true,
+      "lease_removed": true,
+      "handle_cleanup": {
+        "state": "completed",
+        "outcome": "completed",
+        "worker_returncode": 0,
+        "worker_cleanup_verified": true,
+        "worker_exited": true,
+        "reader_exited": true,
+        "pipe_closed": true,
+        "lease_cleanup_ok": true,
+        "cleanup_error": null,
+        "expected_pcm_bytes": 192000,
+        "delivered_pcm_bytes": 192000,
+        "consumed_pcm_bytes": 192000
+      }
+    },
+    "revoke_after_natural": {
+      "lifecycle": "CLOSED",
+      "active_epochs": 0,
+      "lock_count": 0
+    },
+    "verify_after_host_playback_s": 5.595,
+    "permission_audit_after_worker": {
+      "ok": true,
+      "checked_files": 5358,
+      "checked_dirs": 417,
+      "violations": []
+    },
+    "manual_audit_after_worker": {
+      "files": 5361,
+      "dirs": 411,
+      "file_write": 0,
+      "file_delete": 0,
+      "file_write_dac": 0,
+      "dir_write": 0,
+      "dir_delete_child": 0,
+      "dir_write_dac": 0,
+      "samples_allowed": [],
+      "all_write_denied": true
+    },
+    "ended_utc": "2026-12-23T16:51:49.057136+00:00"
+  },
+  "all_checks_ok": true
+}
