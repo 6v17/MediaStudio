@@ -32,6 +32,7 @@ class _ContextFakeAdapter:
         self.request_play_calls = []
         self.request_seek_calls = []
         self.pause_calls = []
+        self.pause_error = None
         self.events = []
         self._request_id = 0
 
@@ -75,6 +76,8 @@ class _ContextFakeAdapter:
 
     def pause(self, reason):
         self.pause_calls.append(reason)
+        if self.pause_error is not None:
+            raise self.pause_error
 
     def push(self, kind, *, intent_generation=None, context_generation=None):
         self.events.append(SimpleNamespace(

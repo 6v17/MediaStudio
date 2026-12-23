@@ -1,10 +1,10 @@
 # M2 PCM Host G3设计审查：项目上下文失效与安全切换
 
 Status: **G3.1 (Host context helper, initial context, fail-closed state),
-G3.2 (Formal/Legacy authoritative commit hooks), and G3.3 (Open/New adopt and
-Save As context switches) are implemented and tested. G3.4 navigation guard
-and G3.5 continuous switching/fault-injection integration are still pending
-review/implementation.** Base design reviewed:
+G3.2 (Formal/Legacy authoritative commit hooks), G3.3 (Open/New adopt and
+Save As context switches), and G3.4 navigation cancellation are implemented
+and tested. G3.5 continuous switching/fault-injection integration is still
+pending review/implementation.** Base design reviewed:
 `14236bf39f3245f72ee151b13192bf224ff902bb`; G3.1 parent:
 `97d1fcddf1d739c3cf9c7af75246b67da3fe07d5`.
 
@@ -206,19 +206,25 @@ Adapter已实现以下语义，Host只需触发`begin_context`并正确响应其
 - G3不新增“后台自动续播”：context切换不自动对最新项目发Play；必须用户
   后续显式Play。Adapter pending已有明确决定：context变化会清旧intent。
 
-## 5. 必须一起核对的导航guard缺口
+## 5. G3.4导航处理（已实现）
 
-当前`set_playhead_frame()` formal分支只检查`_pcm_controller`活跃状态
-（约2393–2396）。Adapter模式下`_pcm_controller is None`，所以在
-`_pcm_adapter_pending`/`_pcm_adapter_active`/`_playback_state=="playing"`
-时，导航可能仍被接受并改变playhead/preview，而同时旧音频epoch仍播放。
-这不是Grant失效问题，但会造成视频定位与音频epoch不对应。
+原formal分支只检查`_pcm_controller`活跃状态；Adapter模式下
+`_pcm_controller is None`。最终实现采用“先取消旧音频intent，再允许导航”的
+语义：
 
-**建议G3实现时一并补：**导航guard识别Adapter pending/active/播放状态，并在
-这些状态阻止readonly导航（与现有legacy PCM的“播放中不允许导航”语义
-对齐）；空闲时导航仍可增加`_revision`，但不得调用begin_context、不得
-revoke/改context generation。是否同时为legacy preview路径补guard需确认，
-避免无意改变既有UI行为。
+- `_pcm_adapter_cancel_for_navigation()`仅在显式Adapter模式且
+  `_pcm_adapter_pending`/`_pcm_adapter_active`存在或
+  `_playback_state=="playing"`时动作；
+- 先调用`adapter.pause("navigation")`取消旧intent/音频epoch，再停video
+  timer、state转paused、清Host pending/active与`_pcm_deferred_resume`；
+- 取消成功后继续正常的Formal或Legacy preview导航，playhead/revision按原
+  导航语义更新；
+- 导航不是项目内容变化：不调用`begin_context`，不revoke Grant，不改变
+  Adapter context generation；
+- `adapter.pause("navigation")`抛异常时fail-closed：不得改变playhead/
+  revision或隐藏旧intent，记录`navigation_cancel_failed`，保留原状态；
+- 默认无Adapter及旧`_pcm_controller`（Legacy WAV）路径保持原行为；Legacy
+  preview的Adapter模式也使用同一cancel-before-navigation语义。
 
 ## 6. G3故障注入/接口测试清单（实现阶段）
 
@@ -325,3 +331,20 @@ revoke/改context generation。是否同时为legacy preview路径补guard需确
   generation；旧deferred seek/resume清除；open缺失文件失败；文档校验失败
   （legacy+formal）；SaveAs成功切换；第二次SaveAs内容相同仍切换；
   SaveAs保存失败不切换且旧context可Play。
+
+## 11. G3.4实现记录（本轮）
+
+- `set_playhead_frame()`顶部在显式Adapter模式调用
+  `_pcm_adapter_cancel_for_navigation()`；pending/active/playing时先
+  `adapter.pause("navigation")`，停播放timer并清pending/active/deferred
+  resume，然后照常更新playhead/revision/preview。
+- 取消旧音频不触发`begin_context`、不revoke、不改Adapter context generation；
+  空闲导航不会额外调用adapter.pause。
+- 取消调用抛异常时返回False并停止导航，record
+  `navigation_cancel_failed`，保留playhead/revision与旧intent（fail-closed）。
+- 只影响显式Adapter模式；旧`_pcm_controller` guard与默认Legacy WAV导航
+  行为未改。Formal和Legacy preview的Adapter分支均测试。
+- G3.4测试验证：空窗/空闲导航仍允许且不切换context；pending时导航取消intent
+  后更新playhead；playing时导航cancel旧音频、state paused、timer停止；
+  取消后context generation与begin_context次数不变；adapter.pause异常时
+  导航完全被阻止；无Adapter的Legacy WAV默认导航仍正常。

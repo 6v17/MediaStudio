@@ -2450,10 +2450,38 @@ class TimelineHost(QObject):
                 self._emit_import()
                 return
 
+    def _pcm_adapter_cancel_for_navigation(self) -> bool:
+        """Invalidate old adapter audio intent before changing the playhead."""
+        adapter = self._pcm_host_adapter
+        if adapter is None:
+            return True
+        if (self._pcm_adapter_pending is None and self._pcm_adapter_active is None
+                and self._playback_state != "playing"):
+            return True
+        try:
+            adapter.pause("navigation")
+        except Exception as exc:
+            self._pcm_last_event = {"kind": "navigation_cancel_failed",
+                                    "message": f"{type(exc).__name__}: {exc}"}
+            self._emit_pcm_audio()
+            return False
+        self._playback_timer.stop()
+        if self._playback_state == "playing":
+            self._playback_state = "paused"
+            self._emit_playback()
+        self._pcm_adapter_pending = None
+        self._pcm_adapter_active = None
+        self._pcm_deferred_resume = False
+        self._pcm_last_event = {"kind": "cancelled", "reason": "navigation"}
+        self._emit_pcm_audio()
+        return True
+
     @Slot(int)
     def set_playhead_frame(self, frame: int) -> None:
         """Read-only navigation: changes snapshot playhead + preview, never clips."""
 
+        if not self._pcm_adapter_cancel_for_navigation():
+            return
         if self._preview_pipeline == "formal":
             if self._pcm_controller is not None and (
                 self._playback_state == "playing"
