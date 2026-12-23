@@ -20,6 +20,7 @@ from mediastudio.engines.mlt.pcm_runtime_identity import (
 from mediastudio.playback.pcm_authorization_coordinator import (
     PCMAuthorizationCoordinator, PCMAuthorizationResult, PCMCoordinatorThreadError,
 )
+from mediastudio.playback import pcm_authorization_coordinator as coordinator_module
 
 
 FPS = FrameRate(30, 1)
@@ -467,6 +468,7 @@ def test_rapid_seek_coalesces_to_one_pending_job_without_exhausting_ticket_capac
 
 def test_cancel_ticket_exception_is_diagnostic_and_does_not_fail_newly_queued_request(
         qapp, tmp_path, closure, monkeypatch):
+    monkeypatch.setattr(coordinator_module, "TICKET_CANCEL_RETRY_BACKOFF_S", 0.0)
     authorizer, grant = _authorized(tmp_path, closure)
     coordinator = PCMAuthorizationCoordinator(authorizer, poll_interval_ms=0)
     coordinator.set_context(grant, project_revision=1)
@@ -506,4 +508,127 @@ def test_cancel_ticket_exception_is_diagnostic_and_does_not_fail_newly_queued_re
         authorizer.release_unstarted_permit(taken.permit, reason="controller_takeover_failed")
     finally:
         release.set(); coordinator.close(); assert coordinator.wait_for_worker(5)
+        authorizer.revoke(grant)
+
+
+def test_ticket_cancel_retry_stops_when_authorizer_ticket_was_pruned(qapp, tmp_path, closure, monkeypatch):
+    monkeypatch.setattr(pcm_authorization, "VERIFICATION_TICKET_RETENTION_S", 0.0)
+    monkeypatch.setattr(pcm_authorization, "MAX_VERIFICATION_TICKET_STATES", 1)
+    authorizer, grant = _authorized(tmp_path, closure)
+    old = authorizer.prepare_epoch_verification(grant, request_id="old", ttl_seconds=0.02)
+    while time.monotonic() <= old.expires_at:
+        time.sleep(0.005)
+    authorizer.prepare_epoch_verification(grant, request_id="new", ttl_seconds=30)
+    assert old.ticket_id not in authorizer._tickets
+    coordinator = PCMAuthorizationCoordinator(authorizer, poll_interval_ms=0)
+    try:
+        coordinator._cancel_ticket_if_prepared(old, "pruned")
+        assert coordinator.ticket_cancel_failures == 1
+        assert coordinator.ticket_cancel_abandoned == 1
+        assert coordinator.pending_ticket_cancel_retries == 0
+        assert "PCMGrantError[ticket_not_found]" in coordinator.last_ticket_cancel_error
+        coordinator.poll()
+        assert coordinator.ticket_cancel_failures == 1
+        assert coordinator.pending_ticket_cancel_retries == 0
+    finally:
+        coordinator.close(); assert coordinator.wait_for_worker(5)
+        authorizer.revoke(grant)
+
+
+def test_ticket_cancel_retries_use_backoff_and_stop_at_attempt_budget(
+        qapp, tmp_path, closure, monkeypatch):
+    monkeypatch.setattr(coordinator_module, "TICKET_CANCEL_RETRY_BACKOFF_S", 1.0)
+    monkeypatch.setattr(coordinator_module, "TICKET_CANCEL_RETRY_BACKOFF_MAX_S", 4.0)
+    monkeypatch.setattr(coordinator_module, "TICKET_CANCEL_RETRY_MAX_ATTEMPTS", 4)
+    monkeypatch.setattr(coordinator_module, "TICKET_CANCEL_RETRY_WINDOW_S", 100.0)
+    now = [100.0]
+    monkeypatch.setattr(coordinator_module, "_monotonic", lambda: now[0])
+    authorizer, grant = _authorized(tmp_path, closure)
+    ticket = authorizer.prepare_epoch_verification(grant, request_id="retry", ttl_seconds=60)
+    calls = []
+
+    def always_fail(candidate, *, reason="cancelled_before_verification"):
+        calls.append(candidate.ticket_id)
+        raise RuntimeError("persistent cancel failure")
+
+    monkeypatch.setattr(authorizer, "cancel_epoch_verification", always_fail)
+    coordinator = PCMAuthorizationCoordinator(authorizer, poll_interval_ms=0)
+    try:
+        coordinator._cancel_ticket_if_prepared(ticket, "retry")
+        assert len(calls) == 1 and coordinator.ticket_cancel_failures == 1
+        record = coordinator._ticket_cancel_retries[0]
+        assert (record.attempts, record.next_attempt_at) == (1, 101.0)
+        coordinator.poll()
+        assert len(calls) == 1  # no 10 ms-tick tight retry during backoff
+        now[0] = 100.9; coordinator.poll(); assert len(calls) == 1
+        now[0] = 101.0; coordinator.poll()
+        assert len(calls) == 2 and record.attempts == 2 and record.next_attempt_at == 103.0
+        now[0] = 102.9; coordinator.poll(); assert len(calls) == 2
+        now[0] = 103.0; coordinator.poll()
+        assert len(calls) == 3 and record.attempts == 3 and record.next_attempt_at == 107.0
+        now[0] = 107.0; coordinator.poll()
+        assert len(calls) == 4 and coordinator.ticket_cancel_failures == 4
+        assert coordinator.ticket_cancel_abandoned == 1
+        assert coordinator.pending_ticket_cancel_retries == 0
+        now[0] = 200.0; coordinator.poll()
+        assert len(calls) == 4  # abandoned retry is never attempted again
+    finally:
+        coordinator.close(); assert coordinator.wait_for_worker(5)
+        authorizer.revoke(grant)
+
+
+def test_ticket_cancel_retry_list_capacity_evicts_oldest_with_diagnostic(
+        qapp, tmp_path, closure, monkeypatch):
+    monkeypatch.setattr(coordinator_module, "TICKET_CANCEL_RETRY_MAX_ENTRIES", 2)
+    monkeypatch.setattr(coordinator_module, "_monotonic", lambda: 100.0)
+    authorizer, grant = _authorized(tmp_path, closure)
+    tickets = [authorizer.prepare_epoch_verification(grant, request_id=f"r{i}", ttl_seconds=60)
+               for i in range(3)]
+
+    def always_fail(candidate, *, reason="cancelled_before_verification"):
+        raise RuntimeError(f"cannot cancel {candidate.request_id}")
+
+    monkeypatch.setattr(authorizer, "cancel_epoch_verification", always_fail)
+    coordinator = PCMAuthorizationCoordinator(authorizer, poll_interval_ms=0)
+    try:
+        for index, ticket in enumerate(tickets):
+            coordinator._cancel_ticket_if_prepared(ticket, f"r{index}")
+        assert coordinator.ticket_cancel_failures == 3
+        assert coordinator.ticket_cancel_abandoned == 1
+        assert coordinator.pending_ticket_cancel_retries == 2
+        assert [record.ticket.request_id for record in coordinator._ticket_cancel_retries] == ["r1", "r2"]
+    finally:
+        coordinator.close(); assert coordinator.wait_for_worker(5)
+        authorizer.revoke(grant)
+
+
+def test_ticket_cancel_retry_stops_when_lifetime_window_expires(
+        qapp, tmp_path, closure, monkeypatch):
+    monkeypatch.setattr(coordinator_module, "TICKET_CANCEL_RETRY_MAX_ATTEMPTS", 100)
+    monkeypatch.setattr(coordinator_module, "TICKET_CANCEL_RETRY_WINDOW_S", 10.0)
+    monkeypatch.setattr(coordinator_module, "TICKET_CANCEL_RETRY_BACKOFF_S", 10.0)
+    monkeypatch.setattr(coordinator_module, "TICKET_CANCEL_RETRY_BACKOFF_MAX_S", 10.0)
+    now = [100.0]
+    monkeypatch.setattr(coordinator_module, "_monotonic", lambda: now[0])
+    authorizer, grant = _authorized(tmp_path, closure)
+    ticket = authorizer.prepare_epoch_verification(grant, request_id="aged", ttl_seconds=60)
+    calls = []
+
+    def always_fail(candidate, *, reason="cancelled_before_verification"):
+        calls.append(candidate.ticket_id)
+        raise RuntimeError("persistent cancel failure")
+
+    monkeypatch.setattr(authorizer, "cancel_epoch_verification", always_fail)
+    coordinator = PCMAuthorizationCoordinator(authorizer, poll_interval_ms=0)
+    try:
+        coordinator._cancel_ticket_if_prepared(ticket, "aged")
+        assert len(calls) == 1 and coordinator.pending_ticket_cancel_retries == 1
+        now[0] = 110.0  # one retry is due, but the 10 s lifetime window is now exhausted
+        coordinator.poll()
+        assert len(calls) == 2
+        assert coordinator.ticket_cancel_abandoned == 1
+        assert coordinator.pending_ticket_cancel_retries == 0
+        now[0] = 200.0; coordinator.poll(); assert len(calls) == 2
+    finally:
+        coordinator.close(); assert coordinator.wait_for_worker(5)
         authorizer.revoke(grant)

@@ -22,6 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import queue
 import threading
+import time
 from typing import Any
 
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
@@ -34,6 +35,20 @@ from mediastudio.engines.mlt.pcm_authorization import (
 
 class PCMCoordinatorThreadError(RuntimeError):
     """Raised when coordinator state is touched off its owning thread."""
+
+
+TICKET_CANCEL_RETRY_MAX_ENTRIES = 64
+TICKET_CANCEL_RETRY_BACKOFF_S = 0.25
+TICKET_CANCEL_RETRY_BACKOFF_MAX_S = 5.0
+TICKET_CANCEL_RETRY_MAX_ATTEMPTS = 8
+TICKET_CANCEL_RETRY_WINDOW_S = 30.0
+_TERMINAL_TICKET_CANCEL_CODES = frozenset({
+    "ticket_not_found", "ticket_not_prepared", "ticket_consumed", "ticket_expired",
+})
+
+
+def _monotonic() -> float:
+    return time.monotonic()
 
 
 @dataclass(frozen=True)
@@ -74,6 +89,16 @@ class _WorkerOutcome:
     message: str | None = None
 
 
+@dataclass
+class _TicketCancelRetry:
+    ticket: EpochVerificationTicket
+    reason: str
+    first_failed_at: float
+    attempts: int
+    next_attempt_at: float
+    last_error: str
+
+
 class PCMAuthorizationCoordinator(QObject):
     """One serial verifier; current generation only may commit on the Qt thread."""
 
@@ -93,8 +118,9 @@ class PCMAuthorizationCoordinator(QObject):
         self._last_result: PCMAuthorizationResult | None = None
         self._release_errors: list[str] = []
         self._ticket_cancel_failures = 0
+        self._ticket_cancel_abandoned = 0
         self._last_ticket_cancel_error: str | None = None
-        self._ticket_cancel_retries: list[tuple[EpochVerificationTicket, str]] = []
+        self._ticket_cancel_retries: list[_TicketCancelRetry] = []
         self._stale_result_count = 0
         self._closed = False
         # At most one pending job exists in addition to the one worker job.
@@ -134,6 +160,10 @@ class PCMAuthorizationCoordinator(QObject):
     def ticket_cancel_failures(self) -> int: return self._ticket_cancel_failures
     @property
     def last_ticket_cancel_error(self) -> str | None: return self._last_ticket_cancel_error
+    @property
+    def ticket_cancel_abandoned(self) -> int: return self._ticket_cancel_abandoned
+    @property
+    def pending_ticket_cancel_retries(self) -> int: return len(self._ticket_cancel_retries)
 
     # -- Qt/main-thread commands -------------------------------------------
     def set_context(self, grant: ProductionPCMGrant | None, *, project_revision: Any) -> int:
@@ -295,23 +325,68 @@ class PCMAuthorizationCoordinator(QObject):
         except Exception as exc:
             # A cancellation diagnostic must never turn a new request that is
             # already being queued into a caller-visible failure.  Retry on
-            # poll()/request_epoch(); the Authorizer's ticket TTL/capacity
-            # bounds keep a persistently failing cleanup from being unbounded.
-            self._ticket_cancel_failures += 1
-            self._last_ticket_cancel_error = f"{type(exc).__name__}: {exc}"
-            self._ticket_cancel_retries.append((ticket, reason))
+            # poll()/request_epoch() with a bounded backoff/retry budget.
+            self._record_ticket_cancel_failure(ticket, reason, exc)
+
+    def _record_ticket_cancel_failure(self, ticket: EpochVerificationTicket, reason: str,
+                                      exc: Exception, *, existing: _TicketCancelRetry | None = None,
+                                      now: float | None = None) -> _TicketCancelRetry | None:
+        self._ticket_cancel_failures += 1
+        text = (f"PCMGrantError[{exc.code}]: {exc}" if isinstance(exc, PCMGrantError)
+                else f"{type(exc).__name__}: {exc}")
+        self._last_ticket_cancel_error = text
+        if isinstance(exc, PCMGrantError) and exc.code in _TERMINAL_TICKET_CANCEL_CODES:
+            self._ticket_cancel_abandoned += 1
+            return None  # a deleted/expired/consumed Ticket is terminal; never retry it
+        now = _monotonic() if now is None else now
+        if existing is None:
+            if len(self._ticket_cancel_retries) >= TICKET_CANCEL_RETRY_MAX_ENTRIES:
+                victim = min(self._ticket_cancel_retries,
+                             key=lambda record: record.first_failed_at)
+                self._ticket_cancel_retries.remove(victim)
+                self._ticket_cancel_abandoned += 1
+            record = _TicketCancelRetry(
+                ticket=ticket, reason=reason, first_failed_at=now, attempts=1,
+                next_attempt_at=now + self._ticket_cancel_backoff(1), last_error=text,
+            )
+            self._ticket_cancel_retries.append(record)
+            return record
+        existing.attempts += 1
+        existing.last_error = text
+        if (existing.attempts >= TICKET_CANCEL_RETRY_MAX_ATTEMPTS
+                or now - existing.first_failed_at >= TICKET_CANCEL_RETRY_WINDOW_S):
+            self._ticket_cancel_abandoned += 1
+            return None
+        existing.next_attempt_at = now + self._ticket_cancel_backoff(existing.attempts)
+        return existing
+
+    @staticmethod
+    def _ticket_cancel_backoff(attempt: int) -> float:
+        return min(TICKET_CANCEL_RETRY_BACKOFF_MAX_S,
+                   TICKET_CANCEL_RETRY_BACKOFF_S * (2 ** max(0, attempt - 1)))
 
     def _retry_ticket_cancellations(self) -> None:
         if not self._ticket_cancel_retries:
             return
+        now = _monotonic()
         retries, self._ticket_cancel_retries = self._ticket_cancel_retries, []
-        for ticket, reason in retries:
+        for record in retries:
+            if now < record.next_attempt_at:
+                self._ticket_cancel_retries.append(record)
+                continue
             try:
-                self._authorizer.cancel_epoch_verification(ticket, reason=reason)
+                cancelled = self._authorizer.cancel_epoch_verification(
+                    record.ticket, reason=record.reason)
             except Exception as exc:
-                self._ticket_cancel_failures += 1
-                self._last_ticket_cancel_error = f"{type(exc).__name__}: {exc}"
-                self._ticket_cancel_retries.append((ticket, reason))
+                kept = self._record_ticket_cancel_failure(
+                    record.ticket, record.reason, exc, existing=record, now=now)
+                if kept is not None:
+                    self._ticket_cancel_retries.append(kept)
+            else:
+                if not cancelled:
+                    # The Ticket reached a non-prepared terminal state already;
+                    # there is nothing left to cancel and no retry is needed.
+                    self._ticket_cancel_abandoned += 1
 
     def _cancel_unstarted_jobs(self, reason: str) -> None:
         """Cancel the running job and discard the one pending slot immediately."""
