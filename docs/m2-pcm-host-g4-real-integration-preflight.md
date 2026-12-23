@@ -1,8 +1,9 @@
 # M2 G4.1实施前检查：真实TimelineHost到真实PCM播放链路
 
-Status: **preflight complete; G4.1 real Host happy-path and G4.2a real Host
-Seek/Pause operations are implemented in real Host integration tests. No
-production change was needed.** Base preflight:
+Status: **preflight complete; G4.1 real Host happy-path, G4.2a real Host
+Seek/Pause operations, and G4.2b real Host close/cleanup-failure/retry are
+implemented in real Host integration tests. No production change was
+needed.** Base preflight:
 `f75adcb9a267423cb8a06aed1af64cb129a840de` (G3 complete).
 
 G4范围只处理真实整链验证，不增加授权机制、不改默认PCM、不接
@@ -375,3 +376,62 @@ audio_ready**时立即Pause：
 这两项验证了真实Host下Seek替换、旧Permit/真实清理顺序、Pause不复活视频、
 再次Play新epoch；未改生产代码。G4.2b Close/Revoke/清理失败和G4.2c真实Host
 context切换/迟到事件尚未实施。仍不接UI/实验开关，不改变Legacy WAV默认。
+
+## 12. G4.2b真实Host Close/清理失败/重试记录
+
+在`test_pcm_timeline_host_real_operations.py`追加真实Host测试（第3项）：
+
+`test_g42b_real_host_close_cleanup_failure_keeps_ownership_and_recovers_on_retry`
+
+真实链路与单一故障点：
+
+- 真实formal preview/phase12/S2 placeholder/真实Host + 默认真实
+  PCMHostAdapter/Authorizer/Coordinator/Controller/Feeder/Worker/ffplay；
+- 播放已真实audio_ready/playing、Worker与ffplay PID活动时调用Host.close；
+- 仅对真实`pcm_stream.shutil.rmtree`注入故障：当删除目标等于该Worker真实
+  `handle._lease`路径时抛OSError；其他路径调用原实现；
+- 不替换Worker/ffplay/Feeder/Controller/Authorizer。
+
+验证结果：
+
+1. Host.close返回很快（<1s）且非阻塞：
+   - `_pcm_close_requested=True`、`_pcm_close_pending=True`、poll timer仍运行；
+   - Adapter `closed=True`但`phase=="closing"`；
+   - 未发`pcmCloseFinished`。
+2. 故障期间的cleanup_failed：
+   - `playback.controller.state=="cleanup_failed"`、record cleanup_failed；
+   - 真实lease仍存在，`handle.result.lease_cleanup_ok is False`；
+   - `record["released"] is False`；
+   - Authorizer `lifecycle=="REVOKING", active_epochs==1, lock_count==3`；
+   - Host仍closing/poll timer运行/completed为空；
+   - 观测到自动清理尝试多次命中故障边界（一次性计数=20）仍未误释放；
+   - 尝试新Play被拒绝（`code=="closing"`），无新record/intent/epoch。
+3. 禁用故障后显式`host.retryPcmCleanup()`：
+   - 返回ok、仅进入cleanup_retrying；
+   - 不重启Worker/ffplay、不重播、不新建epoch；
+   - 真实cleanup恢复后才`adapter.phase=="closed"`、Host close完成；
+   - `pcmCloseFinished(True)`仅一次，继续pump无重复；
+   - `handle.cleanup_recovery.confirmed is True`、record released=True、
+     terminal cleanup_confirmed=True、lease删除、handle closed；
+   - Worker PID/ffplay PID仍是原进程且已退出；无新PID；
+   - Grant最终`CLOSED, active_epochs=0, lock_count=0`。
+
+一次-s观测时间（相对测试开始）：
+
+```text
+1.890s context_ready
+3.808s playing
+3.850s Host.close请求（随后closing、无成功信号）
+5.195s/6.568s cleanup_failed事件（lease故障期间自动重试未获成功）
+6.568s 显式retry_command（故障已禁用）
+6.569s cleanup_retrying
+6.590s adapter/Host closed；Grant CLOSED0锁
+```
+
+实现时确认：`handle.closed`只表示handle终结线程/结果状态，不等于lease清理
+成功；cleanup_failed期间handle仍可能closed=True但`lease_cleanup_ok=False`、
+lease仍在。测试以lease是否存在、result.lease_cleanup_ok、record.released、
+Grant REVOKING及真实cleanup_recovery为准，不混淆这些层次。
+
+G4.2b完成；G4.2c真实Host context切换/迟到事件尚未实施。仍未改生产代码/
+默认Legacy WAV，未接UI实验开关。

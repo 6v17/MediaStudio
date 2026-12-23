@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from mediastudio.engines.mlt import pcm_authorization
+from mediastudio.engines.mlt import pcm_authorization, pcm_stream
 from mediastudio.engines.mlt.pcm_authorization import ProductionPCMAuthorizer
 from mediastudio.engines.mlt.pcm_runtime_identity import RuntimeDeploymentCheck
 from mediastudio.playback.pcm_host_adapter import PCMHostAdapter
@@ -376,4 +376,137 @@ def test_g42a_real_host_pause_after_audio_starting_prevents_video_and_replay_mak
                 trace, default=str, ensure_ascii=False)
         ) from exc
     finally:
+        _finally_close(qapp, host, adapter)
+
+
+def test_g42b_real_host_close_cleanup_failure_keeps_ownership_and_recovers_on_retry(
+        qapp, phase12_project, g42_real_closure, monkeypatch):
+    started = time.perf_counter()
+    trace = {"times": {}}
+    host = adapter = authorizer = None
+    fault = {"enabled": False, "attempts": 0}
+
+    def elapsed():
+        return round(time.perf_counter() - started, 3)
+
+    try:
+        host, adapter, authorizer = _start_real_host(
+            qapp, phase12_project, g42_real_closure, trace, started)
+        _observe_host(host, trace, started)
+        completed = []
+        host.pcmCloseFinished.connect(completed.append)
+        binding = adapter._current
+        pipeline = binding.pipeline
+        grant = binding.grant
+        playback = pipeline.playback
+        controller = playback.controller
+        assert type(pipeline).__name__ == "_RealHostPipeline"
+
+        reply = json.loads(host.playbackCommand('{"action":"play"}'))
+        assert reply["ok"] is True and reply["audio_pending"] is True
+        _wait_for(
+            qapp,
+            lambda: host._playback_state == "playing"
+            and host._pcm_adapter_active is not None,
+            "real playing state before close", trace, 45,
+        )
+        trace["times"]["playing"] = elapsed()
+        token = controller.token
+        record = playback._records[token]
+        handle = record["handle"]
+        ffplay_proc = record.get("ffplay_proc")
+        assert record["released"] is False and handle is not None
+        assert ffplay_proc is not None and ffplay_proc.pid > 0
+        assert ffplay_proc.poll() is None and handle.worker_pid > 0
+        assert authorizer.snapshot(grant).active_epochs == 1
+        lease = handle._lease.resolve()
+        original_rmtree = pcm_stream.shutil.rmtree
+        original_ffplay_pid = ffplay_proc.pid
+        original_worker_pid = handle.worker_pid
+        original_record_keys = tuple(playback._records)
+
+        def flaky_rmtree(path, *args, **kwargs):
+            if fault["enabled"] and Path(path).resolve() == lease:
+                fault["attempts"] += 1
+                raise OSError("injected real lease deletion failure inside Host close")
+            return original_rmtree(path, *args, **kwargs)
+
+        monkeypatch.setattr(pcm_stream.shutil, "rmtree", flaky_rmtree)
+        fault["enabled"] = True
+        close_started = time.perf_counter()
+        host.close()
+        assert time.perf_counter() - close_started < 1.0  # Host close is non-blocking
+        trace["times"]["close_requested"] = elapsed()
+        assert host._pcm_close_requested is True and host._pcm_close_pending is True
+        assert host._pcm_poll_timer.isActive() is True
+        assert adapter.closed is True and adapter.phase == "closing"
+        assert completed == []
+        assert host._pcm_adapter_pending is None and host._pcm_adapter_active is None
+        assert record["released"] is False
+        _wait_for(
+            qapp,
+            lambda: playback.controller.state == "cleanup_failed"
+            and record.get("cleanup_failed") is True
+            and adapter.phase == "closing"
+            and authorizer.snapshot(grant).lifecycle == "REVOKING",
+            "real cleanup_failed during Host close", trace, 30,
+        )
+        trace["times"]["cleanup_failed"] = elapsed()
+        trace["fault_attempts_before_retry"] = fault["attempts"]
+        assert fault["attempts"] >= 1
+        snapshot = authorizer.snapshot(grant)
+        assert (snapshot.lifecycle, snapshot.active_epochs, snapshot.lock_count) == (
+            "REVOKING", 1, 3)
+        assert record["released"] is False
+        assert handle._lease.exists()
+        failed_result = handle.result
+        assert failed_result is not None and failed_result.lease_cleanup_ok is False
+        assert host._pcm_close_pending is True and host._pcm_poll_timer.isActive() is True
+        assert completed == [] and adapter.closed is True
+        # While closing/cleanup_failed, a new Play must not start another epoch.
+        blocked_play = json.loads(host.playbackCommand('{"action":"play"}'))
+        assert blocked_play["ok"] is False and blocked_play["code"] == "closing"
+        assert tuple(playback._records) == original_record_keys
+        assert host._pcm_adapter_pending is None and host._playback_state == "paused"
+        assert not host._playback_timer.isActive()
+        assert authorizer.snapshot(grant) == snapshot
+        # Retry is explicit and only runs real cleanup; no replay/worker starts.
+        fault["enabled"] = False
+        trace["times"]["retry_command"] = elapsed()
+        retried = json.loads(host.retryPcmCleanup())
+        assert retried["ok"] is True
+        assert adapter.closed is True and adapter.phase == "closing"
+        assert completed == []
+        _wait_for(
+            qapp,
+            lambda: adapter.phase == "closed" and host._pcm_close_pending is False
+            and not host._pcm_poll_timer.isActive(),
+            "real Host close after cleanup retry", trace, 25,
+        )
+        trace["times"]["closed"] = elapsed()
+        assert completed == [True]
+        assert record["released"] is True
+        assert record.get("terminal_event", {}).get("cleanup_confirmed") is True
+        recovery = handle.cleanup_recovery
+        assert recovery is not None and recovery.confirmed is True
+        assert handle.closed is True and not handle._lease.exists()
+        result = handle.result
+        assert result is not None and result.worker_exited is True
+        assert result.worker_pid == original_worker_pid
+        assert ffplay_proc.pid == original_ffplay_pid and ffplay_proc.poll() is not None
+        closed_grant = authorizer.snapshot(grant)
+        assert (closed_grant.lifecycle, closed_grant.active_epochs, closed_grant.lock_count) == (
+            "CLOSED", 0, 0)
+        # No duplicate close signal after the real terminal settled.
+        qapp.processEvents(); time.sleep(0.1); qapp.processEvents()
+        assert completed == [True]
+        print("G4.2b close/failure/retry trace="
+              + json.dumps(trace, default=str, ensure_ascii=False))
+    except Exception as exc:
+        raise AssertionError(
+            "G4.2b close/failure trace=" + json.dumps(
+                trace, default=str, ensure_ascii=False)
+        ) from exc
+    finally:
+        fault["enabled"] = False
         _finally_close(qapp, host, adapter)
