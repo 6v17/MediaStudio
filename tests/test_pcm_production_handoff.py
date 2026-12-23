@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import shutil
+import threading
 import wave
 
 import pytest
@@ -13,7 +14,7 @@ from mediastudio.core.project import (
 from mediastudio.engines.mlt import pcm_authorization
 from mediastudio.engines.mlt.pcm_authorization import PCMGrantError, ProductionPCMAuthorizer
 from mediastudio.engines.mlt.pcm_runtime_identity import RuntimeDeploymentCheck, capture_runtime_closure
-from mediastudio.playback.pcm_production import ProductionPCMPlayback
+from mediastudio.playback.pcm_production import ProductionPCMPlayback, ProductionPCMPlaybackThreadError
 from mediastudio.playback.pcm_pending_bridge import HandoffOutcome
 
 
@@ -81,11 +82,38 @@ def _setup(tmp_path: Path, closure):
 
 
 def _release_for_cleanup(authorizer, grant, permit):
+    # Test-harness escape hatch used only after proving Production did not
+    # release an uncertain permit. Normal accepted cleanup goes through the
+    # Controller stub's explicit unstarted handback below.
     try:
         authorizer.release_unstarted_permit(permit, reason="stage_e1_test_cleanup")
     except PCMGrantError:
         pass
     return authorizer.snapshot(grant).active_epochs
+
+
+class _AcceptingControllerStub:
+    """Explicit E1 controller stub with a confirmed unstarted-handback path."""
+
+    def __init__(self, controller):
+        self.controller = controller
+        self.calls = []
+        self.accepted_permits = []
+
+    def request_play(self, frame, *, context=None):
+        self.calls.append({"frame": frame, "context": dict(context)})
+        self.controller.token += 1
+        self.controller.state = "starting"
+        self.accepted_permits.append(context["permit"])
+        return {"token": self.controller.token, "state": self.controller.state, "frame": frame}
+
+    def confirm_unstarted_handback(self, authorizer):
+        count = 0
+        while self.accepted_permits:
+            authorizer.release_unstarted_permit(
+                self.accepted_permits.pop(), reason="controller_stub_confirmed_unstarted_handback")
+            count += 1
+        return count
 
 
 def test_adopt_epoch_permit_accepts_without_reacquiring_and_records_owner(tmp_path, closure, monkeypatch):
@@ -95,29 +123,24 @@ def test_adopt_epoch_permit_accepts_without_reacquiring_and_records_owner(tmp_pa
     monkeypatch.setattr(authorizer, "acquire_epoch",
                         lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("must not reacquire")))
     controller = playback.controller
-    calls = []
-
-    def fake_request_play(frame, *, context=None):
-        calls.append({"frame": frame, "context": dict(context)})
-        controller.token += 1
-        controller.state = "starting"
-        return {"token": controller.token, "state": controller.state, "frame": frame}
-
-    monkeypatch.setattr(controller, "request_play", fake_request_play)
+    controller_stub = _AcceptingControllerStub(controller)
+    monkeypatch.setattr(controller, "request_play", controller_stub.request_play)
     try:
         result = playback.adopt_epoch_permit(
             permit, frame=4, request_generation=7, request_id="req-7", project_revision=3)
         assert result.outcome == HandoffOutcome.ACCEPTED
         assert result.token == 1 and result.permit_id == permit.permit_id
-        assert len(calls) == 1 and calls[0]["frame"] == 4
-        assert calls[0]["context"]["permit"] is permit and calls[0]["context"]["token"] == 1
+        assert len(controller_stub.calls) == 1 and controller_stub.calls[0]["frame"] == 4
+        assert controller_stub.calls[0]["context"]["permit"] is permit
+        assert controller_stub.calls[0]["context"]["token"] == 1
+        assert controller_stub.accepted_permits == [permit]
         record = playback._records[1]
         assert record["permit"] is permit and record["released"] is False
         assert (record["request_generation"], record["request_id"], record["project_revision"]) == (7, "req-7", 3)
         assert authorizer.snapshot(grant).active_epochs == 1
         assert playback.handoff_block_reason() is None
     finally:
-        _release_for_cleanup(authorizer, grant, permit)
+        assert controller_stub.confirm_unstarted_handback(authorizer) == 1
     assert authorizer.snapshot(grant).active_epochs == 0
 
 
@@ -192,3 +215,53 @@ def test_adopt_epoch_permit_never_accepts_launched_permit(tmp_path, closure, mon
         )
         authorizer.release_permit(permit, evidence)
     assert authorizer.snapshot(grant).active_epochs == 0
+
+
+def test_production_playback_rejects_off_thread_state_changes_before_any_mutation(
+        tmp_path, closure):
+    authorizer, grant, playback = _setup(tmp_path, closure)
+    permit = authorizer.acquire_epoch(grant)
+    controller = playback.controller
+    before_snapshot = authorizer.snapshot(grant)
+    before_controller = (controller.token, controller.state, controller._closed)
+    errors = {}
+
+    def off_thread():
+        calls = {
+            "controller_property": lambda: playback.controller,
+            "request_play": lambda: playback.request_play(0),
+            "adopt_epoch_permit": lambda: playback.adopt_epoch_permit(
+                permit, frame=0, request_generation=1, request_id="wrong", project_revision=1),
+            "cancel": lambda: playback.cancel("wrong-thread"),
+            "poll": lambda: playback.poll(),
+            "begin_close": lambda: playback.begin_close(),
+            "close": lambda: playback.close(timeout=0),
+            "revoke": lambda: playback.revoke(reason="wrong-thread"),
+            "handoff_block_reason_readonly": lambda: playback.handoff_block_reason(),
+        }
+        for name, call in calls.items():
+            try:
+                call()
+            except BaseException as exc:
+                errors[name] = exc
+            else:
+                errors[name] = None
+
+    thread = threading.Thread(target=off_thread); thread.start(); thread.join(5)
+    assert not thread.is_alive()
+    assert set(errors) == {
+        "controller_property", "request_play", "adopt_epoch_permit", "cancel",
+        "poll", "begin_close", "close", "revoke", "handoff_block_reason_readonly",
+    }
+    for name in ("controller_property", "request_play", "adopt_epoch_permit", "cancel",
+                 "poll", "begin_close", "close", "revoke"):
+        assert isinstance(errors[name], ProductionPCMPlaybackThreadError), (name, errors[name])
+        assert errors[name].code == "playback_wrong_thread"
+    # The read-only block query is intentionally callable from any thread.
+    assert errors["handoff_block_reason_readonly"] is None
+    assert playback._records == {}
+    assert (controller.token, controller.state, controller._closed) == before_controller
+    assert authorizer.snapshot(grant) == before_snapshot
+    assert authorizer.snapshot(grant).active_epochs == 1
+    authorizer.release_unstarted_permit(permit, reason="thread_test_cleanup")
+    authorizer.revoke(grant)

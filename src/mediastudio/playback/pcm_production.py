@@ -32,6 +32,12 @@ from mediastudio.playback.pcm_feeder import (
 from mediastudio.playback.pcm_pending_bridge import HandoffOutcome, HandoffResult
 
 
+class ProductionPCMPlaybackThreadError(RuntimeError):
+    """Raised when ProductionPCMPlayback state is touched off its owner thread."""
+
+    code = "playback_wrong_thread"
+
+
 class _ObservedPCMPlaybackController(PCMPlaybackController):
     """PCMPlaybackController with a non-intrusive all-epoch Feeder observer."""
 
@@ -62,7 +68,14 @@ class _ObservedPCMPlaybackController(PCMPlaybackController):
 
 
 class ProductionPCMPlayback:
-    """One authorized playback grant driven through real PCM Workers/ffplay."""
+    """One authorized playback grant driven through real PCM Workers/ffplay.
+
+    Every public state-changing method (request_play, adopt_epoch_permit,
+    cancel, poll, begin_close, close, revoke, controller access) must run on
+    the constructing thread; violations raise ProductionPCMPlaybackThreadError.
+    Feeder observer callbacks and _open_epoch are the intentional worker-thread
+    exceptions and use the internal lock.
+    """
 
     def __init__(self, authorizer: ProductionPCMAuthorizer, grant: ProductionPCMGrant, project: Any, *,
                  base_dir: str | os.PathLike[str] | None = None,
@@ -77,6 +90,7 @@ class ProductionPCMPlayback:
             raise PCMGrantError("grant_not_open", "production playback requires an OPEN grant")
         self._authorizer = authorizer
         self._grant = grant
+        self._owner_thread_id = threading.get_ident()
         self._project = project
         self._base_dir = Path(base_dir).expanduser().resolve() if base_dir is not None else Path.cwd().resolve()
         self._placeholder_path = None if placeholder_path is None else str(Path(placeholder_path).expanduser().resolve())
@@ -98,7 +112,13 @@ class ProductionPCMPlayback:
 
     @property
     def controller(self) -> PCMPlaybackController:
+        self._assert_owner_thread()
         return self._controller
+
+    def _assert_owner_thread(self) -> None:
+        if threading.get_ident() != self._owner_thread_id:
+            raise ProductionPCMPlaybackThreadError(
+                "ProductionPCMPlayback state must only be touched on its owning thread")
 
     def _record(self, token: int) -> dict[str, Any]:
         return self._records[int(token)]
@@ -142,6 +162,7 @@ class ProductionPCMPlayback:
         Returns an explicit HandoffResult.  Never calls acquire_epoch or
         releases a permit once the Controller might have started an epoch.
         """
+        self._assert_owner_thread()
         permit_id = getattr(permit, "permit_id", None)
         with self._lock:
             block = self._handoff_block_locked()
@@ -253,6 +274,7 @@ class ProductionPCMPlayback:
 
     def request_play(self, frame: int) -> dict[str, Any]:
         """Acquire a permit and request a new real PCM epoch."""
+        self._assert_owner_thread()
         if self._controller._closed:
             raise PCMGrantError("playback_closed", "cannot request play on a closed production playback session")
         if self._controller.state == "cleanup_failed":
@@ -284,6 +306,7 @@ class ProductionPCMPlayback:
             raise
 
     def cancel(self, reason: str = "cancel") -> int:
+        self._assert_owner_thread()
         return self._controller.cancel(reason)
 
     def _cleanup_evidence(self, record: dict[str, Any]) -> CleanupEvidence | None:
@@ -335,19 +358,23 @@ class ProductionPCMPlayback:
 
     def poll(self) -> list[dict[str, Any]]:
         """Main-thread coordinator: apply events, then release only confirmed permits."""
+        self._assert_owner_thread()
         events = self._controller.poll()
         self._drain_confirmations()
         return events
 
     def begin_close(self, timeout_s: float = 20.0) -> dict[str, Any]:
+        self._assert_owner_thread()
         return self._controller.begin_close(timeout_s=timeout_s)
 
     def close(self, timeout: float = 20.0) -> bool:
+        self._assert_owner_thread()
         ok = self._controller.close(timeout=timeout)
         self._drain_confirmations()
         return ok and all(record.get("released") is True for record in self._records.values())
 
     def revoke(self, *, reason: str = "playback_session_ended") -> Any:
+        self._assert_owner_thread()
         return self._authorizer.revoke(self._grant, reason=reason)
 
     def snapshot(self) -> dict[str, Any]:
