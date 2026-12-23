@@ -3,9 +3,8 @@
 Status: **G3.1 (Host context helper, initial context, fail-closed state),
 G3.2 (Formal/Legacy authoritative commit hooks), G3.3 (Open/New adopt and
 Save As context switches), G3.4 navigation cancellation, and G3.5 real
-Adapter+Host fault-injection integration are implemented and tested. G3.6
-high-level caller final regression is still pending
-review/implementation.** Base design reviewed:
+Adapter+Host fault-injection integration, and G3.6 high-level caller final
+regression are implemented and tested.** Base design reviewed:
 `14236bf39f3245f72ee151b13192bf224ff902bb`; G3.1 parent:
 `97d1fcddf1d739c3cf9c7af75246b67da3fe07d5`.
 
@@ -384,3 +383,45 @@ G3.5真实Adapter+Host测试（5项）：
 5. Close与切换交错：旧Grant清理未确认时Host保持closing、timer不停止、
    不发pcmCloseFinished、不授权新context；旧迟到事件不复活音频/视频；
    确认真实cleanup后才发一次True并到adapter phase closed。
+
+## 13. G3.6高层调用者最终核对（本轮）
+
+只读审查所有`_formal_propose`/`_commit_transaction`调用点以及所有
+`_project/_sequence_id/_base_dir`权威写入点；未发现绕过公共hook的新路径，
+未修改TimelineHost。
+
+| 高层入口 | 最终权威路径 | context切换 |
+|---|---|---|
+| applyClipEdit | formal `_formal_propose("clip_edit")` / legacy `_commit_transaction` | 成功后恰一次 |
+| `_history_command`：undo / redo | formal `_formal_propose("undo"/"redo")` / legacy `_commit_transaction` | 成功后恰一次 |
+| createSequence / selectSequence | formal propose ("create_sequence"/"select_sequence") / legacy commit | 成功后恰一次，新sequence传递 |
+| addTrack / removeTrack / removeMediaAsset | formal propose / legacy commit | 成功后恰一次 |
+| recoverAutosave | formal propose / legacy commit | 成功后恰一次 |
+| `_poll_import` import | candidate确有JSON差异→formal propose("import") / legacy commit | 成功后恰一次；重复、worker失败、formal拒绝不切 |
+| `relinkMediaAssetAt` | `relink_media_asset`成功→formal propose/legacy commit<br>`allow_preview_failure=True` | 成功后恰一次；probe/relink失败不切 |
+| Open/New → `_adopt_document` / `_adopt_document_formal` | adopt hook | 成功后恰一次 |
+| `saveProject`同路径 | 只持久化，不改_project/base_dir | 不切 |
+| `saveProjectAsAt`（含formal deferred save最终进入） | save_as hook | 成功保存及路径/base替换后恰一次 |
+| `set_playhead_frame` | G3.4只取消旧音频intent/继续导航 | 不调用begin_context，不改context generation |
+| Host构造初始context | initial begin_context | 显式Adapter时恰一次 |
+
+直接写入审查结果：除构造器、Formal commit、Legacy commit、两个adopt、
+SaveAs外没有其他`_project/_sequence_id/_base_dir`权威赋值；普通save和导航
+不改变这些内容身份。
+
+G3.6新增8项高层测试（FakeAdapter记录begin_context次数/参数）：
+
+1. Legacy undo+redo：各成功一次、各新增一个context且project正确。
+2. Formal undo：经propose→commit handler仅一次。
+3. Legacy import成功恰一次；重复import（JSON相同）不切。
+4. Formal import成功恰一次；候选被拒绝不切、旧project保持。
+5. Import worker失败/取消事件不切context、不污染旧context。
+6. Relink成功更新媒体路径并恰一次；relink失败（probe异常）不切、旧context保持。
+7. SaveAs成功切换；同路径普通Save不切context/generation。
+8. 初始context失败后，失败的高层undo（nothing_to_undo）不清除
+   `pcm_context_unavailable`；只有之后真正成功的权威undo提交建立新context
+   后才清除错误并更新generation。
+
+G3.6完成结论：高层操作最终只通过权威提交点触发context切换；失败/拒绝/无
+变化不污染旧context；成功操作未发现重复切换。未新增UI/实验开关，Legacy WAV
+仍默认。
