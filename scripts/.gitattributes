@@ -1,0 +1,2 @@
+# Recorded SHA256 in C2A evidence refers to these exact bytes (LF, no checkout conversion).
+probe_m2_rt_c2a.py -text
