@@ -708,16 +708,23 @@ class PCMStreamHandle:
             if self._result is not None: return False
             self._cancel_requested = True; self._cv.notify_all(); return True
 
-    def retry_cleanup(self, timeout: float | None = None) -> PCMCleanupRecoveryResult:
+    def retry_cleanup(self, wait_timeout: float | None = None) -> PCMCleanupRecoveryResult:
         """Explicitly reclaim resources after a terminal CLEANUP_ERROR.
 
         This never changes the original frozen PCMStreamResult or reclassifies
         the playback outcome. It serializes against a previous recovery call,
         joins the original coordinator first, then re-runs only the resource
         verification/reclamation path.
+
+        ``wait_timeout`` bounds only waiting for another retry call's recovery
+        lock and for the original coordinator thread to exit. Once this call
+        owns the recovery lock, the actual terminate/kill/Reader/lease steps use
+        the PCM handle's existing bounded internal waits and are not cut short
+        by ``wait_timeout``; the returned recovery record reports whether the
+        resources were actually confirmed reclaimed.
         """
-        if timeout is not None and (isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout < 0):
-            raise ValueError("timeout must be a non-negative number or None")
+        if wait_timeout is not None and (isinstance(wait_timeout, bool) or not isinstance(wait_timeout, (int, float)) or wait_timeout < 0):
+            raise ValueError("wait_timeout must be a non-negative number or None")
         with self._cv:
             original = self._result
             prior = self._cleanup_recovery_result
@@ -727,7 +734,7 @@ class PCMStreamHandle:
             raise PCMStreamStateError(f"retry_cleanup requires outcome cleanup_error, got {original.outcome.value}")
         if prior is not None and prior.confirmed:
             return prior
-        deadline = None if timeout is None else time.monotonic() + float(timeout)
+        deadline = None if wait_timeout is None else time.monotonic() + float(wait_timeout)
         remaining = None
         if deadline is not None:
             remaining = max(0.0, deadline - time.monotonic())

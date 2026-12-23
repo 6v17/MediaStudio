@@ -316,7 +316,7 @@ class _FlakyCleanupHandle(FakeHandle):
             )
         return self.result
 
-    def retry_cleanup(self, timeout=None):
+    def retry_cleanup(self, wait_timeout=None):
         self.retry_calls += 1
         self.closed = True
         if self.fail_remaining > 0:

@@ -617,7 +617,7 @@ def test_real_retry_cleanup_recovers_lease_failure_through_feeder_and_controller
         # Original frozen failure stays intact and the new retry evidence is separate.
         assert h.result is original and h.result.outcome is PCMStreamOutcome.CLEANUP_ERROR
         assert h.result.lease_cleanup_ok is False and original.cleanup_error is not None
-        assert h.retry_cleanup(timeout=1) is recovery
+        assert h.retry_cleanup(wait_timeout=1) is recovery
         c.begin_close(timeout_s=2.0)
         assert c.state == "closed" and not c.snapshot()["close_pending"]
     finally:
@@ -632,3 +632,53 @@ def test_real_retry_cleanup_recovers_lease_failure_through_feeder_and_controller
         if h._lease.exists():
             original_rmtree(h._lease, ignore_errors=True)
         c.close(timeout=2)
+
+
+def test_retry_cleanup_wait_timeout_only_bounds_waiting_not_internal_reclamation(monkeypatch, tmp_path: Path):
+    """wait_timeout is a wait-for-lock/coordinator budget, not a hard reclaim deadline."""
+    from mediastudio.engines.mlt.pcm_stream import PCMCleanupRecoveryResult
+    src = tmp_path / "retry-wait-timeout.wav"; _tone(src, 30); p = _project(src, 30)
+    h = _start(p, config=PCMStreamConfig(max_buffer_bytes=8192, read_chunk_bytes=4096))
+    original_rmtree = pcm_stream.shutil.rmtree
+    fault = {"enabled": True, "calls": 0}
+    def flaky_rmtree(path, *args, **kwargs):
+        if fault["enabled"] and Path(path).resolve() == h._lease.resolve():
+            fault["calls"] += 1
+            raise OSError("lease still locked")
+        return original_rmtree(path, *args, **kwargs)
+    try:
+        _wait(lambda: h.reader.buffered_bytes == 8192 and h._proc.poll() is None, 15)
+        monkeypatch.setattr(pcm_stream.shutil, "rmtree", flaky_rmtree)
+        original = h.stop(timeout=10); _wait(lambda: not h._coord_thread.is_alive(), 3)
+        assert original.outcome is PCMStreamOutcome.CLEANUP_ERROR and h._lease.exists()
+        # No contention: wait_timeout has no power to interrupt the actual
+        # internal bounded reclaim once recovery_lock is acquired.
+        t0 = time.monotonic(); rec = h.retry_cleanup(wait_timeout=0.01); elapsed = time.monotonic() - t0
+        assert isinstance(rec, PCMCleanupRecoveryResult)
+        assert rec.confirmed is False and rec.attempt == 1 and rec.lease_cleanup_ok is False
+        assert elapsed >= 0.05 and h._lease.exists()
+        # Contention: the same parameter does bound waiting for the lock.
+        assert h._recovery_lock.acquire(timeout=1.0)
+        try:
+            t0 = time.monotonic()
+            with pytest.raises(PCMStreamTimeout):
+                h.retry_cleanup(wait_timeout=0.05)
+            wait_elapsed = time.monotonic() - t0
+        finally:
+            h._recovery_lock.release()
+        assert wait_elapsed < 0.75
+        fault["enabled"] = False
+        recovered = h.retry_cleanup(wait_timeout=5.0)
+        assert recovered.confirmed is True and recovered.attempt == 2
+        assert not h._lease.exists() and h.result is original
+    finally:
+        monkeypatch.setattr(pcm_stream.shutil, "rmtree", original_rmtree)
+        try:
+            if h._proc.poll() is None:
+                h._proc.kill(); h._proc.wait(timeout=5)
+        except Exception:
+            pass
+        try: h.close(timeout=2)
+        except Exception: pass
+        if h._lease.exists():
+            original_rmtree(h._lease, ignore_errors=True)

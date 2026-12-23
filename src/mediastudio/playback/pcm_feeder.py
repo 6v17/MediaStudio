@@ -173,7 +173,7 @@ class PCMPlaybackFeeder:
         recovery_dict: dict[str, Any] | None = None
         error: str | None = None
         try:
-            recovery = handle.retry_cleanup(timeout=self._cleanup_timeout_s)
+            recovery = handle.retry_cleanup(wait_timeout=self._cleanup_timeout_s)
             recovery_dict = recovery.to_dict() if hasattr(recovery, "to_dict") else dict(recovery)
             # Do not trust a single advertised flag: require every live
             # resource field from the independent recovery result.
