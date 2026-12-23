@@ -16,6 +16,7 @@ import wave
 
 import pytest
 
+from standalone_runtime_support import get_standalone_launch
 from mediastudio.core.project import Clip, FrameRate, MediaAsset, Project, ProjectSettings, Sequence, Track, TrackKind
 from mediastudio.engines.mlt.audio_export_plan import AudioExportPolicy, plan_audio_export
 from mediastudio.engines.mlt.audio_export_session import AudioDecodeAuthorization, AudioExportAuthorizationError
@@ -59,6 +60,7 @@ def _grant(project: Project) -> AudioDecodeAuthorization:
 
 
 def _start(project: Project, *, config: PCMStreamConfig | None = None, **kw):
+    kw.setdefault("launch", get_standalone_launch())
     return AudioExportSession.start_pcm_stream(project, decode_authorization=_grant(project), config=config or PCMStreamConfig(), **kw)
 
 
@@ -239,7 +241,7 @@ def test_source_eof_with_unread_buffer_rejects_finish_join_until_drained(tmp_pat
 
 
 def test_single_consumer_owner_and_timeout_nonterminal_with_protocol_blocked_worker(monkeypatch, tmp_path: Path):
-    monkeypatch.setattr(pcm_stream, "_worker_command", lambda lease: [pcm_stream._WORKER_PYTHON, "-u", str(FAKE), str(lease), "blocked_forever"])
+    monkeypatch.setattr(pcm_stream, "_worker_command", lambda launch, lease: [str(launch.python_executable), "-u", str(FAKE), str(lease), "blocked_forever"])
     src = tmp_path / "owner.wav"; _tone(src, 30); p = _project(src, 30)
     h = _start(p, config=PCMStreamConfig(max_buffer_bytes=4096, read_chunk_bytes=4096))
     try:
@@ -275,7 +277,7 @@ def test_single_consumer_owner_and_timeout_nonterminal_with_protocol_blocked_wor
     ("non_aligned", PCMStreamOutcome.INTEGRITY_MISMATCH),
 ])
 def test_protocol_faults_never_complete_and_typed_failure_carries_audit_result(monkeypatch, tmp_path: Path, fault: str, expected_outcome: PCMStreamOutcome):
-    monkeypatch.setattr(pcm_stream, "_worker_command", lambda lease: [pcm_stream._WORKER_PYTHON, "-u", str(FAKE), str(lease), fault])
+    monkeypatch.setattr(pcm_stream, "_worker_command", lambda launch, lease: [str(launch.python_executable), "-u", str(FAKE), str(lease), fault])
     src = tmp_path / f"{fault}.wav"; _tone(src, 30); p = _project(src, 30)
     h = _start(p, config=PCMStreamConfig(max_buffer_bytes=8192, read_chunk_bytes=4096))
     try:
@@ -309,7 +311,7 @@ def test_multi_epoch_fresh_workers_and_recovery_after_failure(tmp_path: Path):
     # Failure epoch then a fresh real epoch in the same process.
     original = pcm_stream._worker_command
     try:
-        pcm_stream._worker_command = lambda lease: [pcm_stream._WORKER_PYTHON, "-u", str(FAKE), str(lease), "early_eof_rc0"]
+        pcm_stream._worker_command = lambda launch, lease: [str(launch.python_executable), "-u", str(FAKE), str(lease), "early_eof_rc0"]
         bad = _start(p, config=PCMStreamConfig(max_buffer_bytes=8192, read_chunk_bytes=4096))
         with pytest.raises(PCMStreamFailure): _read_all(bad, 10)
         bad.close(); assert bad.result.outcome is PCMStreamOutcome.EARLY_EOF and not bad._lease.exists()
@@ -322,7 +324,7 @@ def test_multi_epoch_fresh_workers_and_recovery_after_failure(tmp_path: Path):
 
 
 def test_repeated_cancel_unblocks_blocking_read_and_recreate_no_residuals(monkeypatch, tmp_path: Path):
-    monkeypatch.setattr(pcm_stream, "_worker_command", lambda lease: [pcm_stream._WORKER_PYTHON, "-u", str(FAKE), str(lease), "blocked_forever"])
+    monkeypatch.setattr(pcm_stream, "_worker_command", lambda launch, lease: [str(launch.python_executable), "-u", str(FAKE), str(lease), "blocked_forever"])
     src = tmp_path / "stress.wav"; _tone(src, 30); p = _project(src, 30)
     pids = set()
     for i in range(6):
@@ -348,7 +350,9 @@ def test_start_requires_plan_bound_authorization_and_valid_config(tmp_path: Path
     with pytest.raises(AudioExportAuthorizationError):
         AudioExportSession.start_pcm_stream(p, decode_authorization=None)
     with pytest.raises(AudioExportAuthorizationError):
-        AudioExportSession.start_pcm_stream(p, decode_authorization=AudioDecodeAuthorization("wrong_plan", ("pcm_s16le",), "wrong"))
+        AudioExportSession.start_pcm_stream(
+            p, decode_authorization=AudioDecodeAuthorization("wrong_plan", ("pcm_s16le",), "wrong"),
+            launch=get_standalone_launch())
     for kwargs in [dict(max_buffer_bytes=0), dict(max_buffer_bytes=7), dict(read_chunk_bytes=0), dict(read_chunk_bytes=4096, max_buffer_bytes=2048), dict(start_frame=-1), dict(stderr_tail_bytes=-1)]:
         with pytest.raises((ValueError, TypeError)):
             PCMStreamConfig(**kwargs)
@@ -383,7 +387,7 @@ class _InjectedProcess:
 def test_terminate_timeout_then_kill_confirms_exit_and_cleanup(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(pcm_stream, "_TERMINATE_TIMEOUT", 0.05)
     monkeypatch.setattr(pcm_stream, "_KILL_TIMEOUT", 0.05)
-    monkeypatch.setattr(pcm_stream, "_worker_command", lambda lease: [pcm_stream._WORKER_PYTHON, "-u", str(FAKE), str(lease), "blocked_forever"])
+    monkeypatch.setattr(pcm_stream, "_worker_command", lambda launch, lease: [str(launch.python_executable), "-u", str(FAKE), str(lease), "blocked_forever"])
     src = tmp_path / "term.wav"; _tone(src, 30); p = _project(src, 30)
     h = _start(p)
     proxy = None
@@ -406,7 +410,7 @@ def test_terminate_timeout_then_kill_confirms_exit_and_cleanup(monkeypatch, tmp_
 def test_kill_does_not_confirm_exit_reports_cleanup_error_and_never_completed(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(pcm_stream, "_TERMINATE_TIMEOUT", 0.05)
     monkeypatch.setattr(pcm_stream, "_KILL_TIMEOUT", 0.05)
-    monkeypatch.setattr(pcm_stream, "_worker_command", lambda lease: [pcm_stream._WORKER_PYTHON, "-u", str(FAKE), str(lease), "blocked_forever"])
+    monkeypatch.setattr(pcm_stream, "_worker_command", lambda launch, lease: [str(launch.python_executable), "-u", str(FAKE), str(lease), "blocked_forever"])
     src = tmp_path / "stubborn.wav"; _tone(src, 30); p = _project(src, 30)
     h = _start(p)
     real = h._proc; proxy = _InjectedProcess(real, terminate_ignored=True, kill_works=False); h._proc = proxy
@@ -439,7 +443,7 @@ def test_kill_does_not_confirm_exit_reports_cleanup_error_and_never_completed(mo
     "auth_plan_mismatch", "auth_profiles_missing", "auth_basis_mismatch", "status_missing", "status_corrupt",
 ])
 def test_worker_status_pid_runtime_and_authorization_protocol_mismatches_fail(monkeypatch, tmp_path: Path, mode: str):
-    monkeypatch.setattr(pcm_stream, "_worker_command", lambda lease: [pcm_stream._WORKER_PYTHON, "-u", str(FAKE), str(lease), mode])
+    monkeypatch.setattr(pcm_stream, "_worker_command", lambda launch, lease: [str(launch.python_executable), "-u", str(FAKE), str(lease), mode])
     src = tmp_path / f"{mode}.wav"; _tone(src, 30); p = _project(src, 30)
     h = _start(p, config=PCMStreamConfig(max_buffer_bytes=8192, read_chunk_bytes=4096))
     try:
@@ -460,7 +464,7 @@ def test_worker_status_pid_runtime_and_authorization_protocol_mismatches_fail(mo
 
 @pytest.mark.parametrize("mode", ["consumer_rc_false", "consumer_rc_true", "consumer_rc_string", "consumer_rc_float", "consumer_rc_missing"])
 def test_worker_status_consumer_run_rc_requires_strict_int_zero_even_with_full_pcm(monkeypatch, tmp_path: Path, mode: str):
-    monkeypatch.setattr(pcm_stream, "_worker_command", lambda lease: [pcm_stream._WORKER_PYTHON, "-u", str(FAKE), str(lease), mode])
+    monkeypatch.setattr(pcm_stream, "_worker_command", lambda launch, lease: [str(launch.python_executable), "-u", str(FAKE), str(lease), mode])
     src = tmp_path / f"{mode}.wav"; _tone(src, 30); p = _project(src, 30)
     h = _start(p, config=PCMStreamConfig(max_buffer_bytes=8192, read_chunk_bytes=4096))
     try:
@@ -482,13 +486,13 @@ def test_worker_status_consumer_run_rc_requires_strict_int_zero_even_with_full_p
 @pytest.mark.parametrize("tamper", ["authorization_plan_id", "authorized_profiles"])
 def test_worker_recomputed_plan_rejects_tampered_authorization_binding(monkeypatch, tmp_path: Path, tamper: str):
     original = pcm_stream._worker_command
-    def tampered_command(lease):
+    def tampered_command(launch, lease):
         launch_path = Path(lease) / "launch.json"
-        launch = json.loads(launch_path.read_text(encoding="utf-8"))
-        if tamper == "authorization_plan_id": launch["authorization_plan_id"] = "wrong_plan_id"
-        else: launch.pop("authorized_profiles", None)
-        launch_path.write_text(json.dumps(launch), encoding="utf-8")
-        return original(Path(lease))
+        payload = json.loads(launch_path.read_text(encoding="utf-8"))
+        if tamper == "authorization_plan_id": payload["authorization_plan_id"] = "wrong_plan_id"
+        else: payload.pop("authorized_profiles", None)
+        launch_path.write_text(json.dumps(payload), encoding="utf-8")
+        return original(launch, Path(lease))
     monkeypatch.setattr(pcm_stream, "_worker_command", tampered_command)
     src = tmp_path / f"tamper-{tamper}.wav"; _tone(src, 30); p = _project(src, 30)
     h = _start(p, config=PCMStreamConfig(max_buffer_bytes=8192, read_chunk_bytes=4096))

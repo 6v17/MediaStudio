@@ -213,6 +213,24 @@ def bound_ffplay_path(closure: RuntimeClosure) -> str:
     raise RuntimeClosureError("ffplay_not_bound", "ffplay_path is not a file root of this runtime closure")
 
 
+def bound_ffprobe_path(closure: RuntimeClosure) -> str:
+    """Return the ffprobe file root bound into this closure, never PATH."""
+    declared = getattr(closure, "ffprobe_path", "")
+    if not isinstance(declared, str) or not declared:
+        raise RuntimeClosureError("ffprobe_not_bound", "the runtime closure does not bind an executed ffprobe path")
+    resolved = str(Path(declared).resolve())
+    for root in closure.roots:
+        if root.kind != "file":
+            continue
+        try:
+            root_path = str(Path(root.path).resolve())
+        except OSError:
+            continue
+        if os.path.normcase(root_path) == os.path.normcase(resolved):
+            return resolved
+    raise RuntimeClosureError("ffprobe_not_bound", "ffprobe_path is not a file root of this runtime closure")
+
+
 def _is_reparse(st: os.stat_result) -> bool:
     if stat.S_ISLNK(st.st_mode):
         return True
@@ -350,6 +368,6 @@ def capture_runtime_closure(
 
 __all__ = [
     "CLOSURE_SCHEMA", "RuntimeClosure", "RuntimeClosureError", "RuntimeDeploymentCheck",
-    "RuntimeDeploymentViolation", "RuntimeRootSpec", "bound_ffplay_path", "capture_runtime_closure",
+    "RuntimeDeploymentViolation", "RuntimeRootSpec", "bound_ffplay_path", "bound_ffprobe_path", "capture_runtime_closure",
     "check_runtime_deployment_readonly_for_current_user",
 ]

@@ -45,13 +45,20 @@ def _riff_header(pcm_bytes: int) -> bytes:
     )
 
 
-def default_ffplay_factory(executable: str | os.PathLike[str] | None = None) -> subprocess.Popen[bytes]:
-    exe = str(executable) if executable is not None else shutil.which("ffplay")
-    if exe is None:
-        raise FileNotFoundError("ffplay is required for S1 PCM playback but was not found on PATH")
+def default_ffplay_factory(
+    executable: str | os.PathLike[str], *, cwd: str | os.PathLike[str] | None = None,
+    env: dict[str, str] | None = None,
+) -> subprocess.Popen[bytes]:
+    """Start the explicitly bound ffplay; never resolve it from PATH."""
+    if executable is None or not str(executable):
+        raise ValueError("an explicitly bound absolute ffplay executable is required")
+    exe = os.fspath(executable)
+    if not os.path.isabs(exe):
+        raise ValueError("ffplay executable must be an absolute path")
     return subprocess.Popen(
         [exe, "-hide_banner", "-loglevel", "error", "-nodisp", "-autoexit", "-i", "pipe:0"],
         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, bufsize=0,
+        cwd=None if cwd is None else os.fspath(cwd), env=env,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
 

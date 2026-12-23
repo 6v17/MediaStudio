@@ -23,20 +23,8 @@ FPS = FrameRate(30, 1)
 
 
 def _make_real_closure(directory: Path):
-    directory.mkdir(parents=True, exist_ok=True)
-    runtime = RuntimeLayout.default().root.resolve()
-    python_home = directory / "python_home"; python_home.mkdir()
-    (python_home / "stdlib.py").write_text("VALUE = 1\n", encoding="utf-8")
-    (python_home / "python.exe").write_bytes(b"fake interpreter identity file")
-    site = directory / "site-packages"; site.mkdir()
-    (site / "dependency.py").write_text("DEP = 2\n", encoding="utf-8")
-    source = directory / "worker_source"; source.mkdir()
-    (source / "worker.py").write_text("WORKER = 3\n", encoding="utf-8")
-    return capture_runtime_closure(
-        runtime_root=runtime, python_executable=python_home / "python.exe",
-        python_home=python_home, site_packages=site, source_root=source,
-        ffprobe_path=shutil.which("ffprobe"), ffplay_path=shutil.which("ffplay"),
-    )
+    from standalone_runtime_support import get_standalone_closure
+    return get_standalone_closure()
 
 
 @pytest.fixture(scope="module")

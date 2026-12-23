@@ -30,6 +30,7 @@ from mediastudio.engines.mlt.audio_export_session import (
     expected_pcm_sample_frames,
 )
 from mediastudio.engines.mlt.runtime import RUNTIME_VERSION, RuntimeLayout
+from mediastudio.engines.mlt.pcm_worker_launch import PCMWorkerLaunch
 
 
 class PCMStreamError(RuntimeError):
@@ -175,9 +176,6 @@ class PCMCleanupRecoveryResult:
 _TERMINATE_TIMEOUT = 5.0
 _KILL_TIMEOUT = 3.0
 _NORMAL_EXIT_TIMEOUT = 15.0
-# Use the real interpreter, not a venv redirector that would make Popen.pid
-# identify a launcher process rather than the worker reporting its own PID.
-_WORKER_PYTHON = getattr(sys, "_base_executable", sys.executable)
 
 
 def _truncate_err(message: str) -> str:
@@ -873,18 +871,9 @@ class PCMStreamHandle:
     def __exit__(self, exc_type, exc, tb) -> None: self.close()
 
 
-def _worker_environment(runtime_root: Path) -> dict[str, str]:
-    env = os.environ.copy()
-    for key in list(env):
-        if key.startswith("QT_") or key.startswith("QTWEBENGINE"):
-            env.pop(key, None)
-    source_root = str(Path(__file__).resolve().parents[3])
-    site_packages = str(Path(sys.prefix) / "Lib" / "site-packages")
-    old = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = source_root + os.pathsep + site_packages + (os.pathsep + old if old else "")
-    env["PYTHONUTF8"] = "1"; env["PYTHONUNBUFFERED"] = "1"
-    env["MEDIASTUDIO_RUNTIME_DIR"] = str(runtime_root)
-    return env
+def _worker_environment(worker_launch: PCMWorkerLaunch, lease: Path) -> dict[str, str]:
+    """The production Worker environment is explicit, never inherited."""
+    return worker_launch.worker_environment(lease)
 
 
 def _expected_runtime_metadata(runtime_root: Path) -> tuple[str, str]:
@@ -900,10 +889,9 @@ def _expected_runtime_metadata(runtime_root: Path) -> tuple[str, str]:
     return str(runtime_version), binding_version
 
 
-def _worker_command(lease: Path) -> list[str]:
-    """Source/venv deployment command; tests may replace this protocol boundary."""
-
-    return [_WORKER_PYTHON, "-u", "-m", "mediastudio.engines.mlt.pcm_stream_worker", "--lease", str(lease)]
+def _worker_command(worker_launch: PCMWorkerLaunch, lease: Path) -> list[str]:
+    """Production command boundary; tests may explicitly replace this private seam."""
+    return worker_launch.worker_command(lease)
 
 
 def start_pcm_stream(
@@ -915,9 +903,13 @@ def start_pcm_stream(
     base_dir: str | Path | None = None,
     placeholder_path: str | Path | None = None,
     policy: AudioExportPolicy | None = None,
-    runtime_root: str | Path | None = None,
+    launch: PCMWorkerLaunch | None = None,
 ) -> PCMStreamHandle:
-    """Launch one fresh producer process and bounded stream handle (see design doc)."""
+    """Launch one fresh producer process and bounded stream handle.
+
+    ``launch`` is required and must be a PCMWorkerLaunch derived from the
+    pinned RuntimeClosure. There is no host-Python/PYTHONPATH/PATH fallback.
+    """
     if config is None:
         config = PCMStreamConfig()
     if not isinstance(config, PCMStreamConfig):
@@ -929,7 +921,9 @@ def start_pcm_stream(
         raise TypeError("policy must be AudioExportPolicy")
     if not isinstance(project, Project):
         raise PCMStreamStartError("project must be a canonical Project")
-    runtime_root = Path(runtime_root).expanduser().resolve() if runtime_root is not None else RuntimeLayout.default().root.resolve()
+    if not isinstance(launch, PCMWorkerLaunch):
+        raise TypeError("launch must be an explicit PCMWorkerLaunch derived from the pinned RuntimeClosure")
+    runtime_root = launch.runtime_root
     expected_runtime_version, expected_binding_version = _expected_runtime_metadata(runtime_root)
     base = (Path(base_dir).expanduser().resolve() if base_dir is not None else Path.cwd())
     lease = Path(tempfile.mkdtemp(prefix="mediastudio-pcm-")).resolve()
@@ -951,7 +945,7 @@ def start_pcm_stream(
         expected_frames = expected_pcm_sample_frames(plan.total_frames - config.start_frame, plan.fps_num, plan.fps_den, plan.sample_rate)
         expected_bytes = expected_frames * 4
         placeholder = str(Path(placeholder_path).expanduser().resolve()) if plan.mode.value == "s2_video_placeholder" else None
-        launch = {
+        launch_record = {
             "schema": "mediastudio.pcm-stream-worker.v1", "epoch_id": uuid.uuid4().hex, "plan_id": plan.plan_id, "mode": plan.mode.value,
             "sequence_id": plan.sequence_id, "base_dir": str(base), "placeholder_path": placeholder,
             "policy": {"allowed_sample_rates": sorted(policy.allowed_sample_rates), "max_audio_tracks": policy.max_audio_tracks, "max_video_tracks": policy.max_video_tracks},
@@ -961,11 +955,11 @@ def start_pcm_stream(
             "expected_runtime_version": expected_runtime_version, "expected_binding_version": expected_binding_version,
             "expected_sample_frames": expected_frames, "expected_pcm_bytes": expected_bytes,
         }
-        launch_path.write_text(json.dumps(launch, ensure_ascii=False), encoding="utf-8")
+        launch_path.write_text(json.dumps(launch_record, ensure_ascii=False), encoding="utf-8")
         stderr_stream = open(stderr_path, "wb")
-        command = _worker_command(lease)
-        proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=stderr_stream, cwd=str(lease), bufsize=0, env=_worker_environment(runtime_root), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        handle = PCMStreamHandle(epoch_id=launch["epoch_id"], config=config, plan=plan, expected_frames=expected_frames, expected_bytes=expected_bytes, launch=launch, authorization=decode_authorization, lease=lease, snapshot_path=snapshot_path, status_path=status_path, stderr_path=stderr_path, launch_path=launch_path, proc=proc, stderr_stream=stderr_stream, runtime_root=runtime_root, expected_runtime_version=expected_runtime_version, expected_binding_version=expected_binding_version)
+        command = _worker_command(launch, lease)
+        proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=stderr_stream, cwd=launch.worker_cwd, bufsize=0, env=_worker_environment(launch, lease), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        handle = PCMStreamHandle(epoch_id=launch_record["epoch_id"], config=config, plan=plan, expected_frames=expected_frames, expected_bytes=expected_bytes, launch=launch_record, authorization=decode_authorization, lease=lease, snapshot_path=snapshot_path, status_path=status_path, stderr_path=stderr_path, launch_path=launch_path, proc=proc, stderr_stream=stderr_stream, runtime_root=runtime_root, expected_runtime_version=expected_runtime_version, expected_binding_version=expected_binding_version)
         handle._begin()
         return handle
     except BaseException as exc:

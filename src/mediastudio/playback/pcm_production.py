@@ -23,6 +23,7 @@ from mediastudio.engines.mlt.pcm_authorization import (
     ProductionPCMGrant,
 )
 from mediastudio.engines.mlt.pcm_stream import PCMStreamConfig, start_pcm_stream
+from mediastudio.engines.mlt.pcm_worker_launch import PCMWorkerLaunch
 from mediastudio.playback.pcm_feeder import (
     PCMOpenedStream,
     PCMPlaybackController,
@@ -95,12 +96,20 @@ class ProductionPCMPlayback:
         self._base_dir = Path(base_dir).expanduser().resolve() if base_dir is not None else Path.cwd().resolve()
         self._placeholder_path = None if placeholder_path is None else str(Path(placeholder_path).expanduser().resolve())
         self._config = config if config is not None else PCMStreamConfig()
-        # Production playback has no custom ffplay factory seam. Execution is
-        # bound to the closure's exact file root, never re-resolved from PATH.
+        # Production playback has no custom ffplay factory seam. Both Worker
+        # and ffplay are derived from the same RuntimeClosure-bound standalone
+        # launch contract, never re-resolved from host PATH/Python.
         self._ffplay_executable = authorizer.runtime_closure.ffplay_path
-        pinned_ffplay = self._ffplay_executable
+
+        def worker_launch() -> PCMWorkerLaunch:
+            return PCMWorkerLaunch.from_runtime_closure(authorizer.runtime_closure)
+
         def ffplay_factory() -> Any:
-            return default_ffplay_factory(pinned_ffplay)
+            launch = worker_launch()
+            return default_ffplay_factory(
+                str(launch.ffplay_path), cwd=launch.deployment_root,
+                env=launch.ffplay_environment(),
+            )
         self._records: dict[int, dict[str, Any]] = {}
         self._confirmations: queue.SimpleQueue[int] = queue.SimpleQueue()
         self._lock = threading.RLock()
@@ -250,12 +259,13 @@ class ProductionPCMPlayback:
                 permit, project=self._project, base_dir=self._base_dir,
                 placeholder_path=self._placeholder_path,
             )
+            launch = PCMWorkerLaunch.from_runtime_closure(self._authorizer.runtime_closure)
             config = replace(self._config, start_frame=int(frame))
             handle = start_pcm_stream(
                 self._project, decode_authorization=auth, config=config,
                 sequence_id=self._authorizer.snapshot(self._grant).sequence_id,
                 base_dir=self._base_dir, placeholder_path=self._placeholder_path,
-                runtime_root=self._authorizer.runtime_closure.runtime_root,
+                launch=launch,
             )
             plan = plan_audio_export(self._project, sequence_id=self._authorizer.snapshot(self._grant).sequence_id,
                                      base_dir=self._base_dir, check_files=True)

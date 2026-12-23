@@ -65,7 +65,8 @@ def small_closure(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def real_runtime_closure(tmp_path_factory):
-    return _make_closure(tmp_path_factory.mktemp("pcm-auth-real-runtime"), actual_runtime=True)
+    from standalone_runtime_support import get_standalone_closure
+    return get_standalone_closure()
 
 
 @pytest.fixture(autouse=True)
@@ -313,15 +314,16 @@ def test_runtime_tamper_denies_authorization_and_blocks_permit(tmp_path: Path):
     assert denied.denial.code is PCMDenialCode.RUNTIME_IDENTITY_CHANGED
 
 
-def test_ambient_pythonpath_and_changed_probe_tool_are_denied(tmp_path: Path, small_closure, monkeypatch):
+def test_ambient_pythonpath_and_unbound_probe_tool_are_denied(tmp_path: Path, small_closure, monkeypatch):
     authorizer = ProductionPCMAuthorizer(runtime_closure=small_closure)
     wav = tmp_path / "tone.wav"; _write_wav(wav)
     project = _project_for_wav(wav)
     monkeypatch.setenv("PYTHONPATH", str(tmp_path))
     assert authorizer.authorize(project, base_dir=tmp_path).denial.code is PCMDenialCode.AMBIENT_PYTHON_ENV_NOT_ALLOWED
     monkeypatch.delenv("PYTHONPATH")
-    monkeypatch.setattr(pcm_authorization.shutil, "which", lambda name: str(tmp_path / "not-ffprobe"))
-    assert authorizer.authorize(project, base_dir=tmp_path).denial.code is PCMDenialCode.PROBE_TOOL_MISMATCH
+    unbound = replace(small_closure, ffprobe_path=str(tmp_path / "not-ffprobe"))
+    assert ProductionPCMAuthorizer(runtime_closure=unbound).authorize(
+        project, base_dir=tmp_path).denial.code is PCMDenialCode.PROBE_TOOL_MISMATCH
 
 
 def test_grant_is_session_scoped_permit_refcounted_and_revoke_waits_for_cleanup(tmp_path: Path, small_closure):
@@ -803,11 +805,11 @@ def _wait_for(session: ProductionPCMPlayback, authorizer: ProductionPCMAuthorize
 def test_real_worker_permits_are_released_only_after_confirmed_cleanup_and_can_be_reused(
         tmp_path: Path, real_runtime_closure, monkeypatch):
     from mediastudio.playback import pcm_production
-    captured_ffplay_paths = []
+    captured_ffplay_calls = []
     original_factory = pcm_production.default_ffplay_factory
-    def recording_ffplay_factory(executable=None):
-        captured_ffplay_paths.append(executable)
-        return original_factory(executable)
+    def recording_ffplay_factory(executable=None, **kwargs):
+        captured_ffplay_calls.append((executable, kwargs))
+        return original_factory(executable, **kwargs)
     monkeypatch.setattr(pcm_production, "default_ffplay_factory", recording_ffplay_factory)
     authorizer = ProductionPCMAuthorizer(runtime_closure=real_runtime_closure)
     wav = tmp_path / "tone.wav"; _write_wav(wav)
@@ -825,9 +827,20 @@ def test_real_worker_permits_are_released_only_after_confirmed_cleanup_and_can_b
         snap = authorizer.snapshot(grant)
         assert (snap.lifecycle, snap.activity, snap.active_epochs) == ("OPEN", "ACTIVE", 1)
         _wait_for(session, authorizer, grant, lambda events, ctl: ctl.state == "playing")
-        assert captured_ffplay_paths == [real_runtime_closure.ffplay_path]
+        assert [item[0] for item in captured_ffplay_calls] == [real_runtime_closure.ffplay_path]
+        ffplay_kwargs = captured_ffplay_calls[0][1]
+        deployment_root = Path(real_runtime_closure.runtime_root).parent
+        assert Path(ffplay_kwargs["cwd"]).resolve() == deployment_root.resolve()
+        assert ffplay_kwargs["env"]["MEDIASTUDIO_RUNTIME_DIR"] == real_runtime_closure.runtime_root
+        assert Path(ffplay_kwargs["env"]["Path"].split(os.pathsep)[0]).resolve() == (
+            deployment_root / "bin").resolve()
+        for forbidden in ("PYTHONPATH", "PYTHONHOME", "PYTHONUSERBASE"):
+            assert forbidden not in ffplay_kwargs["env"]
         first_permit = session.snapshot()["epochs"][0]["permit_id"]
         first_handle = session._records[1]["handle"]
+        assert Path(first_handle._proc.args[0]).resolve() == (
+            deployment_root / "python" / "python.exe").resolve()
+        assert "-I" in first_handle._proc.args and "-B" in first_handle._proc.args
         assert first_handle.worker_pid and session._records[1]["ffplay_proc"] is not None
         assert session._records[1]["ffplay_proc"].poll() is None
         session.cancel("test cleanup gate")

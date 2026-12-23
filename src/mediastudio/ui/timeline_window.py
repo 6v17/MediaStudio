@@ -100,16 +100,28 @@ class TimelineHost(QObject):
         pcm_placeholder_path: str | Path | None = None,
         pcm_stream_opener: Any | None = None,
         pcm_ffplay_factory: Any | None = None,
+        pcm_worker_launch: Any | None = None,
         pcm_host_adapter: Any | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         if pcm_host_adapter is not None and (
                 pcm_stream_opener is not None or pcm_decode_authorization is not None
-                or pcm_ffplay_factory is not None):
+                or pcm_ffplay_factory is not None or pcm_worker_launch is not None):
             raise ValueError(
                 "pcm_host_adapter cannot be combined with legacy pcm_stream_opener/"
-                "pcm_decode_authorization/pcm_ffplay_factory")
+                "pcm_decode_authorization/pcm_ffplay_factory/pcm_worker_launch")
+        if pcm_worker_launch is not None:
+            from ..engines.mlt.pcm_worker_launch import PCMWorkerLaunch
+            if not isinstance(pcm_worker_launch, PCMWorkerLaunch):
+                raise ValueError("pcm_worker_launch must be a PCMWorkerLaunch derived from a RuntimeClosure")
+        if pcm_decode_authorization is not None and pcm_stream_opener is None:
+            from ..engines.mlt.pcm_worker_launch import PCMWorkerLaunch
+            if not isinstance(pcm_worker_launch, PCMWorkerLaunch):
+                raise ValueError(
+                    "legacy authorized PCM playback requires an explicit standalone "
+                    "pcm_worker_launch derived from a RuntimeClosure")
+        self._pcm_worker_launch = pcm_worker_launch
         project.validate()
         selected = select_sequence_id(project, sequence_id)
         self._project = deepcopy(project)
@@ -238,6 +250,13 @@ class TimelineHost(QObject):
             self._pcm_adapter_context_changed("initial")
         elif pcm_stream_opener is not None or pcm_decode_authorization is not None:
             opener = pcm_stream_opener if pcm_stream_opener is not None else self._open_authorized_pcm_stream
+            if pcm_ffplay_factory is None and pcm_worker_launch is not None:
+                from ..playback.pcm_feeder import default_ffplay_factory
+                _launch = pcm_worker_launch
+                pcm_ffplay_factory = lambda: default_ffplay_factory(
+                    str(_launch.ffplay_path), cwd=_launch.deployment_root,
+                    env=_launch.ffplay_environment(),
+                )
             if pcm_ffplay_factory is None:
                 self._pcm_controller = PCMPlaybackController(opener)
             else:
@@ -592,6 +611,7 @@ class TimelineHost(QObject):
         from ..engines.mlt.audio_export_plan import plan_audio_export
         from ..engines.mlt.audio_export_session import AudioExportSession, AudioDecodeAuthorization, expected_pcm_sample_frames
         from ..engines.mlt.pcm_stream import PCMStreamConfig
+        from ..engines.mlt.pcm_worker_launch import PCMWorkerLaunch
         authorization = self._pcm_decode_authorization
         if not isinstance(authorization, AudioDecodeAuthorization):
             raise PermissionError("PCM playback requires explicit AudioDecodeAuthorization; none was supplied")
@@ -603,12 +623,16 @@ class TimelineHost(QObject):
             raise PermissionError("supplied PCM decode authorization is bound to a different plan")
         if plan.mode.value == "s2_video_placeholder" and self._pcm_placeholder_path is None:
             raise RuntimeError("S2 PCM playback requires a placeholder_path")
+        launch = getattr(self, "_pcm_worker_launch", None)
+        if not isinstance(launch, PCMWorkerLaunch):
+            raise RuntimeError("legacy authorized PCM playback requires an explicit standalone Worker launch")
         expected_frames = expected_pcm_sample_frames(plan.total_frames - frame, plan.fps_num, plan.fps_den, plan.sample_rate)
         handle = AudioExportSession.start_pcm_stream(
             project, decode_authorization=authorization,
             config=PCMStreamConfig(start_frame=frame), sequence_id=context["sequence_id"],
             base_dir=context["base_dir"],
             placeholder_path=self._pcm_placeholder_path if plan.mode.value == "s2_video_placeholder" else None,
+            launch=launch,
         )
         return PCMOpenedStream(handle, expected_frames * 4)
 
@@ -2697,6 +2721,7 @@ class TimelineWindow(QMainWindow):
         pcm_placeholder_path: str | Path | None = None,
         pcm_stream_opener: Any | None = None,
         pcm_ffplay_factory: Any | None = None,
+        pcm_worker_launch: Any | None = None,
         prompt_on_close: bool = False,
         width: int = 1440,
         height: int = 900,
@@ -2724,6 +2749,7 @@ class TimelineWindow(QMainWindow):
             pcm_placeholder_path=pcm_placeholder_path,
             pcm_stream_opener=pcm_stream_opener,
             pcm_ffplay_factory=pcm_ffplay_factory,
+            pcm_worker_launch=pcm_worker_launch,
             parent=self,
         )
         self.prompt_on_close = prompt_on_close

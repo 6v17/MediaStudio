@@ -18,6 +18,7 @@ import wave
 
 import pytest
 
+from standalone_runtime_support import get_standalone_launch
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "scripts") not in sys.path: sys.path.insert(0, str(ROOT / "scripts"))
 
@@ -49,8 +50,11 @@ def _start(tmp_path: Path, monkeypatch, mode="controlled"):
     seq = Sequence(id="seq_g2", name="g2", frame_rate=fps, width=1280, height=720, audio_sample_rate=48000, tracks=[track])
     p = Project(id="project_g2", name="g2", settings=ProjectSettings(frame_rate=fps, audio_sample_rate=48000), media_assets=[asset], sequences=[seq], active_sequence_id=seq.id); p.validate(check_files=True)
     plan = plan_audio_export(p, check_files=True); grant = AudioDecodeAuthorization(plan.plan_id, ("pcm_s16le_fixture",), "S5/G2 controlled verification fixture")
-    monkeypatch.setattr(pcm_stream, "_worker_command", lambda lease: [pcm_stream._WORKER_PYTHON, "-u", str(G1_WORKER), str(lease), mode])
-    return AudioExportSession.start_pcm_stream(p, decode_authorization=grant, config=PCMStreamConfig(max_buffer_bytes=16_384, read_chunk_bytes=4096))
+    monkeypatch.setattr(pcm_stream, "_worker_command", lambda launch, lease: [str(launch.python_executable), "-u", str(G1_WORKER), str(lease), mode])
+    return AudioExportSession.start_pcm_stream(
+        p, decode_authorization=grant,
+        config=PCMStreamConfig(max_buffer_bytes=16_384, read_chunk_bytes=4096),
+        launch=get_standalone_launch())
 
 
 def _wait(predicate, timeout=10.0):

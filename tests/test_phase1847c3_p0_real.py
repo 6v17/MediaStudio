@@ -17,6 +17,7 @@ import wave
 
 import pytest
 
+from standalone_runtime_support import get_standalone_launch
 from mediastudio.core.project import Clip, FrameRate, MediaAsset, Project, ProjectSettings, Sequence, Track, TrackKind
 from mediastudio.engines.mlt import AudioDecodeAuthorization, AudioExportSession, PCMStreamConfig
 from mediastudio.engines.mlt.audio_export_plan import plan_audio_export
@@ -56,6 +57,7 @@ def _grant(project: Project) -> AudioDecodeAuthorization:
 
 
 def _start(project: Project, pcm_config: PCMStreamConfig, **kw):
+    kw.setdefault("launch", get_standalone_launch())
     return AudioExportSession.start_pcm_stream(project, decode_authorization=_grant(project), config=pcm_config, **kw)
 
 
@@ -174,7 +176,7 @@ def test_injected_failure_then_real_epoch_recovers_without_residue(monkeypatch, 
     src = tmp_path / "recover.wav"; raw = _tone(src, 30); p = _s1_project(src, 30)
     original = pcm_stream._worker_command
     try:
-        pcm_stream._worker_command = lambda lease: [pcm_stream._WORKER_PYTHON, "-u", str(FAKE), str(lease), "early_eof_rc0"]
+        pcm_stream._worker_command = lambda launch, lease: [str(launch.python_executable), "-u", str(FAKE), str(lease), "early_eof_rc0"]
         bad = _start(p, PCMStreamConfig(max_buffer_bytes=8192, read_chunk_bytes=4096)); real = bad._proc; lease = bad._lease
         with pytest.raises(pcm_stream.PCMStreamFailure) as exc:
             while True:

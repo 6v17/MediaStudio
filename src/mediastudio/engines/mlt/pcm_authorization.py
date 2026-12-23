@@ -31,7 +31,7 @@ from mediastudio.engines.mlt.audio_export_session import expected_pcm_sample_fra
 from mediastudio.engines.mlt.audio_export_s2 import S2PlaceholderRejected, _validate_placeholder
 from mediastudio.engines.mlt.pcm_runtime_identity import (
     RuntimeClosure, RuntimeClosureError, RuntimeDeploymentCheck,
-    bound_ffplay_path, check_runtime_deployment_readonly_for_current_user,
+    bound_ffplay_path, bound_ffprobe_path, check_runtime_deployment_readonly_for_current_user,
 )
 from mediastudio.engines.mlt.runtime import RuntimeLayout
 
@@ -412,19 +412,15 @@ def _resolve_asset_path(path: str, base_dir: str | os.PathLike[str] | None) -> P
     return raw.resolve()
 
 
-def _probe_tool_path() -> str | None:
-    found = shutil.which("ffprobe")
-    return str(Path(found).resolve()) if found else None
-
-
 def _validate_environment(closure: RuntimeClosure) -> None:
     if os.environ.get("PYTHONPATH"):
         raise _Deny(PCMDenialCode.AMBIENT_PYTHON_ENV_NOT_ALLOWED, "ambient PYTHONPATH is not part of the sealed worker closure")
     if os.environ.get("PYTHONHOME"):
         raise _Deny(PCMDenialCode.AMBIENT_PYTHON_ENV_NOT_ALLOWED, "ambient PYTHONHOME is not allowed for the sealed worker closure")
-    actual_probe = _probe_tool_path()
-    if actual_probe is None or os.path.normcase(actual_probe) != os.path.normcase(str(Path(closure.ffprobe_path).resolve())):
-        raise _Deny(PCMDenialCode.PROBE_TOOL_MISMATCH, f"ffprobe on PATH differs from the pinned closure: {actual_probe!r}")
+    try:
+        bound_ffprobe_path(closure)
+    except RuntimeClosureError as exc:
+        raise _Deny(PCMDenialCode.PROBE_TOOL_MISMATCH, str(exc)) from exc
     try:
         closure.verify()
     except RuntimeClosureError as exc:

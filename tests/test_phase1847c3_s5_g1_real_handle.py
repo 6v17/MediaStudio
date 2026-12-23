@@ -19,6 +19,7 @@ import wave
 
 import pytest
 
+from standalone_runtime_support import get_standalone_launch
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "scripts") not in sys.path: sys.path.insert(0, str(ROOT / "scripts"))
 
@@ -60,9 +61,10 @@ def _project(tmp_path: Path) -> Project:
 def _start(tmp_path: Path, monkeypatch, mode: str = "controlled"):
     p = _project(tmp_path); plan = plan_audio_export(p, check_files=True)
     grant = AudioDecodeAuthorization(plan.plan_id, ("pcm_s16le_fixture",), "S5/G1 verification-only fixture scope")
-    monkeypatch.setattr(pcm_stream, "_worker_command", lambda lease: [pcm_stream._WORKER_PYTHON, "-u", str(G1_WORKER), str(lease), mode])
+    monkeypatch.setattr(pcm_stream, "_worker_command", lambda launch, lease: [str(launch.python_executable), "-u", str(G1_WORKER), str(lease), mode])
     config = PCMStreamConfig(max_buffer_bytes=16_384, read_chunk_bytes=4096)
-    return AudioExportSession.start_pcm_stream(p, decode_authorization=grant, config=config)
+    return AudioExportSession.start_pcm_stream(
+        p, decode_authorization=grant, config=config, launch=get_standalone_launch())
 
 
 def _wait(predicate, timeout: float = 10.0):
