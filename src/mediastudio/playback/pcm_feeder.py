@@ -112,41 +112,87 @@ class PCMPlaybackFeeder:
     def _emit(self, kind: str, **detail: Any) -> None:
         self._event_sink({"token": self.token, "kind": kind, "frame": self.frame, **detail})
 
-    def _kill_proc(self) -> None:
+    def _stop_ffplay(self) -> dict[str, Any]:
+        """Kill (if needed), wait for exit and verify; return auditable details."""
         with self._lock:
             proc = self._proc
-        if proc is not None:
-            try:
-                if proc.poll() is None:
-                    proc.kill()
-            except BaseException:
-                pass
-            try:
-                proc.wait(timeout=5.0)
-            except BaseException:
-                pass
-            try:
-                if proc.stdin is not None and not proc.stdin.closed:
-                    proc.stdin.close()
-            except BaseException:
-                pass
+        if proc is None:
+            return {"confirmed": True, "present": False, "returncode": None, "errors": []}
+        errors: list[str] = []
+        try:
+            if proc.poll() is None:
+                proc.kill()
+        except BaseException as exc:
+            errors.append(f"ffplay.kill: {type(exc).__name__}: {exc}")
+        try:
+            proc.wait(timeout=5.0)
+        except BaseException as exc:
+            errors.append(f"ffplay.wait: {type(exc).__name__}: {exc}")
+        try:
+            if proc.stdin is not None and not proc.stdin.closed:
+                proc.stdin.close()
+        except BaseException as exc:
+            errors.append(f"ffplay.stdin.close: {type(exc).__name__}: {exc}")
+        try:
+            poll = proc.poll()
+        except BaseException as exc:
+            errors.append(f"ffplay.poll: {type(exc).__name__}: {exc}")
+            poll = None
+        confirmed = poll is not None
+        return {"confirmed": confirmed, "present": True, "returncode": poll, "errors": errors}
 
-    def _cleanup_cancelled(self, handle: Any) -> None:
+    @staticmethod
+    def _cleanup_fields(result: Any) -> dict[str, Any]:
+        names = ("worker_exited", "worker_returncode", "reader_exited", "pipe_closed",
+                 "lease_cleanup_ok", "cleanup_error", "worker_cleanup_verified", "outcome", "state")
+        fields = {}
+        for name in names:
+            value = getattr(result, name, None)
+            fields[name] = value.value if hasattr(value, "value") else value
+        return fields
+
+    def _cleanup_cancelled(self, handle: Any) -> tuple[bool, dict[str, Any]]:
+        cleanup: dict[str, Any] = {"ffplay": None, "handle": None}
         if handle is not None:
             try:
                 handle.request_stop()
-            except BaseException:
-                pass
-        self._kill_proc()
+            except BaseException as exc:
+                cleanup.setdefault("request_stop_error", f"{type(exc).__name__}: {exc}")
+        cleanup["ffplay"] = self._stop_ffplay()
+        handle_ok = handle is None
         if handle is not None:
+            stop_error = None
+            close_error = None
             try:
                 handle.stop(timeout=self._cleanup_timeout_s)
-            except BaseException:
-                pass
+            except BaseException as exc:
+                stop_error = f"{type(exc).__name__}: {exc}"
             try:
                 handle.close(timeout=self._cleanup_timeout_s)
-            except BaseException:
-                pass
+            except BaseException as exc:
+                close_error = f"{type(exc).__name__}: {exc}"
+            try:
+                result = handle.result
+                closed = bool(handle.closed)
+            except BaseException as exc:
+                result, closed = None, False
+                cleanup["state_error"] = f"{type(exc).__name__}: {exc}"
+            fields = self._cleanup_fields(result) if result is not None else {}
+            handle_ok = bool(
+                result is not None and closed
+                and fields.get("worker_exited") is True
+                and fields.get("worker_returncode") is not None
+                and fields.get("reader_exited") is True
+                and fields.get("pipe_closed") is True
+                and fields.get("lease_cleanup_ok") is True
+                and not fields.get("cleanup_error")
+            )
+            cleanup["handle"] = {
+                "confirmed": handle_ok, "closed": closed, "result": fields,
+                "stop_error": stop_error, "close_error": close_error,
+            }
+        confirmed = bool(handle_ok and cleanup["ffplay"]["confirmed"])
+        return confirmed, cleanup
 
     @staticmethod
     def _write_all(fd: int, data: bytes) -> None:
@@ -175,16 +221,17 @@ class PCMPlaybackFeeder:
                 raise _PCMFeederCancelled()
             expected_bytes = int(opened.expected_pcm_bytes)
             header = _riff_header(expected_bytes)
+            prebuffer_target = min(self._prebuffer_bytes, expected_bytes)
             started = time.monotonic()
             while True:
                 if self._cancel.is_set():
                     raise _PCMFeederCancelled()
-                if handle.reader.buffered_bytes >= self._prebuffer_bytes:
+                if handle.reader.buffered_bytes >= prebuffer_target:
                     break
                 if handle.result is not None:
                     raise RuntimeError(f"PCM stream ended before prebuffer: {handle.result.to_dict()}")
                 if time.monotonic() - started >= self._prebuffer_timeout_s:
-                    raise TimeoutError(f"PCM prebuffer timeout: {handle.reader.buffered_bytes}/{self._prebuffer_bytes} bytes")
+                    raise TimeoutError(f"PCM prebuffer timeout: {handle.reader.buffered_bytes}/{prebuffer_target} bytes")
                 time.sleep(0.005)
             proc = self._ffplay_factory()
             with self._lock:
@@ -227,15 +274,26 @@ class PCMPlaybackFeeder:
             if result.expected_pcm_bytes != expected_bytes or result.delivered_pcm_bytes != expected_bytes or result.consumed_pcm_bytes != expected_bytes:
                 raise RuntimeError("PCM byte ledger does not match the declared WAV length")
             handle.close(timeout=self._cleanup_timeout_s)
+            if not bool(getattr(handle, "closed", False)):
+                raise RuntimeError("PCM handle was not confirmed closed after a completed stream")
             with self._lock:
                 self._handle = self._proc = None
-            self._emit("completed", result=result.to_dict())
+            self._emit("completed", cleanup_confirmed=True, result=result.to_dict())
         except _PCMFeederCancelled as exc:
-            self._cleanup_cancelled(handle)
-            self._emit("cancelled", reason=str(exc) or "cancelled")
+            confirmed, cleanup = self._cleanup_cancelled(handle)
+            if confirmed:
+                self._emit("cancelled", cleanup_confirmed=True, cleanup=cleanup, reason=str(exc) or "cancelled")
+            else:
+                self._emit("cleanup_failed", cleanup_confirmed=False, cleanup=cleanup,
+                           requested_terminal="cancelled", message="PCM cancellation cleanup was not confirmed")
         except BaseException as exc:
-            self._cleanup_cancelled(handle)
-            self._emit("failed", error_type=type(exc).__name__, message=str(exc))
+            confirmed, cleanup = self._cleanup_cancelled(handle)
+            if confirmed:
+                self._emit("failed", cleanup_confirmed=True, cleanup=cleanup,
+                           error_type=type(exc).__name__, message=str(exc))
+            else:
+                self._emit("cleanup_failed", cleanup_confirmed=False, cleanup=cleanup,
+                           requested_terminal="failed", error_type=type(exc).__name__, message=str(exc))
 
 
 class PCMPlaybackController:
@@ -262,6 +320,8 @@ class PCMPlaybackController:
         self._active_token: int | None = None
         self._pending: tuple[int, int, Any] | None = None
         self._closed = False
+        self._close_deadline: float | None = None
+        self._close_timed_out = False
 
     def _new_feeder(self, token: int, frame: int, context: Any) -> PCMPlaybackFeeder:
         return PCMPlaybackFeeder(
@@ -271,7 +331,7 @@ class PCMPlaybackController:
         )
 
     def _launch_pending(self) -> None:
-        if self._pending is None or self._closed:
+        if self._pending is None or self._closed or self.state == "cleanup_failed" or self._active is not None:
             return
         token, frame, context = self._pending
         self._pending = None
@@ -288,6 +348,8 @@ class PCMPlaybackController:
         """Start a new PCM epoch. Replaces old work; never blocks for cleanup."""
         if self._closed:
             raise RuntimeError("PCM playback controller is closed")
+        if self.state == "cleanup_failed":
+            raise RuntimeError("PCM cleanup was not confirmed; no new epoch may start")
         if not isinstance(frame, int) or isinstance(frame, bool) or frame < 0:
             raise ValueError("PCM playback requires a non-negative integer frame")
         self.token += 1
@@ -305,12 +367,14 @@ class PCMPlaybackController:
         """Invalidate current token and interrupt current/pending audio work."""
         self.token += 1
         self._pending = None
-        self.error = None
         if self._active is not None:
+            if self.state == "cleanup_failed":
+                return self.token
+            self.error = None
             self._active.cancel(reason)
-            if self.state != "switching":
+            if self.state not in ("switching", "closing", "closing_timeout"):
                 self.state = "cancelling"
-        elif self.state not in ("idle", "failed"):
+        elif not self._closed and self.state not in ("idle", "failed"):
             self.state = "idle"
         return self.token
 
@@ -341,9 +405,29 @@ class PCMPlaybackController:
                 else:
                     self._active.cancel("stale_ready")
                 continue
+            if kind == "cleanup_failed":
+                # The feeder thread has ended, but the process/thread/lease
+                # confirmation did not pass. Keep ownership pinned: no terminal
+                # success is published and no queued epoch may start.
+                self._pending = None
+                self.state = "cleanup_failed"
+                self.error = str(event.get("message") or "PCM cleanup was not confirmed")
+                out.append({**event, "token": self.token, "owner_token": event_token, "cleanup_confirmed": False})
+                continue
             if kind in ("completed", "cancelled", "failed"):
+                if event.get("cleanup_confirmed") is not True:
+                    self._pending = None
+                    self.state = "cleanup_failed"
+                    self.error = "PCM terminal arrived without confirmed cleanup"
+                    continue
                 self._active = None
                 self._active_token = None
+                if self._closed:
+                    self.state = "closed"
+                    self._close_deadline = None
+                    out.append({"token": self.token, "kind": "closed", "cleanup_confirmed": True,
+                                "terminal_kind": kind, "owner_token": event_token})
+                    continue
                 if current:
                     if kind == "failed":
                         self.state = "failed"
@@ -366,22 +450,49 @@ class PCMPlaybackController:
                     self._launch_pending()
                 continue
             # Unknown feeder event is ignored; it must not alter video state.
+        if (
+            self._closed and self._active is not None and self._close_deadline is not None
+            and not self._close_timed_out and time.monotonic() >= self._close_deadline
+        ):
+            self._close_timed_out = True
+            if self.state != "cleanup_failed":
+                self.state = "closing_timeout"
+            self.error = "PCM close timed out with cleanup still pending"
+            # Preserve ownership and ask the Feeder again to interrupt its
+            # wait. A timeout is never turned into "closed".
+            self._active.cancel("close_timeout")
+            out.append({"token": self.token, "kind": "close_timeout", "cleanup_confirmed": False})
         return out
 
     def snapshot(self) -> dict[str, Any]:
-        return {"backend": "pcm_stream", "token": self.token, "state": self.state, "frame": self.frame, "error": self.error}
+        return {"backend": "pcm_stream", "token": self.token, "state": self.state, "frame": self.frame,
+                "error": self.error, "close_pending": bool(self._closed and self._active is not None),
+                "close_timed_out": self._close_timed_out}
+
+    def begin_close(self, timeout_s: float = 20.0) -> dict[str, Any]:
+        """Non-blocking close for a GUI caller: cancel and return; poll for terminal."""
+        if not self._closed:
+            self._closed = True
+            self.token += 1
+            self._pending = None
+            self._close_timed_out = False
+            if self._active is not None:
+                self._close_deadline = time.monotonic() + max(0.0, float(timeout_s))
+                if self.state != "cleanup_failed":
+                    self.state = "closing"
+                self._active.cancel("close")
+            else:
+                self.state = "closed"
+                self._close_deadline = None
+        return self.snapshot()
 
     def close(self, timeout: float = 20.0) -> bool:
-        """Close from the main thread with bounded wait; no Qt event loop needed."""
-        self._closed = True
-        self.token += 1
-        self._pending = None
-        if self._active is not None:
-            self._active.cancel("close")
+        """Bounded blocking convenience for non-GUI callers/tests."""
+        if not self._closed:
+            self.begin_close(timeout_s=timeout)
         deadline = time.monotonic() + timeout
         while self._active is not None and time.monotonic() < deadline:
             self.poll()
             time.sleep(0.01)
         self.poll()
-        self.state = "idle" if self._active is None else "cancelling"
-        return self._active is None
+        return self._active is None and self.state == "closed"

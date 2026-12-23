@@ -54,14 +54,22 @@ React 显示协议与旧 WAV monitor 实现保持不变。
 - **自然结束**：`_formal_playback_tick` 到末帧后停止视频 timer、UI paused，调用
   `controller.begin_drain()`；不立即 kill ffplay。drain 的 terminal 事件只清理，不改变
   UI 状态；若用户已有新的 request，则旧 token 已被作废。
-- **Close**：`TimelineHost.close()` 最后阶段作废 token 并取消+等待控制器清理；不留下
-  PCM worker、reader thread、Feeder、ffplay 或 lease。等待必须有界且不依赖 UI 事件循环。
+- **Close**：`TimelineHost.close()` 只发起 `begin_close(timeout)` 并立即返回，由主线程
+  poll timer 继续消费清理事件。`TimelineWindow.closeEvent` 在 PCM 尚未确认清理时
+  `ignore()`，直到 `pcmCloseFinished(True)` 才真正关闭；超时只发 `close_timeout`，
+  保留 active 和轮询责任，不伪装成 `closed`。
 - **`set_playhead_frame()` 播放中调用**：PCM 模式下视为不支持的直接导航并拒绝（或由
   上层路由成 playbackCommand seek），不能无操作地留下旧音频。正常前端 seek 走
   `playbackCommand("seek")`。
 
 `PreviewSessionCoordinator.epoch`、generation/revision 可以用于日志，但不作为音频
 token 的依据。每次 Pause、Seek、Play rewind、End、Close/失效都使 token 失效或递增。
+
+取消清理以 `PCMStreamResult` 的真实资源字段为准：主动取消时
+`worker_cleanup_verified` 按 PCM 合同可以为 False（它记录正常 graceful 标记），
+Feeder 要求 `worker_exited/worker_returncode`、`reader_exited`、`pipe_closed`、
+`lease_cleanup_ok`、无 `cleanup_error` 且 handle.closed，并确认 ffplay 已退出。
+任何一项不成立只发 `cleanup_failed`，Controller 保留 active，禁止启动 pending。
 
 ## 第一版明确不做
 

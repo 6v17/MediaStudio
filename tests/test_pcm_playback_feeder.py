@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import deque
+from dataclasses import replace
 import os
 import struct
 import threading
@@ -40,6 +41,7 @@ class FakeHandle:
         self.stop_requested = False
         self.stop_calls = 0
         self.close_calls = 0
+        self.closed = False
 
     def request_stop(self):
         self.stop_requested = True
@@ -50,20 +52,28 @@ class FakeHandle:
         self.stop_calls += 1
         self.reader.stopped.set()
         if self.result is None:
-            self.result = SimpleNamespace(expected_pcm_bytes=0, delivered_pcm_bytes=0, consumed_pcm_bytes=0, outcome="cancelled")
+            self.result = SimpleNamespace(
+                expected_pcm_bytes=0, delivered_pcm_bytes=0, consumed_pcm_bytes=0, outcome="cancelled", state="cancelled",
+                worker_exited=True, worker_returncode=-9, reader_exited=True, pipe_closed=True,
+                lease_cleanup_ok=True, cleanup_error=None, worker_cleanup_verified=False,
+                to_dict=lambda: {"outcome": "cancelled"},
+            )
         return self.result
 
     def finish(self, timeout=None):
         if self.result is None:
             self.result = SimpleNamespace(
                 expected_pcm_bytes=self.payload_bytes, delivered_pcm_bytes=self.payload_bytes,
-                consumed_pcm_bytes=self.payload_bytes, outcome="completed",
+                consumed_pcm_bytes=self.payload_bytes, outcome="completed", state="completed",
+                worker_exited=True, worker_returncode=0, reader_exited=True, pipe_closed=True,
+                lease_cleanup_ok=True, cleanup_error=None, worker_cleanup_verified=True,
                 to_dict=lambda: {"outcome": "completed", "expected_pcm_bytes": self.payload_bytes},
             )
         return self.result
 
     def close(self, timeout=None):
         self.close_calls += 1
+        self.closed = True
 
 
 class FakeProc:
@@ -269,3 +279,116 @@ def test_ready_from_old_token_cannot_start_a_new_video_epoch():
 class _SlowReadyProc(FakeProc):
     def kill(self):
         super().kill()
+
+
+class _UnconfirmedCleanupHandle(FakeHandle):
+    def stop(self, timeout=None):
+        self.stop_calls += 1
+        self.reader.stopped.set()
+        self.result = SimpleNamespace(
+            expected_pcm_bytes=0, delivered_pcm_bytes=0, consumed_pcm_bytes=0,
+            outcome="failed", state="failed",
+            worker_exited=False, worker_returncode=None, reader_exited=False,
+            pipe_closed=False, lease_cleanup_ok=False, cleanup_error="forced failed cleanup",
+            worker_cleanup_verified=False, to_dict=lambda: {"outcome": "failed"},
+        )
+        return self.result
+
+
+def _wait(predicate, timeout=3.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if predicate():
+            return
+        time.sleep(0.002)
+    raise AssertionError("wait timeout")
+
+
+def test_unconfirmed_cleanup_emits_cleanup_failed_and_never_unlocks_pending_epoch():
+    from mediastudio.playback.pcm_feeder import PCMPlaybackFeeder
+    old = _UnconfirmedCleanupHandle(_payload(80000))
+    old.reader.buffered_bytes = 0
+    old.reader.block = True
+    events = []
+    feeder = PCMPlaybackFeeder(7, 0, opener=lambda: PCMOpenedStream(old, old.payload_bytes),
+                               ffplay_factory=lambda: (_ for _ in ()).throw(AssertionError("no ffplay before prebuffer")),
+                               event_sink=events.append, prebuffer_timeout_s=50)
+    feeder.start()
+    _wait(lambda: feeder._handle is old)
+    feeder.cancel("review")
+    _wait(lambda: bool(events))
+    assert events[0]["kind"] == "cleanup_failed" and events[0]["cleanup_confirmed"] is False
+    assert events[0]["cleanup"]["handle"]["result"]["worker_exited"] is False
+    assert old.result.lease_cleanup_ok is False
+
+    old2 = _UnconfirmedCleanupHandle(_payload(80000)); old2.reader.buffered_bytes = 0; old2.reader.block = True
+    fresh = FakeHandle(_payload()); fresh.reader.buffered_bytes = 96000
+    calls = []
+    def opener(frame, context):
+        calls.append(frame)
+        return PCMOpenedStream(old2 if frame == 0 else fresh, old2.payload_bytes if frame == 0 else fresh.payload_bytes)
+    c = PCMPlaybackController(opener, ffplay_factory=lambda: FakeProc(), prebuffer_bytes=96000)
+    c.request_play(0); time.sleep(0.05); c.request_play(5)
+    got = []
+    end = time.monotonic() + 2
+    while c.state != "cleanup_failed" and time.monotonic() < end:
+        got += c.poll(); time.sleep(0.003)
+    assert c.state == "cleanup_failed" and c._active is not None
+    assert calls == [0], "pending epoch must not start after unconfirmed cleanup"
+    assert got and got[-1]["kind"] == "cleanup_failed"
+    with pytest.raises(RuntimeError, match="cleanup"):
+        c.request_play(6)
+
+
+def test_pending_epoch_starts_only_after_old_handle_was_closed():
+    payload = _payload(80000); order = []
+    class Marked(FakeHandle):
+        def close(self, timeout=None):
+            order.append("old_close")
+            return super().close(timeout)
+    old = Marked(payload, block=True); old.reader.buffered_bytes = 0
+    fresh = FakeHandle(_payload(), block=True); fresh.reader.buffered_bytes = 96000
+    def opener(frame, context):
+        if frame == 5:
+            order.append("new_open")
+        return PCMOpenedStream(old if frame == 0 else fresh, payload if frame == 0 else fresh.payload_bytes)
+    c = PCMPlaybackController(opener, ffplay_factory=lambda: FakeProc(), prebuffer_bytes=96000)
+    c.request_play(0); time.sleep(0.05); c.request_play(5)
+    _drive(c, lambda c, es: c.state == "playing", timeout=3)
+    assert order == ["old_close", "new_open"] and old.closed and old.close_calls == 1
+    c.cancel("end")
+    _drive(c, lambda c, es: c.state == "idle", timeout=3)
+
+
+@pytest.mark.parametrize("size", [1200, 32000, 96000])
+def test_prebuffer_target_is_clamped_to_expected_length(size):
+    payload = (bytes(range(256)) * ((size + 255) // 256))[:size]
+    h = FakeHandle(payload, block=True); h.reader.buffered_bytes = size
+    procs = []
+    c = PCMPlaybackController(lambda f, x: PCMOpenedStream(h, len(payload)),
+                              ffplay_factory=lambda: procs.append(FakeProc()) or procs[-1],
+                              prebuffer_bytes=96000, prebuffer_timeout_s=0.3)
+    c.request_play(0)
+    _drive(c, lambda c, es: c.state == "playing", timeout=2)
+    assert procs
+    drained: list[bytes] = []
+    reader_thread = threading.Thread(target=lambda: drained.append(_drain_pipe(procs[0].read_fd)))
+    reader_thread.start()
+    c.begin_drain(); h.reader.block = False
+    _drive(c, lambda c, es: c.state == "idle", timeout=2)
+    reader_thread.join(timeout=2)
+    raw = drained[0]; os.close(procs[0].read_fd)
+    assert len(raw) == 44 + size and raw[44:] == payload
+    assert struct.unpack_from("<I", raw, 40)[0] == size
+
+
+def test_bad_expected_byte_alignment_is_rejected_before_ffplay():
+    payload = _payload(1200); h = FakeHandle(payload); h.reader.buffered_bytes = 1200
+    events = []
+    c = PCMPlaybackController(lambda f, x: PCMOpenedStream(h, 1201),
+                              ffplay_factory=lambda: (_ for _ in ()).throw(AssertionError("ffplay must not start")),
+                              prebuffer_bytes=96000)
+    c.request_play(0)
+    _drive(c, lambda c, es: c.state == "failed", timeout=2)
+    state = c.snapshot()
+    assert "multiple of 4" in state["error"]

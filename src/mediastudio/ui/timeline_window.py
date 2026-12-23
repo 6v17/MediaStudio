@@ -81,6 +81,7 @@ class TimelineHost(QObject):
     previewContextChanged = Signal(str)
     previewDisplayed = Signal(str)
     pcmAudioChanged = Signal(str)
+    pcmCloseFinished = Signal(bool)
 
     def __init__(
         self,
@@ -124,6 +125,8 @@ class TimelineHost(QObject):
         self._pcm_poll_timer.timeout.connect(self._poll_pcm_audio)
         self._pcm_last_event: dict[str, Any] = {"kind": "idle"}
         self._pcm_deferred_resume = False
+        self._pcm_close_requested = False
+        self._pcm_close_pending = False
         self._formal_pending: dict[int, dict[str, Any]] = {}
         self._formal_deferred_save: dict[str, Any] | None = None
         self._formal_deferred_seek: int | None = None
@@ -528,6 +531,18 @@ class TimelineHost(QObject):
             "base_dir": self._formal_base_dir(), "revision": self._revision,
         }
 
+    def _pcm_plan_is_silent(self) -> bool:
+        """Planner-authoritative SILENT check; never starts or authorizes PCM."""
+        if not self._monitor_has_audio():
+            return True
+        try:
+            from ..engines.mlt.audio_export_plan import plan_audio_export
+            plan = plan_audio_export(self._project, sequence_id=self._sequence_id,
+                                     base_dir=self._formal_base_dir(), check_files=True)
+            return bool(plan.mode.value == "silent" and plan.reason.value == "silent_no_audio_tracks")
+        except Exception:
+            return False
+
     def _open_authorized_pcm_stream(self, frame: int, context: dict[str, Any]) -> PCMOpenedStream:
         """Worker-thread callback: requires caller-supplied plan-bound authorization."""
         from ..engines.mlt.audio_export_plan import plan_audio_export
@@ -581,6 +596,23 @@ class TimelineHost(QObject):
                     self._playback_timer.stop()
                     self._playback_state = "paused"
                     self._emit_playback()
+            elif event["kind"] == "closed":
+                self._pcm_close_pending = False
+                self._pcm_poll_timer.stop()
+                self.pcmCloseFinished.emit(True)
+            elif event["kind"] == "cleanup_failed":
+                # Keep ownership pinned even outside close; stop the video rather
+                # than leaving it running while an old audio resource is unconfirmed.
+                if self._playback_state == "playing":
+                    self._playback_timer.stop()
+                    self._playback_state = "paused"
+                    self._emit_playback()
+                if c._closed:
+                    self._pcm_close_pending = True
+            elif event["kind"] == "close_timeout":
+                # Timeout is not close success. Keep the timer running so a
+                # later Feeder terminal can finish the handoff.
+                self._pcm_close_pending = True
             self._emit_pcm_audio()
 
     def _pcm_seek_action(self, frame: int, total: int) -> str:
@@ -654,6 +686,16 @@ class TimelineHost(QObject):
                     c.advance_epoch("play_rewind")
                     self._emit_formal_context()
                 if self._pcm_controller is not None:
+                    if self._pcm_plan_is_silent():
+                        # No PCM resources are created for a legitimate silent
+                        # project. Cancel any pending old request, clear its
+                        # deferred-resume bit, and play the video directly.
+                        self._pcm_deferred_resume = False
+                        self._pcm_controller.cancel("silent_project")
+                        self._pcm_last_event = {"kind": "silent", "reason": "no_audio_tracks"}
+                        self._emit_pcm_audio()
+                        self._begin_video_playback()
+                        return _json({"ok": True, "playback": self._playback_payload(), "audio": self._pcm_controller.snapshot()})
                     if self._pcm_controller.state in ("starting", "switching"):
                         return _json({"ok": True, "playback": self._playback_payload(), "audio_pending": True, "audio": self._pcm_controller.snapshot()})
                     self._pcm_request_play(self._playhead_frame)
@@ -2199,11 +2241,24 @@ class TimelineHost(QObject):
             self._export_tempdir = None
         self._monitor_poll_timer.stop()
         self._monitor_pending_play = False
-        self._pcm_poll_timer.stop()
         if self._pcm_controller is not None:
             self._pcm_deferred_resume = False
-            self._pcm_controller.close(timeout=20.0)
-            self._pcm_last_event = {"kind": "closed"}
+            if not self._pcm_close_requested:
+                self._pcm_close_requested = True
+                c = self._pcm_controller
+                c.begin_close(timeout_s=20.0)
+                self._pcm_close_pending = c.state != "closed"
+                self._pcm_last_event = {"kind": "closing" if self._pcm_close_pending else "closed"}
+                if self._pcm_close_pending:
+                    # Poll timer was kept alive; Feeder terminal arrives through
+                    # the normal main-thread poll path. Never wait/sleep here.
+                    pass
+                else:
+                    self._pcm_poll_timer.stop()
+                    self.pcmCloseFinished.emit(True)
+                self._emit_pcm_audio()
+        else:
+            self._pcm_poll_timer.stop()
         self._stop_audio_proc()
         self._cancel_monitor_generation()
         if self._preview_pipeline == "formal":
@@ -2251,6 +2306,10 @@ class TimelineWindow(QMainWindow):
         project_path: str | Path | None = None,
         preview_pipeline: str = "formal",
         preview_encoder: str | None = None,
+        pcm_decode_authorization: Any | None = None,
+        pcm_placeholder_path: str | Path | None = None,
+        pcm_stream_opener: Any | None = None,
+        pcm_ffplay_factory: Any | None = None,
         prompt_on_close: bool = False,
         width: int = 1440,
         height: int = 900,
@@ -2274,6 +2333,10 @@ class TimelineWindow(QMainWindow):
             project_path=project_path,
             preview_pipeline=preview_pipeline,
             preview_encoder=preview_encoder,
+            pcm_decode_authorization=pcm_decode_authorization,
+            pcm_placeholder_path=pcm_placeholder_path,
+            pcm_stream_opener=pcm_stream_opener,
+            pcm_ffplay_factory=pcm_ffplay_factory,
             parent=self,
         )
         self.prompt_on_close = prompt_on_close
@@ -2294,11 +2357,20 @@ class TimelineWindow(QMainWindow):
             self._server, self._server_thread, url = _serve_dist(dist)
         self.view.load(QUrl(url))
         self._closed = False
+        self._pcm_close_waiting = False
+        self._pcm_close_allow_accept = False
 
     def set_playhead_frame(self, frame: int) -> None:
         self.host.set_playhead_frame(frame)
 
     def closeEvent(self, event: Any) -> None:  # noqa: N802 - Qt API
+        if self._pcm_close_waiting:
+            event.ignore()
+            return
+        if self._pcm_close_allow_accept:
+            self._pcm_close_allow_accept = False
+            self._finalize_window_close(event)
+            return
         if self._closed:
             super().closeEvent(event)
             return
@@ -2328,6 +2400,32 @@ class TimelineWindow(QMainWindow):
                     event.ignore()
                     return
         self.host.close()
+        if self.host._pcm_close_pending:
+            # PCM cleanup is asynchronous. Keep the window/application event
+            # loop alive until a confirmed terminal (or a timeout that keeps
+            # responsibility) is delivered. Never pretend this close finished.
+            self._closed = False
+            self._pcm_close_waiting = True
+            self.host.pcmCloseFinished.connect(self._on_pcm_close_finished)
+            event.ignore()
+            return
+        self._finalize_window_close(event)
+
+    def _on_pcm_close_finished(self, ok: bool) -> None:
+        if not self._pcm_close_waiting:
+            return
+        try:
+            self.host.pcmCloseFinished.disconnect(self._on_pcm_close_finished)
+        except Exception:
+            pass
+        self._pcm_close_waiting = False
+        if not ok:
+            return
+        self._closed = True
+        self._pcm_close_allow_accept = True
+        self.close()
+
+    def _finalize_window_close(self, event: Any) -> None:
         if self._server is not None:
             self._server.shutdown()
             self._server.server_close()
