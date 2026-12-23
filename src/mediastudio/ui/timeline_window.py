@@ -132,9 +132,12 @@ class TimelineHost(QObject):
         self._pcm_poll_timer.setInterval(20)
         self._pcm_poll_timer.timeout.connect(self._poll_pcm_audio)
         self._pcm_last_event: dict[str, Any] = {"kind": "idle"}
+        self._pcm_adapter_pending: dict[str, Any] | None = None
+        self._pcm_adapter_active: dict[str, Any] | None = None
         self._pcm_deferred_resume = False
         self._pcm_close_requested = False
         self._pcm_close_pending = False
+        self._pcm_adapter_close_initiated = False
         self._formal_pending: dict[int, dict[str, Any]] = {}
         self._formal_deferred_save: dict[str, Any] | None = None
         self._formal_deferred_seek: int | None = None
@@ -489,7 +492,9 @@ class TimelineHost(QObject):
             self._formal_apply_seek(frame)
             if self._pcm_deferred_resume:
                 self._pcm_deferred_resume = False
-                if self._pcm_controller is not None and self._playback_state != "playing":
+                if self._pcm_host_adapter is not None and self._playback_state != "playing":
+                    self._pcm_adapter_request("play", self._playhead_frame)
+                elif self._pcm_controller is not None and self._playback_state != "playing":
                     self._pcm_request_play(self._playhead_frame)
         if self._formal_deferred_save is not None:
             request = self._formal_deferred_save; self._formal_deferred_save = None
@@ -524,7 +529,9 @@ class TimelineHost(QObject):
     def _pcm_payload(self) -> dict[str, Any]:
         if self._pcm_host_adapter is not None:
             return {**self._pcm_host_adapter.snapshot(), "last_event": self._pcm_last_event,
-                    "video_state": self._playback_state, "video_frame": self._playhead_frame}
+                    "video_state": self._playback_state, "video_frame": self._playhead_frame,
+                    "host_adapter_pending": self._pcm_adapter_pending,
+                    "host_adapter_active": self._pcm_adapter_active}
         if self._pcm_controller is None:
             return {"backend": "legacy_wav", "state": "disabled"}
         return {**self._pcm_controller.snapshot(), "last_event": self._pcm_last_event,
@@ -608,6 +615,74 @@ class TimelineHost(QObject):
         self._emit_pcm_audio()
         return request
 
+    def _pcm_adapter_request(self, kind: str, frame: int) -> Any:
+        adapter = self._pcm_host_adapter
+        assert adapter is not None
+        request = adapter.request_seek(frame) if kind == "seek" else adapter.request_play(frame)
+        if getattr(request, "state", None) != "audio_pending":
+            raise RuntimeError(f"PCM adapter returned unexpected request state: {getattr(request, 'state', None)!r}")
+        self._pcm_adapter_pending = {
+            "intent_generation": request.intent_generation,
+            "context_generation": request.context_generation, "kind": kind, "frame": frame,
+        }
+        self._pcm_adapter_active = None
+        self._pcm_last_event = {"kind": "requested", "intent_generation": request.intent_generation,
+                                "frame": frame}
+        self._emit_pcm_audio()
+        return request
+
+    def _pcm_adapter_stop_video_for_pcm(self) -> None:
+        if self._playback_state == "playing":
+            self._playback_timer.stop()
+            self._playback_state = "paused"
+            self._emit_playback()
+
+    def _pcm_adapter_handle_event(self, event: Any) -> None:
+        kind = getattr(event, "kind", None)
+        context = getattr(event, "context_generation", None)
+        intent = getattr(event, "intent_generation", None)
+        pending = self._pcm_adapter_pending
+        active = self._pcm_adapter_active
+        pending_match = pending is not None and (
+            pending["intent_generation"] == intent and pending["context_generation"] == context)
+        active_match = active is not None and (
+            active["intent_generation"] == intent and active["context_generation"] == context)
+        if kind == "audio_ready":
+            if not pending_match:
+                return
+            try:
+                snapshot = self._pcm_host_adapter.snapshot()
+            except Exception:
+                return
+            if not isinstance(snapshot, dict) or snapshot.get("context_generation") != context:
+                return
+            self._pcm_adapter_active = pending
+            self._pcm_adapter_pending = None
+            if self._playback_state != "playing":
+                self._begin_video_playback()
+            return
+        if kind == "audio_completed":
+            if active_match:
+                self._pcm_adapter_active = None
+            return
+        if kind in ("context_denied", "context_failed", "revocation_failed",
+                    "cleanup_failed", "ownership_uncertain"):
+            self._pcm_adapter_pending = None
+            self._pcm_adapter_active = None
+            self._pcm_adapter_stop_video_for_pcm()
+            return
+        if kind in ("audio_failed", "audio_cancelled", "cancelled", "authorization_denied",
+                    "authorization_failed", "authorization_cancelled", "authorization_invalidated",
+                    "handoff_rejected", "close_timeout"):
+            if pending_match:
+                self._pcm_adapter_pending = None
+            if active_match:
+                self._pcm_adapter_active = None
+                self._pcm_adapter_stop_video_for_pcm()
+            return
+        # authorization_pending, audio_starting and controller acceptance are
+        # deliberately not ready events: only audio_ready may start the video.
+
     def _poll_pcm_audio(self) -> None:
         """Main-thread event consumer; Controller already filters stale tokens."""
         adapter = self._pcm_host_adapter
@@ -623,8 +698,10 @@ class TimelineHost(QObject):
                 kind = getattr(event, "kind", None)
                 if kind:
                     self._pcm_last_event = {"kind": kind}
+                    self._pcm_adapter_handle_event(event)
                     self._emit_pcm_audio()
-            if self._pcm_close_requested and getattr(adapter, "phase", None) == "closed":
+            if (self._pcm_close_requested and self._pcm_adapter_close_initiated
+                    and getattr(adapter, "phase", None) == "closed"):
                 self._pcm_close_pending = False
                 self._pcm_poll_timer.stop()
                 self.pcmCloseFinished.emit(True)
@@ -716,12 +793,99 @@ class TimelineHost(QObject):
         self._emit_pcm_audio()
         return _json({"ok": True, "playback": self._playback_payload(), "audio": c.snapshot()})
 
+    def _pcm_adapter_seek_action(self, frame: int, total: int) -> str:
+        adapter = self._pcm_host_adapter
+        assert adapter is not None
+        was_active = (self._playback_state == "playing"
+                      or self._pcm_adapter_pending is not None
+                      or self._pcm_adapter_active is not None)
+        resume = was_active and frame < total
+        coordinator = self._preview_coordinator
+        busy = coordinator is not None and (
+            coordinator.state in (TransactionState.PENDING, TransactionState.VALIDATING, TransactionState.COMMITTED)
+            or coordinator.activation_pending is not None)
+
+        def cancel_audio(reason: str) -> None:
+            adapter.pause(reason)
+            self._pcm_adapter_pending = None
+            self._pcm_adapter_active = None
+            self._pcm_last_event = {"kind": "cancelled", "reason": reason}
+
+        if busy:
+            self._formal_deferred_seek = frame
+            self._playback_timer.stop()
+            self._playback_state = "paused"
+            self._playhead_frame = frame
+            if total > 0:
+                self._snapshot["playhead_frame"] = min(frame, total)
+            self._pcm_deferred_resume = resume
+            cancel_audio("deferred_seek")
+            self._emit_playback()
+            self._emit_pcm_audio()
+            return _json({"ok": True, "deferred": True, "playback": self._playback_payload(),
+                          "audio_pending": resume, "audio": adapter.snapshot()})
+        if frame >= total:
+            self._playback_timer.stop()
+            self._playback_state = "paused"
+            cancel_audio("seek_end")
+            self._pcm_deferred_resume = False
+            self._formal_apply_seek(frame)
+            self._emit_pcm_audio()
+            return _json({"ok": True, "playback": self._playback_payload(), "audio": adapter.snapshot()})
+        if resume:
+            self._playback_timer.stop()
+            self._playback_state = "paused"
+            self._formal_apply_seek(frame)
+            request = self._pcm_adapter_request("seek", frame)
+            return _json({"ok": True, "playback": self._playback_payload(), "audio_pending": True,
+                          "audio": adapter.snapshot(), "intent_generation": request.intent_generation,
+                          "context_generation": request.context_generation})
+        adapter.pause("seek_paused")
+        self._pcm_adapter_pending = None
+        self._pcm_adapter_active = None
+        self._pcm_deferred_resume = False
+        self._pcm_last_event = {"kind": "cancelled", "reason": "seek_paused"}
+        self._formal_apply_seek(frame)
+        self._emit_pcm_audio()
+        return _json({"ok": True, "playback": self._playback_payload(), "audio": adapter.snapshot()})
+
+    def _pcm_adapter_legacy_seek_action(self, frame: int, total: int) -> str:
+        adapter = self._pcm_host_adapter
+        assert adapter is not None
+        was_active = (self._playback_state == "playing"
+                      or self._pcm_adapter_pending is not None
+                      or self._pcm_adapter_active is not None)
+        resume = was_active and frame < total
+        if resume:
+            self._playback_timer.stop()
+            self._playback_state = "paused"
+            self._show_playback_frame(frame)
+            request = self._pcm_adapter_request("seek", frame)
+            return _json({"ok": True, "playback": self._playback_payload(), "audio_pending": True,
+                          "audio": adapter.snapshot(), "intent_generation": request.intent_generation,
+                          "context_generation": request.context_generation})
+        adapter.pause("seek_end" if frame >= total else "seek_paused")
+        self._pcm_adapter_pending = None
+        self._pcm_adapter_active = None
+        self._pcm_deferred_resume = False
+        self._pcm_last_event = {"kind": "cancelled", "reason": "seek_end" if frame >= total else "seek_paused"}
+        if self._playhead_frame != frame:
+            self._show_playback_frame(min(frame, max(0, total - 1)))
+            self._playhead_frame = frame
+            self._snapshot["playhead_frame"] = frame
+            self._emit_playback()
+        self._emit_pcm_audio()
+        return _json({"ok": True, "playback": self._playback_payload(), "audio": adapter.snapshot()})
+
     def _formal_playback_command(self, raw: str) -> str:
         try:
             payload = json.loads(raw) if raw else {}
             action = payload.get("action", "toggle")
             if action == "toggle":
-                action = "pause" if self._playback_state == "playing" else "play"
+                if self._pcm_host_adapter is not None and self._pcm_adapter_pending is not None:
+                    action = "pause"
+                else:
+                    action = "pause" if self._playback_state == "playing" else "play"
             if action == "pause":
                 self._pause_playback()
                 return _json({"ok": True, "playback": self._playback_payload()})
@@ -740,6 +904,12 @@ class TimelineHost(QObject):
                     self._snapshot["playhead_frame"] = 0
                     c.advance_epoch("play_rewind")
                     self._emit_formal_context()
+                if self._pcm_host_adapter is not None:
+                    request = self._pcm_adapter_request("play", self._playhead_frame)
+                    return _json({"ok": True, "playback": self._playback_payload(),
+                                  "audio_pending": True, "audio": self._pcm_host_adapter.snapshot(),
+                                  "intent_generation": request.intent_generation,
+                                  "context_generation": request.context_generation})
                 if self._pcm_controller is not None:
                     if self._pcm_plan_is_silent():
                         # No PCM resources are created for a legitimate silent
@@ -769,6 +939,8 @@ class TimelineHost(QObject):
                     raise ValueError("frame must be an integer")
                 total = self._project.get_sequence(self._sequence_id).duration_frames
                 frame = max(0, min(total, frame))
+                if self._pcm_host_adapter is not None:
+                    return self._pcm_adapter_seek_action(frame, total)
                 if self._pcm_controller is not None:
                     return self._pcm_seek_action(frame, total)
                 c = self._preview_coordinator
@@ -810,7 +982,10 @@ class TimelineHost(QObject):
             self._playback_timer.stop()
             self._playback_state = "paused"
             self._emit_playback()
-            if self._pcm_controller is not None:
+            if self._pcm_host_adapter is not None:
+                self._pcm_last_event = {"kind": "draining"}
+                self._emit_pcm_audio()
+            elif self._pcm_controller is not None:
                 self._pcm_controller.begin_drain()
                 self._pcm_last_event = {"kind": "draining"}
                 self._emit_pcm_audio()
@@ -1808,7 +1983,15 @@ class TimelineHost(QObject):
         return _json(self._playback_payload())
 
     def _pause_playback(self) -> None:
-        if self._pcm_controller is not None:
+        adapter = self._pcm_host_adapter
+        if adapter is not None:
+            adapter.pause("pause")
+            self._pcm_adapter_pending = None
+            self._pcm_adapter_active = None
+            self._pcm_deferred_resume = False
+            self._pcm_last_event = {"kind": "cancelled", "reason": "pause"}
+            self._emit_pcm_audio()
+        elif self._pcm_controller is not None:
             self._pcm_controller.cancel("pause")
             self._pcm_deferred_resume = False
             self._pcm_last_event = {"kind": "cancelled", "reason": "pause"}
@@ -1869,7 +2052,10 @@ class TimelineHost(QObject):
             action = payload.get("action", "toggle")
             total = self._project.get_sequence(self._sequence_id).duration_frames
             if action == "toggle":
-                action = "pause" if self._playback_state == "playing" else "play"
+                if self._pcm_host_adapter is not None and self._pcm_adapter_pending is not None:
+                    action = "pause"
+                else:
+                    action = "pause" if self._playback_state == "playing" else "play"
             if action == "pause":
                 self._pause_playback()
                 return _json({"ok": True, "playback": self._playback_payload()})
@@ -1880,6 +2066,12 @@ class TimelineHost(QObject):
                     return _json({"ok": False, "code": "no_preview", "message": "canonical preview is unavailable"})
                 if self._playhead_frame >= total - 1:
                     self._show_playback_frame(0)
+                if self._pcm_host_adapter is not None:
+                    request = self._pcm_adapter_request("play", self._playhead_frame)
+                    return _json({"ok": True, "playback": self._playback_payload(),
+                                  "audio_pending": True, "audio": self._pcm_host_adapter.snapshot(),
+                                  "intent_generation": request.intent_generation,
+                                  "context_generation": request.context_generation})
                 audio_result = self._prepare_audio_monitor()
                 if audio_result == "preparing":
                     return _json({"ok": True, "playback": self._playback_payload(), "audio_pending": True, "audio": self._monitor_status})
@@ -1893,6 +2085,8 @@ class TimelineHost(QObject):
                 if not isinstance(frame, int) or isinstance(frame, bool):
                     raise ValueError("frame must be an integer")
                 frame = max(0, min(total, frame))
+                if self._pcm_host_adapter is not None:
+                    return self._pcm_adapter_legacy_seek_action(frame, total)
                 if self._playhead_frame != frame:
                     if self._playback_state == "playing" and frame >= total:
                         self._pause_playback()
@@ -2301,6 +2495,9 @@ class TimelineHost(QObject):
             self._pcm_deferred_resume = False
             if not self._pcm_close_requested:
                 self._pcm_close_requested = True
+                self._pcm_adapter_pending = None
+                self._pcm_adapter_active = None
+            if not self._pcm_adapter_close_initiated:
                 try:
                     adapter.close(timeout_s=20.0)
                 except Exception as exc:
@@ -2308,11 +2505,14 @@ class TimelineHost(QObject):
                     self._pcm_last_event = {"kind": "adapter_close_failed",
                                             "message": f"{type(exc).__name__}: {exc}"}
                 else:
+                    self._pcm_adapter_close_initiated = True
                     self._pcm_close_pending = getattr(adapter, "phase", None) != "closed"
                     self._pcm_last_event = {"kind": "closing" if self._pcm_close_pending else "closed"}
                 if not self._pcm_close_pending:
                     self._pcm_poll_timer.stop()
                     self.pcmCloseFinished.emit(True)
+                elif not self._pcm_poll_timer.isActive():
+                    self._pcm_poll_timer.start()
                 self._emit_pcm_audio()
         elif self._pcm_controller is not None:
             self._pcm_deferred_resume = False

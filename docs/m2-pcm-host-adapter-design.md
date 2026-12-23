@@ -6,8 +6,14 @@ tests and Stage F tests using the real default pipeline (real Project,
 Authorizer, Coordinator, Bridge, ProductionPlayback, Feeder, Worker and
 ffplay). G1 Host lifecycle is implemented: TimelineHost can be constructed
 with an explicit `pcm_host_adapter`, drives it from the existing 20ms poll
-timer, and performs non-blocking close waiting for phase `closed`. Play/Seek
-routing and GUI/default mode are not connected; Legacy WAV remains the default**.
+timer, and performs non-blocking close waiting for phase `closed` (a failed
+adapter.close call remains retryable by a later Host.close). G2 Host
+Play/Seek/Pause routing is implemented for both preview pipelines: commands
+return `audio_pending`; only an `audio_ready` matching the current request
+intent/context invokes the existing video-start handshake; Seek awaits a new
+epoch and Pause clears pending intent. Project/transaction context
+invalidation (G3), GUI switch/default mode are not connected; Legacy WAV
+remains the default**.
 
 Scope: 设计一个独立主线程适配层，让TimelineHost只通过它持有并驱动
 ProductionPCMAuthorizer相关对象；不改现有视频预览架构、不改默认播放路径、

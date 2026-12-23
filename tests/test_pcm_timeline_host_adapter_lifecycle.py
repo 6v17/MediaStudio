@@ -33,6 +33,8 @@ class _FakeHostAdapter:
         self.poll_threads = []
         self.close_calls = []
         self.close_threads = []
+        self.close_failures = 0
+        self.close_attempts = 0
         self.retry_calls = 0
         self.retry_result = True
         self.poll_error = None
@@ -57,6 +59,10 @@ class _FakeHostAdapter:
 
     def close(self, timeout_s=20.0):
         self.close_threads.append(threading.get_ident())
+        self.close_attempts += 1
+        if self.close_failures > 0:
+            self.close_failures -= 1
+            raise RuntimeError("injected adapter close failure")
         self.close_calls.append(float(timeout_s))
         self.closed = True
         self.phase = "closed" if self.close_mode == "immediate" else "closing"
@@ -177,4 +183,41 @@ def test_host_adapter_poll_exception_is_recorded_and_close_can_still_finish(qapp
         assert host._pcm_close_pending is False and host._pcm_poll_timer.isActive() is False
         assert adapter.close_calls == [20.0]
     finally:
+        host.close()
+
+
+def test_host_adapter_close_exception_can_be_retried_by_next_host_close(qapp, tmp_path):
+    adapter = _FakeHostAdapter(close_mode="deferred")
+    adapter.close_failures = 1
+    host = TimelineHost(_empty_project(), base_dir=tmp_path, render_preview=False,
+                        pcm_host_adapter=adapter)
+    finished = []
+    host.pcmCloseFinished.connect(finished.append)
+    try:
+        host.close()
+        assert adapter.close_attempts == 1 and adapter.close_calls == []
+        assert host._pcm_close_requested is True
+        assert host._pcm_adapter_close_initiated is False
+        assert host._pcm_close_pending is True and host._pcm_poll_timer.isActive() is True
+        assert host._pcm_last_event["kind"] == "adapter_close_failed"
+        assert finished == []
+        # A failed close is not final: the next Host.close retries adapter.close().
+        host.close()
+        assert adapter.close_attempts == 2 and adapter.close_calls == [20.0]
+        assert host._pcm_adapter_close_initiated is True
+        assert adapter.phase == "closing" and host._pcm_close_pending is True
+        assert host._pcm_poll_timer.isActive() is True and finished == []
+        # Once successfully initiated, further Host.close calls are idempotent.
+        host.close()
+        assert adapter.close_attempts == 2 and finished == []
+        adapter.finish_close()
+        _pump_until(qapp, lambda: finished == [True])
+        assert host._pcm_close_pending is False and host._pcm_poll_timer.isActive() is False
+        host.close()
+        qapp.processEvents()
+        assert adapter.close_attempts == 2 and finished == [True]
+    finally:
+        # Ensure no timer or fake adapter is left running if an assertion failed.
+        if adapter.close_failures == 0 and not adapter.closed:
+            adapter.close_mode = "immediate"
         host.close()
