@@ -20,6 +20,34 @@ import wave
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "evidence" / "m2_ffplay_trust_boundary.json"
+ALLOWED_TRUST_CATEGORIES = frozenset({
+    "microsoft_windows_os_component",
+    "whcp_signed_platform_driver_runtime",
+    "pinned_ffplay_executable",
+})
+
+
+def classify_module(*, path: str, ffplay_path: str, signature_status: str | None,
+                    signer: str | None) -> str:
+    """Classify by identity/signature, never by directory path alone."""
+    if os.path.normcase(path) == os.path.normcase(ffplay_path):
+        return "pinned_ffplay_executable"
+    signer = signer or ""
+    if signature_status == "Valid" and signer.startswith("CN=Microsoft Windows, O=Microsoft Corporation"):
+        return "microsoft_windows_os_component"
+    if signature_status == "Valid" and "Microsoft Windows Hardware Compatibility Publisher" in signer:
+        return "whcp_signed_platform_driver_runtime"
+    if signature_status == "Valid" and "Microsoft Corporation" in signer:
+        return "microsoft_signed_not_windows_os"
+    if signature_status == "Valid":
+        return "third_party_validly_signed"
+    return "unsigned_or_signature_not_valid"
+
+
+def unexpected_trust_boundary_modules(module_records: list[dict]) -> list[dict]:
+    """Anything outside the three explicit trusted categories fails by default."""
+    return [module for module in module_records
+            if module.get("category") not in ALLOWED_TRUST_CATEGORIES]
 
 
 def _modules(pid: int) -> list[str]:
@@ -131,25 +159,18 @@ def main() -> int:
                 sig = sig_by_path.get(file["path"].lower(), {})
                 signer = sig.get("signer") or ""
                 status = sig.get("status")
-                is_ffplay = os.path.normcase(file["path"]) == os.path.normcase(str(ffplay))
-                if is_ffplay:
-                    category = "pinned_ffplay_executable"
-                elif status == "Valid" and signer.startswith("CN=Microsoft Windows, O=Microsoft Corporation"):
-                    category = "microsoft_windows_os_component"
-                elif status == "Valid" and "Microsoft Windows Hardware Compatibility Publisher" in signer:
-                    category = "whcp_signed_platform_driver_runtime"
-                elif status == "Valid" and "Microsoft Corporation" in signer:
-                    category = "microsoft_signed_not_windows_os"
-                elif status == "Valid":
-                    category = "third_party_validly_signed"
-                else:
-                    category = "unsigned_or_signature_not_valid"
+                category = classify_module(
+                    path=file["path"], ffplay_path=str(ffplay),
+                    signature_status=status, signer=signer,
+                )
                 result.append({**file, **{k: sig.get(k) for k in ("status", "signer", "company", "product", "file_version")},
                                "category": category})
             report["modules"] = result
             report["module_count"] = len(result)
             report["category_counts"] = {c: sum(1 for m in result if m["category"] == c)
                                          for c in sorted({m["category"] for m in result})}
+            report["allowed_trust_categories"] = sorted(ALLOWED_TRUST_CATEGORIES)
+            report["unexpected_trust_boundary_modules"] = unexpected_trust_boundary_modules(result)
             report["non_os_platform_dependencies"] = [
                 {k: m.get(k) for k in ("path", "category", "signer", "product", "file_version", "sha256")}
                 for m in result if m["category"] != "microsoft_windows_os_component"
@@ -162,7 +183,7 @@ def main() -> int:
                     m["status"] == "Valid" for m in result if m["category"] != "pinned_ffplay_executable"),
                 "ffplay_pinned_unsigned_hash_identity_recorded": next(
                     m for m in result if m["category"] == "pinned_ffplay_executable")["status"] == "NotSigned",
-                "no_unclassified_modules": all(m["category"] for m in result),
+                "only_allowed_trust_boundary_categories": not report["unexpected_trust_boundary_modules"],
             }
         finally:
             if proc.poll() is None:

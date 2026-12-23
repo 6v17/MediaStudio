@@ -1,6 +1,6 @@
 {
   "schema": "mediastudio.m2.ffplay-trust-boundary.v1",
-  "started_utc": "2026-12-23T07:47:30.602794+00:00",
+  "started_utc": "2026-12-23T07:58:44.640510+00:00",
   "scope": "real ffplay: module list while waiting on stdin and during actual PCM playback; Authenticode + SHA256 per module",
   "checks": {
     "ffplay_actually_received_and_played_pcm": true,
@@ -8,7 +8,7 @@
     "all_loaded_modules_have_sha256": true,
     "all_non_ffplay_modules_have_valid_authenticode": true,
     "ffplay_pinned_unsigned_hash_identity_recorded": true,
-    "no_unclassified_modules": true
+    "only_allowed_trust_boundary_categories": true
   },
   "failure": null,
   "all_checks_ok": true,
@@ -43,16 +43,16 @@
     "C:\\Windows\\System32\\CRYPT32.dll",
     "C:\\Windows\\System32\\ucrtbase.dll",
     "C:\\Windows\\System32\\GDI32.dll",
-    "C:\\Windows\\System32\\win32u.dll",
-    "C:\\Windows\\System32\\gdi32full.dll",
-    "C:\\Windows\\SYSTEM32\\bcrypt.dll",
-    "C:\\Windows\\SYSTEM32\\CFGMGR32.dll",
     "C:\\Windows\\SYSTEM32\\AVRT.dll",
+    "C:\\Windows\\SYSTEM32\\bcrypt.dll",
+    "C:\\Windows\\System32\\win32u.dll",
+    "C:\\Windows\\SYSTEM32\\CFGMGR32.dll",
+    "C:\\Windows\\System32\\gdi32full.dll",
     "C:\\Windows\\System32\\msvcp_win.dll",
     "C:\\Windows\\System32\\USER32.dll",
-    "C:\\Windows\\System32\\IMM32.dll",
-    "C:\\Windows\\SYSTEM32\\d2d1.dll",
     "C:\\Windows\\SYSTEM32\\DWrite.dll",
+    "C:\\Windows\\SYSTEM32\\d2d1.dll",
+    "C:\\Windows\\System32\\IMM32.dll",
     "C:\\Windows\\System32\\ole32.dll",
     "C:\\Windows\\System32\\combase.dll",
     "C:\\Windows\\SYSTEM32\\ncrypt.dll",
@@ -64,8 +64,8 @@
     "C:\\Windows\\System32\\SHLWAPI.dll",
     "C:\\Windows\\System32\\WS2_32.dll",
     "C:\\Windows\\SYSTEM32\\VERSION.dll",
-    "C:\\Windows\\SYSTEM32\\WINMM.dll",
     "C:\\Windows\\SYSTEM32\\AVICAP32.dll",
+    "C:\\Windows\\SYSTEM32\\WINMM.dll",
     "C:\\Windows\\SYSTEM32\\MSVFW32.dll",
     "C:\\Windows\\SYSTEM32\\CRYPTBASE.DLL",
     "C:\\Windows\\WinSxS\\amd64_microsoft.windows.common-controls_6595b64144ccf1df_5.82.26100.8328_none_87eede957a2ccddd\\COMCTL32.dll",
@@ -92,16 +92,16 @@
     "C:\\Windows\\System32\\CRYPT32.dll",
     "C:\\Windows\\System32\\ucrtbase.dll",
     "C:\\Windows\\System32\\GDI32.dll",
-    "C:\\Windows\\System32\\win32u.dll",
-    "C:\\Windows\\System32\\gdi32full.dll",
-    "C:\\Windows\\SYSTEM32\\bcrypt.dll",
-    "C:\\Windows\\SYSTEM32\\CFGMGR32.dll",
     "C:\\Windows\\SYSTEM32\\AVRT.dll",
+    "C:\\Windows\\SYSTEM32\\bcrypt.dll",
+    "C:\\Windows\\System32\\win32u.dll",
+    "C:\\Windows\\SYSTEM32\\CFGMGR32.dll",
+    "C:\\Windows\\System32\\gdi32full.dll",
     "C:\\Windows\\System32\\msvcp_win.dll",
     "C:\\Windows\\System32\\USER32.dll",
-    "C:\\Windows\\System32\\IMM32.dll",
-    "C:\\Windows\\SYSTEM32\\d2d1.dll",
     "C:\\Windows\\SYSTEM32\\DWrite.dll",
+    "C:\\Windows\\SYSTEM32\\d2d1.dll",
+    "C:\\Windows\\System32\\IMM32.dll",
     "C:\\Windows\\System32\\ole32.dll",
     "C:\\Windows\\System32\\combase.dll",
     "C:\\Windows\\SYSTEM32\\ncrypt.dll",
@@ -113,8 +113,8 @@
     "C:\\Windows\\System32\\SHLWAPI.dll",
     "C:\\Windows\\System32\\WS2_32.dll",
     "C:\\Windows\\SYSTEM32\\VERSION.dll",
-    "C:\\Windows\\SYSTEM32\\WINMM.dll",
     "C:\\Windows\\SYSTEM32\\AVICAP32.dll",
+    "C:\\Windows\\SYSTEM32\\WINMM.dll",
     "C:\\Windows\\SYSTEM32\\MSVFW32.dll",
     "C:\\Windows\\SYSTEM32\\CRYPTBASE.DLL",
     "C:\\Windows\\WinSxS\\amd64_microsoft.windows.common-controls_6595b64144ccf1df_5.82.26100.8328_none_87eede957a2ccddd\\COMCTL32.dll",
@@ -661,6 +661,12 @@
     "pinned_ffplay_executable": 1,
     "whcp_signed_platform_driver_runtime": 1
   },
+  "allowed_trust_categories": [
+    "microsoft_windows_os_component",
+    "pinned_ffplay_executable",
+    "whcp_signed_platform_driver_runtime"
+  ],
+  "unexpected_trust_boundary_modules": [],
   "non_os_platform_dependencies": [
     {
       "path": "C:\\Users\\liuwe\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-9.0.1-full_build\\bin\\ffplay.exe",
@@ -679,5 +685,5 @@
       "sha256": "8ab43629581e9f9ed20126f07b40e45315529a087198e36346818f68250bf02a"
     }
   ],
-  "ended_utc": "2026-12-23T07:47:38.540106+00:00"
+  "ended_utc": "2026-12-23T07:58:52.467326+00:00"
 }
