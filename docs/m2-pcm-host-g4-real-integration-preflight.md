@@ -1,8 +1,9 @@
 # M2 G4.1实施前检查：真实TimelineHost到真实PCM播放链路
 
-Status: **preflight/review only; no G4 Host test or production change is
-implemented in this commit**. Base: `f75adcb9a267423cb8a06aed1af64cb129a840de`
-(G3 complete).
+Status: **preflight complete and G4.1 real Host happy-path test implemented
+in `tests/test_pcm_timeline_host_real_pipeline.py`. No production change was
+needed.** Base preflight: `f75adcb9a267423cb8a06aed1af64cb129a840de` (G3
+complete).
 
 G4范围只处理真实整链验证，不增加授权机制、不改默认PCM、不接
 TimelineWindow实验开关。先做G4.1真实Host happy path；G4.2真实Host故障/
@@ -232,4 +233,69 @@ Worker/ffplay进程与真实cleanup，不注入假Feeder/Controller/ffplay。
 - 全安装包runtime闭包/Windows跨账户ACL重新验收；
 - 扩展授权协议或新增生产遥测接口。
 
-本轮只新增预检文档，不修改生产代码或测试；G4.1测试待此检查确认后再实施。
+预检原始提交只新增文档；G4.1真实Host测试在预检审查通过后另行添加，未修改
+生产代码。
+
+## 10. G4.1实施结果补充
+
+### 10.1 S2 placeholder与锁数量
+
+实施时确认phase12的权威audio plan为`S2_VIDEO_PLACEHOLDER`，不是Stage F短
+WAV项目的S1：
+
+- G4.1必须向Host传真实`pcm_placeholder_path`，否则Authorizer
+  fail-closed为`PLACEHOLDER_INVALID`；
+- 选用项目内真实素材`samples/v1_base.mp4`。探测结果：
+  - H.264、video-only、无音频流；
+  - 30/1 fps、CFR、1280x720、240帧；
+  - 满足S2 placeholder约束；
+- S2 Grant绑定2个音频asset+1个placeholder，因此锁数=3：
+  - 初始化/context ready/自然结束后`lock_count==3`；
+  - 自然结束后Grant仍`OPEN, active_epochs=0`（可复用）；
+  - Host.close revoke并真实清理完成后`CLOSED, active_epochs=0, lock_count=0`。
+
+这是预检文档初稿未写明的S2配置差异，不是生产代码问题。
+
+### 10.2 实施后的真实运行结果
+
+新增`test_pcm_timeline_host_real_pipeline.py`，真实Host+真实默认Adapter+
+真实formal preview+真实phase12/S2 placeholder链：
+
+- 初次完整运行：**1 passed in 15.37s**；
+- 带trace复跑：**1 passed in 15.05s**。
+
+观测时间线（相对测试开始，秒）：
+
+```text
+0.006  Host constructed（真实formal preview启动）
+0.103  preview_ready
+1.728  real adapter context_ready
+1.728  Host Play command返回 audio_pending，video paused/timer inactive
+1.729  pcm requested
+1.749  authorization_pending（仍paused）
+3.206  audio_starting（仍然 paused、无video start）
+3.735  _begin_video_playback被调用，last_event==audio_ready
+3.737  Host playback state == playing（真实video timer启动）
+11.704 formal video自然到尾paused（draining）
+13.046 real audio_completed + real cleanup confirmed / Permit released
+13.047 Host.close开始
+13.111 Adapter最终closed / Host close完成
+```
+
+验证通过：
+
+- 初始真实授权后台完成，Grant digest由Authorizer提供；
+- `audio_pending`/`authorization_pending`/`audio_starting`均未启动视频；
+  audio_starting payload的video_state仍为paused；
+- 唯一`_begin_video_playback`调用发生在`last_event.kind=="audio_ready"`，
+  Host active intent/context匹配当前请求；
+- 真实Worker PID>0、ffplay_started=True；自然结束terminal
+  `cleanup_confirmed=True`、record released=True、Worker退出rc0、
+  reader/pipe/lease cleanup均确认、handle closed且lease已删除；
+- 自然结束后Grant `OPEN, active_epochs=0, lock_count=3`；
+- Host.close后Grant `CLOSED,0,0`，Host close只发一次True，真实进程无残留；
+- `_pcm_controller`始终None，旧WAV monitor未参与。
+
+边界不变：G4.1只验证真实Host Happy Path；G4.2 Seek/Pause/Close故障/context
+切换故障注入尚未实施。真实依赖边界的测试身份文件/permission override/
+无ACL重验/无声卡质量结论仍如正文所述；没有全量或CI结论。
