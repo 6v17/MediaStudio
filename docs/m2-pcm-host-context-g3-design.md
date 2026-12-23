@@ -1,9 +1,10 @@
 # M2 PCM Host G3设计审查：项目上下文失效与安全切换
 
-Status: **G3.1 (Host context helper, initial context, fail-closed state) is
-implemented and tested. G3.2 commit hooks, G3.3 Open/Save As wiring, G3.4
-navigation guard, and G3.5 continuous switching/fault-injection integration
-are still pending review/implementation.** Base design reviewed:
+Status: **G3.1 (Host context helper, initial context, fail-closed state) and
+G3.2 (Formal/Legacy authoritative commit hooks) are implemented and tested.
+G3.3 Open/New/Save As wiring, G3.4 navigation guard, and G3.5 continuous
+switching/fault-injection integration are still pending
+review/implementation.** Base design reviewed:
 `14236bf39f3245f72ee151b13192bf224ff902bb`; G3.1 parent:
 `97d1fcddf1d739c3cf9c7af75246b67da3fe07d5`.
 
@@ -286,3 +287,20 @@ revoke/改context generation。是否同时为legacy preview路径补guard需确
   begin与invalidate同时抛异常的独立捕获/不逃逸/持久fail-closed、
   失败期Play拒绝与无WAV回退、成功重试清故障、停视频/清active与pending、
   旧generation迟到audio_ready不能重启视频。
+
+## 9. G3.2实现记录（本轮）
+
+- Formal唯一hook点：`_formal_commit_from_descriptor()`在权威字段全部赋值后、
+  `_refresh_persistence/_publish`前，调用
+  `_pcm_adapter_context_changed("formal_commit")`；`commit_without_preview`/
+  preview_failed但真实提交的handler也经过同一路径。
+- Legacy唯一hook点：`_commit_transaction()`在preview编译失败提前返回之后、
+  首次发布/刷新前完成`_project/_undo/_redo/_sequence_id/_playhead/_revision`
+  替换，再调用`_pcm_adapter_context_changed("legacy_commit")`。
+- 没有新增Open/New/SaveAs/Undo/Redo/Import独立hook；已确认这些入口最终
+  汇入上述commit handler或legacy commit（G3.3继续审查adopt/SaveAs）。
+- G3.2测试验证：Formal接受真实提交调用恰一次且传committed candidate/
+  sequence/base；Formal候选拒绝与提交无预览路径（commit_without_preview）
+  的行为；Legacy成功恰一次；Legacy编译失败不调用且旧context仍能Play；
+  Legacy allow_preview_failure但最终提交成功仍调用；失败的提交不清理/重试
+  持久context_unavailable错误状态。

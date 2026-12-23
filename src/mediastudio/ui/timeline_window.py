@@ -348,6 +348,7 @@ class TimelineHost(QObject):
         if meta.get("clear_recovery"):
             self._recovery_project = None
         self._preview = None
+        self._pcm_adapter_context_changed("formal_commit")
         total_after = self._project.get_sequence(self._sequence_id).duration_frames
         no_preview = (not self._render_preview_enabled) or total_after <= 0 or descriptor.preview_failed or descriptor.preview_error is not None
         if no_preview:
@@ -1170,6 +1171,7 @@ class TimelineHost(QObject):
         self._sequence_id = target_sequence_id
         self._playhead_frame = playhead_frame
         self._revision += 1
+        self._pcm_adapter_context_changed("legacy_commit")
         self._refresh_persistence(True)
         if new_session is not None or not has_frames:
             self.preview_error = None
