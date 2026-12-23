@@ -1,0 +1,2583 @@
+{
+  "schema": "mediastudio.g5.1.standalone-prototype.v1",
+  "generated_utc": "2026-12-23T15:33:48.446611+00:00",
+  "scope": "G5.1 minimal deployment prototype; no production launcher/authorizer change",
+  "architecture_decision": "bundle a standalone Python runtime and installed package inside one deployment root; launch isolated (-I -B) from a trusted deployment cwd with a clean env; keep the writable lease as a data directory only",
+  "source": {
+    "repo": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio",
+    "pyproject_version": "0.33.0a0",
+    "builder_sha256": "dda3740868f89f18f4ca170068d57ce2171f402d7692aedd2df2ca41b6060627",
+    "load_probe_sha256": "bebf9f38a1a23055cd3d03fa73412f9163553b871d875810a2d879ac4b874abd"
+  },
+  "build": {
+    "base_python_prefix": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\Python\\Python311",
+    "wheel": {
+      "path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_wheels\\mediastudio-0.33.0a0-py3-none-any.whl",
+      "sha256": "09b98ada9e1b5b78fa45ee6a9a517515f509cbd001bfbfaef86d6a300904d67a",
+      "size": 222221
+    },
+    "installed": {
+      "installed_version": "0.33.0a0",
+      "installed_metadata": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio-0.33.0a0.dist-info\\METADATA",
+      "source_version": "0.33.0a0",
+      "pip_stdout_tail": "Processing c:\\users\\liuwe\\desktop\\python_work_place\\mediastudio\\.cache\\g5_1_standalone_wheels\\mediastudio-0.33.0a0-py3-none-any.whl\nInstalling collected packages: mediastudio\nSuccessfully installed mediastudio-0.33.0a0\n"
+    },
+    "version_consistent": true
+  },
+  "deployment_root": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime",
+  "artifact_manifest": {
+    "schema": "mediastudio.g51.standalone-deployment-manifest.v1",
+    "file_count": 1401,
+    "total_bytes": 812509385,
+    "manifest_sha256": "62b17d4cbddf9aa7dd2679e6b23cb9fe338fd31a3687e55490e0b421d45b72c9",
+    "manifest_file_sha256": "646a77e4994c095bed94fbedc4a760feebf7608c2435eb528df8abfe9e4925dc",
+    "manifest_evidence_path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\docs\\evidence\\m2_g5_1_standalone_manifest.json",
+    "root_counts": {
+      "python": 801,
+      "runtime": 596,
+      "bin": 2,
+      "tools": 1,
+      "probe_fixtures": 1
+    }
+  },
+  "probes": {
+    "clean_cwd_clean_env": {
+      "returncode": 0,
+      "elapsed_s": 3.836,
+      "cwd": "deployment_root",
+      "stdout_tail": "",
+      "stderr_tail": "",
+      "poison_markers": [],
+      "result": {
+        "ok": true,
+        "error_type": null,
+        "message": null,
+        "flags": {
+          "isolated": 1,
+          "ignore_environment": 1,
+          "safe_path": 1,
+          "no_user_site": 1,
+          "dont_write_bytecode": 1
+        },
+        "enable_user_site": false,
+        "sys_path": [
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\python311.zip",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages"
+        ],
+        "outside_sys_path": [],
+        "mediastudio_file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\__init__.py",
+        "mediastudio_version": "0.33.0a0",
+        "s1": {
+          "graph_kind": "s1_audio_only",
+          "mode": "s1_audio_only",
+          "runtime_version": "7.42.0",
+          "binding_version": "7.42.0",
+          "native_module_count": 181
+        },
+        "s2": {
+          "graph_kind": "s2_video_placeholder",
+          "mode": "s2_video_placeholder",
+          "runtime_version": "7.42.0",
+          "binding_version": "7.42.0",
+          "native_module_count": 183
+        },
+        "all_python_under_root": true,
+        "all_native_under_root_or_windows": true,
+        "all_sys_path_under_root": true,
+        "python_module_count": 118,
+        "python_modules": [
+          {
+            "name": "__future__",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\__future__.py",
+            "under_root": true
+          },
+          {
+            "name": "__main__",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\tools\\g51_load_probe.py",
+            "under_root": true
+          },
+          {
+            "name": "_bz2",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_bz2.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_collections_abc",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\_collections_abc.py",
+            "under_root": true
+          },
+          {
+            "name": "_compression",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\_compression.py",
+            "under_root": true
+          },
+          {
+            "name": "_ctypes",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_ctypes.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_decimal",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_decimal.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_frozen_importlib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\importlib\\_bootstrap.py",
+            "under_root": true
+          },
+          {
+            "name": "_frozen_importlib_external",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\importlib\\_bootstrap_external.py",
+            "under_root": true
+          },
+          {
+            "name": "_hashlib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_hashlib.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_lzma",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_lzma.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_mlt7",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\python\\_mlt7.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_queue",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_queue.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_sitebuiltins",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\_sitebuiltins.py",
+            "under_root": true
+          },
+          {
+            "name": "_uuid",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_uuid.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_weakrefset",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\_weakrefset.py",
+            "under_root": true
+          },
+          {
+            "name": "abc",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\abc.py",
+            "under_root": true
+          },
+          {
+            "name": "argparse",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\argparse.py",
+            "under_root": true
+          },
+          {
+            "name": "ast",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\ast.py",
+            "under_root": true
+          },
+          {
+            "name": "bisect",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\bisect.py",
+            "under_root": true
+          },
+          {
+            "name": "bz2",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\bz2.py",
+            "under_root": true
+          },
+          {
+            "name": "codecs",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\codecs.py",
+            "under_root": true
+          },
+          {
+            "name": "collections",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\collections\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "collections.abc",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\collections\\abc.py",
+            "under_root": true
+          },
+          {
+            "name": "contextlib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\contextlib.py",
+            "under_root": true
+          },
+          {
+            "name": "copy",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\copy.py",
+            "under_root": true
+          },
+          {
+            "name": "copyreg",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\copyreg.py",
+            "under_root": true
+          },
+          {
+            "name": "ctypes",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\ctypes\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "ctypes._endian",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\ctypes\\_endian.py",
+            "under_root": true
+          },
+          {
+            "name": "ctypes.wintypes",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\ctypes\\wintypes.py",
+            "under_root": true
+          },
+          {
+            "name": "dataclasses",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\dataclasses.py",
+            "under_root": true
+          },
+          {
+            "name": "decimal",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\decimal.py",
+            "under_root": true
+          },
+          {
+            "name": "dis",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\dis.py",
+            "under_root": true
+          },
+          {
+            "name": "encodings",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\encodings\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "encodings.aliases",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\encodings\\aliases.py",
+            "under_root": true
+          },
+          {
+            "name": "encodings.gbk",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\encodings\\gbk.py",
+            "under_root": true
+          },
+          {
+            "name": "encodings.utf_8",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\encodings\\utf_8.py",
+            "under_root": true
+          },
+          {
+            "name": "enum",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\enum.py",
+            "under_root": true
+          },
+          {
+            "name": "fnmatch",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\fnmatch.py",
+            "under_root": true
+          },
+          {
+            "name": "fractions",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\fractions.py",
+            "under_root": true
+          },
+          {
+            "name": "functools",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\functools.py",
+            "under_root": true
+          },
+          {
+            "name": "genericpath",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\genericpath.py",
+            "under_root": true
+          },
+          {
+            "name": "gettext",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\gettext.py",
+            "under_root": true
+          },
+          {
+            "name": "hashlib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\hashlib.py",
+            "under_root": true
+          },
+          {
+            "name": "heapq",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\heapq.py",
+            "under_root": true
+          },
+          {
+            "name": "importlib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\importlib\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "importlib._bootstrap",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\importlib\\_bootstrap.py",
+            "under_root": true
+          },
+          {
+            "name": "importlib._bootstrap_external",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\importlib\\_bootstrap_external.py",
+            "under_root": true
+          },
+          {
+            "name": "importlib.machinery",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\importlib\\machinery.py",
+            "under_root": true
+          },
+          {
+            "name": "inspect",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\inspect.py",
+            "under_root": true
+          },
+          {
+            "name": "io",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\io.py",
+            "under_root": true
+          },
+          {
+            "name": "ipaddress",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\ipaddress.py",
+            "under_root": true
+          },
+          {
+            "name": "json",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\json\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "json.decoder",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\json\\decoder.py",
+            "under_root": true
+          },
+          {
+            "name": "json.encoder",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\json\\encoder.py",
+            "under_root": true
+          },
+          {
+            "name": "json.scanner",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\json\\scanner.py",
+            "under_root": true
+          },
+          {
+            "name": "keyword",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\keyword.py",
+            "under_root": true
+          },
+          {
+            "name": "linecache",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\linecache.py",
+            "under_root": true
+          },
+          {
+            "name": "locale",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\locale.py",
+            "under_root": true
+          },
+          {
+            "name": "lzma",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\lzma.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.core",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\core\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.core.media_engine",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\core\\media_engine.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.core.media_import",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\core\\media_import.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.core.phase0_scenario",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\core\\phase0_scenario.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.core.project",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\core\\project.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.audio_export_plan",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\audio_export_plan.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.audio_export_s1",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\audio_export_s1.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.audio_export_s2",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\audio_export_s2.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.audio_export_session",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\audio_export_session.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.compiler",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\compiler.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.media_probe",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\media_probe.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.pcm_authorization",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_authorization.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.pcm_runtime_identity",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_runtime_identity.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.pcm_stream",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_stream.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.project_engine",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\project_engine.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.runtime",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\runtime.py",
+            "under_root": true
+          },
+          {
+            "name": "mlt7",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\python\\mlt7.py",
+            "under_root": true
+          },
+          {
+            "name": "ntpath",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\ntpath.py",
+            "under_root": true
+          },
+          {
+            "name": "numbers",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\numbers.py",
+            "under_root": true
+          },
+          {
+            "name": "opcode",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\opcode.py",
+            "under_root": true
+          },
+          {
+            "name": "operator",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\operator.py",
+            "under_root": true
+          },
+          {
+            "name": "os",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\os.py",
+            "under_root": true
+          },
+          {
+            "name": "os.path",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\ntpath.py",
+            "under_root": true
+          },
+          {
+            "name": "pathlib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\pathlib.py",
+            "under_root": true
+          },
+          {
+            "name": "platform",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\platform.py",
+            "under_root": true
+          },
+          {
+            "name": "posixpath",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\posixpath.py",
+            "under_root": true
+          },
+          {
+            "name": "queue",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\queue.py",
+            "under_root": true
+          },
+          {
+            "name": "random",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\random.py",
+            "under_root": true
+          },
+          {
+            "name": "re",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\re\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "re._casefix",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\re\\_casefix.py",
+            "under_root": true
+          },
+          {
+            "name": "re._compiler",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\re\\_compiler.py",
+            "under_root": true
+          },
+          {
+            "name": "re._constants",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\re\\_constants.py",
+            "under_root": true
+          },
+          {
+            "name": "re._parser",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\re\\_parser.py",
+            "under_root": true
+          },
+          {
+            "name": "reprlib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\reprlib.py",
+            "under_root": true
+          },
+          {
+            "name": "shutil",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\shutil.py",
+            "under_root": true
+          },
+          {
+            "name": "signal",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\signal.py",
+            "under_root": true
+          },
+          {
+            "name": "site",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site.py",
+            "under_root": true
+          },
+          {
+            "name": "stat",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\stat.py",
+            "under_root": true
+          },
+          {
+            "name": "struct",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\struct.py",
+            "under_root": true
+          },
+          {
+            "name": "subprocess",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\subprocess.py",
+            "under_root": true
+          },
+          {
+            "name": "tempfile",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\tempfile.py",
+            "under_root": true
+          },
+          {
+            "name": "textwrap",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\textwrap.py",
+            "under_root": true
+          },
+          {
+            "name": "threading",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\threading.py",
+            "under_root": true
+          },
+          {
+            "name": "token",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\token.py",
+            "under_root": true
+          },
+          {
+            "name": "tokenize",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\tokenize.py",
+            "under_root": true
+          },
+          {
+            "name": "traceback",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\traceback.py",
+            "under_root": true
+          },
+          {
+            "name": "types",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\types.py",
+            "under_root": true
+          },
+          {
+            "name": "typing",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\typing.py",
+            "under_root": true
+          },
+          {
+            "name": "urllib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\urllib\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "urllib.parse",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\urllib\\parse.py",
+            "under_root": true
+          },
+          {
+            "name": "uuid",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\uuid.py",
+            "under_root": true
+          },
+          {
+            "name": "warnings",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\warnings.py",
+            "under_root": true
+          },
+          {
+            "name": "wave",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\wave.py",
+            "under_root": true
+          },
+          {
+            "name": "weakref",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\weakref.py",
+            "under_root": true
+          },
+          {
+            "name": "zipimport",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\zipimport.py",
+            "under_root": true
+          }
+        ],
+        "outside_python_modules": [],
+        "native_module_count": 183,
+        "native_modules": [
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_bz2.pyd",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_ctypes.pyd",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_decimal.pyd",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_hashlib.pyd",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_lzma.pyd",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_queue.pyd",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_uuid.pyd",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\libcrypto-3.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\libffi-8.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\VCRUNTIME140.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\VCRUNTIME140_1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\python.exe",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\python3.DLL",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\python311.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\avcodec-63.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\avdevice-63.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\avfilter-12.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\avformat-63.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\avutil-61.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\ggml-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\ggml-base-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libLerc.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libSvtAv1Enc-4.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libaom.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libass-9.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libbluray-4.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libbrotlicommon.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libbrotlidec.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libbrotlienc.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libbz2-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libcaca-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libcairo-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libcairo-gobject-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libcrypto-4-x64.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libdatrie-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libdav1d-7.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libdeflate.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libdl.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libdovi.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libebur128.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libexpat-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libfftw3-3.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libfontconfig-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libfreetype-6.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libfribidi-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgcc_s_seh-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgdk_pixbuf-2.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgio-2.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libglib-2.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgme.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgmodule-2.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgmp-10.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgnutls-30.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgobject-2.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgomp-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgraphite2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgsm.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libharfbuzz-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libhogweed-7.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libhwy.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libiconv-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libidn2-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libintl-8.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libjbig-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libjpeg-8.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libjxl.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libjxl_cms.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libjxl_threads.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\liblc3-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\liblcms2-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libleancrypto-1.9.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\liblzma-5.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libmlt-7.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libmodplug-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libmp3lame-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libmpg123-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libnettle-9.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libogg-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libopenal-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libopencore-amrnb-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libopencore-amrwb-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libopenjp2-7.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libopus-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libp11-kit-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libpango-1.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libpangocairo-1.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libpangoft2-1.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libpangowin32-1.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libpcre2-8-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libpixman-1-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libplacebo-387.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libpng16-16.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\librav1e.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\librsvg-2-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\librtmp-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libshaderc_shared.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libsharpyuv-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libsoxr.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libspeex-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libspirv-cross-c-shared.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libsrt.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libssh.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libstdc++-6.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libtasn1-6.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libthai-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libtheoradec-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libtheoraenc-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libtiff-6.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libunibreak-7.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libunistring-5.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libva.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libva_win32.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libvidstab.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libvorbis-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libvorbisenc-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libvpl-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libvpx-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libwebp-7.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libwebpmux-3.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libwhisper-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libwinpthread-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libx264-165.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libx265-224.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libxml2-16.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libz-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libzimg-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libzstd.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libzvbi-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\swresample-7.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\swscale-10.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\xvidcore.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\zlib1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\modules\\libmltavformat.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\modules\\libmltcore.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\modules\\libmltplus.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\python\\_mlt7.pyd",
+          "C:\\Windows\\SYSTEM32\\AVICAP32.dll",
+          "C:\\Windows\\SYSTEM32\\AVRT.dll",
+          "C:\\Windows\\SYSTEM32\\CFGMGR32.dll",
+          "C:\\Windows\\SYSTEM32\\CRYPTBASE.DLL",
+          "C:\\Windows\\SYSTEM32\\DNSAPI.dll",
+          "C:\\Windows\\SYSTEM32\\DSPARSE.dll",
+          "C:\\Windows\\SYSTEM32\\DWrite.dll",
+          "C:\\Windows\\SYSTEM32\\IPHLPAPI.DLL",
+          "C:\\Windows\\SYSTEM32\\MSIMG32.dll",
+          "C:\\Windows\\SYSTEM32\\MSVFW32.dll",
+          "C:\\Windows\\SYSTEM32\\NTASN1.dll",
+          "C:\\Windows\\SYSTEM32\\USERENV.dll",
+          "C:\\Windows\\SYSTEM32\\USP10.dll",
+          "C:\\Windows\\SYSTEM32\\VERSION.dll",
+          "C:\\Windows\\SYSTEM32\\WINMM.dll",
+          "C:\\Windows\\SYSTEM32\\WSOCK32.dll",
+          "C:\\Windows\\SYSTEM32\\bcrypt.dll",
+          "C:\\Windows\\SYSTEM32\\kernel.appcore.dll",
+          "C:\\Windows\\SYSTEM32\\ncrypt.dll",
+          "C:\\Windows\\SYSTEM32\\ntdll.dll",
+          "C:\\Windows\\SYSTEM32\\vulkan-1.dll",
+          "C:\\Windows\\System32\\ADVAPI32.dll",
+          "C:\\Windows\\System32\\CRYPT32.dll",
+          "C:\\Windows\\System32\\GDI32.dll",
+          "C:\\Windows\\System32\\IMM32.DLL",
+          "C:\\Windows\\System32\\KERNEL32.DLL",
+          "C:\\Windows\\System32\\KERNELBASE.dll",
+          "C:\\Windows\\System32\\NSI.dll",
+          "C:\\Windows\\System32\\OLEAUT32.dll",
+          "C:\\Windows\\System32\\RPCRT4.dll",
+          "C:\\Windows\\System32\\SHELL32.dll",
+          "C:\\Windows\\System32\\SHLWAPI.dll",
+          "C:\\Windows\\System32\\USER32.dll",
+          "C:\\Windows\\System32\\WS2_32.dll",
+          "C:\\Windows\\System32\\bcryptprimitives.dll",
+          "C:\\Windows\\System32\\clbcatq.dll",
+          "C:\\Windows\\System32\\combase.dll",
+          "C:\\Windows\\System32\\gdi32full.dll",
+          "C:\\Windows\\System32\\msvcp_win.dll",
+          "C:\\Windows\\System32\\msvcrt.dll",
+          "C:\\Windows\\System32\\ole32.dll",
+          "C:\\Windows\\System32\\sechost.dll",
+          "C:\\Windows\\System32\\ucrtbase.dll",
+          "C:\\Windows\\System32\\win32u.dll",
+          "C:\\Windows\\WinSxS\\amd64_microsoft.windows.common-controls_6595b64144ccf1df_6.0.26100.10248_none_ea67dd6de0a52d58\\COMCTL32.dll",
+          "C:\\Windows\\WinSxS\\amd64_microsoft.windows.gdiplus_6595b64144ccf1df_1.1.26100.10248_none_7ff1ae5d24495d98\\gdiplus.dll",
+          "C:\\Windows\\system32\\uxtheme.dll"
+        ],
+        "outside_native_modules": []
+      }
+    },
+    "safe_cwd_hostile_python_env": {
+      "returncode": 0,
+      "elapsed_s": 1.555,
+      "cwd": "deployment_root",
+      "stdout_tail": "",
+      "stderr_tail": "",
+      "poison_markers": [],
+      "result": {
+        "ok": true,
+        "error_type": null,
+        "message": null,
+        "flags": {
+          "isolated": 1,
+          "ignore_environment": 1,
+          "safe_path": 1,
+          "no_user_site": 1,
+          "dont_write_bytecode": 1
+        },
+        "enable_user_site": false,
+        "sys_path": [
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\python311.zip",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages"
+        ],
+        "outside_sys_path": [],
+        "mediastudio_file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\__init__.py",
+        "mediastudio_version": "0.33.0a0",
+        "s1": {
+          "graph_kind": "s1_audio_only",
+          "mode": "s1_audio_only",
+          "runtime_version": "7.42.0",
+          "binding_version": "7.42.0",
+          "native_module_count": 181
+        },
+        "s2": {
+          "graph_kind": "s2_video_placeholder",
+          "mode": "s2_video_placeholder",
+          "runtime_version": "7.42.0",
+          "binding_version": "7.42.0",
+          "native_module_count": 181
+        },
+        "all_python_under_root": true,
+        "all_native_under_root_or_windows": true,
+        "all_sys_path_under_root": true,
+        "python_module_count": 118,
+        "python_modules": [
+          {
+            "name": "__future__",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\__future__.py",
+            "under_root": true
+          },
+          {
+            "name": "__main__",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\tools\\g51_load_probe.py",
+            "under_root": true
+          },
+          {
+            "name": "_bz2",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_bz2.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_collections_abc",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\_collections_abc.py",
+            "under_root": true
+          },
+          {
+            "name": "_compression",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\_compression.py",
+            "under_root": true
+          },
+          {
+            "name": "_ctypes",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_ctypes.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_decimal",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_decimal.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_frozen_importlib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\importlib\\_bootstrap.py",
+            "under_root": true
+          },
+          {
+            "name": "_frozen_importlib_external",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\importlib\\_bootstrap_external.py",
+            "under_root": true
+          },
+          {
+            "name": "_hashlib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_hashlib.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_lzma",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_lzma.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_mlt7",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\python\\_mlt7.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_queue",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_queue.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_sitebuiltins",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\_sitebuiltins.py",
+            "under_root": true
+          },
+          {
+            "name": "_uuid",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_uuid.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_weakrefset",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\_weakrefset.py",
+            "under_root": true
+          },
+          {
+            "name": "abc",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\abc.py",
+            "under_root": true
+          },
+          {
+            "name": "argparse",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\argparse.py",
+            "under_root": true
+          },
+          {
+            "name": "ast",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\ast.py",
+            "under_root": true
+          },
+          {
+            "name": "bisect",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\bisect.py",
+            "under_root": true
+          },
+          {
+            "name": "bz2",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\bz2.py",
+            "under_root": true
+          },
+          {
+            "name": "codecs",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\codecs.py",
+            "under_root": true
+          },
+          {
+            "name": "collections",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\collections\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "collections.abc",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\collections\\abc.py",
+            "under_root": true
+          },
+          {
+            "name": "contextlib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\contextlib.py",
+            "under_root": true
+          },
+          {
+            "name": "copy",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\copy.py",
+            "under_root": true
+          },
+          {
+            "name": "copyreg",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\copyreg.py",
+            "under_root": true
+          },
+          {
+            "name": "ctypes",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\ctypes\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "ctypes._endian",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\ctypes\\_endian.py",
+            "under_root": true
+          },
+          {
+            "name": "ctypes.wintypes",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\ctypes\\wintypes.py",
+            "under_root": true
+          },
+          {
+            "name": "dataclasses",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\dataclasses.py",
+            "under_root": true
+          },
+          {
+            "name": "decimal",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\decimal.py",
+            "under_root": true
+          },
+          {
+            "name": "dis",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\dis.py",
+            "under_root": true
+          },
+          {
+            "name": "encodings",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\encodings\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "encodings.aliases",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\encodings\\aliases.py",
+            "under_root": true
+          },
+          {
+            "name": "encodings.gbk",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\encodings\\gbk.py",
+            "under_root": true
+          },
+          {
+            "name": "encodings.utf_8",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\encodings\\utf_8.py",
+            "under_root": true
+          },
+          {
+            "name": "enum",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\enum.py",
+            "under_root": true
+          },
+          {
+            "name": "fnmatch",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\fnmatch.py",
+            "under_root": true
+          },
+          {
+            "name": "fractions",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\fractions.py",
+            "under_root": true
+          },
+          {
+            "name": "functools",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\functools.py",
+            "under_root": true
+          },
+          {
+            "name": "genericpath",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\genericpath.py",
+            "under_root": true
+          },
+          {
+            "name": "gettext",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\gettext.py",
+            "under_root": true
+          },
+          {
+            "name": "hashlib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\hashlib.py",
+            "under_root": true
+          },
+          {
+            "name": "heapq",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\heapq.py",
+            "under_root": true
+          },
+          {
+            "name": "importlib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\importlib\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "importlib._bootstrap",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\importlib\\_bootstrap.py",
+            "under_root": true
+          },
+          {
+            "name": "importlib._bootstrap_external",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\importlib\\_bootstrap_external.py",
+            "under_root": true
+          },
+          {
+            "name": "importlib.machinery",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\importlib\\machinery.py",
+            "under_root": true
+          },
+          {
+            "name": "inspect",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\inspect.py",
+            "under_root": true
+          },
+          {
+            "name": "io",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\io.py",
+            "under_root": true
+          },
+          {
+            "name": "ipaddress",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\ipaddress.py",
+            "under_root": true
+          },
+          {
+            "name": "json",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\json\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "json.decoder",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\json\\decoder.py",
+            "under_root": true
+          },
+          {
+            "name": "json.encoder",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\json\\encoder.py",
+            "under_root": true
+          },
+          {
+            "name": "json.scanner",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\json\\scanner.py",
+            "under_root": true
+          },
+          {
+            "name": "keyword",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\keyword.py",
+            "under_root": true
+          },
+          {
+            "name": "linecache",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\linecache.py",
+            "under_root": true
+          },
+          {
+            "name": "locale",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\locale.py",
+            "under_root": true
+          },
+          {
+            "name": "lzma",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\lzma.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.core",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\core\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.core.media_engine",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\core\\media_engine.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.core.media_import",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\core\\media_import.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.core.phase0_scenario",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\core\\phase0_scenario.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.core.project",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\core\\project.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.audio_export_plan",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\audio_export_plan.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.audio_export_s1",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\audio_export_s1.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.audio_export_s2",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\audio_export_s2.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.audio_export_session",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\audio_export_session.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.compiler",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\compiler.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.media_probe",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\media_probe.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.pcm_authorization",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_authorization.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.pcm_runtime_identity",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_runtime_identity.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.pcm_stream",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_stream.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.project_engine",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\project_engine.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.runtime",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\runtime.py",
+            "under_root": true
+          },
+          {
+            "name": "mlt7",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\python\\mlt7.py",
+            "under_root": true
+          },
+          {
+            "name": "ntpath",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\ntpath.py",
+            "under_root": true
+          },
+          {
+            "name": "numbers",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\numbers.py",
+            "under_root": true
+          },
+          {
+            "name": "opcode",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\opcode.py",
+            "under_root": true
+          },
+          {
+            "name": "operator",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\operator.py",
+            "under_root": true
+          },
+          {
+            "name": "os",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\os.py",
+            "under_root": true
+          },
+          {
+            "name": "os.path",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\ntpath.py",
+            "under_root": true
+          },
+          {
+            "name": "pathlib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\pathlib.py",
+            "under_root": true
+          },
+          {
+            "name": "platform",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\platform.py",
+            "under_root": true
+          },
+          {
+            "name": "posixpath",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\posixpath.py",
+            "under_root": true
+          },
+          {
+            "name": "queue",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\queue.py",
+            "under_root": true
+          },
+          {
+            "name": "random",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\random.py",
+            "under_root": true
+          },
+          {
+            "name": "re",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\re\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "re._casefix",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\re\\_casefix.py",
+            "under_root": true
+          },
+          {
+            "name": "re._compiler",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\re\\_compiler.py",
+            "under_root": true
+          },
+          {
+            "name": "re._constants",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\re\\_constants.py",
+            "under_root": true
+          },
+          {
+            "name": "re._parser",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\re\\_parser.py",
+            "under_root": true
+          },
+          {
+            "name": "reprlib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\reprlib.py",
+            "under_root": true
+          },
+          {
+            "name": "shutil",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\shutil.py",
+            "under_root": true
+          },
+          {
+            "name": "signal",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\signal.py",
+            "under_root": true
+          },
+          {
+            "name": "site",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site.py",
+            "under_root": true
+          },
+          {
+            "name": "stat",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\stat.py",
+            "under_root": true
+          },
+          {
+            "name": "struct",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\struct.py",
+            "under_root": true
+          },
+          {
+            "name": "subprocess",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\subprocess.py",
+            "under_root": true
+          },
+          {
+            "name": "tempfile",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\tempfile.py",
+            "under_root": true
+          },
+          {
+            "name": "textwrap",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\textwrap.py",
+            "under_root": true
+          },
+          {
+            "name": "threading",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\threading.py",
+            "under_root": true
+          },
+          {
+            "name": "token",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\token.py",
+            "under_root": true
+          },
+          {
+            "name": "tokenize",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\tokenize.py",
+            "under_root": true
+          },
+          {
+            "name": "traceback",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\traceback.py",
+            "under_root": true
+          },
+          {
+            "name": "types",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\types.py",
+            "under_root": true
+          },
+          {
+            "name": "typing",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\typing.py",
+            "under_root": true
+          },
+          {
+            "name": "urllib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\urllib\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "urllib.parse",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\urllib\\parse.py",
+            "under_root": true
+          },
+          {
+            "name": "uuid",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\uuid.py",
+            "under_root": true
+          },
+          {
+            "name": "warnings",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\warnings.py",
+            "under_root": true
+          },
+          {
+            "name": "wave",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\wave.py",
+            "under_root": true
+          },
+          {
+            "name": "weakref",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\weakref.py",
+            "under_root": true
+          },
+          {
+            "name": "zipimport",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\zipimport.py",
+            "under_root": true
+          }
+        ],
+        "outside_python_modules": [],
+        "native_module_count": 183,
+        "native_modules": [
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_bz2.pyd",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_ctypes.pyd",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_decimal.pyd",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_hashlib.pyd",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_lzma.pyd",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_queue.pyd",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_uuid.pyd",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\libcrypto-3.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\libffi-8.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\VCRUNTIME140.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\VCRUNTIME140_1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\python.exe",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\python3.DLL",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\python311.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\avcodec-63.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\avdevice-63.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\avfilter-12.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\avformat-63.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\avutil-61.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\ggml-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\ggml-base-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libLerc.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libSvtAv1Enc-4.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libaom.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libass-9.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libbluray-4.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libbrotlicommon.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libbrotlidec.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libbrotlienc.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libbz2-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libcaca-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libcairo-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libcairo-gobject-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libcrypto-4-x64.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libdatrie-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libdav1d-7.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libdeflate.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libdl.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libdovi.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libebur128.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libexpat-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libfftw3-3.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libfontconfig-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libfreetype-6.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libfribidi-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgcc_s_seh-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgdk_pixbuf-2.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgio-2.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libglib-2.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgme.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgmodule-2.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgmp-10.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgnutls-30.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgobject-2.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgomp-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgraphite2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgsm.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libharfbuzz-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libhogweed-7.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libhwy.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libiconv-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libidn2-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libintl-8.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libjbig-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libjpeg-8.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libjxl.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libjxl_cms.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libjxl_threads.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\liblc3-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\liblcms2-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libleancrypto-1.9.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\liblzma-5.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libmlt-7.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libmodplug-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libmp3lame-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libmpg123-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libnettle-9.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libogg-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libopenal-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libopencore-amrnb-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libopencore-amrwb-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libopenjp2-7.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libopus-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libp11-kit-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libpango-1.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libpangocairo-1.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libpangoft2-1.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libpangowin32-1.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libpcre2-8-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libpixman-1-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libplacebo-387.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libpng16-16.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\librav1e.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\librsvg-2-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\librtmp-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libshaderc_shared.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libsharpyuv-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libsoxr.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libspeex-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libspirv-cross-c-shared.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libsrt.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libssh.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libstdc++-6.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libtasn1-6.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libthai-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libtheoradec-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libtheoraenc-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libtiff-6.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libunibreak-7.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libunistring-5.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libva.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libva_win32.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libvidstab.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libvorbis-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libvorbisenc-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libvpl-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libvpx-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libwebp-7.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libwebpmux-3.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libwhisper-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libwinpthread-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libx264-165.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libx265-224.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libxml2-16.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libz-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libzimg-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libzstd.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libzvbi-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\swresample-7.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\swscale-10.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\xvidcore.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\zlib1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\modules\\libmltavformat.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\modules\\libmltcore.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\modules\\libmltplus.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\python\\_mlt7.pyd",
+          "C:\\Windows\\SYSTEM32\\AVICAP32.dll",
+          "C:\\Windows\\SYSTEM32\\AVRT.dll",
+          "C:\\Windows\\SYSTEM32\\CFGMGR32.dll",
+          "C:\\Windows\\SYSTEM32\\CRYPTBASE.DLL",
+          "C:\\Windows\\SYSTEM32\\DNSAPI.dll",
+          "C:\\Windows\\SYSTEM32\\DSPARSE.dll",
+          "C:\\Windows\\SYSTEM32\\DWrite.dll",
+          "C:\\Windows\\SYSTEM32\\IPHLPAPI.DLL",
+          "C:\\Windows\\SYSTEM32\\MSIMG32.dll",
+          "C:\\Windows\\SYSTEM32\\MSVFW32.dll",
+          "C:\\Windows\\SYSTEM32\\NTASN1.dll",
+          "C:\\Windows\\SYSTEM32\\USERENV.dll",
+          "C:\\Windows\\SYSTEM32\\USP10.dll",
+          "C:\\Windows\\SYSTEM32\\VERSION.dll",
+          "C:\\Windows\\SYSTEM32\\WINMM.dll",
+          "C:\\Windows\\SYSTEM32\\WSOCK32.dll",
+          "C:\\Windows\\SYSTEM32\\bcrypt.dll",
+          "C:\\Windows\\SYSTEM32\\kernel.appcore.dll",
+          "C:\\Windows\\SYSTEM32\\ncrypt.dll",
+          "C:\\Windows\\SYSTEM32\\ntdll.dll",
+          "C:\\Windows\\SYSTEM32\\vulkan-1.dll",
+          "C:\\Windows\\System32\\ADVAPI32.dll",
+          "C:\\Windows\\System32\\CRYPT32.dll",
+          "C:\\Windows\\System32\\GDI32.dll",
+          "C:\\Windows\\System32\\IMM32.DLL",
+          "C:\\Windows\\System32\\KERNEL32.DLL",
+          "C:\\Windows\\System32\\KERNELBASE.dll",
+          "C:\\Windows\\System32\\NSI.dll",
+          "C:\\Windows\\System32\\OLEAUT32.dll",
+          "C:\\Windows\\System32\\RPCRT4.dll",
+          "C:\\Windows\\System32\\SHELL32.dll",
+          "C:\\Windows\\System32\\SHLWAPI.dll",
+          "C:\\Windows\\System32\\USER32.dll",
+          "C:\\Windows\\System32\\WS2_32.dll",
+          "C:\\Windows\\System32\\bcryptprimitives.dll",
+          "C:\\Windows\\System32\\clbcatq.dll",
+          "C:\\Windows\\System32\\combase.dll",
+          "C:\\Windows\\System32\\gdi32full.dll",
+          "C:\\Windows\\System32\\msvcp_win.dll",
+          "C:\\Windows\\System32\\msvcrt.dll",
+          "C:\\Windows\\System32\\ole32.dll",
+          "C:\\Windows\\System32\\sechost.dll",
+          "C:\\Windows\\System32\\ucrtbase.dll",
+          "C:\\Windows\\System32\\win32u.dll",
+          "C:\\Windows\\WinSxS\\amd64_microsoft.windows.common-controls_6595b64144ccf1df_6.0.26100.10248_none_ea67dd6de0a52d58\\COMCTL32.dll",
+          "C:\\Windows\\WinSxS\\amd64_microsoft.windows.gdiplus_6595b64144ccf1df_1.1.26100.10248_none_7ff1ae5d24495d98\\gdiplus.dll",
+          "C:\\Windows\\system32\\uxtheme.dll"
+        ],
+        "outside_native_modules": []
+      }
+    },
+    "hostile_cwd_and_python_env": {
+      "returncode": 1,
+      "elapsed_s": 0.455,
+      "cwd": "hostile_writable_dir",
+      "stdout_tail": "",
+      "stderr_tail": "mlt_repository_init: failed to dlopen C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\modules/libmltavformat.dll\n  (\"C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\modules\\libmltavformat.dll\": %1 不是有效的 Win32 应用程序。)\nTraceback (most recent call last):\n  File \"C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\tools\\g51_load_probe.py\", line 239, in main\n    return run(args)\n           ^^^^^^^^^\n  File \"C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\tools\\g51_load_probe.py\", line 189, in run\n    graph_s1 = build_s1_audio_graph(\n               ^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\audio_export_s1.py\", line 157, in build_s1_audio_graph\n    raise S1AudioGraphError(f\"MLT cannot open audio asset {asset.id!r}: {path}\")\nmediastudio.engines.mlt.audio_export_s1.S1AudioGraphError: MLT cannot open audio asset 'audio_s1_probe': C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_scratch\\hostile_cwd_and_python_env\\s1_probe.wav\n",
+      "poison_markers": [],
+      "result": {
+        "ok": false,
+        "error_type": "S1AudioGraphError",
+        "message": "MLT cannot open audio asset 'audio_s1_probe': C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_scratch\\hostile_cwd_and_python_env\\s1_probe.wav",
+        "flags": null,
+        "enable_user_site": null,
+        "sys_path": null,
+        "outside_sys_path": null,
+        "mediastudio_file": null,
+        "mediastudio_version": null,
+        "s1": null,
+        "s2": null,
+        "all_python_under_root": null,
+        "all_native_under_root_or_windows": null,
+        "all_sys_path_under_root": null,
+        "python_module_count": 0,
+        "python_modules": [],
+        "outside_python_modules": [],
+        "native_module_count": 0,
+        "native_modules": [],
+        "outside_native_modules": []
+      }
+    },
+    "hostile_cwd_python_only_no_dll_poison": {
+      "returncode": 0,
+      "elapsed_s": 1.509,
+      "cwd": "hostile_writable_dir",
+      "stdout_tail": "",
+      "stderr_tail": "",
+      "poison_markers": [],
+      "result": {
+        "ok": true,
+        "error_type": null,
+        "message": null,
+        "flags": {
+          "isolated": 1,
+          "ignore_environment": 1,
+          "safe_path": 1,
+          "no_user_site": 1,
+          "dont_write_bytecode": 1
+        },
+        "enable_user_site": false,
+        "sys_path": [
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\python311.zip",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages"
+        ],
+        "outside_sys_path": [],
+        "mediastudio_file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\__init__.py",
+        "mediastudio_version": "0.33.0a0",
+        "s1": {
+          "graph_kind": "s1_audio_only",
+          "mode": "s1_audio_only",
+          "runtime_version": "7.42.0",
+          "binding_version": "7.42.0",
+          "native_module_count": 181
+        },
+        "s2": {
+          "graph_kind": "s2_video_placeholder",
+          "mode": "s2_video_placeholder",
+          "runtime_version": "7.42.0",
+          "binding_version": "7.42.0",
+          "native_module_count": 181
+        },
+        "all_python_under_root": true,
+        "all_native_under_root_or_windows": true,
+        "all_sys_path_under_root": true,
+        "python_module_count": 118,
+        "python_modules": [
+          {
+            "name": "__future__",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\__future__.py",
+            "under_root": true
+          },
+          {
+            "name": "__main__",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\tools\\g51_load_probe.py",
+            "under_root": true
+          },
+          {
+            "name": "_bz2",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_bz2.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_collections_abc",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\_collections_abc.py",
+            "under_root": true
+          },
+          {
+            "name": "_compression",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\_compression.py",
+            "under_root": true
+          },
+          {
+            "name": "_ctypes",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_ctypes.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_decimal",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_decimal.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_frozen_importlib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\importlib\\_bootstrap.py",
+            "under_root": true
+          },
+          {
+            "name": "_frozen_importlib_external",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\importlib\\_bootstrap_external.py",
+            "under_root": true
+          },
+          {
+            "name": "_hashlib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_hashlib.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_lzma",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_lzma.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_mlt7",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\python\\_mlt7.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_queue",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_queue.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_sitebuiltins",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\_sitebuiltins.py",
+            "under_root": true
+          },
+          {
+            "name": "_uuid",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_uuid.pyd",
+            "under_root": true
+          },
+          {
+            "name": "_weakrefset",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\_weakrefset.py",
+            "under_root": true
+          },
+          {
+            "name": "abc",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\abc.py",
+            "under_root": true
+          },
+          {
+            "name": "argparse",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\argparse.py",
+            "under_root": true
+          },
+          {
+            "name": "ast",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\ast.py",
+            "under_root": true
+          },
+          {
+            "name": "bisect",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\bisect.py",
+            "under_root": true
+          },
+          {
+            "name": "bz2",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\bz2.py",
+            "under_root": true
+          },
+          {
+            "name": "codecs",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\codecs.py",
+            "under_root": true
+          },
+          {
+            "name": "collections",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\collections\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "collections.abc",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\collections\\abc.py",
+            "under_root": true
+          },
+          {
+            "name": "contextlib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\contextlib.py",
+            "under_root": true
+          },
+          {
+            "name": "copy",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\copy.py",
+            "under_root": true
+          },
+          {
+            "name": "copyreg",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\copyreg.py",
+            "under_root": true
+          },
+          {
+            "name": "ctypes",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\ctypes\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "ctypes._endian",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\ctypes\\_endian.py",
+            "under_root": true
+          },
+          {
+            "name": "ctypes.wintypes",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\ctypes\\wintypes.py",
+            "under_root": true
+          },
+          {
+            "name": "dataclasses",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\dataclasses.py",
+            "under_root": true
+          },
+          {
+            "name": "decimal",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\decimal.py",
+            "under_root": true
+          },
+          {
+            "name": "dis",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\dis.py",
+            "under_root": true
+          },
+          {
+            "name": "encodings",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\encodings\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "encodings.aliases",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\encodings\\aliases.py",
+            "under_root": true
+          },
+          {
+            "name": "encodings.gbk",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\encodings\\gbk.py",
+            "under_root": true
+          },
+          {
+            "name": "encodings.utf_8",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\encodings\\utf_8.py",
+            "under_root": true
+          },
+          {
+            "name": "enum",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\enum.py",
+            "under_root": true
+          },
+          {
+            "name": "fnmatch",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\fnmatch.py",
+            "under_root": true
+          },
+          {
+            "name": "fractions",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\fractions.py",
+            "under_root": true
+          },
+          {
+            "name": "functools",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\functools.py",
+            "under_root": true
+          },
+          {
+            "name": "genericpath",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\genericpath.py",
+            "under_root": true
+          },
+          {
+            "name": "gettext",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\gettext.py",
+            "under_root": true
+          },
+          {
+            "name": "hashlib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\hashlib.py",
+            "under_root": true
+          },
+          {
+            "name": "heapq",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\heapq.py",
+            "under_root": true
+          },
+          {
+            "name": "importlib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\importlib\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "importlib._bootstrap",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\importlib\\_bootstrap.py",
+            "under_root": true
+          },
+          {
+            "name": "importlib._bootstrap_external",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\importlib\\_bootstrap_external.py",
+            "under_root": true
+          },
+          {
+            "name": "importlib.machinery",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\importlib\\machinery.py",
+            "under_root": true
+          },
+          {
+            "name": "inspect",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\inspect.py",
+            "under_root": true
+          },
+          {
+            "name": "io",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\io.py",
+            "under_root": true
+          },
+          {
+            "name": "ipaddress",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\ipaddress.py",
+            "under_root": true
+          },
+          {
+            "name": "json",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\json\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "json.decoder",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\json\\decoder.py",
+            "under_root": true
+          },
+          {
+            "name": "json.encoder",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\json\\encoder.py",
+            "under_root": true
+          },
+          {
+            "name": "json.scanner",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\json\\scanner.py",
+            "under_root": true
+          },
+          {
+            "name": "keyword",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\keyword.py",
+            "under_root": true
+          },
+          {
+            "name": "linecache",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\linecache.py",
+            "under_root": true
+          },
+          {
+            "name": "locale",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\locale.py",
+            "under_root": true
+          },
+          {
+            "name": "lzma",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\lzma.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.core",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\core\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.core.media_engine",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\core\\media_engine.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.core.media_import",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\core\\media_import.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.core.phase0_scenario",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\core\\phase0_scenario.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.core.project",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\core\\project.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.audio_export_plan",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\audio_export_plan.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.audio_export_s1",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\audio_export_s1.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.audio_export_s2",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\audio_export_s2.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.audio_export_session",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\audio_export_session.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.compiler",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\compiler.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.media_probe",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\media_probe.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.pcm_authorization",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_authorization.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.pcm_runtime_identity",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_runtime_identity.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.pcm_stream",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_stream.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.project_engine",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\project_engine.py",
+            "under_root": true
+          },
+          {
+            "name": "mediastudio.engines.mlt.runtime",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\runtime.py",
+            "under_root": true
+          },
+          {
+            "name": "mlt7",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\python\\mlt7.py",
+            "under_root": true
+          },
+          {
+            "name": "ntpath",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\ntpath.py",
+            "under_root": true
+          },
+          {
+            "name": "numbers",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\numbers.py",
+            "under_root": true
+          },
+          {
+            "name": "opcode",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\opcode.py",
+            "under_root": true
+          },
+          {
+            "name": "operator",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\operator.py",
+            "under_root": true
+          },
+          {
+            "name": "os",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\os.py",
+            "under_root": true
+          },
+          {
+            "name": "os.path",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\ntpath.py",
+            "under_root": true
+          },
+          {
+            "name": "pathlib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\pathlib.py",
+            "under_root": true
+          },
+          {
+            "name": "platform",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\platform.py",
+            "under_root": true
+          },
+          {
+            "name": "posixpath",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\posixpath.py",
+            "under_root": true
+          },
+          {
+            "name": "queue",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\queue.py",
+            "under_root": true
+          },
+          {
+            "name": "random",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\random.py",
+            "under_root": true
+          },
+          {
+            "name": "re",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\re\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "re._casefix",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\re\\_casefix.py",
+            "under_root": true
+          },
+          {
+            "name": "re._compiler",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\re\\_compiler.py",
+            "under_root": true
+          },
+          {
+            "name": "re._constants",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\re\\_constants.py",
+            "under_root": true
+          },
+          {
+            "name": "re._parser",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\re\\_parser.py",
+            "under_root": true
+          },
+          {
+            "name": "reprlib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\reprlib.py",
+            "under_root": true
+          },
+          {
+            "name": "shutil",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\shutil.py",
+            "under_root": true
+          },
+          {
+            "name": "signal",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\signal.py",
+            "under_root": true
+          },
+          {
+            "name": "site",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\site.py",
+            "under_root": true
+          },
+          {
+            "name": "stat",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\stat.py",
+            "under_root": true
+          },
+          {
+            "name": "struct",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\struct.py",
+            "under_root": true
+          },
+          {
+            "name": "subprocess",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\subprocess.py",
+            "under_root": true
+          },
+          {
+            "name": "tempfile",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\tempfile.py",
+            "under_root": true
+          },
+          {
+            "name": "textwrap",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\textwrap.py",
+            "under_root": true
+          },
+          {
+            "name": "threading",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\threading.py",
+            "under_root": true
+          },
+          {
+            "name": "token",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\token.py",
+            "under_root": true
+          },
+          {
+            "name": "tokenize",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\tokenize.py",
+            "under_root": true
+          },
+          {
+            "name": "traceback",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\traceback.py",
+            "under_root": true
+          },
+          {
+            "name": "types",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\types.py",
+            "under_root": true
+          },
+          {
+            "name": "typing",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\typing.py",
+            "under_root": true
+          },
+          {
+            "name": "urllib",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\urllib\\__init__.py",
+            "under_root": true
+          },
+          {
+            "name": "urllib.parse",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\urllib\\parse.py",
+            "under_root": true
+          },
+          {
+            "name": "uuid",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\uuid.py",
+            "under_root": true
+          },
+          {
+            "name": "warnings",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\warnings.py",
+            "under_root": true
+          },
+          {
+            "name": "wave",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\wave.py",
+            "under_root": true
+          },
+          {
+            "name": "weakref",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\weakref.py",
+            "under_root": true
+          },
+          {
+            "name": "zipimport",
+            "file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\Lib\\zipimport.py",
+            "under_root": true
+          }
+        ],
+        "outside_python_modules": [],
+        "native_module_count": 183,
+        "native_modules": [
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_bz2.pyd",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_ctypes.pyd",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_decimal.pyd",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_hashlib.pyd",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_lzma.pyd",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_queue.pyd",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\_uuid.pyd",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\libcrypto-3.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\DLLs\\libffi-8.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\VCRUNTIME140.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\VCRUNTIME140_1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\python.exe",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\python3.DLL",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\python\\python311.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\avcodec-63.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\avdevice-63.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\avfilter-12.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\avformat-63.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\avutil-61.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\ggml-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\ggml-base-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libLerc.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libSvtAv1Enc-4.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libaom.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libass-9.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libbluray-4.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libbrotlicommon.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libbrotlidec.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libbrotlienc.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libbz2-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libcaca-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libcairo-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libcairo-gobject-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libcrypto-4-x64.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libdatrie-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libdav1d-7.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libdeflate.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libdl.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libdovi.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libebur128.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libexpat-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libfftw3-3.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libfontconfig-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libfreetype-6.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libfribidi-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgcc_s_seh-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgdk_pixbuf-2.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgio-2.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libglib-2.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgme.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgmodule-2.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgmp-10.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgnutls-30.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgobject-2.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgomp-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgraphite2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libgsm.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libharfbuzz-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libhogweed-7.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libhwy.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libiconv-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libidn2-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libintl-8.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libjbig-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libjpeg-8.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libjxl.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libjxl_cms.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libjxl_threads.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\liblc3-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\liblcms2-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libleancrypto-1.9.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\liblzma-5.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libmlt-7.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libmodplug-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libmp3lame-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libmpg123-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libnettle-9.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libogg-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libopenal-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libopencore-amrnb-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libopencore-amrwb-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libopenjp2-7.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libopus-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libp11-kit-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libpango-1.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libpangocairo-1.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libpangoft2-1.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libpangowin32-1.0-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libpcre2-8-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libpixman-1-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libplacebo-387.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libpng16-16.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\librav1e.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\librsvg-2-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\librtmp-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libshaderc_shared.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libsharpyuv-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libsoxr.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libspeex-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libspirv-cross-c-shared.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libsrt.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libssh.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libstdc++-6.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libtasn1-6.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libthai-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libtheoradec-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libtheoraenc-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libtiff-6.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libunibreak-7.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libunistring-5.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libva.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libva_win32.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libvidstab.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libvorbis-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libvorbisenc-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libvpl-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libvpx-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libwebp-7.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libwebpmux-3.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libwhisper-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libwinpthread-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libx264-165.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libx265-224.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libxml2-16.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libz-1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libzimg-2.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libzstd.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\libzvbi-0.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\swresample-7.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\swscale-10.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\xvidcore.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\bin\\zlib1.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\modules\\libmltavformat.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\modules\\libmltcore.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\mlt-7.42.0\\modules\\libmltplus.dll",
+          "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_1_standalone_runtime\\runtime\\python\\_mlt7.pyd",
+          "C:\\Windows\\SYSTEM32\\AVICAP32.dll",
+          "C:\\Windows\\SYSTEM32\\AVRT.dll",
+          "C:\\Windows\\SYSTEM32\\CFGMGR32.dll",
+          "C:\\Windows\\SYSTEM32\\CRYPTBASE.DLL",
+          "C:\\Windows\\SYSTEM32\\DNSAPI.dll",
+          "C:\\Windows\\SYSTEM32\\DSPARSE.dll",
+          "C:\\Windows\\SYSTEM32\\DWrite.dll",
+          "C:\\Windows\\SYSTEM32\\IPHLPAPI.DLL",
+          "C:\\Windows\\SYSTEM32\\MSIMG32.dll",
+          "C:\\Windows\\SYSTEM32\\MSVFW32.dll",
+          "C:\\Windows\\SYSTEM32\\NTASN1.dll",
+          "C:\\Windows\\SYSTEM32\\USERENV.dll",
+          "C:\\Windows\\SYSTEM32\\USP10.dll",
+          "C:\\Windows\\SYSTEM32\\VERSION.dll",
+          "C:\\Windows\\SYSTEM32\\WINMM.dll",
+          "C:\\Windows\\SYSTEM32\\WSOCK32.dll",
+          "C:\\Windows\\SYSTEM32\\bcrypt.dll",
+          "C:\\Windows\\SYSTEM32\\kernel.appcore.dll",
+          "C:\\Windows\\SYSTEM32\\ncrypt.dll",
+          "C:\\Windows\\SYSTEM32\\ntdll.dll",
+          "C:\\Windows\\SYSTEM32\\vulkan-1.dll",
+          "C:\\Windows\\System32\\ADVAPI32.dll",
+          "C:\\Windows\\System32\\CRYPT32.dll",
+          "C:\\Windows\\System32\\GDI32.dll",
+          "C:\\Windows\\System32\\IMM32.DLL",
+          "C:\\Windows\\System32\\KERNEL32.DLL",
+          "C:\\Windows\\System32\\KERNELBASE.dll",
+          "C:\\Windows\\System32\\NSI.dll",
+          "C:\\Windows\\System32\\OLEAUT32.dll",
+          "C:\\Windows\\System32\\RPCRT4.dll",
+          "C:\\Windows\\System32\\SHELL32.dll",
+          "C:\\Windows\\System32\\SHLWAPI.dll",
+          "C:\\Windows\\System32\\USER32.dll",
+          "C:\\Windows\\System32\\WS2_32.dll",
+          "C:\\Windows\\System32\\bcryptprimitives.dll",
+          "C:\\Windows\\System32\\clbcatq.dll",
+          "C:\\Windows\\System32\\combase.dll",
+          "C:\\Windows\\System32\\gdi32full.dll",
+          "C:\\Windows\\System32\\msvcp_win.dll",
+          "C:\\Windows\\System32\\msvcrt.dll",
+          "C:\\Windows\\System32\\ole32.dll",
+          "C:\\Windows\\System32\\sechost.dll",
+          "C:\\Windows\\System32\\ucrtbase.dll",
+          "C:\\Windows\\System32\\win32u.dll",
+          "C:\\Windows\\WinSxS\\amd64_microsoft.windows.common-controls_6595b64144ccf1df_6.0.26100.10248_none_ea67dd6de0a52d58\\COMCTL32.dll",
+          "C:\\Windows\\WinSxS\\amd64_microsoft.windows.gdiplus_6595b64144ccf1df_1.1.26100.10248_none_7ff1ae5d24495d98\\gdiplus.dll",
+          "C:\\Windows\\system32\\uxtheme.dll"
+        ],
+        "outside_native_modules": []
+      }
+    }
+  },
+  "root_unchanged_after_probes": true,
+  "checks": {
+    "version_consistent": true,
+    "no_pycache_in_manifest": true,
+    "clean_probe_ok": true,
+    "safe_cwd_hostile_env_python_isolated": true,
+    "safe_probe_markers_absent": true,
+    "safe_probe_python_origins_in_root": true,
+    "safe_probe_native_origins_in_root_or_windows": true,
+    "safe_probe_sys_path_in_root": true,
+    "root_unchanged_after_probes": true,
+    "hostile_cwd_python_markers_absent": true,
+    "hostile_cwd_without_native_poison_python_isolated": true,
+    "hostile_cwd_native_poison_affected_loader": true
+  },
+  "hostile_cwd_observation": {
+    "returncode": 1,
+    "poison_markers": [],
+    "native_outside": []
+  },
+  "elapsed_s": 17.39
+}
