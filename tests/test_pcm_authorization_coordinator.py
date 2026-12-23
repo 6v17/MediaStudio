@@ -463,3 +463,47 @@ def test_rapid_seek_coalesces_to_one_pending_job_without_exhausting_ticket_capac
     finally:
         release.set(); coordinator.close(); assert coordinator.wait_for_worker(5)
         authorizer.revoke(grant)
+
+
+def test_cancel_ticket_exception_is_diagnostic_and_does_not_fail_newly_queued_request(
+        qapp, tmp_path, closure, monkeypatch):
+    authorizer, grant = _authorized(tmp_path, closure)
+    coordinator = PCMAuthorizationCoordinator(authorizer, poll_interval_ms=0)
+    coordinator.set_context(grant, project_revision=1)
+    entered, release, verified_tickets = _slow_wrapper(authorizer, monkeypatch, block_request_id="seek-A")
+    try:
+        first = coordinator.request_epoch(request_id="seek-A", ttl_seconds=30)
+        assert entered.wait(5)
+        coordinator.request_epoch(request_id="seek-B", ttl_seconds=30)
+        pending_b_ticket = coordinator._pending_job.ticket
+        original_cancel = authorizer.cancel_epoch_verification
+        fail_once = [True]
+
+        def flaky_cancel(ticket, *, reason="cancelled_before_verification"):
+            if fail_once[0]:
+                fail_once[0] = False
+                raise RuntimeError("injected cancel failure")
+            return original_cancel(ticket, reason=reason)
+
+        monkeypatch.setattr(authorizer, "cancel_epoch_verification", flaky_cancel)
+        latest = coordinator.request_epoch(request_id="seek-C", ttl_seconds=30)
+        # The new request really is queued and its call succeeded; the old
+        # ticket cleanup diagnostic did not leak as a caller-visible failure.
+        assert latest > first and coordinator._pending_job.request_id == "seek-C"
+        assert coordinator.state == "verifying"
+        assert coordinator.ticket_cancel_failures == 1
+        assert "RuntimeError: injected cancel failure" in coordinator.last_ticket_cancel_error
+        assert authorizer._tickets[pending_b_ticket.ticket_id].status == "PREPARED"
+        coordinator.poll()  # retries the old-ticket cancellation while worker is blocked
+        assert authorizer._tickets[pending_b_ticket.ticket_id].status == "CANCELLED"
+        assert coordinator._ticket_cancel_retries == []
+        release.set()
+        _poll_until(coordinator, lambda: coordinator.state == "ready")
+        assert [t.request_id for t in verified_tickets] == ["seek-A", "seek-C"]
+        assert coordinator.last_result.request_generation == latest
+        taken = coordinator.take_permit()
+        assert taken is not None and taken.request_id == "seek-C" and taken.request_generation == latest
+        authorizer.release_unstarted_permit(taken.permit, reason="controller_takeover_failed")
+    finally:
+        release.set(); coordinator.close(); assert coordinator.wait_for_worker(5)
+        authorizer.revoke(grant)

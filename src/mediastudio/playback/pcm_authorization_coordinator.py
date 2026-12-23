@@ -92,6 +92,9 @@ class PCMAuthorizationCoordinator(QObject):
         self._owned_permit: tuple[EpochPermit, _VerificationJob] | None = None
         self._last_result: PCMAuthorizationResult | None = None
         self._release_errors: list[str] = []
+        self._ticket_cancel_failures = 0
+        self._last_ticket_cancel_error: str | None = None
+        self._ticket_cancel_retries: list[tuple[EpochVerificationTicket, str]] = []
         self._stale_result_count = 0
         self._closed = False
         # At most one pending job exists in addition to the one worker job.
@@ -127,6 +130,10 @@ class PCMAuthorizationCoordinator(QObject):
     def pending_request_count(self) -> int:
         with self._job_condition:
             return 1 if self._pending_job is not None else 0
+    @property
+    def ticket_cancel_failures(self) -> int: return self._ticket_cancel_failures
+    @property
+    def last_ticket_cancel_error(self) -> str | None: return self._last_ticket_cancel_error
 
     # -- Qt/main-thread commands -------------------------------------------
     def set_context(self, grant: ProductionPCMGrant | None, *, project_revision: Any) -> int:
@@ -152,6 +159,7 @@ class PCMAuthorizationCoordinator(QObject):
         """
         self._assert_owner_thread()
         self._ensure_open()
+        self._retry_ticket_cancellations()
         if self._grant is None:
             raise PCMGrantError("no_authorization_context", "set_context() has no active grant")
         generation = self._advance_generation("superseded")
@@ -241,6 +249,7 @@ class PCMAuthorizationCoordinator(QObject):
     def poll(self) -> list[PCMAuthorizationResult]:
         """Drain worker outcomes and commit only the current verified Ticket."""
         self._assert_owner_thread()
+        self._retry_ticket_cancellations()
         results: list[PCMAuthorizationResult] = []
         while True:
             try:
@@ -283,10 +292,26 @@ class PCMAuthorizationCoordinator(QObject):
     def _cancel_ticket_if_prepared(self, ticket: EpochVerificationTicket, reason: str) -> None:
         try:
             self._authorizer.cancel_epoch_verification(ticket, reason=reason)
-        except PCMGrantError:
-            # The tombstone may already have been pruned or reached another
-            # terminal state; either way an unstarted ticket was not committed.
-            pass
+        except Exception as exc:
+            # A cancellation diagnostic must never turn a new request that is
+            # already being queued into a caller-visible failure.  Retry on
+            # poll()/request_epoch(); the Authorizer's ticket TTL/capacity
+            # bounds keep a persistently failing cleanup from being unbounded.
+            self._ticket_cancel_failures += 1
+            self._last_ticket_cancel_error = f"{type(exc).__name__}: {exc}"
+            self._ticket_cancel_retries.append((ticket, reason))
+
+    def _retry_ticket_cancellations(self) -> None:
+        if not self._ticket_cancel_retries:
+            return
+        retries, self._ticket_cancel_retries = self._ticket_cancel_retries, []
+        for ticket, reason in retries:
+            try:
+                self._authorizer.cancel_epoch_verification(ticket, reason=reason)
+            except Exception as exc:
+                self._ticket_cancel_failures += 1
+                self._last_ticket_cancel_error = f"{type(exc).__name__}: {exc}"
+                self._ticket_cancel_retries.append((ticket, reason))
 
     def _cancel_unstarted_jobs(self, reason: str) -> None:
         """Cancel the running job and discard the one pending slot immediately."""
