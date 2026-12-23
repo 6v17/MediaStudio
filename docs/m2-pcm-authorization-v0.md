@@ -43,7 +43,8 @@ authorization.
   instance (LC, 48k, stereo, initial_padding=1024); they do not prove a
   generic AAC-LC rule. Any other AAC-LC asset, even with identical profile
   fields, is denied until it passes the canonical WAV/PCM equivalence oracle
-  under the pinned runtime and is added to the verified asset set.
+  under the pinned runtime and is added to the verified asset set. The
+  concrete v0.1 records are normative in Appendix A.
 - Output is the existing fixed S2/S1 raw format: signed 16-bit little-endian,
   48,000 Hz, stereo.
 - S2 video: only the existing validated silent H.264 placeholder contract
@@ -94,7 +95,7 @@ remains the formal default path. No automatic fallback is introduced here.
 - Requesting authorization: a caller may provide only the immutable project
   snapshot/plan and a request reason. The authorizer itself probes media and
   runtime, applies this policy and returns either a denial (with stable reason
-  code) or an opaque, short-lived grant bound to the exact verified inputs.
+  code) or an opaque, session-scoped grant bound to the exact verified inputs.
   The caller cannot choose accepted profiles or bypass a failed probe.
 - Consumption: a grant is a capability to request per-epoch permits. Before
   starting each PCM epoch, the playback layer asks the authorizer for an
@@ -166,9 +167,11 @@ system libraries are outside this in-process trust boundary.
   no partial lock set and no grant survive.
 - A valid grant holds the locked media set and owns a monotonic per-grant
   `active_epochs` permit reference count, plus the permit ids/epoch contexts
-  bound to it. A grant may be reused for the same immutable project
-  snapshot/plan/runtime while it is live, but **every PCM epoch must acquire
-  its own `EpochPermit`** from the authorizer before Worker start.
+  bound to it. Grant lifetime is **session-scoped, not single-epoch**; there
+  is no automatic grant expiry merely because `active_epochs == 0`. A live
+  grant may serve repeated Play/Pause/Seek/Replay for the same immutable
+  project snapshot/plan/runtime, but **every PCM epoch must acquire its own
+  `EpochPermit`** from the authorizer before Worker start.
 - The authorizer issues a permit only after revalidating grant state, plan/
   snapshot/runtime identity, and all locked-handle identities. The permit is
   bound to that grant, epoch/token and the referenced locked files. Starting a
@@ -186,13 +189,28 @@ system libraries are outside this in-process trust boundary.
   keeps the permit active and **all** grant locks held; no new epoch for that
   grant is permitted until the coordinator obtains confirmed cleanup.
   Releasing a permit is idempotent and authorizer-serialized.
-- Revoking/expiring a grant blocks new permits only; already-started epochs
-  retain their permits and locks until their own cleanup is confirmed. When
-  the last active permit is returned, the authorizer marks the grant closed,
-  releases every file lock, and releases any other grant resources. The grant
-  is not reusable after that; a later Play needs a fresh authorization. If
-  the process exits with active permits, the OS closes the handles; that is
-  cleanup fallback, not a successful release.
+- Grant states are `OPEN`, `REVOKING` and `CLOSED`. On a normal permit return
+  with `active_epochs` reaching zero, an `OPEN` grant becomes **IDLE, still
+  holds all file locks, and remains reusable**. Natural EOF, Pause, Seek and
+  Replay do not revoke or close it.
+- The trusted grant owner (the playback authorization session coordinator,
+  never a UI widget or command-string handler) explicitly calls idempotent
+  `revoke/close` when that authorization session ends (for example when
+  leaving the immutable project revision or explicitly disabling PCM). It
+  also transitions to `REVOKING` if grant identity revalidation fails.
+- `revoke/close` blocks new permits only. With zero active permits the
+  authorizer immediately marks the grant `CLOSED` and releases every lock/
+  resource. With active permits it enters `REVOKING`: already-started epochs
+  keep their permits and locks until their own confirmed cleanup returns
+  them; only after the last permit is returned does the grant become `CLOSED`
+  and all locks get released. Expiry, if configured by the owner, has the
+  same semantics as revocation. A closed grant is never reusable; later Play
+  needs fresh authorization.
+- Thus locks are released only when **both** `active_epochs == 0` and the
+  grant is `REVOKING`/expired (or being closed with no permits). Zero active
+  permits alone, Pause, Replay, or natural completion never unlocks. If the
+  process exits with an open/idle/revoking grant, the OS closes the handles;
+  that is cleanup fallback, not a successful release.
 
 ## 5. TOCTOU: what keeps the verified bytes in use
 
@@ -205,7 +223,8 @@ assets can be replaced between that check and MLT's actual open.
   through a trusted handle with read access and **denies write/delete sharing**
   (Windows `CreateFile` share mode permitting read only) from before the
   content hash/probe until every permit referencing that file has been
-  returned by the trusted lifecycle coordinator.
+  returned by the trusted lifecycle coordinator **and** the owning grant has
+  been revoked/closed.
   If such a lock cannot be acquired (for example a writable handle already
   exists), authorization is denied. The lock covers actual file identity,
   content SHA-256 and probe facts; these are tested while the lock is held.
@@ -213,8 +232,9 @@ assets can be replaced between that check and MLT's actual open.
   epoch start the authorizer revalidates plan/snapshot identity, grant
   binding, and that the still-open locks correspond to the same files. The
   Worker/MLT opens source paths for read while the authorizer (not the Worker)
-  retains those locks under the active `EpochPermit` reference count. The
-  parent never releases the lock after a pre-start check and before MLT opens.
+  retains those locks for the whole `OPEN`/`IDLE`/`REVOKING` grant lifetime
+  under the `EpochPermit` reference count. The parent never releases the lock
+  after a pre-start check and before MLT opens.
 - A file lock is on the opened file object; replacing a path simply by
   rename/recreate or modifying the file content through a normal write is
   denied while the lock is held. Local NTFS/Windows is the v0.1 assumed
@@ -229,3 +249,63 @@ assets can be replaced between that check and MLT's actual open.
 This is intentionally a narrow fail-closed contract: no grant, no PCM; no
 claimed “security certificate”. Implementing the authorizer, its probe and
 negative tests is a separate step after this specification is reviewed.
+
+## Appendix A — v0.1 verified AAC asset records (normative)
+
+These are the only AAC assets in the v0.1 allowlist. An allowlist lookup is an
+exact match on the file SHA-256 **and** the recorded descriptor; it is not a
+match on codec/profile alone. Any change to bytes, fields, or oracle revision
+requires a new record and new review.
+
+### A.1 Common exact probed descriptor (D-AAC-LC-48-S)
+
+Both records below were probed as:
+
+```text
+format_name = mov,mp4,m4a,3gp,3g2,mj2
+format start_time = 0.000000; format duration = 8.000000
+codec_name = aac; profile = LC
+codec_tag = 0x6134706d; codec_tag_string = mp4a
+sample_fmt = fltp; sample_rate = 48000
+channels = 2; channel_layout = stereo
+time_base = 1/48000; stream start_time = 0.000000
+duration_ts = 384000; duration = 8.000000; nb_frames = 376
+initial_padding = 1024; trailing_padding = null (not reported)
+extradata_size = 5
+```
+
+Probe facts in this appendix were observed with ffprobe reporting
+`9.0.1-full_build-www.gyan.dev`. The runtime/package closure identity is still
+part of the grant and is separate from these media facts.
+
+### A.2 Concrete assets and oracle records
+
+```text
+record: aac-allow-v01-phase12-a1
+asset: samples/phase12/a1_blue_440.mp4
+sha256: e736162b694833c373e6b1c60531b88ee7a7b0e34665a259f45a3d41468f1d8e
+descriptor: D-AAC-LC-48-S
+oracle: single_asset_full_source
+  bytes = 1536000; sample_frames = 384000; format = raw s16le/48000/stereo
+  sha256 = 9be0623d1df79ae9d678f841e9a9922175a028c5d924bb63364b533ba74c8529
+  evidence: docs/evidence/phase1846_boundaries.json -> S1_AV_audio_source
+    (S1 == S2 == independent FFmpeg CLI decode, same full 8 s source)
+
+record: aac-allow-v01-phase12-a2
+asset: samples/phase12/a2_green_660.mp4
+sha256: 4b5afa5ddb881457a197b4c632791622748bf0506f1c3f67609fc57906d65d8e
+descriptor: D-AAC-LC-48-S
+oracle: single_asset_full_source
+  bytes = 1536000; sample_frames = 384000; format = raw s16le/48000/stereo
+  sha256 = 6d7b312b8653f9385a92a7eb24254971ee8c7c7a3c2859cf56e5ab0d5e09d229
+  evidence: independent FFmpeg CLI raw decode of this exact source during
+    the v0.1 review (reported 8.1-essentials_build-www.gyan.dev):
+    ffmpeg -v error -i <asset> -map 0:a:0 -vn -f s16le -ac 2 -ar 48000 -
+  note: no standalone MLT-vs-CLI oracle record for a2 alone is claimed.
+```
+
+The existing real S2 phase12 test covers the two assets together in their
+canonical `phase12_demo` composition: 240 frames, 1,536,000 PCM bytes,
+SHA-256 `22ec5d2c3e2a5a3774db018a533c22ae84f25dfd9f364e8ae1f88e0d8aa75653`,
+equal to the canonical WAV oracle. This combined evidence does not generalize
+to any other AAC asset.
