@@ -124,8 +124,9 @@ the grant unusable and requires reauthorization:
   file extension alone is insufficient;
 - S2 placeholder: resolved path, file identity/content fingerprint and probed
   H.264/CFR/dimensions/duration/no-audio facts;
-- runtime identity: a complete closure digest for the pinned runtime tree and
-  installed Worker/package, as specified below.
+- runtime identity: a complete closure digest for the pinned MLT/FFmpeg
+  runtime, actual Python interpreter/stdlib, Worker source/package and
+  site-packages dependency closure, as specified below.
 
 The existing plan_id alone is insufficient: its `source_digest` hashes only
 canonical project JSON, not the bytes at asset paths. A production grant
@@ -141,14 +142,34 @@ has hundreds of files, including unsealed `avcodec`, `avformat`, `avutil` and
 8-entry artifact hash as the complete runtime identity.
 
 The v0.1 authorizer MUST record and bind a fixed complete manifest digest of
-the sealed runtime installation containing all files that the Worker can load
-or execute: every DLL in `bin`, all MLT modules, all FFmpeg/decoder libraries
-and their transitive dependencies, data/filter resources that affect output,
-the Python binding, and the complete installed Worker/package files. The
-manifest is closed: the identity is over the whole enumerated installation
+the sealed worker execution environment, containing all files that the Worker
+can load or execute. At minimum this closure includes:
+
+- the actual Python interpreter executable used to launch the Worker. The
+  current launcher uses `_WORKER_PYTHON = getattr(sys, "_base_executable",
+  sys.executable)`, so this may be the real base interpreter outside a venv
+  directory, not the venv redirector path; bind its resolved path, file
+  identity and SHA-256 and any interpreter DLL it loads;
+- that interpreter's complete Python standard library (including dynamic
+  extension modules, encodings and import machinery);
+- the complete Worker source/package root and the site-packages roots actually
+  placed on the Worker's `PYTHONPATH`/import path (including `source_root` and
+  `sys.prefix/Lib/site-packages` as currently constructed), all Python
+  packages/dependencies actually imported, their `.pyd`/native extension
+  modules and vendored libraries; an ambient pre-existing `PYTHONPATH` suffix
+  is not trusted and is rejected unless explicitly included in the sealed
+  closure;
+- the MLT/FFmpeg runtime: every DLL in `bin`, all MLT modules, all FFmpeg/
+  decoder libraries and their transitive dependencies, data/filter resources
+  that affect output, and the Python MLT binding;
+- the Worker/package metadata and any other binary or data actually loaded on
+  that execution path.
+
+The manifest is closed: the identity is over the whole enumerated execution
 closure (not an 8-file sample), every listed file is SHA-256 checked, and any
 missing/extra/symlink/escape file makes authorization fail closed. The pinned
-runtime must be made read-only/installer-owned for its lifetime.
+runtime and Python execution roots must be made read-only/installer-owned for
+their lifetime.
 
 Production authorization MUST pin the canonical runtime root and installed
 environment identity. Ambient `MEDIASTUDIO_RUNTIME_DIR`, `PYTHONPATH`,
@@ -189,10 +210,15 @@ system libraries are outside this in-process trust boundary.
   keeps the permit active and **all** grant locks held; no new epoch for that
   grant is permitted until the coordinator obtains confirmed cleanup.
   Releasing a permit is idempotent and authorizer-serialized.
-- Grant states are `OPEN`, `REVOKING` and `CLOSED`. On a normal permit return
-  with `active_epochs` reaching zero, an `OPEN` grant becomes **IDLE, still
-  holds all file locks, and remains reusable**. Natural EOF, Pause, Seek and
-  Replay do not revoke or close it.
+- Grant state is two orthogonal facts, not one list of states:
+  - **lifecycle_state**: `OPEN` -> optionally `REVOKING` -> `CLOSED`.
+    Only these three values are lifecycle states.
+  - **activity** (derived): `ACTIVE` when `active_epochs > 0`, otherwise
+    `IDLE`. `IDLE` is not a lifecycle state; `CLOSED` always has zero active
+    epochs.
+  On a normal permit return with `active_epochs` reaching zero, the grant is
+  an `OPEN`/`IDLE` grant: it still holds all file locks and remains reusable.
+  Natural EOF, Pause, Seek and Replay do not revoke or close it.
 - The trusted grant owner (the playback authorization session coordinator,
   never a UI widget or command-string handler) explicitly calls idempotent
   `revoke/close` when that authorization session ends (for example when
@@ -209,8 +235,8 @@ system libraries are outside this in-process trust boundary.
 - Thus locks are released only when **both** `active_epochs == 0` and the
   grant is `REVOKING`/expired (or being closed with no permits). Zero active
   permits alone, Pause, Replay, or natural completion never unlocks. If the
-  process exits with an open/idle/revoking grant, the OS closes the handles;
-  that is cleanup fallback, not a successful release.
+  process exits while the lifecycle is still `OPEN` or `REVOKING`, the OS
+  closes the handles; that is cleanup fallback, not a successful release.
 
 ## 5. TOCTOU: what keeps the verified bytes in use
 
@@ -232,9 +258,9 @@ assets can be replaced between that check and MLT's actual open.
   epoch start the authorizer revalidates plan/snapshot identity, grant
   binding, and that the still-open locks correspond to the same files. The
   Worker/MLT opens source paths for read while the authorizer (not the Worker)
-  retains those locks for the whole `OPEN`/`IDLE`/`REVOKING` grant lifetime
-  under the `EpochPermit` reference count. The parent never releases the lock
-  after a pre-start check and before MLT opens.
+  retains those locks for the whole `OPEN` or `REVOKING` lifecycle (including
+  an `OPEN`/`IDLE` grant) under the `EpochPermit` reference count. The parent
+  never releases the lock after a pre-start check and before MLT opens.
 - A file lock is on the opened file object; replacing a path simply by
   rename/recreate or modifying the file content through a normal write is
   denied while the lock is held. Local NTFS/Windows is the v0.1 assumed
