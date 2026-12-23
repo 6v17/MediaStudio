@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.metadata as importlib_metadata
 import json
 import os
 from pathlib import Path
@@ -64,6 +65,30 @@ def tree_manifest(root: Path) -> dict:
     return {
         "file_count": len(files), "total_bytes": sum(item["size"] for item in files),
         "tree_sha256": canonical_sha(files),
+    }
+
+
+def source_tree_manifest(repo: Path) -> dict:
+    """Hash the files that feed the MediaStudio wheel/metadata."""
+    files = []
+    for fixed in ("pyproject.toml", "README.md"):
+        path = repo / fixed
+        if path.is_file():
+            files.append(path)
+    for path in sorted((repo / "src" / "mediastudio").rglob("*")):
+        if not path.is_file() or "__pycache__" in path.parts or path.suffix.lower() in (".pyc", ".pyo"):
+            continue
+        files.append(path)
+    entries = []
+    for path in files:
+        entries.append({
+            "path": path.relative_to(repo).as_posix(),
+            "size": path.stat().st_size, "sha256": sha256(path),
+        })
+    entries.sort(key=lambda item: item["path"])
+    return {
+        "file_count": len(entries), "total_bytes": sum(item["size"] for item in entries),
+        "tree_sha256": canonical_sha(entries),
     }
 
 
@@ -225,6 +250,32 @@ def main() -> int:
         pyproject_version = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
         if pyproject_version != lock["version"] or pyproject_version != lock["mediastudio"]["version"]:
             raise RuntimeError(f"project version does not match lock: {pyproject_version}")
+        source_tree = source_tree_manifest(REPO)
+        locked_source = lock["mediastudio"]["source_tree"]
+        for key in ("file_count", "total_bytes", "tree_sha256"):
+            if source_tree[key] != locked_source[key]:
+                raise RuntimeError(
+                    f"MediaStudio source tree mismatch for {key}: expected {locked_source[key]}, got {source_tree[key]}")
+        toolchain = {}
+        for package in ("pip", "setuptools", "wheel"):
+            toolchain[package] = importlib_metadata.version(package)
+        for package, version in toolchain.items():
+            if version != lock["build_toolchain"][package]:
+                raise RuntimeError(
+                    f"build toolchain mismatch for {package}: expected {lock['build_toolchain'][package]}, got {version}")
+        git_head_run = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=str(REPO), capture_output=True, text=True, timeout=20, check=False)
+        git_head = git_head_run.stdout.strip() if git_head_run.returncode == 0 else None
+        source_dirty_run = subprocess.run(
+            ["git", "status", "--porcelain", "--", "pyproject.toml", "README.md", "src/mediastudio"],
+            cwd=str(REPO), capture_output=True, text=True, timeout=20, check=False)
+        source_dirty = bool(source_dirty_run.stdout.strip())
+        report["source_identity"] = {
+            **source_tree, "locked_git_commit": lock["mediastudio"]["source_git_commit"],
+            "git_head_at_build": git_head, "source_inputs_dirty": source_dirty,
+            "build_toolchain": toolchain, "build_backend": lock["build_toolchain"]["build_backend"],
+        }
+        report["build_toolchain"] = toolchain
 
         # 1. Base Python selected snapshot. Verify the copied selected tree.
         proto.copy_base_python(args.python_home.resolve(), out / "python")
@@ -350,6 +401,11 @@ def main() -> int:
         })
         checks = report["checks"]
         checks["python_input_locked"] = True
+        checks["mediastudio_source_tree_locked"] = source_tree == {
+            key: locked_source[key] for key in ("file_count", "total_bytes", "tree_sha256")}
+        checks["build_toolchain_locked"] = toolchain == {
+            key: lock["build_toolchain"][key] for key in ("pip", "setuptools", "wheel")}
+        checks["source_inputs_clean_at_build"] = source_dirty is False
         checks["mlt_runtime_input_locked"] = True
         checks["ffplay_ffprobe_inputs_locked"] = True
         checks["pyside_wheels_locked_and_installed"] = True

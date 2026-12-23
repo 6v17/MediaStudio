@@ -4,6 +4,12 @@
   "version": "0.33.0a0",
   "platform": "win-amd64",
   "source_date_epoch": 1735689600,
+  "build_toolchain": {
+    "build_backend": "setuptools.build_meta",
+    "pip": "24.0",
+    "setuptools": "65.5.0",
+    "wheel": "0.48.0"
+  },
   "python_runtime": {
     "implementation": "CPython",
     "version": "3.11.9",
@@ -76,6 +82,13 @@
     "source": "current repository source wheel",
     "version": "0.33.0a0",
     "installation": "non-editable wheel into root python/Lib/site-packages",
-    "no_dependencies": true
+    "no_dependencies": true,
+    "source_git_commit": "238a49dc74b867e0edcd223847c416b6f0a18f1f",
+    "source_tree": {
+      "selection": "pyproject.toml, README.md if present, and all regular files under src/mediastudio excluding __pycache__, *.pyc, *.pyo",
+      "file_count": 53,
+      "total_bytes": 861446,
+      "tree_sha256": "eb142491c23e922f8f3c9deafec2dc3005bad0ca1cc1f186ceab5caddaa0b4ec"
+    }
   }
 }

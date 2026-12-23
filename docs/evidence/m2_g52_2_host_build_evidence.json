@@ -1,9 +1,9 @@
 {
   "schema": "mediastudio.g52.2.host-build-evidence.v1",
   "lock_path": "packaging/host-build-lock.json",
-  "lock_sha256": "b6f6542c6bc98e83b64226be83527384aa1b7690ed4cae7401aa640c8609f183",
+  "lock_sha256": "bebc55a7830483da6e87fd42c2f2b4c17333202ad8e6c900cdbf4cac5dac6272",
   "builder_script": "scripts/build_g52_2_host_artifact.py",
-  "builder_sha256": "4367faeb6f5fe1dcbee18ff3515aaf413b4e2c8e052f94421af7a64a8081a5e8",
+  "builder_sha256": "5526cfcf79a78eb4f18fc198bc6218a2b4610fc9df03db8e77f70811b73a5b08",
   "artifact_manifest_path": "docs/evidence/m2_g52_2_host_build_manifest.json",
   "artifact_manifest_file_sha256": "3843ccba655c0cc202c43bbe6413a5760e395079b90655ffcdd4e8953fd6283d",
   "manifest_identity": {
@@ -75,6 +75,37 @@
       "python": "3.11.9",
       "shiboken6": "6.12.1",
       "source_version": "0.33.0a0"
+    }
+  },
+  "source_identity": {
+    "file_count": 53,
+    "total_bytes": 861446,
+    "tree_sha256": "eb142491c23e922f8f3c9deafec2dc3005bad0ca1cc1f186ceab5caddaa0b4ec",
+    "locked_git_commit": "238a49dc74b867e0edcd223847c416b6f0a18f1f",
+    "git_head_at_build": "238a49dc74b867e0edcd223847c416b6f0a18f1f",
+    "source_inputs_dirty": false,
+    "build_toolchain": {
+      "pip": "24.0",
+      "setuptools": "65.5.0",
+      "wheel": "0.48.0"
+    },
+    "build_backend": "setuptools.build_meta"
+  },
+  "g52_3_rebuild": {
+    "all_checks_ok": true,
+    "manifest_sha256": "54116ace1da7b93617b0e8e6972d16e3ecf988b5df50220dcc3f170309179fcd",
+    "checks": {
+      "python_input_locked": true,
+      "mediastudio_source_tree_locked": true,
+      "build_toolchain_locked": true,
+      "source_inputs_clean_at_build": true,
+      "mlt_runtime_input_locked": true,
+      "ffplay_ffprobe_inputs_locked": true,
+      "pyside_wheels_locked_and_installed": true,
+      "versions_consistent": true,
+      "no_pycache_pyc_pyo": true,
+      "no_editable_install": true,
+      "manifest_generated": true
     }
   }
 }
