@@ -4,6 +4,8 @@ from __future__ import annotations
 from copy import deepcopy
 import json
 from pathlib import Path
+from types import SimpleNamespace
+import threading
 import time
 
 import pytest
@@ -75,6 +77,34 @@ def _start_real_host(qapp, phase12_project, closure, trace, started):
     return host, adapter, authorizer
 
 
+def _start_real_host_legacy(qapp, phase12_project, closure, trace, started):
+    authorizer = ProductionPCMAuthorizer(runtime_closure=closure)
+    authorize_calls = []
+    original_authorize = authorizer.authorize
+
+    def recording_authorize(project, **kwargs):
+        authorize_calls.append(project.name)
+        return original_authorize(project, **kwargs)
+
+    authorizer.authorize = recording_authorize
+    adapter = PCMHostAdapter(authorizer)
+    host = TimelineHost(
+        deepcopy(phase12_project), base_dir=BASE, preview_pipeline="legacy",
+        preview_width=160, render_preview=False, pcm_host_adapter=adapter,
+        pcm_placeholder_path=PLACEHOLDER,
+    )
+    host._session = SimpleNamespace(close=lambda: None)
+    host._render_payload = lambda frame: None
+    _wait_for(
+        qapp,
+        lambda: adapter.phase == "ready" and adapter._current is not None
+        and host._pcm_adapter_context_error is None,
+        "real legacy-host adapter context ready", trace, 60,
+    )
+    trace["times"]["context_a_ready"] = round(time.perf_counter() - started, 3)
+    return host, adapter, authorizer, authorize_calls
+
+
 def _observe_host(host, trace, started):
     def elapsed():
         return round(time.perf_counter() - started, 3)
@@ -128,22 +158,29 @@ def _finally_close(qapp, host, adapter):
         except Exception:
             pass
     deadline = time.monotonic() + 30
-    retry_sent = False
+    retry_attempts = 0
+    next_retry_at = 0.0
     if adapter is not None:
         while time.monotonic() < deadline and adapter.phase != "closed":
             qapp.processEvents()
-            if (not retry_sent and host._pcm_close_requested and adapter.closed):
+            if (retry_attempts < 3 and host._pcm_close_requested and adapter.closed
+                    and time.monotonic() >= next_retry_at):
                 binding = adapter._retiring if adapter._retiring is not None else adapter._current
                 if binding is not None:
                     try:
                         controller_state = binding.pipeline.playback.controller.state
                         if controller_state == "cleanup_failed":
+                            retry_attempts += 1
+                            next_retry_at = time.monotonic() + 0.5
                             host.retryPcmCleanup()
-                            retry_sent = True
                     except Exception:
                         pass
             time.sleep(0.01)
     host._playback_timer.stop()
+    if adapter is not None and adapter.phase != "closed":
+        raise AssertionError(
+            f"G4.2 teardown did not settle: adapter.phase={adapter.phase!r}, "
+            f"retry_attempts={retry_attempts}, host_close_pending={host._pcm_close_pending}")
 
 
 def test_g42a_real_host_seek_replaces_epoch_and_waits_for_real_old_cleanup(
@@ -520,4 +557,193 @@ def test_g42b_real_host_close_cleanup_failure_keeps_ownership_and_recovers_on_re
         ) from exc
     finally:
         fault["enabled"] = False
+        _finally_close(qapp, host, adapter)
+
+
+def test_g42c_real_host_a_b_c_context_switch_delays_old_cleanup_and_late_events_cannot_pollute_c(
+        qapp, phase12_project, g42_real_closure, monkeypatch):
+    started = time.perf_counter()
+    trace = {"times": {}}
+    host = adapter = authorizer = None
+    gate = {"armed": False, "entered": threading.Event(),
+            "release": threading.Event(), "calls": 0}
+
+    def elapsed():
+        return round(time.perf_counter() - started, 3)
+
+    try:
+        host, adapter, authorizer, authorize_calls = _start_real_host_legacy(
+            qapp, phase12_project, g42_real_closure, trace, started)
+        _observe_host(host, trace, started)
+        completed = []
+        host.pcmCloseFinished.connect(completed.append)
+        binding_a = adapter._current
+        pipeline_a = binding_a.pipeline
+        grant_a = binding_a.grant
+        controller_a = pipeline_a.playback.controller
+        initial_name = host._project.name
+        assert type(pipeline_a).__name__ == "_RealHostPipeline"
+        assert authorize_calls == [initial_name]
+        assert host._pcm_controller is None
+
+        first_play = json.loads(host.playbackCommand('{"action":"play"}'))
+        assert first_play["ok"] is True and first_play["audio_pending"] is True
+        _wait_for(
+            qapp,
+            lambda: host._playback_state == "playing"
+            and host._pcm_adapter_active is not None
+            and host._pcm_adapter_active["context_generation"] == 1,
+            "real context A playing", trace, 45,
+        )
+        trace["times"]["a_playing"] = elapsed()
+        token_a = controller_a.token
+        record_a = pipeline_a.playback._records[token_a]
+        handle_a = record_a["handle"]
+        ffplay_a = record_a.get("ffplay_proc")
+        lease_a = handle_a._lease.resolve()
+        assert record_a["released"] is False and handle_a.worker_pid > 0
+        assert ffplay_a is not None and ffplay_a.poll() is None
+        assert authorizer.snapshot(grant_a).active_epochs == 1
+        assert len(trace["begin_video_calls"]) == 1
+        assert len(trace["pcm_events"]) > 0
+
+        original_rmtree = pcm_stream.shutil.rmtree
+
+        def delayed_rmtree(path, *args, **kwargs):
+            if gate["armed"] and Path(path).resolve() == lease_a:
+                gate["calls"] += 1
+                gate["entered"].set()
+                gate["release"].wait(timeout=30)
+            return original_rmtree(path, *args, **kwargs)
+
+        monkeypatch.setattr(pcm_stream.shutil, "rmtree", delayed_rmtree)
+        gate["armed"] = True
+
+        candidate_b = deepcopy(host._project); candidate_b.name = "G42c B"
+        trace["times"]["commit_b"] = elapsed()
+        assert host._commit_transaction(candidate_b, [], [], 0) is True
+        assert host._pcm_adapter_context_generation == 2
+        host._session = SimpleNamespace(close=lambda: None)
+        _wait_for(
+            qapp,
+            lambda: gate["entered"].is_set()
+            and authorizer.snapshot(grant_a).lifecycle == "REVOKING",
+            "A real cleanup delayed at lease boundary after commit B", trace, 30,
+        )
+        trace["times"]["a_cleanup_delayed"] = elapsed()
+        delayed_grant_a = authorizer.snapshot(grant_a)
+        assert (delayed_grant_a.lifecycle, delayed_grant_a.active_epochs,
+                delayed_grant_a.lock_count) == ("REVOKING", 1, 3)
+        assert record_a["released"] is False and handle_a._lease.exists()
+        assert host._playback_state == "paused" and not host._playback_timer.isActive()
+        assert authorize_calls == [initial_name]  # B was not authorized
+        assert adapter._current is None and adapter._retiring is not None
+
+        # Commit the latest context C while A cleanup is still blocked.
+        candidate_c = deepcopy(host._project); candidate_c.name = "G42c C"
+        trace["times"]["commit_c"] = elapsed()
+        assert host._commit_transaction(candidate_c, [], [], 0) is True
+        assert host._pcm_adapter_context_generation == 3
+        host._session = SimpleNamespace(close=lambda: None)
+        assert gate["entered"].is_set() and not gate["release"].is_set()
+        assert authorizer.snapshot(grant_a) == delayed_grant_a
+        assert authorize_calls == [initial_name] and adapter._current is None
+        assert adapter._retiring is not None
+        assert len(trace["begin_video_calls"]) == 1
+
+        # A pending Play is allowed for latest C, but cannot start video yet.
+        c_play = json.loads(host.playbackCommand('{"action":"play"}'))
+        assert c_play["ok"] is True and c_play["audio_pending"] is True
+        pending_c = host._pcm_adapter_pending
+        assert pending_c is not None and pending_c["context_generation"] == 3
+        trace["times"]["c_play_pending"] = elapsed()
+        blocked_until = time.monotonic() + 0.35
+        while time.monotonic() < blocked_until:
+            qapp.processEvents()
+            time.sleep(0.01)
+        # Old retiring context events cannot clear C's pending state or
+        # start C/A video while A's real grant is still active.
+        assert host._pcm_adapter_pending == pending_c
+        assert host._playback_state == "paused" and not host._playback_timer.isActive()
+        assert host._pcm_adapter_active is None
+        assert len(trace["begin_video_calls"]) == 1
+        assert authorize_calls == [initial_name]
+        assert adapter._current is None
+        assert authorizer.snapshot(grant_a) == delayed_grant_a
+        assert not any(
+            e["kind"] == "audio_ready" and e["t"] > trace["times"]["c_play_pending"]
+            for e in trace["pcm_events"]
+        )
+
+        # Let the real cleanup complete. Only C may be authorized next.
+        gate["armed"] = False
+        gate["release"].set()
+        trace["times"]["release_a_cleanup"] = elapsed()
+        _wait_for(
+            qapp,
+            lambda: len(authorize_calls) >= 2
+            and authorizer.snapshot(grant_a).lifecycle == "CLOSED"
+            and authorizer.snapshot(grant_a).lock_count == 0,
+            "real C authorize after A grant closed", trace, 60,
+        )
+        trace["times"]["c_authorize_started"] = elapsed()
+        assert authorize_calls == [initial_name, "G42c C"]
+        assert all(name != "G42c B" for name in authorize_calls)
+        closed_a = authorizer.snapshot(grant_a)
+        assert (closed_a.lifecycle, closed_a.active_epochs, closed_a.lock_count) == (
+            "CLOSED", 0, 0)
+        assert record_a["released"] is True and handle_a.closed is True
+        assert not handle_a._lease.exists() and ffplay_a.poll() is not None
+
+        _wait_for(
+            qapp,
+            lambda: host._playback_state == "playing"
+            and host._pcm_adapter_active is not None
+            and host._pcm_adapter_active["context_generation"] == 3,
+            "C real audio_ready starts video after A cleanup", trace, 60,
+        )
+        trace["times"]["c_playing"] = elapsed()
+        assert authorize_calls == [initial_name, "G42c C"]
+        assert len(trace["begin_video_calls"]) == 2
+        latest_begin = trace["begin_video_calls"][-1]
+        assert latest_begin["last_event"]["kind"] == "audio_ready"
+        assert latest_begin["active"]["context_generation"] == 3
+        assert latest_begin["pending"] is None
+        ready_contexts = [
+            e["active"]["context_generation"] for e in trace["pcm_events"]
+            if e["kind"] == "audio_ready" and e["active"] is not None
+        ]
+        assert 2 not in ready_contexts and ready_contexts[-1] == 3
+        binding_c = adapter._current
+        assert binding_c is not None and binding_c.context.generation == 3
+        grant_c = binding_c.grant
+        pipeline_c = binding_c.pipeline
+        controller_c = pipeline_c.playback.controller
+        record_c = pipeline_c.playback._records[controller_c.token]
+        handle_c = record_c["handle"]
+        ffplay_c = record_c.get("ffplay_proc")
+        assert record_c["released"] is False and handle_c.worker_pid > 0
+        assert handle_c.worker_pid != handle_a.worker_pid
+        assert ffplay_c is not None and ffplay_c.poll() is None
+        assert authorizer.snapshot(grant_c).active_epochs == 1
+        assert authorizer.snapshot(grant_c).lifecycle == "OPEN"
+
+        trace["times"]["close_after_c"] = elapsed()
+        host.close()
+        _wait_closed(qapp, host, adapter, completed, trace)
+        trace["times"]["closed"] = elapsed()
+        assert completed == [True]
+        closed_c = authorizer.snapshot(grant_c)
+        assert (closed_c.lifecycle, closed_c.active_epochs, closed_c.lock_count) == (
+            "CLOSED", 0, 0)
+        assert record_c["released"] is True and handle_c.closed is True
+        assert ffplay_c.poll() is not None and not handle_c._lease.exists()
+        print("G4.2c A-B-C trace=" + json.dumps(trace, default=str, ensure_ascii=False))
+    except Exception as exc:
+        raise AssertionError(
+            "G4.2c A-B-C trace=" + json.dumps(trace, default=str, ensure_ascii=False)
+        ) from exc
+    finally:
+        gate["armed"] = False
+        gate["release"].set()
         _finally_close(qapp, host, adapter)

@@ -1,9 +1,9 @@
 # M2 G4.1实施前检查：真实TimelineHost到真实PCM播放链路
 
-Status: **preflight complete; G4.1 real Host happy-path, G4.2a real Host
-Seek/Pause operations, and G4.2b real Host close/cleanup-failure/retry are
-implemented in real Host integration tests. No production change was
-needed.** Base preflight:
+Status: **preflight complete; G4.1 real Host happy-path and G4.2a/b/c real
+Host Seek, Pause, close/cleanup-failure/retry, and A→B→C context-switch
+integration tests are implemented. No production change was needed.** Base
+preflight:
 `f75adcb9a267423cb8a06aed1af64cb129a840de` (G3 complete).
 
 G4范围只处理真实整链验证，不增加授权机制、不改默认PCM、不接
@@ -435,3 +435,90 @@ Grant REVOKING及真实cleanup_recovery为准，不混淆这些层次。
 
 G4.2b完成；G4.2c真实Host context切换/迟到事件尚未实施。仍未改生产代码/
 默认Legacy WAV，未接UI实验开关。
+
+## 13. G4.2c真实Host A→B→C context切换/迟到事件记录
+
+追加
+`test_g42c_real_host_a_b_c_context_switch_delays_old_cleanup_and_late_events_cannot_pollute_c`
+至`test_pcm_timeline_host_real_operations.py`（真实操作测试合计4项）。
+
+### 13.1 真实依赖与边界
+
+本项用真实`TimelineHost`、真实默认`PCMHostAdapter`（不注入pipeline工厂）、
+真实`ProductionPCMAuthorizer`、真实runtime/phase12/S2 placeholder、真实
+Coordinator/Bridge/ProductionPlayback/Controller/Feeder/Worker/ffplay。
+
+为了聚焦PCM上下文切换，Host构造为`preview_pipeline="legacy"`、
+`render_preview=False`，并设置测试dummy session/`_render_payload=lambda:
+None`来让Host播放状态机可运行；本项不使用真实预览Worker/画面。
+Context切换通过真实legacy `_commit_transaction()` 的G3.2 hook触发。
+证据边界仍是真实runtime root+测试构造closure identity/权限override，
+不是完整安装包/ACL/声卡验收。
+
+### 13.2 可控的真实cleanup延迟
+
+- A真实播放到audio_ready/playing，记录A真实token/record/handle/lease/
+  Worker PID/ffplay PID；
+- 只patch `pcm_stream.shutil.rmtree`：仅当目标等于A真实`handle._lease`
+  路径时，先发entered事件，再等待测试的threading.Event，然后才调用原函数；
+- 延迟发生在真实Feeder清理线程，主线程/Qt timer仍运行；没有替换
+  Feeder/Worker/ffplay/Controller，没有生产代码改动；
+- B/C是真实`_commit_transaction` candidate，Adapters真实授权/事件机。
+
+### 13.3 验证结果
+
+1. A正在播放时commit B：
+   - Host context generation到2，视频停止/pending/active清；
+   - A真实cleanup进入lease删除边界并等待；
+   - A Grant `REVOKING, active_epochs=1, lock_count=3`，
+     record.released=False，lease仍存在；
+   - Authorizer只收到初始A授权调用，B未授权。
+2. A cleanup仍阻塞时commit C：
+   - Host context generation到3；B和C的切换都已发起，但A Grant未关闭；
+   - Authorizer仍只有初始A调用，Adapter current=None/retiring=A；
+   - 对最新C发起Play：Host返回audio_pending，pending context_generation=3；
+   - 在A仍阻塞的窗口内继续pump：
+     - Host pending C保持、不视频启动；
+     - begin_video调用仍只有A一次；
+     - 无新audio_ready/无C授权；A ownership状态保持。
+3. 释放A真实cleanup：
+   - A record.released=True、handle closed/lease删除、ffplay退出；
+   - A Grant CLOSED/active0/lock0后才触发C真实authorize；
+   - Authorizer调用序列恰为`[initial A, "G42c C"]`，`"G42c B"`从未出现；
+   - C Grant context_generation=3；旧A最后的`closed`事件发生在C pending后，
+     但Host保持C pending/video paused，未被清除或误启动。
+4. C真实audio_ready（context3/intent匹配）：
+   - 才第二次调用`_begin_video_playback`；
+   - begin_video last_event==audio_ready、active context=3、pending=None；
+   - 所有audio_ready active contexts不含2，最后是3；
+   - C Worker PID/ffplay PID是新的真实进程，C Grant active_epochs=1；
+5. Host.close后C Grant CLOSED/0锁、record released、handle closed/
+   lease删除、ffplay.poll非None、完成信号只一次。
+
+一次带trace复跑时间（相对测试开始）：
+
+```text
+2.140s context_a_ready
+4.594s a_playing；4.595s commit B
+4.621s A cleanup延迟到达lease删除边界
+4.622s commit C
+4.625s C Play pending（旧A仍REVOKING）
+4.993s release A cleanup
+5.005s C authorize启动；同时刻旧A closed事件到达但C pending保持
+6.948s C real context_ready
+8.595s C audio_starting（仍paused）
+9.146s C audio_ready→唯一C video start
+9.147s Host.close；9.191s closed
+```
+
+三种区别已被证据分开：Host context generation已变≠旧Grant已关闭；
+旧Grant已关闭≠新授权已完成；新授权完成≠新音频audio_ready。
+
+### 13.4 G4.2测试清理加固
+
+按上一轮审查，`_finally_close`改为有期限30s、最多3次显式cleanup retry、
+按0.5s节流；最终若Adapter仍未closed则抛清理失败断言（包含phase/retry次数/
+Host pending），避免失败测试遗留lease。该改动仅测试代码。
+
+G4.2a/b/c均完成；G4.2整体通过并不意味着PCM已通过生产授权验收。仍未改
+生产代码/UI/实验开关，Legacy WAV仍默认。
