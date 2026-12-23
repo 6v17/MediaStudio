@@ -4,10 +4,11 @@ Normative reference: docs/phase1847c3-stage-s-acceptance-standard-v1-3-proposal.
 sections 2.1-2.2. Pure Python standard library; imports no MediaStudio,
 MLT, audio, Worker or UI modules.
 
-`canonicalize_bytes` accepts compact RFC 8259 JSON values (no whitespace
-outside strings), strict UTF-8 without BOM, integers only, and emits the
-single SSC1 byte representation. `is_canonical_bytes` additionally requires
-the input bytes to already equal that representation.
+This is an SSC1 strict-input validator for an SSC1 strict subset of RFC 8259
+value grammar: any whitespace outside strings (leading, trailing, or between
+tokens) is rejected. It is not a general RFC 8259 parser. Strict UTF-8
+without BOM, integers only, and the single SSC1 byte representation apply.
+`is_canonical_bytes` additionally requires input already equal to that output.
 """
 from __future__ import annotations
 
@@ -66,6 +67,14 @@ class SSC1CircularDigestError(SSC1Error):
     pass
 
 
+class SSC1EnvelopeDigestMismatch(SSC1Error):
+    pass
+
+
+class SSC1ResourceLimitError(SSC1Error):
+    pass
+
+
 def is_strict_int(value: Any) -> bool:
     """Protocol integers are exact int; bool and int subclasses are not."""
     return type(value) is int
@@ -83,18 +92,22 @@ def _check_scalar_string(value: str, *, where: str) -> None:
 
 
 def _validate_strings(value: Any) -> None:
-    t = type(value)
-    if t is str:
-        _check_scalar_string(value, where="string")
-    elif t is list:
-        for item in value:
-            _validate_strings(item)
-    elif t is dict:
-        for k, v in value.items():
-            if type(k) is not str:
-                raise SSC1JSONError("non-string object key")
-            _check_scalar_string(k, where="object key")
-            _validate_strings(v)
+    # Iterative traversal: validation must not consume Python call recursion
+    # depth after the decoder has already bounded its own nesting.
+    stack: list[Any] = [value]
+    while stack:
+        current = stack.pop()
+        t = type(current)
+        if t is str:
+            _check_scalar_string(current, where="string")
+        elif t is list:
+            stack.extend(current)
+        elif t is dict:
+            for k, v in current.items():
+                if type(k) is not str:
+                    raise SSC1JSONError("non-string object key")
+                _check_scalar_string(k, where="object key")
+                stack.append(v)
 
 
 def _reject_whitespace_outside_strings(text: str) -> None:
@@ -144,17 +157,29 @@ def _reject_constant(text: str) -> Any:
     raise SSC1NumberError(f"NaN/Infinity constant is forbidden: {text!r}")
 
 
-def parse_json_bytes(data: bytes) -> Any:
-    """Parse one strict SSC1-input JSON value.
+def _check_input_budget(data: bytes, max_bytes: int | None) -> None:
+    if max_bytes is None:
+        return
+    if type(max_bytes) is not int or max_bytes < 0:
+        raise SSC1Error("max_bytes must be a non-negative int or None")
+    if len(data) > max_bytes:
+        raise SSC1ResourceLimitError(f"input bytes {len(data)} exceed caller budget {max_bytes}")
+
+
+def parse_json_bytes(data: bytes, *, max_bytes: int | None = None) -> Any:
+    """Parse one strict SSC1-input JSON value (not a general RFC 8259 parser).
 
     BOM, invalid/unpaired UTF-8, insignificant whitespace, comments,
     duplicate decoded keys, floats/exponents, non-finite constants, integer
     overflow, lone surrogate escapes and trailing bytes are rejected with an
     SSC1Error. The top-level value may be any allowed JSON type; standard
-    bodies additionally use `parse_object_bytes`.
+    bodies additionally use `parse_object_bytes`. Optional max_bytes is a
+    caller resource budget, not a protocol depth/size limit; refusal raises
+    SSC1ResourceLimitError before decoding.
     """
     if type(data) is not bytes:
         raise SSC1EncodingError("input must be bytes")
+    _check_input_budget(data, max_bytes)
     if data.startswith(codecs.BOM_UTF8):
         raise SSC1EncodingError("UTF-8 BOM is forbidden")
     try:
@@ -177,8 +202,8 @@ def parse_json_bytes(data: bytes) -> Any:
     return value
 
 
-def parse_object_bytes(data: bytes) -> dict[str, Any]:
-    value = parse_json_bytes(data)
+def parse_object_bytes(data: bytes, *, max_bytes: int | None = None) -> dict[str, Any]:
+    value = parse_json_bytes(data, max_bytes=max_bytes)
     if type(value) is not dict:
         raise SSC1JSONError("standard body must be a top-level JSON object")
     return value
@@ -266,9 +291,9 @@ def canonical_bytes(value: Any) -> bytes:
         raise SSC1Error(f"cannot encode SSC1 value: {exc}") from exc
 
 
-def canonicalize_bytes(data: bytes) -> bytes:
+def canonicalize_bytes(data: bytes, *, max_bytes: int | None = None) -> bytes:
     """Strictly parse compact JSON input and return SSC1 canonical bytes."""
-    return canonical_bytes(parse_json_bytes(data))
+    return canonical_bytes(parse_json_bytes(data, max_bytes=max_bytes))
 
 
 def is_canonical_bytes(data: bytes) -> bool:
@@ -310,18 +335,60 @@ def source_snapshot_id(source_snapshot_body: dict[str, Any]) -> str:
 
 
 def source_snapshot_envelope(source_snapshot_body: dict[str, Any]) -> dict[str, Any]:
-    """Return an envelope attaching only digest/id; the body itself is hashed."""
-    digest = source_snapshot_digest(source_snapshot_body)
-    return {"source_snapshot_body": source_snapshot_body,
+    """Return an envelope with an independent plain copy of the hashed body.
+
+    Copying from canonical bytes detaches the envelope from later mutation of
+    the caller's nested lists/dicts. Consumers must still verify the envelope
+    before use because the returned structure itself is mutable.
+    """
+    # source_snapshot_digest rejects circular digest/id fields and non-types.
+    source_snapshot_digest(source_snapshot_body)
+    canonical = canonical_bytes(source_snapshot_body)
+    digest = hashlib.sha256(canonical).hexdigest()
+    frozen_body = parse_json_bytes(canonical)
+    if type(frozen_body) is not dict:
+        raise SSC1UnsupportedTypeError("source_snapshot_body must be an exact dict")
+    return {"source_snapshot_body": frozen_body,
             "source_snapshot_sha256": digest,
             "source_snapshot_id": "sha256:" + digest}
+
+
+def verify_source_snapshot_envelope(envelope: dict[str, Any]) -> str:
+    """Recompute and verify envelope body/digest/id binding; return digest.
+
+    Raises SSC1EnvelopeDigestMismatch for missing/extra fields, wrong types,
+    malformed digest/id, body mutation, or mismatch. A valid envelope is
+    required at every consumption; construction alone does not freeze it.
+    """
+    if type(envelope) is not dict:
+        raise SSC1EnvelopeDigestMismatch("envelope must be an exact object")
+    expected_keys = {"source_snapshot_body", "source_snapshot_sha256", "source_snapshot_id"}
+    if set(envelope) != expected_keys:
+        raise SSC1EnvelopeDigestMismatch("envelope fields missing or unknown")
+    body = envelope["source_snapshot_body"]
+    stored_digest = envelope["source_snapshot_sha256"]
+    stored_id = envelope["source_snapshot_id"]
+    if type(body) is not dict or type(stored_digest) is not str or type(stored_id) is not str:
+        raise SSC1EnvelopeDigestMismatch("envelope body/digest/id types invalid")
+    if SHA256_HEX_RE.fullmatch(stored_digest) is None:
+        raise SSC1EnvelopeDigestMismatch("source_snapshot_sha256 is not lowercase SHA-256 hex")
+    try:
+        actual_digest = source_snapshot_digest(body)
+    except SSC1Error as exc:
+        raise SSC1EnvelopeDigestMismatch(f"envelope body cannot be digested: {exc}") from exc
+    if stored_digest != actual_digest:
+        raise SSC1EnvelopeDigestMismatch("envelope body no longer matches stored source_snapshot_sha256")
+    if stored_id != "sha256:" + actual_digest:
+        raise SSC1EnvelopeDigestMismatch("source_snapshot_id is not bound to recomputed digest")
+    return actual_digest
 
 
 __all__ = [
     "SIGNED_INT64_MIN", "SIGNED_INT64_MAX", "SHA256_HEX_RE",
     "SSC1Error", "SSC1EncodingError", "SSC1WhitespaceError", "SSC1JSONError", "SSC1DuplicateKeyError",
     "SSC1SurrogateError", "SSC1NumberError", "SSC1IntegerRangeError", "SSC1UnsupportedTypeError", "SSC1CircularDigestError",
+    "SSC1EnvelopeDigestMismatch", "SSC1ResourceLimitError",
     "is_strict_int", "is_strict_bool", "parse_json_bytes", "parse_object_bytes", "canonical_bytes",
     "canonicalize_bytes", "is_canonical_bytes", "sha256_canonical", "minimal_body_digest",
-    "source_snapshot_digest", "source_snapshot_id", "source_snapshot_envelope",
+    "source_snapshot_digest", "source_snapshot_id", "source_snapshot_envelope", "verify_source_snapshot_envelope",
 ]

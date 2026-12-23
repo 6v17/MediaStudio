@@ -1,0 +1,37 @@
+{
+  "schema": "mediastudio.phase1847c3.stage_s.approval_record.v1",
+  "record_kind": "independent_standard_approval_transcription",
+  "standard_id": "MediaStudio.StageS.AcceptanceStandard.v1.3-proposal",
+  "standard_path": "docs/phase1847c3-stage-s-acceptance-standard-v1-3-proposal.md",
+  "approved_commit": "c66b577d380250f14d6be1a583c8dbb9f204113f",
+  "approved_git_blob": "e97b78daf434718ab33f0276dba974c1a07f6574",
+  "approved_sha256": "06183b5bf9f731f98e5628c9e2e7a8dbb4d97c47a5829c61914fa0a87bf3b433",
+  "approved_bytes": 35945,
+  "review_round": 4,
+  "review_decision": "APPROVE",
+  "approval_date": "2026-12-23",
+  "timezone": "Asia/Shanghai",
+  "approved_by_role": "Fourth-round independent adversarial reviewer",
+  "decision_source_note": "The fourth-round APPROVE decision was supplied in the task conversation. The original fourth review was read-only and no separate reviewer-signed artifact was committed. This record transparently transcribes that decision for repository provenance; it is not a new review and not a forged reviewer signature.",
+  "approved_scope": [
+    "Normative Stage S Acceptance Standard v1.3 text at the exact commit/blob/SHA bound above, subject to the separately recorded SSC1 clarification errata for M1.1",
+    "Standard-level approval enabling subsequent verification-layer implementation design in separately authorized tasks"
+  ],
+  "not_approved": [
+    "M1/M1.1 implementation acceptance",
+    "M2/M3/M5/M6/M7 implementation",
+    "Any RT_CA_ADMISSION_PASS for an actual run",
+    "UX-SLO or playback quality",
+    "Resource capacity or leak PASS",
+    "Stage S overall acceptance",
+    "Stage C or production playback integration"
+  ],
+  "original_file_status_preserved": "The original v1.3 file remains byte-identical and retains its historical PROPOSAL ONLY / NOT APPROVED header; this external immutable-record-anchored approval supersedes its status only within the scope above.",
+  "related_clarification_errata": {
+    "status": "Erratum E1 issued with M1.1; subject to independent M1.1 review",
+    "path": "docs/phase1847c3-stage-s-ssc1-whitespace-errata.md",
+    "sha256": "27dea9e0b1cef3e345b0f12cc5270867bd94b0698d988d4f6af742fd6ffb5e3a",
+    "bytes": 4157
+  },
+  "historical_evidence_policy": "No original standard, review, raw experiment, report, or old M1 evidence is modified or overwritten by this record."
+}

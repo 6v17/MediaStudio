@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import ast
+import copy
 from decimal import Decimal
+import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -15,10 +17,12 @@ if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 
 from s6_acceptance_ssc1 import (
-    SIGNED_INT64_MIN, SIGNED_INT64_MAX, SSC1CircularDigestError, SSC1DuplicateKeyError, SSC1EncodingError,
-    SSC1IntegerRangeError, SSC1JSONError, SSC1NumberError, SSC1SurrogateError, SSC1UnsupportedTypeError, SSC1WhitespaceError,
+    SIGNED_INT64_MIN, SIGNED_INT64_MAX, SSC1CircularDigestError, SSC1DuplicateKeyError, SSC1EncodingError, SSC1Error,
+    SSC1EnvelopeDigestMismatch, SSC1IntegerRangeError, SSC1JSONError, SSC1NumberError, SSC1ResourceLimitError, SSC1SurrogateError,
+    SSC1UnsupportedTypeError, SSC1WhitespaceError,
     canonical_bytes, canonicalize_bytes, is_canonical_bytes, is_strict_bool, is_strict_int, minimal_body_digest,
     parse_json_bytes, parse_object_bytes, sha256_canonical, source_snapshot_digest, source_snapshot_envelope, source_snapshot_id,
+    verify_source_snapshot_envelope,
 )
 
 
@@ -31,7 +35,17 @@ VECTOR2_TEXT = ('{"approved_code_commit":"392362ed2e8ad9e6e65a431e6367fa0470ffe3
                 '{"git_blob":null,"path":"scripts/example.py","roles":["helper"],"sha256":"' + "1" * 64 + '","size_bytes":1}],'
                 '"profile_id":"S6-normal-fixed-100ms-v1.1","schema":"mediastudio.stage_s.source_snapshot_body.v1.3-proposal"}')
 VECTOR2_SHA = "598c9844941fa88ab74d185bba5c73f3c089bd133a61362d90bc57088b0ec779"
-VECTOR2_OBJECT = parse_object_bytes(VECTOR2_TEXT.encode("utf-8"))
+# Independent hand-written expected Python value: never derive this oracle
+# from the parser under test.
+VECTOR2_OBJECT = {
+    "approved_code_commit": "392362ed2e8ad9e6e65a431e6367fa0470ffe327",
+    "entries": [
+        {"git_blob": None, "path": "docs/README.txt", "roles": ["doc"], "sha256": "0" * 64, "size_bytes": 0},
+        {"git_blob": None, "path": "scripts/example.py", "roles": ["helper"], "sha256": "1" * 64, "size_bytes": 1},
+    ],
+    "profile_id": "S6-normal-fixed-100ms-v1.1",
+    "schema": "mediastudio.stage_s.source_snapshot_body.v1.3-proposal",
+}
 
 
 def test_v13_vector1_exact_canonical_bytes_and_sha():
@@ -47,12 +61,14 @@ def test_v13_vector2_exact_bytes_sha_and_noncircular_snapshot_identity():
     assert len(raw) == 493
     assert parse_object_bytes(raw) == VECTOR2_OBJECT
     assert canonical_bytes(VECTOR2_OBJECT) == raw
+    assert hashlib.sha256(raw).hexdigest() == VECTOR2_SHA
     assert sha256_canonical(VECTOR2_OBJECT) == VECTOR2_SHA == minimal_body_digest(VECTOR2_OBJECT)
     assert source_snapshot_digest(VECTOR2_OBJECT) == VECTOR2_SHA
     assert source_snapshot_id(VECTOR2_OBJECT) == "sha256:" + VECTOR2_SHA
     envelope = source_snapshot_envelope(VECTOR2_OBJECT)
     assert envelope == {"source_snapshot_body": VECTOR2_OBJECT, "source_snapshot_sha256": VECTOR2_SHA,
                         "source_snapshot_id": "sha256:" + VECTOR2_SHA}
+    assert verify_source_snapshot_envelope(envelope) == VECTOR2_SHA
     # Attaching envelope fields does not change the digest of the body.
     assert sha256_canonical(envelope["source_snapshot_body"]) == VECTOR2_SHA
     assert len(VECTOR2_SHA) == 64 and VECTOR2_SHA == VECTOR2_SHA.lower()
@@ -263,3 +279,106 @@ def test_m1_module_uses_only_stdlib_and_imports_no_production_layers():
             imported.add(node.module.split(".")[0])
     assert imported <= {"__future__", "codecs", "hashlib", "json", "re", "typing"}
     assert not imported.intersection({"mediastudio", "mlt", "PySide6", "PyQt5", "av", "sounddevice"})
+
+
+def _nested_lists(depth: int) -> list:
+    value: object = 0
+    for _ in range(depth):
+        value = [value]
+    return value  # type: ignore[return-value]
+
+
+def test_deep_nesting_within_decoder_capacity_roundtrips_and_validates_iteratively():
+    depth = 256
+    raw = b"[" * depth + b"0" + b"]" * depth
+    parsed = parse_json_bytes(raw)
+    assert canonical_bytes(parsed) == raw
+    assert canonicalize_bytes(raw) == raw
+    assert is_canonical_bytes(raw)
+
+
+def test_nesting_beyond_python_decoder_capacity_raises_declared_error_not_recursionerror():
+    depth = sys.getrecursionlimit() + 200
+    raw = b"[" * depth + b"0" + b"]" * depth
+    with pytest.raises(SSC1JSONError) as caught:
+        parse_json_bytes(raw)
+    assert isinstance(caught.value, SSC1Error)
+    assert not isinstance(caught.value, RecursionError)
+
+
+def test_deep_python_value_writer_recursion_fails_explicitly_without_partial_digest():
+    deep = _nested_lists(sys.getrecursionlimit() + 500)
+    with pytest.raises(SSC1Error) as caught:
+        canonical_bytes(deep)
+    assert not isinstance(caught.value, RecursionError)
+    with pytest.raises(SSC1Error):
+        sha256_canonical(deep)
+
+
+def test_cyclic_list_and_dict_writer_fail_explicitly_not_with_native_recursionerror():
+    cyclic_list: list = []
+    cyclic_list.append(cyclic_list)
+    cyclic_dict: dict = {}
+    cyclic_dict["self"] = cyclic_dict
+    for cyclic in (cyclic_list, cyclic_dict):
+        with pytest.raises(SSC1Error) as caught:
+            canonical_bytes(cyclic)
+        assert not isinstance(caught.value, RecursionError)
+        with pytest.raises(SSC1Error):
+            sha256_canonical(cyclic)
+
+
+def test_optional_caller_input_budget_rejects_before_decode_and_adds_no_protocol_limit():
+    raw = VECTOR1_TEXT.encode("utf-8")
+    assert parse_json_bytes(raw) == VECTOR1_OBJECT  # default has no protocol hard cap
+    assert parse_json_bytes(raw, max_bytes=len(raw)) == VECTOR1_OBJECT
+    assert canonicalize_bytes(raw, max_bytes=len(raw)) == raw
+    for call in (lambda: parse_json_bytes(raw, max_bytes=len(raw) - 1),
+                 lambda: parse_object_bytes(raw, max_bytes=len(raw) - 1),
+                 lambda: canonicalize_bytes(raw, max_bytes=len(raw) - 1),
+                 lambda: parse_json_bytes(b"0" * 1_000_000, max_bytes=4096)):
+        with pytest.raises(SSC1ResourceLimitError):
+            call()
+    for bad in (True, -1, 1.5, "10"):
+        with pytest.raises(SSC1Error):
+            parse_json_bytes(raw, max_bytes=bad)  # type: ignore[arg-type]
+
+
+def test_source_snapshot_envelope_is_independent_of_original_body_mutation():
+    source = copy.deepcopy(VECTOR2_OBJECT)
+    envelope = source_snapshot_envelope(source)
+    assert envelope["source_snapshot_body"] is not source
+    assert envelope["source_snapshot_body"]["entries"] is not source["entries"]
+    source["profile_id"] = "mutated-original-after-envelope"
+    source["entries"][0]["size_bytes"] = 999
+    source["entries"][0]["roles"].append("mutated")
+    assert verify_source_snapshot_envelope(envelope) == VECTOR2_SHA
+    assert envelope["source_snapshot_body"] == VECTOR2_OBJECT
+
+
+def test_mutated_envelope_body_digest_id_or_shape_is_rejected_on_consumption():
+    source = copy.deepcopy(VECTOR2_OBJECT)
+    for mutation in ("body", "digest", "id", "missing", "extra", "wrong_type"):
+        envelope = source_snapshot_envelope(source)
+        if mutation == "body":
+            envelope["source_snapshot_body"]["profile_id"] = "tampered"
+        elif mutation == "digest":
+            envelope["source_snapshot_sha256"] = "0" * 64
+        elif mutation == "id":
+            envelope["source_snapshot_id"] = "sha256:" + "0" * 64
+        elif mutation == "missing":
+            del envelope["source_snapshot_id"]
+        elif mutation == "extra":
+            envelope["extra"] = True
+        else:
+            envelope["source_snapshot_sha256"] = True
+        with pytest.raises(SSC1EnvelopeDigestMismatch):
+            verify_source_snapshot_envelope(envelope)
+
+
+def test_envelope_verifier_rejects_non_lowercase_or_non_hex_digest():
+    envelope = source_snapshot_envelope(copy.deepcopy(VECTOR2_OBJECT))
+    for bad in (VECTOR2_SHA.upper(), "0" * 63, "g" * 64, VECTOR2_SHA + "\n"):
+        envelope["source_snapshot_sha256"] = bad
+        with pytest.raises(SSC1EnvelopeDigestMismatch):
+            verify_source_snapshot_envelope(envelope)

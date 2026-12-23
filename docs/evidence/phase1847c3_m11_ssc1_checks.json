@@ -1,0 +1,84 @@
+{
+  "schema": "mediastudio.phase1847c3.m11_ssc1_checks.v1",
+  "status": "M1.1 revision implemented/tests passed; awaiting independent review; not Stage S/RT-CA/M1 formal approval",
+  "head_before_commit": "174f698ec3edfef4b638aebc00c2c4b5be270a76",
+  "files": {
+    "scripts/s6_acceptance_ssc1.py": {
+      "size_bytes": 14498,
+      "sha256": "9598c1adf751358f07b77d94e0648c8504f351123e05022ae32fb02ffdf3744d"
+    },
+    "tests/test_phase1847c3_m1_ssc1.py": {
+      "size_bytes": 18231,
+      "sha256": "6516be9301f4b7d550838e5787bc057d4ab719b267095c1ebce5b344fd9c02fa"
+    },
+    "docs/phase1847c3-stage-s-m1-ssc1.md": {
+      "size_bytes": 8726,
+      "sha256": "74cd6e3da636157adfbcfa510d2272cf0a43e03b8905217a4c8ec4559907af5b"
+    },
+    "docs/phase1847c3-stage-s-ssc1-whitespace-errata.md": {
+      "size_bytes": 4157,
+      "sha256": "27dea9e0b1cef3e345b0f12cc5270867bd94b0698d988d4f6af742fd6ffb5e3a"
+    },
+    "docs/evidence/phase1847c3_stage_s_v1_3_approval_record.json": {
+      "size_bytes": 2375,
+      "sha256": "64de37081b44bd9cec5d7a5bb1849c4c068cb637f053d108b1b63a482081b129"
+    },
+    "docs/evidence/pytest-summary.txt": {
+      "size_bytes": 185,
+      "sha256": "77d5f7f5473d9d890d26063402e2f6bec89b07938662ae2ad0e1d86c4539cc23"
+    }
+  },
+  "standard_approval": {
+    "approval_record": "docs/evidence/phase1847c3_stage_s_v1_3_approval_record.json",
+    "sha256": "64de37081b44bd9cec5d7a5bb1849c4c068cb637f053d108b1b63a482081b129",
+    "approves": "v1.3 standard text only; fourth-round APPROVE transcribed; not M1 implementation/RTCA/StageS/StageC/playback",
+    "original_standard_commit": "c66b577d380250f14d6be1a583c8dbb9f204113f",
+    "original_standard_sha256": "06183b5bf9f731f98e5628c9e2e7a8dbb4d97c47a5829c61914fa0a87bf3b433",
+    "original_standard_git_blob": "e97b78daf434718ab33f0276dba974c1a07f6574"
+  },
+  "errata": {
+    "path": "docs/phase1847c3-stage-s-ssc1-whitespace-errata.md",
+    "sha256": "27dea9e0b1cef3e345b0f12cc5270867bd94b0698d988d4f6af742fd6ffb5e3a",
+    "status": "E1 clarification issued with M1.1, awaiting independent M1.1 review",
+    "rules": [
+      "SSC1 strict-input validator accepts compact strict subset of RFC8259 value grammar, not general RFC parser",
+      "reject all whitespace outside strings incl leading/trailing/newline/between tokens",
+      "canonical output has no insignificant whitespace",
+      "-0 input allowed normalized to0; output never-0",
+      "no protocol max depth/size; caller resource budget; optional max_bytes",
+      "envelope independent copy/recompute verify"
+    ]
+  },
+  "fixes": {
+    "P1-1": "errata E1; strict whitespace retained; docs corrected to SSC1 strict-input validator",
+    "P1-2": "external approval record bound to original c66b577/blob/SHA; original file unmodified",
+    "P1-3": "_validate_strings iterative stack; decoder RecursionError->SSC1JSONError; writer deep/cyclic->SSC1Error; optional max_bytes->SSC1ResourceLimitError; tests deep256, beyond decoder limit, deep writer, cyclic list/dict, budget refusal",
+    "P1-4": "Vector2 expected Python literal independent of parser; direct hashlib against raw bytes; all vector checks",
+    "P2-1": "-0 allowed normalized0 per E1/tests",
+    "P2-2": "source_snapshot_envelope independent plain copy and verify_source_snapshot_envelope recomputes; tamper body/digest/id/shape/type tests"
+  },
+  "tests": {
+    "m11_special": "90 passed in0.36s",
+    "m11_full": "623 passed in113.23s",
+    "exit_code": 0,
+    "new_logs": [
+      ".cache/pytest-phase1847c3-m11-ssc1-unit.log",
+      ".cache/pytest-phase1847c3-m11-ssc1-full.log"
+    ],
+    "historical_m1": "82 passed0.35s/full615 passed132.29s evidence retained unchanged"
+  },
+  "historical_evidence_unchanged": {
+    "docs/phase1847c3-stage-s-acceptance-standard-v1-3-proposal.md": "06183b5bf9f731f98e5628c9e2e7a8dbb4d97c47a5829c61914fa0a87bf3b433",
+    "docs/evidence/phase1847c3_m1_ssc1_checks.json": "facf21459b8227a80afcee96174391b46de12f54fe75b2d6462deb4fd495bd33"
+  },
+  "not_done": [
+    "M2 schema validator",
+    "M3 snapshot collector",
+    "M5 orchestrator/receipts",
+    "M6 runtime immutability",
+    "M7 aggregator",
+    "MLT/300/campaign/StageC/formal playback"
+  ],
+  "stage_s_or_rtca_pass": false,
+  "approval_status": "M1.1 awaiting independent review"
+}

@@ -1,22 +1,27 @@
-# Stage S M1 — SSC1 Canonicalizer / Strict JSON Parser
+# Stage S M1 / M1.1 — SSC1 Canonicalizer / Strict JSON Parser
 
 ## 0. 状态与边界
 
 - 实现：`scripts/s6_acceptance_ssc1.py`，纯Python标准库、验证-only；不import MediaStudio/MLT/音频/Worker/UI。
 - 测试：`tests/test_phase1847c3_m1_ssc1.py`，纯确定性测试；未运行MLT/300秒/Stage C。
-- 依据：`docs/phase1847c3-stage-s-acceptance-standard-v1-3-proposal.md` §2.1–§2.2、§2.5。
-- 本轮只实现M1；没有Schema完整校验、snapshot collector、orchestrator、receipt、ACL、WORM或campaign runner。
+- 依据：原始v1.3 `docs/phase1847c3-stage-s-acceptance-standard-v1-3-proposal.md` §2.1–§2.2、§2.5，以及：
+  - 外部批准记录：`docs/evidence/phase1847c3_stage_s_v1_3_approval_record.json`，SHA-256 `64de37081b44bd9cec5d7a5bb1849c4c068cb637f053d108b1b63a482081b129`（第四轮APPROVE仅批标准文本，不批M1实现/RT-CA/Stage S等）；
+  - SSC1澄清errata E1：`docs/phase1847c3-stage-s-ssc1-whitespace-errata.md`，SHA-256 `27dea9e0b1cef3e345b0f12cc5270867bd94b0698d988d4f6af742fd6ffb5e3a`（绑定原标准SHA-256 `06183b5b…`；M1.1独立审查前为待审澄清）。
+- M1.1在M1基础上修审查P1/P2；仍只有纯验证parser/writer/digest/envelope检查；没有Schema完整校验、snapshot collector、orchestrator、receipt、ACL、WORM或campaign runner。
 - 测试通过仅是纯函数结果，不是Stage S/RT-CA验收或实际运行能力。
 
 ## 1. 模块边界与API
 
-`parse_json_bytes(bytes)`：
+`parse_json_bytes(bytes, *, max_bytes=None)`：
 
+- **SSC1 strict-input validator，不是通用RFC8259 parser**：接受RFC8259值语法的严格子集；字符串外任何whitespace（首尾/换行/token间）均拒绝，依据errata E1。
 - 严格UTF-8无BOM、无非法/截断编码、无孤立surrogate；
-- 输入为紧凑JSON值；拒绝字符串外任何RFC JSON空白、注释、trailing comma、trailing bytes/newline；
+- 输入为紧凑JSON值；拒绝字符串外任何空白、注释、trailing comma、trailing bytes/newline；
 - 拒绝decode后重复key（包括转义别名），所有层级；
 - 仅允许object/array/string/boolean/null/signed64整数；禁止浮点、指数、NaN/Infinity；
 - JSON escape `\uXXXX`及合法surrogate pair解码为对应Unicode scalar；writer再按SSC1输出。
+- `_validate_strings`为迭代栈遍历，不再消耗Python调用递归；
+- `max_bytes`是可选调用方资源预算，默认None不设低于协议的硬限制；超预算在decode前抛`SSC1ResourceLimitError`。
 
 `parse_object_bytes(bytes)`：同严格parser且顶层必须object。
 
@@ -34,32 +39,44 @@
 
 `minimal_body_digest(body)`：只hash body对象，不添加digest/id字段。
 
-`source_snapshot_digest/source_snapshot_id/source_snapshot_envelope`：
+`source_snapshot_digest/source_snapshot_id/source_snapshot_envelope/verify_source_snapshot_envelope`：
 
 - 拒绝body内出现`source_snapshot_sha256`/`source_snapshot_id`，避免自引用；
 - `digest=SHA256(SSC1(body))`，`id="sha256:"+digest`完整一一绑定；
-- envelope附body/digest/id，不再hash envelope。
+- envelope附**独立plain副本**body/digest/id，不再hash envelope；原body之后被修改不影响已生成envelope。
+- `verify_source_snapshot_envelope`在消费时重算digest/id；body、digest、id、字段集或类型不一致抛`SSC1EnvelopeDigestMismatch`，不把已变异envelope当有效。
 
 `is_strict_int`仅`type(value) is int`；`is_strict_bool`仅`type(value) is bool`，供M2引用。
 
-## 2. 与v1.3对照
+## 2. 与v1.3/E1对照
 
 |v1.3规则|M1实现|
 |---|---|
-|UTF-8无BOM/无尾随字节|显式BOM拒绝、严格decode、紧凑token parser；空白/尾随拒绝|
+|UTF-8无BOM/无尾随字节|显式BOM拒绝、严格decode、紧凑token parser；E1明确字符串外任何空白/尾随均拒绝，parser非通用RFC parser|
 |重复decoded key拒绝|`object_pairs_hook`逐object检查解码后key，转义相同key拒绝|
 |浮点/指数/NaN/Infinity拒绝|`parse_float`/`parse_constant`硬失败；writer不接受float|
 |signed64整数|parser与writer双向范围检查，包含MIN/MAX|
-|整数最短、无前导0|writer以str(int)；parser由严格JSON语法+整数正则检查，`-0`规范为`0`|
+|整数最短、无前导0|writer以str(int)；parser由严格JSON语法+整数正则检查；E1明确输入`-0`允许并规范为`0`，输出永不`-0`|
 |bool严格区别于int|writer按精确type分支，True/False→true/false；严格谓词；int子类拒绝|
 |key UTF8字节排序|writer用`key.encode('utf-8')`排序|
 |转义规则|独立`_write_string`逐码点；测试覆盖全部U+0000–001F|
 |非ASCII literal/不normalize|UTF-8输出literal；composed/decomposed保持不同bytes/digest|
-|非循环body digest/source id|仅body hash，body嵌digest/id字段拒绝，envelope不改digest|
+|非循环body digest/source id|仅body hash，body嵌digest/id字段拒绝，envelope不改digest；独立副本+消费时重新核验|
+
+## 2.1 M1.1审查问题对应
+
+|Finding|修订|
+|---|---|
+|P1-1 whitespace标准歧义|新增E1 errata绑定原标准SHA；明确严格输入子集/任何串外空白拒绝/非通用RFC parser|
+|P1-2批准记录|新增approval record绑定原commit/blob/SHA及第四轮APPROVE范围；原标准不改|
+|P1-3深层递归异常|`_validate_strings`改迭代；decoder RecursionError→SSC1JSONError；writer循环/过深→SSC1Error不返回部分digest；可选max_bytes预算|
+|P1-4 Vector2自证|预期对象改独立手写嵌套字面量；parse、canonical bytes、直接hashlib SHA分别验证|
+|P2-1 `-0`|E1明确允许输入规范为0；output永不-0|
+|P2-2 envelope可变引用|envelope从canonical bytes重建独立plain body；新增verify消费时核验body/digest/id|
 
 ## 3. 测试
 
-**82 passed in0.35s**，命令：
+**M1.1: 90 passed in0.36s**，命令：
 
 ```text
 python -m pytest tests/test_phase1847c3_m1_ssc1.py -q
@@ -80,15 +97,20 @@ python -m pytest tests/test_phase1847c3_m1_ssc1.py -q
 - 不同`PYTHONHASHSEED`子进程得到相同canonical bytes与digest；
 - source body digest/id/envelope非循环、嵌digest字段拒绝。
 - AST断言模块只import标准库，不依赖MediaStudio/MLT/音频/Worker/UI。
+- M1.1新增：decoder可接受范围deep256往返、超Python decoder能力深嵌套明确SSC1JSONError、writer过深/循环list/dict SSC1Error无部分digest、可选输入预算拒绝/非法预算拒绝、Vector2独立预期、envelope原body变异隔离及篡改body/digest/id/shape/type拒绝。
 
-全量Python回归（M1新增测试并入）：**615 passed in132.29s**，exit0；本轮未跑MLT/300秒/campaign。
+全量Python回归（M1.1）：**623 passed in113.23s**，exit0。
 
-## 4. 标准歧义/解释记录
+历史M1测试证据仍保留：`docs/evidence/phase1847c3_m1_ssc1_checks.json`与旧日志记录的是修复前82/615结果，不删除/不覆盖。M1.1专项与全量结果另记新日志和`docs/evidence/phase1847c3_m11_ssc1_checks.json`。
 
-1. **输入空白**：v1.3称输入须RFC8259，又说无尾随字节/换行、array/object不得含额外空白。M1按更严格读法：输入为紧凑JSON，字符串外任何空白都拒绝；canonicalization仍会规范化key排序、合法escape形式、`-0`等非最短输入。若标准原意是允许任意RFC whitespace再归一化，需M1/M2前澄清；当前没有放宽canonical bytes。
-2. **`-0`输入**：它属于合法JSON整数零但不是最短表示。M1接受并规范化为`0`；canonical output永不写`-0`。标准只明确输出最短，未明确是否拒绝非最短输入。
+## 4. 已由E1澄清的解释记录
+
+1. **输入空白**：E1明确严格输入策略，任何字符串外空白都拒绝；parser不是通用RFC8259 parser。canonical output无空白；仍规范化key排序、合法escape形式、`-0`等非最短输入。
+2. **`-0`输入**：E1明确允许并规范化为`0`；canonical output永不写`-0`。
 3. **顶层值**：v1.3标准body是object，因此`parse_object_bytes`强制object；底层`canonical_bytes`/`canonicalize_bytes`可处理标量/数组以测试通用向量。M2决定哪些schema允许哪些值。
 4. **schema职责分离**：M1不检查source/manifest/verdict未知字段、required/error enum或状态聚合；那是M2/M7。M1只保证bytes/parser/整数与digest基础。
+
+协议不规定最大嵌套深度或输入字节数；上层调用者负责资源预算。M1.1提供可选`max_bytes`，没有设置低于协议的默认硬上限；无法处理的深层输入必须显式`SSC1Error`，不返回部分canonical/digest。
 
 ## 5. 未覆盖/未做
 
