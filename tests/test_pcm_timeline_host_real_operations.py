@@ -128,9 +128,20 @@ def _finally_close(qapp, host, adapter):
         except Exception:
             pass
     deadline = time.monotonic() + 30
+    retry_sent = False
     if adapter is not None:
         while time.monotonic() < deadline and adapter.phase != "closed":
             qapp.processEvents()
+            if (not retry_sent and host._pcm_close_requested and adapter.closed):
+                binding = adapter._retiring if adapter._retiring is not None else adapter._current
+                if binding is not None:
+                    try:
+                        controller_state = binding.pipeline.playback.controller.state
+                        if controller_state == "cleanup_failed":
+                            host.retryPcmCleanup()
+                            retry_sent = True
+                    except Exception:
+                        pass
             time.sleep(0.01)
     host._playback_timer.stop()
 
