@@ -182,6 +182,28 @@ def test_wav_format_rejections_do_not_mint_grant(tmp_path: Path, small_closure):
         assert decision.denial.code is PCMDenialCode.AUDIO_FORMAT_NOT_ALLOWED, (name, decision.denial)
 
 
+def test_two_channel_wav_with_explicit_non_stereo_layout_is_rejected(tmp_path: Path, small_closure):
+    import json
+    import subprocess
+
+    ffmpeg = shutil.which("ffmpeg")
+    assert ffmpeg
+    wav = tmp_path / "two_channel_fc_lfe.wav"
+    subprocess.run([
+        ffmpeg, "-y", "-v", "error", "-f", "lavfi", "-i",
+        "sine=frequency=440:sample_rate=48000:duration=0.1", "-ac", "2",
+        "-af", "anull", "-ch_layout", "FC+LFE", "-c:a", "pcm_s16le", str(wav),
+    ], check=True, timeout=30)
+    probe = subprocess.run([
+        shutil.which("ffprobe"), "-v", "error", "-show_streams", "-of", "json", str(wav),
+    ], capture_output=True, text=True, check=True)
+    stream = json.loads(probe.stdout)["streams"][0]
+    assert stream["channels"] == 2 and stream["channel_layout"] == "2 channels (FC+LFE)"
+    authorizer = ProductionPCMAuthorizer(runtime_closure=small_closure)
+    decision = authorizer.authorize(_project_for_wav(wav), base_dir=tmp_path)
+    assert decision.denial.code is PCMDenialCode.AUDIO_FORMAT_NOT_ALLOWED, decision.denial
+
+
 @pytest.mark.parametrize("record", VERIFIED_AAC_ASSETS, ids=lambda record: record.record_id)
 def test_verified_aac_assets_pass_the_exact_descriptor_allowlist(phase12_project, tmp_path: Path,
                                                                  small_closure, record):

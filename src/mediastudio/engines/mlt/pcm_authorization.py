@@ -430,12 +430,18 @@ def _wav_profile(audio: dict[str, Any], fmt: dict[str, Any]) -> str | None:
     sample_fmt = audio.get("sample_fmt")
     sample_rate = _int_field(audio.get("sample_rate"))
     channels = _int_field(audio.get("channels"))
+    channel_layout = audio.get("channel_layout")
     try:
         duration = float(audio.get("duration") if audio.get("duration") is not None else fmt.get("duration"))
     except (TypeError, ValueError):
         duration = 0.0
+    # Plain PCM WAV has no channel-layout metadata: ffprobe reports None for
+    # both Python's wave module and ffmpeg-produced stereo WAVs. Two interleaved
+    # channels are the v0.1 WAV stereo convention. An explicitly reported
+    # non-stereo layout (e.g. "2 channels (FC+LFE)") is rejected.
+    layout_ok = channel_layout is None or channel_layout == "stereo"
     if (format_name == "wav" and codec == "pcm_s16le" and sample_fmt == "s16"
-            and sample_rate == 48_000 and channels == 2 and duration > 0):
+            and sample_rate == 48_000 and channels == 2 and layout_ok and duration > 0):
         return "pcm_s16le_wav_48000_stereo"
     return None
 
