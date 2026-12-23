@@ -28,7 +28,10 @@ from mediastudio.engines.mlt.audio_export_plan import (
 )
 from mediastudio.engines.mlt.audio_export_session import expected_pcm_sample_frames
 from mediastudio.engines.mlt.audio_export_s2 import S2PlaceholderRejected, _validate_placeholder
-from mediastudio.engines.mlt.pcm_runtime_identity import RuntimeClosure, RuntimeClosureError
+from mediastudio.engines.mlt.pcm_runtime_identity import (
+    RuntimeClosure, RuntimeClosureError, RuntimeDeploymentCheck,
+    bound_ffplay_path, check_runtime_deployment_readonly_for_current_user,
+)
 from mediastudio.engines.mlt.runtime import RuntimeLayout
 
 
@@ -52,6 +55,8 @@ class PCMDenialCode(str, Enum):
     PROBE_TOOL_MISMATCH = "probe_tool_mismatch"
     RUNTIME_IDENTITY_CHANGED = "runtime_identity_changed"
     RUNTIME_IDENTITY_INVALID = "runtime_identity_invalid"
+    RUNTIME_FFPLAY_NOT_BOUND = "runtime_ffplay_not_bound"
+    RUNTIME_DEPLOYMENT_NOT_READONLY = "runtime_deployment_not_readonly"
     MEDIA_MISSING = "media_missing"
     FILE_LOCK_FAILED = "file_lock_failed"
     MEDIA_HASH_FAILED = "media_hash_failed"
@@ -370,6 +375,21 @@ def _validate_environment(closure: RuntimeClosure) -> None:
     except RuntimeClosureError as exc:
         code = PCMDenialCode.RUNTIME_IDENTITY_CHANGED if exc.code == "runtime_identity_changed" else PCMDenialCode.RUNTIME_IDENTITY_INVALID
         raise _Deny(code, str(exc)) from exc
+    try:
+        bound_ffplay_path(closure)
+    except RuntimeClosureError as exc:
+        raise _Deny(PCMDenialCode.RUNTIME_FFPLAY_NOT_BOUND, str(exc)) from exc
+    try:
+        deployment = check_runtime_deployment_readonly_for_current_user(closure)
+    except Exception as exc:
+        raise _Deny(PCMDenialCode.RUNTIME_DEPLOYMENT_NOT_READONLY,
+                    f"runtime deployment permission check could not confirm read-only access: "
+                    f"{type(exc).__name__}: {exc}") from exc
+    if not isinstance(deployment, RuntimeDeploymentCheck) or not deployment.ok:
+        violations = getattr(deployment, "violations", ())
+        first = violations[0].to_dict() if violations else None
+        raise _Deny(PCMDenialCode.RUNTIME_DEPLOYMENT_NOT_READONLY,
+                    f"runtime deployment is not read-only for the current process; first violation: {first}")
 
 
 def _ffprobe_json(ffprobe: str, path: Path) -> dict[str, Any]:

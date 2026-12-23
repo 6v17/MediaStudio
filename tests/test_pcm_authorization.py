@@ -24,7 +24,8 @@ from mediastudio.engines.mlt.pcm_authorization import (
     ProductionPCMAuthorizer, VERIFIED_AAC_ASSETS,
 )
 from mediastudio.engines.mlt.pcm_runtime_identity import (
-    RuntimeClosureError, capture_runtime_closure, check_runtime_deployment_readonly_for_current_user,
+    RuntimeClosureError, RuntimeDeploymentCheck, capture_runtime_closure,
+    check_runtime_deployment_readonly_for_current_user,
 )
 from mediastudio.engines.mlt.runtime import RuntimeLayout
 from mediastudio.playback.pcm_production import ProductionPCMPlayback
@@ -52,7 +53,7 @@ def _make_closure(directory: Path, *, actual_runtime: bool = False):
     return capture_runtime_closure(
         runtime_root=runtime, python_executable=python_home / "python.exe",
         python_home=python_home, site_packages=site, source_root=source,
-        ffprobe_path=shutil.which("ffprobe"),
+        ffprobe_path=shutil.which("ffprobe"), ffplay_path=shutil.which("ffplay"),
     )
 
 
@@ -64,6 +65,15 @@ def small_closure(tmp_path_factory):
 @pytest.fixture(scope="module")
 def real_runtime_closure(tmp_path_factory):
     return _make_closure(tmp_path_factory.mktemp("pcm-auth-real-runtime"), actual_runtime=True)
+
+
+@pytest.fixture(autouse=True)
+def allow_writable_synthetic_test_closures(monkeypatch):
+    """Only synthetic pytest trees use this override; production default is strict."""
+    monkeypatch.setattr(
+        pcm_authorization, "check_runtime_deployment_readonly_for_current_user",
+        lambda closure: RuntimeDeploymentCheck(True, closure.file_count, 0, ()),
+    )
 
 
 def _write_wav(path: Path, *, frames: int = 30, rate: int = 48_000, channels: int = 2) -> None:
@@ -376,7 +386,7 @@ def test_runtime_closure_detects_added_files_and_keeps_complete_roots(tmp_path: 
     closure_dir = tmp_path / "pin"; closure = _make_closure(closure_dir)
     labels = [root.label for root in closure.roots]
     assert labels == ["mlt_runtime", "python_home", "site_packages", "worker_source",
-                      "python_executable", "ffprobe"]
+                      "python_executable", "ffprobe", "ffplay"]
     closure.verify()
     (closure_dir / "runtime" / "extra.dll").write_bytes(b"new runtime code")
     with pytest.raises(RuntimeClosureError) as raised:
@@ -392,6 +402,41 @@ def test_runtime_deployment_checker_rejects_a_writable_closure(tmp_path: Path):
     assert any(v.path and v.right in (
         "file_write_data", "file_append_data", "write_dac", "delete",
     ) for v in result.violations)
+    assert any(v.right == "write_dac" for v in result.violations)
+
+
+def test_authorize_denies_a_writable_runtime_deployment(tmp_path: Path, small_closure, monkeypatch):
+    wav = tmp_path / "tone.wav"; _write_wav(wav)
+    authorizer = ProductionPCMAuthorizer(runtime_closure=small_closure)
+    monkeypatch.setattr(
+        pcm_authorization, "check_runtime_deployment_readonly_for_current_user",
+        check_runtime_deployment_readonly_for_current_user,
+    )
+    decision = authorizer.authorize(_project_for_wav(wav), base_dir=tmp_path)
+    assert decision.denial.code is PCMDenialCode.RUNTIME_DEPLOYMENT_NOT_READONLY
+
+
+def test_authorize_denies_when_deployment_permission_check_cannot_confirm(
+        tmp_path: Path, small_closure, monkeypatch):
+    wav = tmp_path / "tone.wav"; _write_wav(wav)
+    authorizer = ProductionPCMAuthorizer(runtime_closure=small_closure)
+    def cannot_confirm(closure):
+        raise OSError("effective rights could not be queried")
+    monkeypatch.setattr(pcm_authorization, "check_runtime_deployment_readonly_for_current_user", cannot_confirm)
+    decision = authorizer.authorize(_project_for_wav(wav), base_dir=tmp_path)
+    assert decision.denial.code is PCMDenialCode.RUNTIME_DEPLOYMENT_NOT_READONLY
+    assert "could not confirm" in decision.denial.message
+
+
+def test_authorize_denies_when_ffplay_is_not_bound_in_the_closure(tmp_path: Path, small_closure):
+    wav = tmp_path / "tone.wav"; _write_wav(wav)
+    authorizer = ProductionPCMAuthorizer(runtime_closure=replace(small_closure, ffplay_path=""))
+    decision = authorizer.authorize(_project_for_wav(wav), base_dir=tmp_path)
+    assert decision.denial.code is PCMDenialCode.RUNTIME_FFPLAY_NOT_BOUND
+    other = tmp_path / "unbound-ffplay.exe"; other.write_bytes(b"not the pinned ffplay")
+    authorizer2 = ProductionPCMAuthorizer(runtime_closure=replace(small_closure, ffplay_path=str(other)))
+    decision2 = authorizer2.authorize(_project_for_wav(wav), base_dir=tmp_path)
+    assert decision2.denial.code is PCMDenialCode.RUNTIME_FFPLAY_NOT_BOUND
 
 
 def _wait_for(session: ProductionPCMPlayback, authorizer: ProductionPCMAuthorizer, grant,
@@ -406,7 +451,14 @@ def _wait_for(session: ProductionPCMPlayback, authorizer: ProductionPCMAuthorize
 
 
 def test_real_worker_permits_are_released_only_after_confirmed_cleanup_and_can_be_reused(
-        tmp_path: Path, real_runtime_closure):
+        tmp_path: Path, real_runtime_closure, monkeypatch):
+    from mediastudio.playback import pcm_production
+    captured_ffplay_paths = []
+    original_factory = pcm_production.default_ffplay_factory
+    def recording_ffplay_factory(executable=None):
+        captured_ffplay_paths.append(executable)
+        return original_factory(executable)
+    monkeypatch.setattr(pcm_production, "default_ffplay_factory", recording_ffplay_factory)
     authorizer = ProductionPCMAuthorizer(runtime_closure=real_runtime_closure)
     wav = tmp_path / "tone.wav"; _write_wav(wav)
     project = _project_for_wav(wav)
@@ -414,6 +466,7 @@ def test_real_worker_permits_are_released_only_after_confirmed_cleanup_and_can_b
     assert decision.allowed, decision.denial
     grant = decision.grant
     session = ProductionPCMPlayback(authorizer, grant, project, base_dir=tmp_path)
+    assert session.snapshot()["ffplay_executable"] == real_runtime_closure.ffplay_path
     try:
         snap = authorizer.snapshot(grant)
         assert (snap.lifecycle, snap.active_epochs, snap.lock_count) == ("OPEN", 0, 1)
@@ -422,6 +475,7 @@ def test_real_worker_permits_are_released_only_after_confirmed_cleanup_and_can_b
         snap = authorizer.snapshot(grant)
         assert (snap.lifecycle, snap.activity, snap.active_epochs) == ("OPEN", "ACTIVE", 1)
         _wait_for(session, authorizer, grant, lambda events, ctl: ctl.state == "playing")
+        assert captured_ffplay_paths == [real_runtime_closure.ffplay_path]
         first_permit = session.snapshot()["epochs"][0]["permit_id"]
         first_handle = session._records[1]["handle"]
         assert first_handle.worker_pid and session._records[1]["ffplay_proc"] is not None

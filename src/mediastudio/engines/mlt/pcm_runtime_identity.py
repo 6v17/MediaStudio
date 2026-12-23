@@ -53,6 +53,7 @@ class RuntimeClosure:
     runtime_root: str
     python_executable: str
     ffprobe_path: str
+    ffplay_path: str
 
     def verify(self) -> None:
         """Rehash the complete closure or raise RuntimeClosureError."""
@@ -69,6 +70,7 @@ class RuntimeClosure:
             "file_count": self.file_count, "total_bytes": self.total_bytes,
             "roots": [r.to_dict() for r in self.roots], "runtime_root": self.runtime_root,
             "python_executable": self.python_executable, "ffprobe_path": self.ffprobe_path,
+            "ffplay_path": self.ffplay_path,
         }
 
 
@@ -193,6 +195,24 @@ def check_runtime_deployment_readonly_for_current_user(closure: RuntimeClosure) 
     return RuntimeDeploymentCheck(not violations, checked_files, checked_dirs, tuple(violations))
 
 
+def bound_ffplay_path(closure: RuntimeClosure) -> str:
+    """Return the ffplay file bound into this closure, or raise ffplay_not_bound."""
+    declared = getattr(closure, "ffplay_path", "")
+    if not isinstance(declared, str) or not declared:
+        raise RuntimeClosureError("ffplay_not_bound", "the runtime closure does not bind an executed ffplay path")
+    resolved = str(Path(declared).resolve())
+    for root in closure.roots:
+        if root.kind != "file":
+            continue
+        try:
+            root_path = str(Path(root.path).resolve())
+        except OSError:
+            continue
+        if os.path.normcase(root_path) == os.path.normcase(resolved):
+            return resolved
+    raise RuntimeClosureError("ffplay_not_bound", "ffplay_path is not a file root of this runtime closure")
+
+
 def _is_reparse(st: os.stat_result) -> bool:
     if stat.S_ISLNK(st.st_mode):
         return True
@@ -289,6 +309,7 @@ def capture_runtime_closure(
     site_packages: str | os.PathLike[str] | None = None,
     source_root: str | os.PathLike[str] | None = None,
     ffprobe_path: str | os.PathLike[str] | None = None,
+    ffplay_path: str | os.PathLike[str] | None = None,
 ) -> RuntimeClosure:
     """Capture the complete actual execution-file closure for a production pin.
 
@@ -302,11 +323,12 @@ def capture_runtime_closure(
     site_path = Path(site_packages) if site_packages is not None else Path(sys.prefix) / "Lib" / "site-packages"
     source_path = Path(source_root) if source_root is not None else Path(__file__).resolve().parents[3]
     probe_path = Path(ffprobe_path) if ffprobe_path is not None else Path(shutil.which("ffprobe") or "")
+    play_path = Path(ffplay_path) if ffplay_path is not None else Path(shutil.which("ffplay") or "")
     for label, path in (("mlt runtime", runtime_path), ("python home", home_path),
                         ("site-packages", site_path), ("worker source", source_path)):
         if not path.is_dir():
             raise RuntimeClosureError("runtime_path_missing", f"{label} directory is unavailable: {path}")
-    for label, path in (("Python interpreter", python_path), ("ffprobe", probe_path)):
+    for label, path in (("Python interpreter", python_path), ("ffprobe", probe_path), ("ffplay", play_path)):
         if not path.is_file():
             raise RuntimeClosureError("runtime_path_missing", f"{label} is unavailable: {path}")
     roots = (
@@ -316,17 +338,18 @@ def capture_runtime_closure(
         RuntimeRootSpec("worker_source", str(source_path.resolve()), "tree"),
         RuntimeRootSpec("python_executable", str(python_path.resolve()), "file"),
         RuntimeRootSpec("ffprobe", str(probe_path.resolve()), "file"),
+        RuntimeRootSpec("ffplay", str(play_path.resolve()), "file"),
     )
     digest, count, total = _manifest(roots)
     return RuntimeClosure(
         manifest_sha256=digest, file_count=count, total_bytes=total, roots=roots,
         runtime_root=str(runtime_path.resolve()), python_executable=str(python_path.resolve()),
-        ffprobe_path=str(probe_path.resolve()),
+        ffprobe_path=str(probe_path.resolve()), ffplay_path=str(play_path.resolve()),
     )
 
 
 __all__ = [
     "CLOSURE_SCHEMA", "RuntimeClosure", "RuntimeClosureError", "RuntimeDeploymentCheck",
-    "RuntimeDeploymentViolation", "RuntimeRootSpec", "capture_runtime_closure",
+    "RuntimeDeploymentViolation", "RuntimeRootSpec", "bound_ffplay_path", "capture_runtime_closure",
     "check_runtime_deployment_readonly_for_current_user",
 ]

@@ -45,8 +45,8 @@ def _riff_header(pcm_bytes: int) -> bytes:
     )
 
 
-def default_ffplay_factory() -> subprocess.Popen[bytes]:
-    exe = shutil.which("ffplay")
+def default_ffplay_factory(executable: str | os.PathLike[str] | None = None) -> subprocess.Popen[bytes]:
+    exe = str(executable) if executable is not None else shutil.which("ffplay")
     if exe is None:
         raise FileNotFoundError("ffplay is required for S1 PCM playback but was not found on PATH")
     return subprocess.Popen(

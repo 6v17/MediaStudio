@@ -65,7 +65,16 @@ from .pcm_stream import (
     PCMStreamTimeout,
     start_pcm_stream,
 )
-from .pcm_runtime_identity import RuntimeClosure, RuntimeClosureError, RuntimeRootSpec, capture_runtime_closure
+from .pcm_runtime_identity import (
+    RuntimeClosure,
+    RuntimeClosureError,
+    RuntimeDeploymentCheck,
+    RuntimeDeploymentViolation,
+    RuntimeRootSpec,
+    bound_ffplay_path,
+    capture_runtime_closure,
+    check_runtime_deployment_readonly_for_current_user,
+)
 from .pcm_authorization import (
     AuthorizationDecision,
     CleanupEvidence,
@@ -136,8 +145,12 @@ __all__ = [
     "start_pcm_stream",
     "RuntimeClosure",
     "RuntimeClosureError",
+    "RuntimeDeploymentCheck",
+    "RuntimeDeploymentViolation",
     "RuntimeRootSpec",
+    "bound_ffplay_path",
     "capture_runtime_closure",
+    "check_runtime_deployment_readonly_for_current_user",
     "AuthorizationDecision",
     "CleanupEvidence",
     "EpochPermit",

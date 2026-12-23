@@ -67,7 +67,7 @@ class ProductionPCMPlayback:
                  base_dir: str | os.PathLike[str] | None = None,
                  placeholder_path: str | os.PathLike[str] | None = None,
                  config: PCMStreamConfig | None = None,
-                 ffplay_factory: Callable[[], Any] = default_ffplay_factory,
+                 ffplay_factory: Callable[[], Any] | None = None,
                  prebuffer_bytes: int = 96_000, prebuffer_timeout_s: float = 30.0) -> None:
         if not isinstance(authorizer, ProductionPCMAuthorizer):
             raise TypeError("authorizer must be ProductionPCMAuthorizer")
@@ -81,6 +81,14 @@ class ProductionPCMPlayback:
         self._base_dir = Path(base_dir).expanduser().resolve() if base_dir is not None else Path.cwd().resolve()
         self._placeholder_path = None if placeholder_path is None else str(Path(placeholder_path).expanduser().resolve())
         self._config = config if config is not None else PCMStreamConfig()
+        self._ffplay_executable: str | None = None
+        if ffplay_factory is None:
+            # Bind execution to the exact ffplay file root that was verified in
+            # the closure; never resolve ffplay again from mutable PATH at spawn.
+            self._ffplay_executable = authorizer.runtime_closure.ffplay_path
+            pinned_ffplay = self._ffplay_executable
+            def ffplay_factory() -> Any:
+                return default_ffplay_factory(pinned_ffplay)
         self._records: dict[int, dict[str, Any]] = {}
         self._confirmations: queue.SimpleQueue[int] = queue.SimpleQueue()
         self._lock = threading.RLock()
@@ -259,7 +267,8 @@ class ProductionPCMPlayback:
                 "release_blocked": record.get("release_blocked"), "start_error": record.get("start_error"),
             } for token, record in sorted(self._records.items())]
         return {"grant": self._authorizer.snapshot(self._grant).to_dict(),
-                "controller": self._controller.snapshot(), "epochs": records}
+                "controller": self._controller.snapshot(),
+                "ffplay_executable": self._ffplay_executable, "epochs": records}
 
 
 __all__ = ["ProductionPCMPlayback"]
