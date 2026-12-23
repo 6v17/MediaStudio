@@ -47,6 +47,7 @@ from ..engines.mlt.media_probe import probe_media
 from ..engines.mlt.compiler import MltProjectCompiler, MltProjectSession
 from ..preview import PreviewFrame, PreviewSessionCoordinator, TransactionState, ValidatedCandidate
 from ..preview.encoder import validate_encoder_name
+from ..playback import PCMOpenedStream, PCMPlaybackController
 from .timeline_snapshot import (
     TimelineSnapshotError,
     build_timeline_snapshot,
@@ -79,6 +80,7 @@ class TimelineHost(QObject):
     projectCommandCompleted = Signal(str)
     previewContextChanged = Signal(str)
     previewDisplayed = Signal(str)
+    pcmAudioChanged = Signal(str)
 
     def __init__(
         self,
@@ -93,6 +95,10 @@ class TimelineHost(QObject):
         project_path: str | Path | None = None,
         preview_pipeline: str = "legacy",
         preview_encoder: str | None = None,
+        pcm_decode_authorization: Any | None = None,
+        pcm_placeholder_path: str | Path | None = None,
+        pcm_stream_opener: Any | None = None,
+        pcm_ffplay_factory: Any | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -109,6 +115,15 @@ class TimelineHost(QObject):
         self._preview_pipeline = preview_pipeline
         self._preview_encoder = validate_encoder_name(preview_encoder if preview_encoder is not None else ("fast_zlib" if preview_pipeline == "formal" else "qt"))
         self._preview_coordinator: PreviewSessionCoordinator | None = None
+        self._pcm_decode_authorization = pcm_decode_authorization
+        self._pcm_placeholder_path = pcm_placeholder_path
+        self._pcm_stream_opener = pcm_stream_opener
+        self._pcm_controller: PCMPlaybackController | None = None
+        self._pcm_poll_timer = QTimer(self)
+        self._pcm_poll_timer.setInterval(20)
+        self._pcm_poll_timer.timeout.connect(self._poll_pcm_audio)
+        self._pcm_last_event: dict[str, Any] = {"kind": "idle"}
+        self._pcm_deferred_resume = False
         self._formal_pending: dict[int, dict[str, Any]] = {}
         self._formal_deferred_save: dict[str, Any] | None = None
         self._formal_deferred_seek: int | None = None
@@ -202,6 +217,13 @@ class TimelineHost(QObject):
                 self._preview = None
         if self._preview_pipeline == "formal":
             self._start_formal_preview()
+        if pcm_stream_opener is not None or pcm_decode_authorization is not None:
+            opener = pcm_stream_opener if pcm_stream_opener is not None else self._open_authorized_pcm_stream
+            if pcm_ffplay_factory is None:
+                self._pcm_controller = PCMPlaybackController(opener)
+            else:
+                self._pcm_controller = PCMPlaybackController(opener, ffplay_factory=pcm_ffplay_factory)
+            self._pcm_poll_timer.start()
 
     # -- formal preview transaction coordinator (Phase 1.8.3-A Batch2) ------
     def _formal_base_dir(self) -> str:
@@ -452,6 +474,10 @@ class TimelineHost(QObject):
         if self._formal_deferred_seek is not None:
             frame = self._formal_deferred_seek; self._formal_deferred_seek = None
             self._formal_apply_seek(frame)
+            if self._pcm_deferred_resume:
+                self._pcm_deferred_resume = False
+                if self._pcm_controller is not None and self._playback_state != "playing":
+                    self._pcm_request_play(self._playhead_frame)
         if self._formal_deferred_save is not None:
             request = self._formal_deferred_save; self._formal_deferred_save = None
             try:
@@ -481,6 +507,128 @@ class TimelineHost(QObject):
         if total > 0 and c is not None and c.has_active_session and c.state == TransactionState.IDLE:
             c.request_frame(min(frame, total - 1))
 
+    # -- opt-in S1 PCM playback lifecycle (default remains legacy WAV) ---------
+    def _pcm_payload(self) -> dict[str, Any]:
+        if self._pcm_controller is None:
+            return {"backend": "legacy_wav", "state": "disabled"}
+        return {**self._pcm_controller.snapshot(), "last_event": self._pcm_last_event,
+                "video_state": self._playback_state, "video_frame": self._playhead_frame}
+
+    def _emit_pcm_audio(self) -> None:
+        if self._pcm_controller is not None:
+            self.pcmAudioChanged.emit(_json(self._pcm_payload()))
+
+    @Slot(result=str)
+    def getPcmAudioState(self) -> str:
+        return _json(self._pcm_payload())
+
+    def _pcm_context(self) -> dict[str, Any]:
+        return {
+            "project": deepcopy(self._project), "sequence_id": self._sequence_id,
+            "base_dir": self._formal_base_dir(), "revision": self._revision,
+        }
+
+    def _open_authorized_pcm_stream(self, frame: int, context: dict[str, Any]) -> PCMOpenedStream:
+        """Worker-thread callback: requires caller-supplied plan-bound authorization."""
+        from ..engines.mlt.audio_export_plan import plan_audio_export
+        from ..engines.mlt.audio_export_session import AudioExportSession, AudioDecodeAuthorization, expected_pcm_sample_frames
+        from ..engines.mlt.pcm_stream import PCMStreamConfig
+        authorization = self._pcm_decode_authorization
+        if not isinstance(authorization, AudioDecodeAuthorization):
+            raise PermissionError("PCM playback requires explicit AudioDecodeAuthorization; none was supplied")
+        project = context["project"]
+        plan = plan_audio_export(project, sequence_id=context["sequence_id"], base_dir=context["base_dir"], check_files=True)
+        if not plan.audio_graph_eligible or plan.total_frames is None or plan.sample_rate is None:
+            raise RuntimeError(f"PCM playback is not eligible for this audio plan: {plan.mode.value}/{plan.reason.value}")
+        if authorization.plan_id != plan.plan_id:
+            raise PermissionError("supplied PCM decode authorization is bound to a different plan")
+        if plan.mode.value == "s2_video_placeholder" and self._pcm_placeholder_path is None:
+            raise RuntimeError("S2 PCM playback requires a placeholder_path")
+        expected_frames = expected_pcm_sample_frames(plan.total_frames - frame, plan.fps_num, plan.fps_den, plan.sample_rate)
+        handle = AudioExportSession.start_pcm_stream(
+            project, decode_authorization=authorization,
+            config=PCMStreamConfig(start_frame=frame), sequence_id=context["sequence_id"],
+            base_dir=context["base_dir"],
+            placeholder_path=self._pcm_placeholder_path if plan.mode.value == "s2_video_placeholder" else None,
+        )
+        return PCMOpenedStream(handle, expected_frames * 4)
+
+    def _pcm_request_play(self, frame: int) -> dict[str, Any]:
+        c = self._pcm_controller
+        assert c is not None
+        request = c.request_play(frame, context=self._pcm_context())
+        self._pcm_last_event = {"kind": "requested", "frame": frame, "token": request["token"]}
+        self._emit_pcm_audio()
+        return request
+
+    def _poll_pcm_audio(self) -> None:
+        """Main-thread event consumer; Controller already filters stale tokens."""
+        c = self._pcm_controller
+        if c is None:
+            return
+        for event in c.poll():
+            token = event.get("token")
+            if token != c.token:
+                continue
+            self._pcm_last_event = event
+            if event["kind"] == "ready":
+                # Only this current token may start/resume the video timer.
+                if self._playback_state != "playing":
+                    self._begin_video_playback()
+            elif event["kind"] == "failed":
+                # First version deliberately has no automatic WAV fallback.
+                if self._playback_state == "playing":
+                    self._playback_timer.stop()
+                    self._playback_state = "paused"
+                    self._emit_playback()
+            self._emit_pcm_audio()
+
+    def _pcm_seek_action(self, frame: int, total: int) -> str:
+        c = self._pcm_controller
+        assert c is not None
+        was_active = self._playback_state == "playing" or c.state in ("starting", "switching", "playing", "draining")
+        resume = was_active and frame < total
+        coordinator = self._preview_coordinator
+        busy = coordinator is not None and (
+            coordinator.state in (TransactionState.PENDING, TransactionState.VALIDATING, TransactionState.COMMITTED)
+            or coordinator.activation_pending is not None
+        )
+        if busy:
+            # Invalidate old audio now. The target is applied only when preview
+            # becomes idle, then a fresh token is requested from the applied frame.
+            self._formal_deferred_seek = frame
+            self._playback_timer.stop()
+            self._playback_state = "paused"
+            self._playhead_frame = frame
+            if total > 0:
+                self._snapshot["playhead_frame"] = min(frame, total)
+            self._pcm_deferred_resume = resume
+            c.cancel("deferred_seek")
+            self._pcm_last_event = {"kind": "cancelled", "reason": "deferred_seek"}
+            self._emit_playback()
+            self._emit_pcm_audio()
+            return _json({"ok": True, "deferred": True, "playback": self._playback_payload(), "audio_pending": resume, "audio": c.snapshot()})
+        if frame >= total:
+            # There is no explicit stop action; seeking past the tail stops playback.
+            self._playback_timer.stop()
+            self._playback_state = "paused"
+            c.cancel("seek_end")
+            self._pcm_deferred_resume = False
+            self._formal_apply_seek(frame)
+            self._emit_pcm_audio()
+            return _json({"ok": True, "playback": self._playback_payload(), "audio": c.snapshot()})
+        if resume:
+            self._playback_timer.stop()
+            self._playback_state = "paused"
+            self._formal_apply_seek(frame)
+            self._pcm_request_play(frame)
+            return _json({"ok": True, "playback": self._playback_payload(), "audio_pending": True, "audio": c.snapshot()})
+        c.cancel("seek_paused")
+        self._pcm_deferred_resume = False
+        self._formal_apply_seek(frame)
+        self._emit_pcm_audio()
+        return _json({"ok": True, "playback": self._playback_payload(), "audio": c.snapshot()})
+
     def _formal_playback_command(self, raw: str) -> str:
         try:
             payload = json.loads(raw) if raw else {}
@@ -505,6 +653,11 @@ class TimelineHost(QObject):
                     self._snapshot["playhead_frame"] = 0
                     c.advance_epoch("play_rewind")
                     self._emit_formal_context()
+                if self._pcm_controller is not None:
+                    if self._pcm_controller.state in ("starting", "switching"):
+                        return _json({"ok": True, "playback": self._playback_payload(), "audio_pending": True, "audio": self._pcm_controller.snapshot()})
+                    self._pcm_request_play(self._playhead_frame)
+                    return _json({"ok": True, "playback": self._playback_payload(), "audio_pending": True, "audio": self._pcm_controller.snapshot()})
                 audio_result = self._prepare_audio_monitor()
                 if audio_result == "preparing":
                     return _json({"ok": True, "playback": self._playback_payload(), "audio_pending": True, "audio": self._monitor_status})
@@ -519,6 +672,8 @@ class TimelineHost(QObject):
                     raise ValueError("frame must be an integer")
                 total = self._project.get_sequence(self._sequence_id).duration_frames
                 frame = max(0, min(total, frame))
+                if self._pcm_controller is not None:
+                    return self._pcm_seek_action(frame, total)
                 c = self._preview_coordinator
                 if c is not None and (c.state in (TransactionState.PENDING, TransactionState.VALIDATING, TransactionState.COMMITTED) or c.activation_pending is not None):
                     self._formal_deferred_seek = frame
@@ -558,7 +713,12 @@ class TimelineHost(QObject):
             self._playback_timer.stop()
             self._playback_state = "paused"
             self._emit_playback()
-            self._stop_audio_proc(emit=True)
+            if self._pcm_controller is not None:
+                self._pcm_controller.begin_drain()
+                self._pcm_last_event = {"kind": "draining"}
+                self._emit_pcm_audio()
+            else:
+                self._stop_audio_proc(emit=True)
             if c is not None:
                 c.advance_epoch("playback_end")
                 self._emit_formal_context()
@@ -1551,6 +1711,11 @@ class TimelineHost(QObject):
         return _json(self._playback_payload())
 
     def _pause_playback(self) -> None:
+        if self._pcm_controller is not None:
+            self._pcm_controller.cancel("pause")
+            self._pcm_deferred_resume = False
+            self._pcm_last_event = {"kind": "cancelled", "reason": "pause"}
+            self._emit_pcm_audio()
         self._monitor_pending_play = False
         was_playing = self._playback_state == "playing"
         if was_playing:
@@ -1934,6 +2099,11 @@ class TimelineHost(QObject):
         """Read-only navigation: changes snapshot playhead + preview, never clips."""
 
         if self._preview_pipeline == "formal":
+            if self._pcm_controller is not None and (
+                self._playback_state == "playing"
+                or self._pcm_controller.state not in ("idle", "failed")
+            ):
+                return
             blocked = self._formal_busy_json()
             if blocked is not None:
                 return
@@ -2029,6 +2199,11 @@ class TimelineHost(QObject):
             self._export_tempdir = None
         self._monitor_poll_timer.stop()
         self._monitor_pending_play = False
+        self._pcm_poll_timer.stop()
+        if self._pcm_controller is not None:
+            self._pcm_deferred_resume = False
+            self._pcm_controller.close(timeout=20.0)
+            self._pcm_last_event = {"kind": "closed"}
         self._stop_audio_proc()
         self._cancel_monitor_generation()
         if self._preview_pipeline == "formal":
