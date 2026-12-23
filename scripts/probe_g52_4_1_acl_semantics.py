@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""G5.2.4.1 independent Windows ACL semantics probe (no production changes).
+r"""G5.2.4.1 independent Windows ACL semantics probe (no production changes).
 
 Run as the real Medium-integrity pcm-runner. Tests what the C:\ drive-root
 write grant can actually do, queries effective rights on real install-path
@@ -89,6 +89,49 @@ def op(fn) -> dict:
 def icacls(path: Path) -> list[str]:
     done = subprocess.run(["icacls", str(path)], capture_output=True, text=True, timeout=30, check=False)
     return [line.strip() for line in done.stdout.splitlines()[:14]]
+
+
+def semantic_expectations(report: dict) -> dict[str, bool]:
+    """Expected Windows operation outcomes; all must hold for a valid probe."""
+    def op(section: str, name: str) -> bool:
+        return report.get(section, {}).get(name, {}).get("ok") is True
+    root = report.get("real_drive_root", {})
+    return {
+        "probe_as_medium_pcm_runner": (
+            report.get("token", {}).get("integrity_sid") == "S-1-16-8192"
+            and "pcm-runner" in report.get("account", "").lower()),
+        "root_unrelated_file_create_delete": (
+            root.get("operations", {}).get("unrelated_file_create", {}).get("ok") is True
+            and root.get("operations", {}).get("unrelated_file_delete_direct", {}).get("ok") is True),
+        "root_unrelated_dir_create_del": all(
+            root.get("operations", {}).get(name, {}).get("ok") is True
+            for name in ("unrelated_dir_create", "unrelated_dir_child_create",
+                         "unrelated_dir_child_delete", "unrelated_dir_delete_direct")),
+        "root_no_leftovers": not root.get("leftover_file") and not root.get("leftover_dir"),
+        "warm_create_only_creates_unrelated": (
+            op("warm_ancestor_tests", "create_unrelated_file")
+            and op("warm_ancestor_tests", "create_unrelated_directory")),
+        "warm_cannot_rename_or_delete_protected": (
+            report.get("warm_ancestor_tests", {}).get("rename_protected_component", {}).get("ok") is False
+            and report.get("warm_ancestor_tests", {}).get("delete_protected_empty", {}).get("ok") is False),
+        "warm_replace_blocked_and_intact": (
+            report.get("warm_ancestor_tests", {}).get("create_same_name_while_protected_exists", {}).get("ok") is False
+            and report.get("warm_ancestor_tests", {}).get("protected_original_exists_after_attempts") is True
+            and report.get("warm_ancestor_tests", {}).get("moved_name_exists_after_attempts") is False),
+        "strong_parent_full_rename_delete_replace": all(
+            op("strong_parent_tests", name) for name in (
+                "rename_protected_child", "replacement_dir_create_at_original_name",
+                "remove_replacement_dir", "restore_original_component", "delete_protected_empty")),
+        "target_delete_only_no_rename": (
+            op("target_delete_tests", "delete_protected_empty")
+            and report.get("target_delete_tests", {}).get("rename_protected_child", {}).get("ok") is False),
+        "combo_parent_create_plus_target_delete_renames": (
+            op("combo_parent_tests", "rename_protected_child")
+            and op("combo_parent_tests", "restore_original_component")),
+        "dc_parent_create_plus_delete_child_renames": (
+            op("dc_parent_tests", "rename_protected_child")
+            and op("dc_parent_tests", "restore_original_component")),
+    }
 
 
 def main() -> int:
@@ -243,8 +286,16 @@ def main() -> int:
     except BaseException as exc:
         report["failure"] = {"type": type(exc).__name__, "message": str(exc), "traceback": traceback.format_exc()[-6000:]}
     report["ended_utc"] = datetime.now(timezone.utc).isoformat()
+    report["semantic_expectations"] = semantic_expectations(report)
+    report["semantic_expectations_ok"] = (
+        bool(report["semantic_expectations"])
+        and all(report["semantic_expectations"].values()))
     Path(args.result).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return 0 if report.get("all_tests_executed") and not report.get("failure") else 1
+    return 0 if (
+        report.get("all_tests_executed")
+        and not report.get("failure")
+        and report.get("semantic_expectations_ok")
+    ) else 1
 
 
 if __name__ == "__main__":

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import os
+import importlib.util
+import json
 from pathlib import Path
 import pytest
 
@@ -251,3 +253,16 @@ def test_windows_collector_reports_path_policy_and_volume_root_note(tmp_path: Pa
         note.startswith("volume_root_self_delete_not_an_authorization_input:")
         or note.startswith("volume_root_self_delete_not_probed:")
         for note in result.notes)
+
+
+def test_recorded_acl_semantics_probe_satisfies_semantic_assertions():
+    root = Path(__file__).resolve().parents[1]
+    evidence = json.loads(
+        (root / "docs/evidence/m2_g52_4_1_windows_acl_semantics.json").read_text(encoding="utf-8"))
+    script = root / "scripts/probe_g52_4_1_acl_semantics.py"
+    spec = importlib.util.spec_from_file_location("acl_semantics_probe", script)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    expectations = module.semantic_expectations(evidence["raw_probe_result"])
+    assert expectations and all(expectations.values()), expectations

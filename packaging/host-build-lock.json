@@ -83,7 +83,7 @@
     "version": "0.33.0a0",
     "installation": "non-editable wheel into root python/Lib/site-packages",
     "no_dependencies": true,
-    "source_git_commit": "238a49dc74b867e0edcd223847c416b6f0a18f1f",
+    "source_git_commit": "322d5cbafcd9b37cfc99498ec72c9d4387d5126c",
     "source_tree": {
       "selection": "pyproject.toml, README.md if present, and all regular files under src/mediastudio excluding __pycache__, *.pyc, *.pyo",
       "file_count": 54,
