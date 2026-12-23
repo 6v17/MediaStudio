@@ -5,14 +5,17 @@ TimelineHost, or the production UI yet.  It only turns the synchronous
 authorizer's ticket API into a strictly serial background-verify → main-thread
 commit flow.
 
-Thread rules:
+Thread rules (enforced; an off-thread call raises PCMCoordinatorThreadError):
 * All public mutating methods, ``poll()`` and ``take_permit()`` run on the
-  object's Qt thread (normally the GUI thread).
+  coordinator's owning thread (the thread that constructs it, normally GUI).
 * Exactly one worker thread calls ``verify_epoch_verification``.  It never
   commits tickets or touches coordinator-owned permits.
 * A GUI request generation decides whether a returned result is still the
   current request.  It does not make a Ticket valid: only the Authorizer's
   ``commit_epoch_verification`` can consume the Ticket and issue a Permit.
+* Besides the one running verification there is at most one pending job.  A
+  newer request replaces that slot and moves the discarded PREPARED Ticket to
+  CANCELLED explicitly; it is never left in the queue or in PREPARED state.
 """
 from __future__ import annotations
 
@@ -27,6 +30,10 @@ from mediastudio.engines.mlt.pcm_authorization import (
     EpochPermit, EpochVerificationTicket, PCMGrantError, ProductionPCMAuthorizer,
     ProductionPCMGrant,
 )
+
+
+class PCMCoordinatorThreadError(RuntimeError):
+    """Raised when coordinator state is touched off its owning thread."""
 
 
 @dataclass(frozen=True)
@@ -76,6 +83,7 @@ class PCMAuthorizationCoordinator(QObject):
                  poll_interval_ms: int = 10) -> None:
         super().__init__(parent)
         self._authorizer = authorizer
+        self._owner_thread_id = threading.get_ident()
         self._generation = 0
         self._state = "idle"
         self._grant: ProductionPCMGrant | None = None
@@ -86,7 +94,11 @@ class PCMAuthorizationCoordinator(QObject):
         self._release_errors: list[str] = []
         self._stale_result_count = 0
         self._closed = False
-        self._jobs: queue.Queue[_VerificationJob | None] = queue.Queue()
+        # At most one pending job exists in addition to the one worker job.
+        self._job_condition = threading.Condition()
+        self._pending_job: _VerificationJob | None = None
+        self._running_job: _VerificationJob | None = None
+        self._worker_stop = False
         self._outcomes: queue.Queue[_WorkerOutcome] = queue.Queue()
         self._worker = threading.Thread(
             target=self._worker_loop, name="pcm-authorization-coordinator", daemon=True)
@@ -111,6 +123,10 @@ class PCMAuthorizationCoordinator(QObject):
     def stale_result_count(self) -> int: return self._stale_result_count
     @property
     def worker_alive(self) -> bool: return self._worker.is_alive()
+    @property
+    def pending_request_count(self) -> int:
+        with self._job_condition:
+            return 1 if self._pending_job is not None else 0
 
     # -- Qt/main-thread commands -------------------------------------------
     def set_context(self, grant: ProductionPCMGrant | None, *, project_revision: Any) -> int:
@@ -119,8 +135,10 @@ class PCMAuthorizationCoordinator(QObject):
         Grant revocation is intentionally *not* performed here: the Grant
         lifecycle belongs to the authorizer/owner, not to the GUI generation.
         """
+        self._assert_owner_thread()
         self._ensure_open()
         self._advance_generation("project_switched")
+        self._cancel_unstarted_jobs("project_switched")
         self._grant = grant
         self._project_revision = project_revision
         self._state = "idle"
@@ -132,10 +150,12 @@ class PCMAuthorizationCoordinator(QObject):
 
         Preparing the Ticket is a short lock operation.  No permit exists yet.
         """
+        self._assert_owner_thread()
         self._ensure_open()
         if self._grant is None:
             raise PCMGrantError("no_authorization_context", "set_context() has no active grant")
         generation = self._advance_generation("superseded")
+        self._cancel_unstarted_jobs("superseded")
         try:
             ticket = self._authorizer.prepare_epoch_verification(
                 self._grant, request_id=request_id, ttl_seconds=ttl_seconds)
@@ -151,15 +171,17 @@ class PCMAuthorizationCoordinator(QObject):
         self._active_job = job
         self._state = "verifying"
         self._last_result = None
-        self._jobs.put(job)
+        self._queue_latest_job(job)
         return generation
 
     def invalidate(self, reason: str = "cancelled") -> int:
         """Invalidate the current request immediately, without waiting for hash work."""
+        self._assert_owner_thread()
         if self._closed:
             return self._generation
         old_job = self._active_job
         self._advance_generation(reason)
+        self._cancel_unstarted_jobs(reason)
         self._state = "cancelled"
         result = PCMAuthorizationResult(
             "cancelled", self._generation,
@@ -176,6 +198,7 @@ class PCMAuthorizationCoordinator(QObject):
         it: the caller must hand it to the Controller, or return it through
         ``release_unstarted_permit`` itself if takeover fails.
         """
+        self._assert_owner_thread()
         if self._closed or self._state != "ready" or self._owned_permit is None:
             return None
         permit, job = self._owned_permit
@@ -188,16 +211,19 @@ class PCMAuthorizationCoordinator(QObject):
 
     def close(self) -> None:
         """Invalidate, reclaim an unclaimed ready permit, stop accepting new work."""
+        self._assert_owner_thread()
         if self._closed:
             return
         old_job = self._active_job
         self._advance_generation("closed")
+        self._cancel_unstarted_jobs("closed")
         self._closed = True
         self._state = "closed"
         if self._timer is not None:
             self._timer.stop()
-        # The sentinel stops the worker after its current uninterruptible job.
-        self._jobs.put(None)
+        with self._job_condition:
+            self._worker_stop = True
+            self._job_condition.notify_all()
         self._finish(PCMAuthorizationResult(
             "closed", self._generation, old_job.request_id if old_job is not None else None,
             code="closed", message="coordinator closed",
@@ -214,6 +240,7 @@ class PCMAuthorizationCoordinator(QObject):
     @Slot()
     def poll(self) -> list[PCMAuthorizationResult]:
         """Drain worker outcomes and commit only the current verified Ticket."""
+        self._assert_owner_thread()
         results: list[PCMAuthorizationResult] = []
         while True:
             try:
@@ -226,6 +253,11 @@ class PCMAuthorizationCoordinator(QObject):
         return results
 
     # -- internals ----------------------------------------------------------
+    def _assert_owner_thread(self) -> None:
+        if threading.get_ident() != self._owner_thread_id:
+            raise PCMCoordinatorThreadError(
+                "PCMAuthorizationCoordinator state must only be touched on its owning thread")
+
     def _ensure_open(self) -> None:
         if self._closed:
             raise PCMGrantError("coordinator_closed", "authorization coordinator is closed")
@@ -248,6 +280,37 @@ class PCMAuthorizationCoordinator(QObject):
                 self._release_errors.append(exc.code)
         return self._generation
 
+    def _cancel_ticket_if_prepared(self, ticket: EpochVerificationTicket, reason: str) -> None:
+        try:
+            self._authorizer.cancel_epoch_verification(ticket, reason=reason)
+        except PCMGrantError:
+            # The tombstone may already have been pruned or reached another
+            # terminal state; either way an unstarted ticket was not committed.
+            pass
+
+    def _cancel_unstarted_jobs(self, reason: str) -> None:
+        """Cancel the running job and discard the one pending slot immediately."""
+        with self._job_condition:
+            pending = self._pending_job
+            self._pending_job = None
+            running = self._running_job
+        if pending is not None:
+            pending.cancelled.set()
+        if running is not None:
+            running.cancelled.set()
+        if pending is not None:
+            self._cancel_ticket_if_prepared(pending.ticket, reason)
+
+    def _queue_latest_job(self, job: _VerificationJob) -> None:
+        dropped: _VerificationJob | None = None
+        with self._job_condition:
+            dropped = self._pending_job
+            self._pending_job = job
+            self._job_condition.notify()
+        if dropped is not None and dropped is not job:
+            dropped.cancelled.set()
+            self._cancel_ticket_if_prepared(dropped.ticket, "superseded_before_verification")
+
     def _finish(self, result: PCMAuthorizationResult) -> PCMAuthorizationResult:
         self._last_result = result
         self.resultReady.emit(result)
@@ -255,24 +318,36 @@ class PCMAuthorizationCoordinator(QObject):
 
     def _worker_loop(self) -> None:
         while True:
-            job = self._jobs.get()
-            if job is None:
-                return
-            if job.cancelled.is_set():
-                self._outcomes.put(_WorkerOutcome(job, "cancelled", "verification_cancelled",
-                                                  "cancelled before verification started"))
-                continue
+            with self._job_condition:
+                while self._pending_job is None and not self._worker_stop:
+                    self._job_condition.wait()
+                if self._pending_job is None:
+                    return
+                job = self._pending_job
+                self._pending_job = None
+                self._running_job = job
             try:
-                self._authorizer.verify_epoch_verification(
-                    job.ticket, is_cancelled=job.cancelled.is_set)
-            except PCMGrantError as exc:
-                kind = "cancelled" if exc.code == "verification_cancelled" else "denied"
-                self._outcomes.put(_WorkerOutcome(job, kind, exc.code, str(exc)))
-            except BaseException as exc:
-                self._outcomes.put(_WorkerOutcome(
-                    job, "failed", "verification_exception", f"{type(exc).__name__}: {exc}"))
-            else:
-                self._outcomes.put(_WorkerOutcome(job, "verified"))
+                if job.cancelled.is_set():
+                    outcome = _WorkerOutcome(job, "cancelled", "verification_cancelled",
+                                             "cancelled before verification started")
+                else:
+                    try:
+                        self._authorizer.verify_epoch_verification(
+                            job.ticket, is_cancelled=job.cancelled.is_set)
+                    except PCMGrantError as exc:
+                        kind = "cancelled" if exc.code == "verification_cancelled" else "denied"
+                        outcome = _WorkerOutcome(job, kind, exc.code, str(exc))
+                    except BaseException as exc:
+                        outcome = _WorkerOutcome(
+                            job, "failed", "verification_exception", f"{type(exc).__name__}: {exc}")
+                    else:
+                        outcome = _WorkerOutcome(job, "verified")
+                self._outcomes.put(outcome)
+            finally:
+                with self._job_condition:
+                    if self._running_job is job:
+                        self._running_job = None
+                        self._job_condition.notify_all()
 
     def _handle_outcome(self, outcome: _WorkerOutcome) -> PCMAuthorizationResult | None:
         job = outcome.job
@@ -302,6 +377,6 @@ class PCMAuthorizationCoordinator(QObject):
 
 
 __all__ = [
-    "CoordinatedEpochPermit", "PCMAuthorizationCoordinator",
+    "CoordinatedEpochPermit", "PCMAuthorizationCoordinator", "PCMCoordinatorThreadError",
     "PCMAuthorizationResult",
 ]

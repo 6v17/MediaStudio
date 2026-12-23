@@ -18,7 +18,7 @@ from mediastudio.engines.mlt.pcm_runtime_identity import (
     RuntimeDeploymentCheck, capture_runtime_closure,
 )
 from mediastudio.playback.pcm_authorization_coordinator import (
-    PCMAuthorizationCoordinator, PCMAuthorizationResult,
+    PCMAuthorizationCoordinator, PCMAuthorizationResult, PCMCoordinatorThreadError,
 )
 
 
@@ -95,6 +95,15 @@ def _poll_until(coordinator: PCMAuthorizationCoordinator, predicate, timeout: fl
                          f"last={coordinator.last_result} stale={coordinator.stale_result_count}")
 
 
+def _wait_outcome_available(coordinator: PCMAuthorizationCoordinator, timeout: float = 10.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not coordinator._outcomes.empty():
+            return
+        time.sleep(0.005)
+    raise AssertionError("worker outcome was not queued in time")
+
+
 def _slow_wrapper(authorizer, monkeypatch, *, block_request_id: str):
     original = authorizer.verify_epoch_verification
     entered = threading.Event(); release = threading.Event(); seen = []
@@ -161,6 +170,7 @@ def test_pause_after_verification_before_poll_discards_late_result(qapp, tmp_pat
     try:
         old = coordinator.request_epoch(request_id="play", ttl_seconds=30)
         assert completed.wait(10)
+        _wait_outcome_available(coordinator)
         assert authorizer._tickets[seen[0].ticket_id].status == "VERIFIED"
         cancelled = coordinator.invalidate("pause")
         assert cancelled > old and coordinator.state == "cancelled"
@@ -330,6 +340,7 @@ def test_authorizer_revoke_after_verification_surfaces_commit_denial(qapp, tmp_p
     try:
         generation = coordinator.request_epoch(request_id="revoked-before-commit", ttl_seconds=30)
         assert completed.wait(10)
+        _wait_outcome_available(coordinator)
         assert authorizer._tickets[seen[0].ticket_id].status == "VERIFIED"
         authorizer.revoke(grant, reason="owner_revoked")
         results = coordinator.poll()
@@ -341,3 +352,114 @@ def test_authorizer_revoke_after_verification_surfaces_commit_denial(qapp, tmp_p
         assert snap.active_epochs == 0 and snap.lifecycle == "CLOSED"
     finally:
         coordinator.close(); assert coordinator.wait_for_worker(5)
+
+
+def test_coordinator_enforces_owner_thread_on_all_mutating_entry_points(qapp, tmp_path, closure):
+    authorizer, grant = _authorized(tmp_path, closure)
+    coordinator = PCMAuthorizationCoordinator(authorizer, poll_interval_ms=0)
+    coordinator.set_context(grant, project_revision=1)
+    errors: dict[str, BaseException | None] = {}
+    before_generation = coordinator.generation
+    try:
+        def off_thread():
+            calls = {
+                "set_context": lambda: coordinator.set_context(None, project_revision=99),
+                "request_epoch": lambda: coordinator.request_epoch(request_id="from-wrong-thread"),
+                "invalidate": lambda: coordinator.invalidate("from-wrong-thread"),
+                "poll": lambda: coordinator.poll(),
+                "take_permit": lambda: coordinator.take_permit(),
+                "close": lambda: coordinator.close(),
+            }
+            for name, call in calls.items():
+                try:
+                    call()
+                except BaseException as exc:
+                    errors[name] = exc
+                else:
+                    errors[name] = None
+        thread = threading.Thread(target=off_thread); thread.start(); thread.join(5)
+        assert not thread.is_alive()
+        assert set(errors) == {"set_context", "request_epoch", "invalidate", "poll", "take_permit", "close"}
+        assert all(isinstance(exc, PCMCoordinatorThreadError) for exc in errors.values())
+        assert coordinator.generation == before_generation
+        assert coordinator.project_revision == 1 and coordinator.state == "idle"
+        assert not coordinator._closed and coordinator.take_permit() is None
+        # The coordinator remains usable on its real owner thread.
+        generation = coordinator.request_epoch(request_id="owner-thread")
+        _poll_until(coordinator, lambda: coordinator.state == "ready")
+        assert coordinator.last_result.request_generation == generation
+        taken = coordinator.take_permit()
+        assert taken is not None and taken.request_generation == generation
+        authorizer.release_unstarted_permit(taken.permit, reason="controller_takeover_failed")
+    finally:
+        coordinator.close(); assert coordinator.wait_for_worker(5)
+        authorizer.revoke(grant)
+
+
+def test_rapid_seek_coalesces_to_one_pending_job_without_exhausting_ticket_capacity(
+        qapp, tmp_path, closure, monkeypatch):
+    monkeypatch.setattr(pcm_authorization, "MAX_VERIFICATION_TICKET_STATES", 16)
+    authorizer, grant = _authorized(tmp_path, closure)
+    coordinator = PCMAuthorizationCoordinator(authorizer, poll_interval_ms=0)
+    coordinator.set_context(grant, project_revision=1)
+    entered = threading.Event(); release = threading.Event()
+    original_validate = pcm_authorization._validate_environment
+    validation_calls = []
+
+    def slow_validate(closure_arg):
+        validation_calls.append(closure_arg)
+        if len(validation_calls) == 1:
+            entered.set()
+            assert release.wait(10)
+        return original_validate(closure_arg)
+
+    monkeypatch.setattr(pcm_authorization, "_validate_environment", slow_validate)
+    original_verify = authorizer.verify_epoch_verification
+    verified_tickets = []
+
+    def recording_verify(ticket, *, is_cancelled=None):
+        verified_tickets.append(ticket.request_id)
+        return original_verify(ticket, is_cancelled=is_cancelled)
+
+    monkeypatch.setattr(authorizer, "verify_epoch_verification", recording_verify)
+    original_prepare = authorizer.prepare_epoch_verification
+    prepared_tickets = []
+
+    def recording_prepare(grant_arg, **kwargs):
+        ticket = original_prepare(grant_arg, **kwargs)
+        prepared_tickets.append(ticket)
+        return ticket
+
+    monkeypatch.setattr(authorizer, "prepare_epoch_verification", recording_prepare)
+    try:
+        first = coordinator.request_epoch(request_id="seek-0", ttl_seconds=30)
+        assert entered.wait(5)
+        latest = first
+        for index in range(1, 250):
+            latest = coordinator.request_epoch(request_id=f"seek-{index}", ttl_seconds=30)
+            assert coordinator.pending_request_count == 1
+        assert len(prepared_tickets) == 250 and latest > first
+        assert coordinator._pending_job.request_id == "seek-249"
+        assert coordinator._running_job.request_id == "seek-0"
+        # Running stays VERIFYING, newest pending stays PREPARED; all other
+        # not-yet-evicted tickets are explicitly CANCELLED, not PREPARED.
+        assert authorizer._tickets[prepared_tickets[0].ticket_id].status == "VERIFYING"
+        assert authorizer._tickets[prepared_tickets[-1].ticket_id].status == "PREPARED"
+        retained = [authorizer._tickets[t.ticket_id] for t in prepared_tickets[1:-1]
+                    if t.ticket_id in authorizer._tickets]
+        assert len(authorizer._tickets) <= 16
+        assert retained and all(record.status == "CANCELLED" for record in retained)
+        assert verified_tickets == ["seek-0"]  # worker never started any superseded pending job
+        release.set()
+        _poll_until(coordinator, lambda: coordinator.state == "ready")
+        assert verified_tickets == ["seek-0", "seek-249"]
+        assert coordinator.last_result.request_generation == latest
+        assert coordinator.stale_result_count >= 1
+        taken = coordinator.take_permit()
+        assert taken is not None and taken.request_id == "seek-249" and taken.request_generation == latest
+        assert authorizer.snapshot(grant).active_epochs == 1
+        authorizer.release_unstarted_permit(taken.permit, reason="controller_takeover_failed")
+        assert authorizer.snapshot(grant).active_epochs == 0
+    finally:
+        release.set(); coordinator.close(); assert coordinator.wait_for_worker(5)
+        authorizer.revoke(grant)

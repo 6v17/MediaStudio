@@ -880,6 +880,21 @@ class ProductionPCMAuthorizer:
                     record.status = "REJECTED"; record.reason = "verification_exception"
             raise PCMGrantError("verification_failed", f"{type(exc).__name__}: {exc}") from exc
 
+    def cancel_epoch_verification(self, ticket: EpochVerificationTicket, *,
+                                  reason: str = "cancelled_before_verification") -> bool:
+        """Move an unstarted PREPARED ticket to a terminal CANCELLED state.
+
+        This is for a queued job that will never run.  It cannot interrupt or
+        change a VERIFYING/VERIFIED/COMMITTED ticket; in those cases it returns
+        False and leaves the existing state machine untouched.
+        """
+        with self._lock:
+            record = self._require_ticket(ticket)
+            if record.status != "PREPARED":
+                return False
+            record.status = "CANCELLED"; record.reason = reason
+            return True
+
     def commit_epoch_verification(self, ticket: EpochVerificationTicket) -> EpochPermit:
         """Short-lock final admission: consume a VERIFIED ticket and issue a permit atomically."""
         with self._lock:

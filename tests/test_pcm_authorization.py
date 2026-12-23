@@ -700,6 +700,26 @@ def test_prepare_rejects_when_all_ticket_slots_are_verifying(tmp_path: Path, sma
     authorizer.revoke(grant)
 
 
+def test_cancel_prepared_ticket_is_terminal_and_does_not_touch_generation(tmp_path: Path, small_closure):
+    authorizer = ProductionPCMAuthorizer(runtime_closure=small_closure)
+    decision, _wav = _authorize_wav(authorizer, tmp_path)
+    grant = decision.grant
+    before = authorizer.snapshot(grant)
+    ticket = authorizer.prepare_epoch_verification(grant, request_id="queued")
+    assert authorizer.cancel_epoch_verification(ticket, reason="superseded_before_verification") is True
+    record = authorizer._tickets[ticket.ticket_id]
+    assert record.status == "CANCELLED" and record.reason == "superseded_before_verification"
+    assert authorizer.snapshot(grant).generation == before.generation
+    assert authorizer.cancel_epoch_verification(ticket) is False
+    with pytest.raises(PCMGrantError) as raised:
+        authorizer.verify_epoch_verification(ticket)
+    assert raised.value.code == "ticket_not_prepared"
+    with pytest.raises(PCMGrantError):
+        authorizer.commit_epoch_verification(ticket)
+    assert authorizer.snapshot(grant).active_epochs == 0
+    authorizer.revoke(grant)
+
+
 def test_controller_takeover_failure_returns_unstarted_permit(tmp_path: Path, small_closure, monkeypatch):
     authorizer = ProductionPCMAuthorizer(runtime_closure=small_closure)
     wav = tmp_path / "tone.wav"; _write_wav(wav)
