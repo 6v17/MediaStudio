@@ -35,12 +35,25 @@ class _FakeHostAdapter:
         self.close_threads = []
         self.close_failures = 0
         self.close_attempts = 0
+        self.begin_context_calls = []
+        self.invalidate_context_calls = []
         self.retry_calls = 0
         self.retry_result = True
         self.poll_error = None
 
     def push(self, kind):
         self.events.append(SimpleNamespace(kind=kind))
+
+    def begin_context(self, project_snapshot, *, sequence_id=None, base_dir=None, placeholder_path=None):
+        self.begin_context_calls.append({
+            "project": project_snapshot, "sequence_id": sequence_id,
+            "base_dir": base_dir, "placeholder_path": placeholder_path,
+        })
+        return 1
+
+    def invalidate_context(self, reason="context_changed"):
+        self.invalidate_context_calls.append(reason)
+        return 1
 
     def snapshot(self):
         return {

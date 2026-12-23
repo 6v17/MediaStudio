@@ -1,7 +1,11 @@
 # M2 PCM Host G3设计审查：项目上下文失效与安全切换
 
-Status: **design review only; no G3 Host/Window/UI code is implemented in this
-change**. Base reviewed: `14236bf39f3245f72ee151b13192bf224ff902bb`.
+Status: **G3.1 (Host context helper, initial context, fail-closed state) is
+implemented and tested. G3.2 commit hooks, G3.3 Open/Save As wiring, G3.4
+navigation guard, and G3.5 continuous switching/fault-injection integration
+are still pending review/implementation.** Base design reviewed:
+`14236bf39f3245f72ee151b13192bf224ff902bb`; G3.1 parent:
+`97d1fcddf1d739c3cf9c7af75246b67da3fe07d5`.
 
 本轮只解决：项目内容/媒体路径/sequence发生权威变化后，旧Adapter context如何
 安全退役，以及新context何时才能被启用。不添加TimelineWindow实验开关，不改
@@ -260,3 +264,25 @@ revoke/改context generation。是否同时为legacy preview路径补guard需确
    音频resume）是否按本设计确认。
 6. G3只改Host接线和测试；TimelineWindow实验开关、默认启用、G3之后的UI
    行为仍留待单独审查。
+
+## 8. G3.1实现记录（本轮）
+
+- Host显式Adapter构造完成后调用恰好一次
+  `_pcm_adapter_context_changed("initial")`，交初始Project copy、sequence、
+  base_dir、placeholder给`adapter.begin_context(...)`；无Adapter时不调用。
+- helper先停止video timer、paused并清Host pending/active/`_pcm_deferred_resume`，
+  再调用后台适配的`begin_context`；不在GUI线程等待清理。
+- `begin_context`异常在helper内捕获，不让异常逃出Host构造或后续commit
+  handler：Host级`_pcm_adapter_context_error`设为
+  `code="pcm_context_unavailable"`并保存reason/message；随后单独调用
+  `adapter.invalidate_context("context_prepare_failed:<reason>")`并单独捕获
+  其异常（保存invalidate_message）。
+- 故障状态持久保留到之后的context准备成功；该状态下新的Adapter Play返回
+  `ok=False, code="pcm_context_unavailable"`，内部request入口也会拒绝，
+  不启动视频、不调用旧WAV monitor、不回退Legacy WAV。
+- `_pcm_adapter_context_generation`只记录成功begin_context返回的generation，
+  失败置None。成功准备清除错误状态并记录context_requested。
+- G3.1测试使用FakeAdapter验证：构造一次初始context绑定、
+  begin与invalidate同时抛异常的独立捕获/不逃逸/持久fail-closed、
+  失败期Play拒绝与无WAV回退、成功重试清故障、停视频/清active与pending、
+  旧generation迟到audio_ready不能重启视频。

@@ -134,6 +134,8 @@ class TimelineHost(QObject):
         self._pcm_last_event: dict[str, Any] = {"kind": "idle"}
         self._pcm_adapter_pending: dict[str, Any] | None = None
         self._pcm_adapter_active: dict[str, Any] | None = None
+        self._pcm_adapter_context_generation: int | None = None
+        self._pcm_adapter_context_error: dict[str, Any] | None = None
         self._pcm_deferred_resume = False
         self._pcm_close_requested = False
         self._pcm_close_pending = False
@@ -233,6 +235,7 @@ class TimelineHost(QObject):
             self._start_formal_preview()
         if self._pcm_host_adapter is not None:
             self._pcm_poll_timer.start()
+            self._pcm_adapter_context_changed("initial")
         elif pcm_stream_opener is not None or pcm_decode_authorization is not None:
             opener = pcm_stream_opener if pcm_stream_opener is not None else self._open_authorized_pcm_stream
             if pcm_ffplay_factory is None:
@@ -493,7 +496,8 @@ class TimelineHost(QObject):
             if self._pcm_deferred_resume:
                 self._pcm_deferred_resume = False
                 if self._pcm_host_adapter is not None and self._playback_state != "playing":
-                    self._pcm_adapter_request("play", self._playhead_frame)
+                    if self._pcm_adapter_context_error is None:
+                        self._pcm_adapter_request("play", self._playhead_frame)
                 elif self._pcm_controller is not None and self._playback_state != "playing":
                     self._pcm_request_play(self._playhead_frame)
         if self._formal_deferred_save is not None:
@@ -618,6 +622,8 @@ class TimelineHost(QObject):
     def _pcm_adapter_request(self, kind: str, frame: int) -> Any:
         adapter = self._pcm_host_adapter
         assert adapter is not None
+        if self._pcm_adapter_context_error is not None:
+            raise RuntimeError("pcm_context_unavailable: " + str(self._pcm_adapter_context_error.get("message")))
         request = adapter.request_seek(frame) if kind == "seek" else adapter.request_play(frame)
         if getattr(request, "state", None) != "audio_pending":
             raise RuntimeError(f"PCM adapter returned unexpected request state: {getattr(request, 'state', None)!r}")
@@ -630,6 +636,53 @@ class TimelineHost(QObject):
                                 "frame": frame}
         self._emit_pcm_audio()
         return request
+
+    def _pcm_adapter_context_unavailable_json(self) -> str | None:
+        error = self._pcm_adapter_context_error
+        if error is None:
+            return None
+        return _json({"ok": False, "code": "pcm_context_unavailable",
+                      "message": error.get("message"), "playback": self._playback_payload()})
+
+    def _pcm_adapter_context_changed(self, reason: str) -> bool:
+        """Fail-closed context handoff; never propagates an Adapter exception."""
+        adapter = self._pcm_host_adapter
+        if adapter is None:
+            return False
+        self._playback_timer.stop()
+        if self._playback_state == "playing":
+            self._playback_state = "paused"
+            self._emit_playback()
+        self._pcm_adapter_pending = None
+        self._pcm_adapter_active = None
+        self._pcm_deferred_resume = False
+        try:
+            generation = adapter.begin_context(
+                self._project, sequence_id=self._sequence_id,
+                base_dir=self._formal_base_dir(),
+                placeholder_path=self._pcm_placeholder_path,
+            )
+        except Exception as exc:
+            message = f"{type(exc).__name__}: {exc}"
+            info: dict[str, Any] = {
+                "code": "pcm_context_unavailable", "reason": reason, "message": message,
+            }
+            try:
+                adapter.invalidate_context(f"context_prepare_failed:{reason}")
+            except Exception as invalidate_exc:
+                info["invalidate_message"] = f"{type(invalidate_exc).__name__}: {invalidate_exc}"
+            self._pcm_adapter_context_generation = None
+            self._pcm_adapter_context_error = info
+            self._pcm_last_event = {"kind": "context_unavailable", "reason": reason,
+                                    "message": message}
+            self._emit_pcm_audio()
+            return False
+        self._pcm_adapter_context_generation = generation
+        self._pcm_adapter_context_error = None
+        self._pcm_last_event = {"kind": "context_requested", "reason": reason,
+                                "generation": generation}
+        self._emit_pcm_audio()
+        return True
 
     def _pcm_adapter_stop_video_for_pcm(self) -> None:
         if self._playback_state == "playing":
@@ -895,6 +948,9 @@ class TimelineHost(QObject):
                     return blocked
                 if self._playback_state == "playing":
                     return _json({"ok": True, "playback": self._playback_payload()})
+                context_blocked = self._pcm_adapter_context_unavailable_json()
+                if context_blocked is not None:
+                    return context_blocked
                 c = self._preview_coordinator
                 total = self._project.get_sequence(self._sequence_id).duration_frames
                 if c is None or not self._render_preview_enabled or not c.worker_available or not c.has_active_session or total <= 0:
@@ -2062,6 +2118,9 @@ class TimelineHost(QObject):
             if action == "play":
                 if self._playback_state == "playing":
                     return _json({"ok": True, "playback": self._playback_payload()})
+                context_blocked = self._pcm_adapter_context_unavailable_json()
+                if context_blocked is not None:
+                    return context_blocked
                 if self._session is None or total <= 0:
                     return _json({"ok": False, "code": "no_preview", "message": "canonical preview is unavailable"})
                 if self._playhead_frame >= total - 1:

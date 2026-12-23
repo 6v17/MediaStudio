@@ -26,6 +26,19 @@ class _FakeAdapter:
         self.retry_calls = 0
         self.close_calls = []
         self._request_id = 0
+        self.begin_context_calls = []
+        self.invalidate_context_calls = []
+
+    def begin_context(self, project_snapshot, *, sequence_id=None, base_dir=None, placeholder_path=None):
+        self.begin_context_calls.append({
+            "project": project_snapshot, "sequence_id": sequence_id,
+            "base_dir": base_dir, "placeholder_path": placeholder_path,
+        })
+        return self.context_generation
+
+    def invalidate_context(self, reason="context_changed"):
+        self.invalidate_context_calls.append(reason)
+        return self.context_generation
 
     def snapshot(self):
         return {
