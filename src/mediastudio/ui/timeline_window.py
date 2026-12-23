@@ -100,9 +100,16 @@ class TimelineHost(QObject):
         pcm_placeholder_path: str | Path | None = None,
         pcm_stream_opener: Any | None = None,
         pcm_ffplay_factory: Any | None = None,
+        pcm_host_adapter: Any | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
+        if pcm_host_adapter is not None and (
+                pcm_stream_opener is not None or pcm_decode_authorization is not None
+                or pcm_ffplay_factory is not None):
+            raise ValueError(
+                "pcm_host_adapter cannot be combined with legacy pcm_stream_opener/"
+                "pcm_decode_authorization/pcm_ffplay_factory")
         project.validate()
         selected = select_sequence_id(project, sequence_id)
         self._project = deepcopy(project)
@@ -119,6 +126,7 @@ class TimelineHost(QObject):
         self._pcm_decode_authorization = pcm_decode_authorization
         self._pcm_placeholder_path = pcm_placeholder_path
         self._pcm_stream_opener = pcm_stream_opener
+        self._pcm_host_adapter = pcm_host_adapter
         self._pcm_controller: PCMPlaybackController | None = None
         self._pcm_poll_timer = QTimer(self)
         self._pcm_poll_timer.setInterval(20)
@@ -220,7 +228,9 @@ class TimelineHost(QObject):
                 self._preview = None
         if self._preview_pipeline == "formal":
             self._start_formal_preview()
-        if pcm_stream_opener is not None or pcm_decode_authorization is not None:
+        if self._pcm_host_adapter is not None:
+            self._pcm_poll_timer.start()
+        elif pcm_stream_opener is not None or pcm_decode_authorization is not None:
             opener = pcm_stream_opener if pcm_stream_opener is not None else self._open_authorized_pcm_stream
             if pcm_ffplay_factory is None:
                 self._pcm_controller = PCMPlaybackController(opener)
@@ -512,13 +522,16 @@ class TimelineHost(QObject):
 
     # -- opt-in S1 PCM playback lifecycle (default remains legacy WAV) ---------
     def _pcm_payload(self) -> dict[str, Any]:
+        if self._pcm_host_adapter is not None:
+            return {**self._pcm_host_adapter.snapshot(), "last_event": self._pcm_last_event,
+                    "video_state": self._playback_state, "video_frame": self._playhead_frame}
         if self._pcm_controller is None:
             return {"backend": "legacy_wav", "state": "disabled"}
         return {**self._pcm_controller.snapshot(), "last_event": self._pcm_last_event,
                 "video_state": self._playback_state, "video_frame": self._playhead_frame}
 
     def _emit_pcm_audio(self) -> None:
-        if self._pcm_controller is not None:
+        if self._pcm_controller is not None or self._pcm_host_adapter is not None:
             self.pcmAudioChanged.emit(_json(self._pcm_payload()))
 
     @Slot(result=str)
@@ -528,6 +541,13 @@ class TimelineHost(QObject):
     @Slot(result=str)
     def retryPcmCleanup(self) -> str:
         """Explicit recovery entry after cleanup_failed; never starts playback."""
+        adapter = self._pcm_host_adapter
+        if adapter is not None:
+            retried = bool(adapter.retry_cleanup())
+            if retried:
+                self._pcm_last_event = {"kind": "cleanup_retrying"}
+            self._emit_pcm_audio()
+            return _json({"ok": retried, "state": adapter.phase, "audio": adapter.snapshot()})
         c = self._pcm_controller
         if c is None:
             return _json({"ok": False, "code": "pcm_not_enabled", "state": "disabled"})
@@ -590,6 +610,25 @@ class TimelineHost(QObject):
 
     def _poll_pcm_audio(self) -> None:
         """Main-thread event consumer; Controller already filters stale tokens."""
+        adapter = self._pcm_host_adapter
+        if adapter is not None:
+            try:
+                events = adapter.poll()
+            except Exception as exc:
+                self._pcm_last_event = {"kind": "adapter_poll_failed",
+                                        "message": f"{type(exc).__name__}: {exc}"}
+                self._emit_pcm_audio()
+                return
+            for event in events:
+                kind = getattr(event, "kind", None)
+                if kind:
+                    self._pcm_last_event = {"kind": kind}
+                    self._emit_pcm_audio()
+            if self._pcm_close_requested and getattr(adapter, "phase", None) == "closed":
+                self._pcm_close_pending = False
+                self._pcm_poll_timer.stop()
+                self.pcmCloseFinished.emit(True)
+            return
         c = self._pcm_controller
         if c is None:
             return
@@ -2257,7 +2296,25 @@ class TimelineHost(QObject):
             self._export_tempdir = None
         self._monitor_poll_timer.stop()
         self._monitor_pending_play = False
-        if self._pcm_controller is not None:
+        if self._pcm_host_adapter is not None:
+            adapter = self._pcm_host_adapter
+            self._pcm_deferred_resume = False
+            if not self._pcm_close_requested:
+                self._pcm_close_requested = True
+                try:
+                    adapter.close(timeout_s=20.0)
+                except Exception as exc:
+                    self._pcm_close_pending = True
+                    self._pcm_last_event = {"kind": "adapter_close_failed",
+                                            "message": f"{type(exc).__name__}: {exc}"}
+                else:
+                    self._pcm_close_pending = getattr(adapter, "phase", None) != "closed"
+                    self._pcm_last_event = {"kind": "closing" if self._pcm_close_pending else "closed"}
+                if not self._pcm_close_pending:
+                    self._pcm_poll_timer.stop()
+                    self.pcmCloseFinished.emit(True)
+                self._emit_pcm_audio()
+        elif self._pcm_controller is not None:
             self._pcm_deferred_resume = False
             if not self._pcm_close_requested:
                 self._pcm_close_requested = True
