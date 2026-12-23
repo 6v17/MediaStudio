@@ -1,0 +1,110 @@
+{
+  "schema": "mediastudio.project",
+  "schema_version": 1,
+  "id": "project_c60a6d393b4d4219b90fb8f80b9c084a",
+  "name": "1080p30 Benchmark 360 frames",
+  "settings": {
+    "width": 1920,
+    "height": 1080,
+    "frame_rate": {
+      "num": 30,
+      "den": 1
+    },
+    "audio_sample_rate": 48000
+  },
+  "active_sequence_id": "sequence_9bbee4d44e8d44e38a64b946fb73c64f",
+  "media_assets": [
+    {
+      "id": "asset_c9caccad4b73447b8962729ef54ac775",
+      "name": "v1_base",
+      "path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\samples\\v1_base.mp4",
+      "duration_frames": 240,
+      "frame_rate": {
+        "num": 30,
+        "den": 1
+      },
+      "width": 1280,
+      "height": 720,
+      "has_audio": false
+    },
+    {
+      "id": "asset_c896d716c3a44cc68376c0dd03d5ede8",
+      "name": "a1_blue_440",
+      "path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\samples\\phase12\\a1_blue_440.mp4",
+      "duration_frames": 240,
+      "frame_rate": {
+        "num": 30,
+        "den": 1
+      },
+      "width": 320,
+      "height": 180,
+      "has_audio": true
+    }
+  ],
+  "sequences": [
+    {
+      "id": "sequence_9bbee4d44e8d44e38a64b946fb73c64f",
+      "name": "Sequence 01",
+      "frame_rate": {
+        "num": 30,
+        "den": 1
+      },
+      "width": 1920,
+      "height": 1080,
+      "audio_sample_rate": 48000,
+      "tracks": [
+        {
+          "id": "bench_track_v1",
+          "name": "V1",
+          "kind": "video",
+          "enabled": true,
+          "locked": false,
+          "clips": [
+            {
+              "id": "bench_v_0000",
+              "name": "",
+              "asset_id": "asset_c9caccad4b73447b8962729ef54ac775",
+              "timeline_start": 0,
+              "source_in": 0,
+              "source_out": 240
+            },
+            {
+              "id": "bench_v_0001",
+              "name": "",
+              "asset_id": "asset_c9caccad4b73447b8962729ef54ac775",
+              "timeline_start": 240,
+              "source_in": 0,
+              "source_out": 120
+            }
+          ]
+        },
+        {
+          "id": "bench_track_a1",
+          "name": "A1",
+          "kind": "audio",
+          "enabled": true,
+          "locked": false,
+          "clips": [
+            {
+              "id": "bench_a_0000",
+              "name": "",
+              "asset_id": "asset_c896d716c3a44cc68376c0dd03d5ede8",
+              "timeline_start": 0,
+              "source_in": 0,
+              "source_out": 240
+            },
+            {
+              "id": "bench_a_0001",
+              "name": "",
+              "asset_id": "asset_c896d716c3a44cc68376c0dd03d5ede8",
+              "timeline_start": 240,
+              "source_in": 0,
+              "source_out": 120
+            }
+          ]
+        }
+      ],
+      "transitions": []
+    }
+  ]
+}
