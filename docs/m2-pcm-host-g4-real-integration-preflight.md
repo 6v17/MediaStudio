@@ -1,9 +1,9 @@
 # M2 G4.1实施前检查：真实TimelineHost到真实PCM播放链路
 
-Status: **preflight complete and G4.1 real Host happy-path test implemented
-in `tests/test_pcm_timeline_host_real_pipeline.py`. No production change was
-needed.** Base preflight: `f75adcb9a267423cb8a06aed1af64cb129a840de` (G3
-complete).
+Status: **preflight complete; G4.1 real Host happy-path and G4.2a real Host
+Seek/Pause operations are implemented in real Host integration tests. No
+production change was needed.** Base preflight:
+`f75adcb9a267423cb8a06aed1af64cb129a840de` (G3 complete).
 
 G4范围只处理真实整链验证，不增加授权机制、不改默认PCM、不接
 TimelineWindow实验开关。先做G4.1真实Host happy path；G4.2真实Host故障/
@@ -299,3 +299,79 @@ WAV项目的S1：
 边界不变：G4.1只验证真实Host Happy Path；G4.2 Seek/Pause/Close故障/context
 切换故障注入尚未实施。真实依赖边界的测试身份文件/permission override/
 无ACL重验/无声卡质量结论仍如正文所述；没有全量或CI结论。
+
+## 11. G4.2a真实Host Seek/Pause实现记录
+
+新增`tests/test_pcm_timeline_host_real_operations.py`（2项通过，另有G4.1
+真实Host回归通过），沿用真实formal preview、phase12、S2 placeholder、
+真实默认PCMHostAdapter/Authorizer/Worker/ffplay，以及同样的测试身份文件/
+permission override边界。
+
+### 11.1 G4.1证据补强
+
+G4.1测试现在额外记录`record["ffplay_proc"]`的Popen PID，并在自然清理后
+直接断言`ffplay_proc.poll() is not None`，Host.close后再次确认。这样不再只
+依赖`ffplay_started=True`或聚合cleanup结果来表达ffplay退出。
+
+### 11.2 Seek替换（真实Host）
+
+测试顺序与结果：
+
+1. 真实Play→audio_starting仍paused→audio_ready→playing；
+2. 记录旧token/record/Worker handle/ffplay PID/清理证据；
+3. Host `playbackCommand({"action":"seek","frame":60})`：
+   - 返回ok/audio_pending；
+   - Host视频paused、timer停止、playhead=60；
+   - pending intent kind=seek/frame=60；
+   - **命令返回后旧record.released仍False，Grant active_epochs仍1**；
+4. 等待新epoch：
+   - controller token变化，新Worker PID不同于旧PID；
+   - 新audio_ready intent匹配seek请求后才再次video start；
+   - `_begin_video_playback`第二次调用时last_event==audio_ready；
+   - 此时旧record released=True、旧Worker/Feeder真实cleanup确认、
+     old handle closed/lease删除/old ffplay.poll()非None；
+   - 新record仍在运行、released=False；
+   - Grant active_epochs仍1，旧Permit未提前释放；
+5. Host.close后旧/新record均释放、两ffplay均退出、Grant CLOSED/0锁。
+
+观测时间（一次-s复跑，相对测试开始）：
+
+```text
+1.778 context_ready
+3.730 initial audio_ready / video start
+3.731 seek command → paused / new seek intent
+3.752 authorization_pending（旧epoch已cancelled）
+5.097 real audio_starting（seek epoch）
+5.651 new audio_ready → video start
+5.652 Host.close；5.728 closed
+```
+
+### 11.3 Pause然后Replay（真实Host）
+
+测试等待真实`audio_starting`且等待真实Worker handle已物化，但**仍无任何
+audio_ready**时立即Pause：
+
+- Pause后Host paused、video timer未启动、pending/active清空；
+- 真实旧Worker/Feeder清理释放后才继续；期间无audio_ready、无
+  `_begin_video_playback`调用；
+- 同context再次显式Play建立新的adapter intent/Controller token/Worker PID；
+- 新audio_ready匹配新intent后才调用唯一一次video start；
+- 再次在播放中Pause：state paused、active清、真实cleanup释放；
+  等待/继续pump也不会有video复活，begin_video调用次数仍为1；
+- Host.close后Grant CLOSED0锁，无残留ffplay/Worker。
+
+一次-s复跑时间：
+
+```text
+1.533 first Play pending
+2.956 audio_starting（真实Worker handle已存在，仍无ready）
+2.978 Pause；旧cleanup后再继续
+2.989 replay Play →新的intent2
+4.854 replay audio_ready→video start（唯一一次）
+4.855再次Pause→4.867 paused/cleanup
+4.991 Host.close→5.032 closed
+```
+
+这两项验证了真实Host下Seek替换、旧Permit/真实清理顺序、Pause不复活视频、
+再次Play新epoch；未改生产代码。G4.2b Close/Revoke/清理失败和G4.2c真实Host
+context切换/迟到事件尚未实施。仍不接UI/实验开关，不改变Legacy WAV默认。

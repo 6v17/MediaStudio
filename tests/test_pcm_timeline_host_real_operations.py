@@ -1,0 +1,379 @@
+"""G4.2a: real TimelineHost Seek replacement and Pause/replay through real PCM."""
+from __future__ import annotations
+
+from copy import deepcopy
+import json
+from pathlib import Path
+import time
+
+import pytest
+
+from mediastudio.engines.mlt import pcm_authorization
+from mediastudio.engines.mlt.pcm_authorization import ProductionPCMAuthorizer
+from mediastudio.engines.mlt.pcm_runtime_identity import RuntimeDeploymentCheck
+from mediastudio.playback.pcm_host_adapter import PCMHostAdapter
+from mediastudio.ui.timeline_window import TimelineHost
+
+from test_pcm_host_adapter_integration import _make_real_closure
+
+
+BASE = Path(__file__).resolve().parents[1] / "samples" / "phase12"
+PLACEHOLDER = Path(__file__).resolve().parents[1] / "samples" / "v1_base.mp4"
+
+
+@pytest.fixture(scope="module")
+def g42_real_closure(tmp_path_factory):
+    return _make_real_closure(tmp_path_factory.mktemp("g42-real-closure"))
+
+
+@pytest.fixture(autouse=True)
+def allow_writable_g42_test_closure(monkeypatch):
+    monkeypatch.setattr(
+        pcm_authorization, "check_runtime_deployment_readonly_for_current_user",
+        lambda c: RuntimeDeploymentCheck(True, c.file_count, 0, ()),
+    )
+
+
+def _wait_for(qapp, predicate, label, trace, timeout):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        qapp.processEvents()
+        if predicate():
+            return
+        time.sleep(0.01)
+    raise AssertionError(
+        f"timeout waiting for {label} after {timeout}s; trace="
+        + json.dumps(trace, default=str, ensure_ascii=False)
+    )
+
+
+def _start_real_host(qapp, phase12_project, closure, trace, started):
+    def elapsed():
+        return round(time.perf_counter() - started, 3)
+
+    authorizer = ProductionPCMAuthorizer(runtime_closure=closure)
+    adapter = PCMHostAdapter(authorizer)
+    host = TimelineHost(
+        deepcopy(phase12_project), base_dir=BASE, preview_pipeline="formal",
+        preview_width=160, render_preview=True, pcm_host_adapter=adapter,
+        pcm_placeholder_path=PLACEHOLDER,
+    )
+    _wait_for(
+        qapp,
+        lambda: host._preview_coordinator is not None
+        and host._preview_coordinator.worker_available
+        and host._preview_coordinator.has_active_session,
+        "real formal preview active", trace, 30,
+    )
+    _wait_for(
+        qapp,
+        lambda: adapter.phase == "ready" and adapter._current is not None
+        and host._pcm_adapter_context_error is None,
+        "real adapter context ready", trace, 60,
+    )
+    trace["times"]["context_ready"] = elapsed()
+    return host, adapter, authorizer
+
+
+def _observe_host(host, trace, started):
+    def elapsed():
+        return round(time.perf_counter() - started, 3)
+
+    trace["pcm_events"] = []
+    trace["begin_video_calls"] = []
+
+    def on_pcm(raw):
+        payload = json.loads(raw)
+        last = payload.get("last_event") or {}
+        trace["pcm_events"].append({
+            "t": elapsed(), "kind": last.get("kind"),
+            "active": payload.get("host_adapter_active"),
+            "pending": payload.get("host_adapter_pending"),
+            "video_state": payload.get("video_state"),
+        })
+
+    host.pcmAudioChanged.connect(on_pcm)
+    original_begin = host._begin_video_playback
+
+    def observed_begin():
+        trace["begin_video_calls"].append({
+            "t": elapsed(), "last_event": dict(host._pcm_last_event),
+            "active": host._pcm_adapter_active,
+            "pending": host._pcm_adapter_pending,
+            "playback_state": host._playback_state,
+        })
+        return original_begin()
+
+    host._begin_video_playback = observed_begin
+
+
+def _wait_closed(qapp, host, adapter, completed, trace, timeout=25):
+    if not host._pcm_close_requested:
+        host.close()
+    _wait_for(
+        qapp,
+        lambda: adapter.phase == "closed" and host._pcm_close_pending is False
+        and not host._pcm_poll_timer.isActive(),
+        "real Host close settled", trace, timeout,
+    )
+    assert completed == [True]
+
+
+def _finally_close(qapp, host, adapter):
+    if host is None:
+        return
+    if not host._pcm_close_requested:
+        try:
+            host.close()
+        except Exception:
+            pass
+    deadline = time.monotonic() + 30
+    if adapter is not None:
+        while time.monotonic() < deadline and adapter.phase != "closed":
+            qapp.processEvents()
+            time.sleep(0.01)
+    host._playback_timer.stop()
+
+
+def test_g42a_real_host_seek_replaces_epoch_and_waits_for_real_old_cleanup(
+        qapp, phase12_project, g42_real_closure):
+    started = time.perf_counter()
+    trace = {"times": {}}
+    host = adapter = authorizer = None
+
+    def elapsed():
+        return round(time.perf_counter() - started, 3)
+
+    try:
+        host, adapter, authorizer = _start_real_host(
+            qapp, phase12_project, g42_real_closure, trace, started)
+        _observe_host(host, trace, started)
+        completed = []
+        host.pcmCloseFinished.connect(completed.append)
+        binding = adapter._current
+        pipeline = binding.pipeline
+        grant = binding.grant
+        controller = pipeline.playback.controller
+        assert type(pipeline).__name__ == "_RealHostPipeline"
+
+        play_reply = json.loads(host.playbackCommand('{"action":"play"}'))
+        assert play_reply["ok"] is True and play_reply["audio_pending"] is True
+        initial_pending = host._pcm_adapter_pending
+        assert initial_pending is not None and initial_pending["kind"] == "play"
+        _wait_for(
+            qapp,
+            lambda: host._playback_state == "playing"
+            and host._pcm_adapter_active is not None
+            and host._pcm_adapter_active["intent_generation"] == initial_pending["intent_generation"],
+            "real initial play audio_ready and video start", trace, 45,
+        )
+        old_token = controller.token
+        old_record = pipeline.playback._records[old_token]
+        old_handle = old_record["handle"]
+        old_proc = old_record.get("ffplay_proc")
+        assert old_handle is not None and old_handle.worker_pid > 0
+        assert old_proc is not None and old_proc.pid > 0 and old_proc.poll() is None
+        assert old_record["released"] is False
+        assert authorizer.snapshot(grant).active_epochs == 1
+        assert len(trace["begin_video_calls"]) == 1
+
+        seek_frame = 60
+        trace["times"]["seek_command"] = elapsed()
+        seek_reply = json.loads(host.playbackCommand(json.dumps(
+            {"action": "seek", "frame": seek_frame})))
+        assert seek_reply["ok"] is True and seek_reply["audio_pending"] is True
+        seek_pending = host._pcm_adapter_pending
+        assert seek_pending is not None and seek_pending["kind"] == "seek"
+        assert seek_pending["frame"] == seek_frame
+        assert seek_pending["intent_generation"] != initial_pending["intent_generation"]
+        assert host._playback_state == "paused" and not host._playback_timer.isActive()
+        assert host._playhead_frame == seek_frame
+        # The seek command itself must not release the old Permit early.
+        assert old_record["released"] is False
+        assert authorizer.snapshot(grant).active_epochs == 1
+        assert len(trace["begin_video_calls"]) == 1
+
+        _wait_for(
+            qapp,
+            lambda: host._playback_state == "playing"
+            and controller.token != old_token
+            and host._pcm_adapter_active is not None
+            and host._pcm_adapter_active["intent_generation"] == seek_pending["intent_generation"],
+            "real seek replacement epoch ready and video started", trace, 45,
+        )
+        new_token = controller.token
+        new_record = pipeline.playback._records[new_token]
+        new_handle = new_record["handle"]
+        new_proc = new_record.get("ffplay_proc")
+        assert new_token != old_token and new_record is not old_record
+        assert new_record["released"] is False
+        assert new_handle is not None and new_handle.worker_pid > 0
+        assert new_handle.worker_pid != old_handle.worker_pid
+        assert new_proc is not None and new_proc.pid > 0 and new_proc.poll() is None
+        # Before the new ready resumed video, the old real resources were
+        # cleaned; Permit accounting still reflects exactly one active epoch.
+        assert old_record["released"] is True
+        assert old_handle.closed is True and not old_handle._lease.exists()
+        assert old_proc.poll() is not None
+        old_result = old_handle.result
+        assert old_result is not None and old_result.worker_exited is True
+        assert old_result.reader_exited is True and old_result.pipe_closed is True
+        assert old_result.lease_cleanup_ok is True
+        old_terminal = old_record.get("terminal_event") or {}
+        assert old_terminal.get("cleanup_confirmed") is True
+        assert authorizer.snapshot(grant).active_epochs == 1
+        assert len(trace["begin_video_calls"]) == 2
+        latest_begin = trace["begin_video_calls"][-1]
+        assert latest_begin["last_event"]["kind"] == "audio_ready"
+        assert latest_begin["active"]["intent_generation"] == seek_pending["intent_generation"]
+
+        trace["times"]["close_after_seek"] = elapsed()
+        host.close()
+        _wait_closed(qapp, host, adapter, completed, trace)
+        trace["times"]["closed"] = elapsed()
+        assert old_record["released"] is True and new_record["released"] is True
+        assert old_proc.poll() is not None and new_proc.poll() is not None
+        assert old_handle.closed is True and new_handle.closed is True
+        closed = authorizer.snapshot(grant)
+        assert (closed.lifecycle, closed.active_epochs, closed.lock_count) == ("CLOSED", 0, 0)
+        print("G4.2a seek trace=" + json.dumps(trace, default=str, ensure_ascii=False))
+    except Exception as exc:
+        raise AssertionError(
+            "G4.2a seek trace=" + json.dumps(trace, default=str, ensure_ascii=False)
+        ) from exc
+    finally:
+        _finally_close(qapp, host, adapter)
+
+
+def test_g42a_real_host_pause_after_audio_starting_prevents_video_and_replay_makes_new_epoch(
+        qapp, phase12_project, g42_real_closure):
+    started = time.perf_counter()
+    trace = {"times": {}}
+    host = adapter = authorizer = None
+
+    def elapsed():
+        return round(time.perf_counter() - started, 3)
+
+    try:
+        host, adapter, authorizer = _start_real_host(
+            qapp, phase12_project, g42_real_closure, trace, started)
+        _observe_host(host, trace, started)
+        completed = []
+        host.pcmCloseFinished.connect(completed.append)
+        binding = adapter._current
+        pipeline = binding.pipeline
+        grant = binding.grant
+        controller = pipeline.playback.controller
+        assert type(pipeline).__name__ == "_RealHostPipeline"
+
+        trace["times"]["first_play_command"] = elapsed()
+        reply = json.loads(host.playbackCommand('{"action":"play"}'))
+        assert reply["ok"] is True and reply["audio_pending"] is True
+        first_pending = host._pcm_adapter_pending
+        assert first_pending is not None and host._playback_state == "paused"
+        _wait_for(
+            qapp,
+            lambda: any(e["kind"] == "audio_starting" for e in trace["pcm_events"]),
+            "real audio_starting before ready", trace, 45,
+        )
+        assert host._playback_state == "paused" and not host._playback_timer.isActive()
+        assert trace["begin_video_calls"] == []
+        assert not any(e["kind"] == "audio_ready" for e in trace["pcm_events"])
+        old_token = controller.token
+        old_record = pipeline.playback._records.get(old_token)
+        assert old_record is not None and old_record.get("released") is False
+        # audio_starting precedes Worker handle materialization. Wait for the
+        # real Worker handle, but still require that no audio_ready arrived
+        # before issuing Pause.
+        _wait_for(
+            qapp,
+            lambda: old_record.get("handle") is not None
+            and old_record["handle"].worker_pid > 0,
+            "real Worker handle materialized before ready", trace, 10,
+        )
+        assert not any(e["kind"] == "audio_ready" for e in trace["pcm_events"])
+        old_handle = old_record["handle"]
+        old_proc = old_record.get("ffplay_proc")
+        trace["times"]["pause_command"] = elapsed()
+        paused = json.loads(host.playbackCommand('{"action":"pause"}'))
+        assert paused["ok"] is True
+        assert host._playback_state == "paused" and not host._playback_timer.isActive()
+        assert host._pcm_adapter_pending is None and host._pcm_adapter_active is None
+        # Pause invalidates the audio intent; the real Worker/Feeder cleanup
+        # must still complete before this epoch is considered released.
+        _wait_for(
+            qapp,
+            lambda: old_record.get("released") is True
+            and authorizer.snapshot(grant).active_epochs == 0,
+            "real cleanup after Pause during audio_starting", trace, 30,
+        )
+        assert old_record["released"] is True
+        assert old_handle.closed is True and not old_handle._lease.exists()
+        assert old_handle.result is not None and old_handle.result.worker_exited is True
+        assert old_proc is None or old_proc.poll() is not None
+        assert trace["begin_video_calls"] == []
+        assert not any(e["kind"] == "audio_ready" for e in trace["pcm_events"])
+        assert host._playback_state == "paused"
+        # Adapter's late events for the cancelled intent must not have restored
+        # video; the same context can now issue a fresh Play/epoch.
+        trace["times"]["replay_command"] = elapsed()
+        replay = json.loads(host.playbackCommand('{"action":"play"}'))
+        assert replay["ok"] is True and replay["audio_pending"] is True
+        second_pending = host._pcm_adapter_pending
+        assert second_pending is not None
+        assert second_pending["intent_generation"] != first_pending["intent_generation"]
+        _wait_for(
+            qapp,
+            lambda: host._playback_state == "playing"
+            and host._pcm_adapter_active is not None
+            and host._pcm_adapter_active["intent_generation"] == second_pending["intent_generation"],
+            "real replay audio_ready and video start", trace, 45,
+        )
+        assert len(trace["begin_video_calls"]) == 1
+        begin = trace["begin_video_calls"][0]
+        assert begin["last_event"]["kind"] == "audio_ready"
+        assert begin["active"]["intent_generation"] == second_pending["intent_generation"]
+        assert begin["playback_state"] == "paused"  # state transitions to playing inside original handshake
+        new_token = controller.token
+        new_record = pipeline.playback._records[new_token]
+        new_handle = new_record["handle"]
+        new_proc = new_record.get("ffplay_proc")
+        assert new_token != old_token and new_record["released"] is False
+        assert new_handle is not None and new_handle.worker_pid > 0
+        assert new_handle.worker_pid != old_handle.worker_pid
+        assert new_proc is not None and new_proc.pid > 0 and new_proc.poll() is None
+        assert authorizer.snapshot(grant).active_epochs == 1
+        # Pause again while this fresh epoch is actually playing; no late
+        # ready may restart video and replay remains an explicit new request.
+        trace["times"]["second_pause"] = elapsed()
+        host.playbackCommand('{"action":"pause"}')
+        assert host._playback_state == "paused" and not host._playback_timer.isActive()
+        assert host._pcm_adapter_pending is None and host._pcm_adapter_active is None
+        _wait_for(
+            qapp,
+            lambda: new_record.get("released") is True
+            and authorizer.snapshot(grant).active_epochs == 0,
+            "real cleanup after Pause while playing", trace, 30,
+        )
+        assert new_handle.closed is True and not new_handle._lease.exists()
+        assert new_proc.poll() is not None
+        assert len(trace["begin_video_calls"]) == 1
+        assert host._playback_state == "paused" and not host._playback_timer.isActive()
+        qapp.processEvents(); time.sleep(0.1); qapp.processEvents()
+        assert host._playback_state == "paused"
+
+        trace["times"]["close_after_pause"] = elapsed()
+        host.close()
+        _wait_closed(qapp, host, adapter, completed, trace)
+        trace["times"]["closed"] = elapsed()
+        closed = authorizer.snapshot(grant)
+        assert (closed.lifecycle, closed.active_epochs, closed.lock_count) == ("CLOSED", 0, 0)
+        assert old_record["released"] is True and new_record["released"] is True
+        print("G4.2a pause/replay trace=" + json.dumps(trace, default=str, ensure_ascii=False))
+    except Exception as exc:
+        raise AssertionError(
+            "G4.2a pause/replay trace=" + json.dumps(
+                trace, default=str, ensure_ascii=False)
+        ) from exc
+    finally:
+        _finally_close(qapp, host, adapter)

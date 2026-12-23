@@ -187,6 +187,8 @@ def test_g41_real_timeline_host_real_default_pcm_pipeline_happy_path(
         assert record["released"] is False and handle is not None
         assert handle.worker_pid > 0
         assert record["ffplay_started"] is True
+        ffplay_proc = record.get("ffplay_proc")
+        assert ffplay_proc is not None and ffplay_proc.pid > 0
         assert pipeline.state == "audio_ready"
         assert authorizer.snapshot(grant).active_epochs == 1
 
@@ -210,6 +212,7 @@ def test_g41_real_timeline_host_real_default_pcm_pipeline_happy_path(
         assert result.reader_exited is True and result.pipe_closed is True
         assert result.lease_cleanup_ok is True
         assert handle.closed is True and not handle._lease.exists()
+        assert ffplay_proc.poll() is not None  # explicit ffplay PID exit, not just flag
         natural = authorizer.snapshot(grant)
         assert (natural.lifecycle, natural.active_epochs, natural.lock_count) == ("OPEN", 0, 3)
         assert host._pcm_adapter_active is None
@@ -231,6 +234,7 @@ def test_g41_real_timeline_host_real_default_pcm_pipeline_happy_path(
         assert (closed.lifecycle, closed.active_epochs, closed.lock_count) == ("CLOSED", 0, 0)
         assert record["released"] is True and record.get("release_blocked") is None
         assert not handle._lease.exists() and handle.closed is True
+        assert ffplay_proc.poll() is not None
         print("G4.1 trace=" + json.dumps(trace, default=str, ensure_ascii=False))
     except Exception as exc:
         # Include the ordered observations in the pytest failure message.
