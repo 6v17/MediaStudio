@@ -1,0 +1,499 @@
+{
+  "schema": "mediastudio.m2_pcm_lifecycle.v1",
+  "started_utc": "2026-12-23T05:32:04.547552+00:00",
+  "scope": {
+    "source_venv_real_timelinewindow": true,
+    "installed_wheel_ui": false,
+    "explicit_fixture_scoped_authorization": true,
+    "production_profile_verifier": false,
+    "real_s2_pcm_worker_and_handle": true,
+    "real_ffplay_pipe": true,
+    "physical_display_or_acoustics": "not_measured"
+  },
+  "project": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\samples\\phase12\\phase12_demo.project.json",
+  "placeholder": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\samples\\v1_base.mp4",
+  "environment": {
+    "python": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.venv\\Scripts\\python.exe",
+    "platform": "Windows-10-10.0.26100-SP0",
+    "pid": 24700,
+    "TEMP": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\temp",
+    "TMP": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\temp",
+    "MEDIASTUDIO_RUNTIME_DIR": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\runtime"
+  },
+  "phases": {
+    "startup": {
+      "show_to_preview_ack_ms": 316.144
+    },
+    "play": {
+      "call_ms": 2.48,
+      "play_to_playing_ms": 570.3,
+      "command": {
+        "ok": true,
+        "playback": {
+          "state": "paused",
+          "frame": 0,
+          "total_frames": 240,
+          "fps_num": 30,
+          "fps_den": 1,
+          "revision": 1
+        },
+        "audio_pending": true,
+        "audio": {
+          "backend": "pcm_stream",
+          "token": 1,
+          "state": "starting",
+          "frame": 0,
+          "error": null,
+          "close_pending": false,
+          "close_timed_out": false,
+          "retry_available": false,
+          "cleanup_attempt": 1
+        }
+      },
+      "handle": {
+        "worker_pid": 22348,
+        "state": "streaming",
+        "closed": false,
+        "lease_exists": true,
+        "worker_poll": null,
+        "reader_thread_alive": true,
+        "coord_thread_alive": true,
+        "result": null,
+        "ffplay": {
+          "pid": 33092,
+          "poll": null
+        }
+      }
+    },
+    "pause": {
+      "call_ms": 1.534,
+      "cleanup_after_call_ms": 42.009,
+      "before": {
+        "worker_pid": 22348,
+        "state": "streaming",
+        "closed": false,
+        "lease_exists": true,
+        "worker_poll": null,
+        "reader_thread_alive": true,
+        "coord_thread_alive": true,
+        "result": null,
+        "ffplay": {
+          "pid": 33092,
+          "poll": null
+        }
+      },
+      "after": {
+        "worker_pid": 22348,
+        "state": "cancelled",
+        "closed": true,
+        "lease_exists": false,
+        "worker_poll": 1,
+        "reader_thread_alive": false,
+        "coord_thread_alive": false,
+        "result": {
+          "state": "cancelled",
+          "outcome": "cancelled_by_caller",
+          "worker_exited": true,
+          "worker_returncode": 1,
+          "reader_exited": true,
+          "pipe_closed": true,
+          "lease_cleanup_ok": true,
+          "cleanup_error": null
+        },
+        "ffplay": null
+      },
+      "playback_state": "paused",
+      "timer_active": false,
+      "pid_alive_after": {
+        "worker": false,
+        "ffplay": false
+      }
+    },
+    "paused_seek": {
+      "frame": 120,
+      "reply": {
+        "ok": true,
+        "playback": {
+          "state": "paused",
+          "frame": 120,
+          "total_frames": 240,
+          "fps_num": 30,
+          "fps_den": 1,
+          "revision": 1
+        },
+        "audio": {
+          "backend": "pcm_stream",
+          "token": 3,
+          "state": "idle",
+          "frame": 0,
+          "error": null,
+          "close_pending": false,
+          "close_timed_out": false,
+          "retry_available": false,
+          "cleanup_attempt": null
+        }
+      },
+      "pcm_state": "idle",
+      "pcm_active": false,
+      "playback_state": "paused",
+      "timer_active": false
+    },
+    "second_play": {
+      "statement": {
+        "ok": true,
+        "playback": {
+          "state": "paused",
+          "frame": 120,
+          "total_frames": 240,
+          "fps_num": 30,
+          "fps_den": 1,
+          "revision": 1
+        },
+        "audio_pending": true,
+        "audio": {
+          "backend": "pcm_stream",
+          "token": 4,
+          "state": "starting",
+          "frame": 120,
+          "error": null,
+          "close_pending": false,
+          "close_timed_out": false,
+          "retry_available": false,
+          "cleanup_attempt": 1
+        }
+      },
+      "handle": {
+        "worker_pid": 4456,
+        "state": "streaming",
+        "closed": false,
+        "lease_exists": true,
+        "worker_poll": null,
+        "reader_thread_alive": true,
+        "coord_thread_alive": true,
+        "result": null,
+        "ffplay": {
+          "pid": 23060,
+          "poll": null
+        }
+      },
+      "frame_after_ready": 120
+    },
+    "playing_seek": {
+      "call_ms": 1.673,
+      "reply": {
+        "ok": true,
+        "playback": {
+          "state": "paused",
+          "frame": 60,
+          "total_frames": 240,
+          "fps_num": 30,
+          "fps_den": 1,
+          "revision": 1
+        },
+        "audio_pending": true,
+        "audio": {
+          "backend": "pcm_stream",
+          "token": 5,
+          "state": "switching",
+          "frame": 60,
+          "error": null,
+          "close_pending": false,
+          "close_timed_out": false,
+          "retry_available": false,
+          "cleanup_attempt": 1
+        }
+      },
+      "state_after_call": "switching",
+      "playback_after_call": "paused",
+      "after": {
+        "frame": 60,
+        "handle": {
+          "worker_pid": 19436,
+          "state": "streaming",
+          "closed": false,
+          "lease_exists": true,
+          "worker_poll": null,
+          "reader_thread_alive": true,
+          "coord_thread_alive": true,
+          "result": null,
+          "ffplay": {
+            "pid": 31812,
+            "poll": null
+          }
+        },
+        "previous_handle": {
+          "worker_pid": 4456,
+          "state": "cancelled",
+          "closed": true,
+          "lease_exists": false,
+          "worker_poll": 1,
+          "reader_thread_alive": false,
+          "coord_thread_alive": false,
+          "result": {
+            "state": "cancelled",
+            "outcome": "cancelled_by_caller",
+            "worker_exited": true,
+            "worker_returncode": 1,
+            "reader_exited": true,
+            "pipe_closed": true,
+            "lease_cleanup_ok": true,
+            "cleanup_error": null
+          },
+          "ffplay": null
+        },
+        "seek_to_new_playing_ms": 587.298
+      },
+      "old_pid_alive_after": {
+        "worker": false,
+        "ffplay": false
+      }
+    },
+    "close": {
+      "call_ms": 47.137,
+      "call_to_closed_ms": 397.629,
+      "after_call": {
+        "window_pcm_close_waiting": true,
+        "host_pcm_close_pending": true,
+        "pcm_state": "closing",
+        "window_closed_flag": false,
+        "pcm_handle_before_close": {
+          "worker_pid": 19436,
+          "state": "streaming",
+          "closed": false,
+          "lease_exists": true,
+          "worker_poll": null,
+          "reader_thread_alive": true,
+          "coord_thread_alive": true,
+          "result": null,
+          "ffplay": {
+            "pid": 31812,
+            "poll": null
+          }
+        },
+        "pcm_handle_after_call": {
+          "worker_pid": 19436,
+          "state": "cancelled",
+          "closed": true,
+          "lease_exists": false,
+          "worker_poll": 1,
+          "reader_thread_alive": false,
+          "coord_thread_alive": false,
+          "result": {
+            "state": "cancelled",
+            "outcome": "cancelled_by_caller",
+            "worker_exited": true,
+            "worker_returncode": 1,
+            "reader_exited": true,
+            "pipe_closed": true,
+            "lease_cleanup_ok": true,
+            "cleanup_error": null
+          },
+          "ffplay": null
+        }
+      },
+      "after": {
+        "worker_pid": 19436,
+        "state": "cancelled",
+        "closed": true,
+        "lease_exists": false,
+        "worker_poll": 1,
+        "reader_thread_alive": false,
+        "coord_thread_alive": false,
+        "result": {
+          "state": "cancelled",
+          "outcome": "cancelled_by_caller",
+          "worker_exited": true,
+          "worker_returncode": 1,
+          "reader_exited": true,
+          "pipe_closed": true,
+          "lease_cleanup_ok": true,
+          "cleanup_error": null
+        },
+        "ffplay": null
+      },
+      "window_visible": false,
+      "pcm_timer_active": false,
+      "host_formal_closed": true,
+      "timeline_ms_from_close_call": {
+        "close_call_return": 47.137,
+        "pcm_close_finished_signal": 48.099,
+        "closed_observed": 397.629,
+        "signal_to_closed_observed": 349.53
+      },
+      "server_timing": {
+        "shutdown_ms": 334.335,
+        "server_close_ms": 0.082
+      },
+      "pid_alive_after": {
+        "worker": false,
+        "ffplay": false
+      }
+    }
+  },
+  "checks": {
+    "play_real_pcm_playing": true,
+    "pause_call_under_100ms": true,
+    "pause_cleanup_confirmed": true,
+    "paused_seek_no_pcm": true,
+    "playing_seek_created_new_epoch": true,
+    "close_call_under_250ms": true,
+    "close_was_async": true,
+    "close_final_resources_cleaned": true,
+    "all_handles_closed": true,
+    "all_handles_released": true,
+    "window_heartbeat_observed": true
+  },
+  "failure": null,
+  "plan": {
+    "mode": "s2_video_placeholder",
+    "reason": "s2_real_video",
+    "plan_id": "f53ad5864eb97566890c5a1da9c9f59536898e4d8076d320053f0474e7e45341",
+    "total_frames": 240,
+    "fps_num": 30,
+    "fps_den": 1,
+    "sample_rate": 48000
+  },
+  "authorization": {
+    "plan_id": "f53ad5864eb97566890c5a1da9c9f59536898e4d8076d320053f0474e7e45341",
+    "profiles": [
+      "pcm_s16le"
+    ],
+    "basis": "M2 source TimelineWindow lifecycle probe; fixture-scoped plan authorization, not production verifier",
+    "fixture_scoped": true,
+    "production_profile_verifier": false
+  },
+  "window": {
+    "preview_pipeline": "formal",
+    "preview_encoder": "fast_zlib",
+    "pcm_enabled": true,
+    "width": 1280,
+    "height": 800
+  },
+  "gui_heartbeat_20ms": {
+    "all": {
+      "count": 190,
+      "min": 11.869,
+      "p50": 20.063,
+      "p95": 21.176,
+      "max": 348.911,
+      "mean": 21.897
+    },
+    "pause_cleanup": {
+      "count": 2,
+      "min": 17.612,
+      "p50": 19.692,
+      "p95": 19.692,
+      "max": 19.692,
+      "mean": 18.652
+    },
+    "close_wait": {
+      "count": 1,
+      "min": 348.911,
+      "p50": 348.911,
+      "p95": 348.911,
+      "max": 348.911,
+      "mean": 348.911
+    },
+    "max_gap_ms": 348.9105,
+    "scope": "GUI main-thread QTimer liveness; not proof of frame paint or display latency",
+    "slowest_gaps": [
+      {
+        "gap_ms": 348.911,
+        "start_offset_ms": 3811.596,
+        "end_offset_ms": 4160.506
+      },
+      {
+        "gap_ms": 57.788,
+        "start_offset_ms": 3753.808,
+        "end_offset_ms": 3811.596
+      },
+      {
+        "gap_ms": 26.931,
+        "start_offset_ms": 0.0,
+        "end_offset_ms": 26.931
+      },
+      {
+        "gap_ms": 22.476,
+        "start_offset_ms": 773.963,
+        "end_offset_ms": 796.439
+      },
+      {
+        "gap_ms": 22.254,
+        "start_offset_ms": 1494.23,
+        "end_offset_ms": 1516.484
+      }
+    ],
+    "moment_markers_offset_ms": {
+      "pause_call": 1514.794,
+      "pause_done": 1558.341,
+      "close_call": 3763.539,
+      "close_call_return": 3810.675,
+      "pcm_close_finished_signal": 3811.638,
+      "close_done": 4161.168
+    }
+  },
+  "all_checks_ok": true,
+  "ended_utc": "2026-12-23T05:32:10.930496+00:00",
+  "handles_after": [
+    {
+      "worker_pid": 22348,
+      "state": "cancelled",
+      "closed": true,
+      "lease_exists": false,
+      "worker_poll": 1,
+      "reader_thread_alive": false,
+      "coord_thread_alive": false,
+      "result": {
+        "state": "cancelled",
+        "outcome": "cancelled_by_caller",
+        "worker_exited": true,
+        "worker_returncode": 1,
+        "reader_exited": true,
+        "pipe_closed": true,
+        "lease_cleanup_ok": true,
+        "cleanup_error": null
+      },
+      "ffplay": null
+    },
+    {
+      "worker_pid": 4456,
+      "state": "cancelled",
+      "closed": true,
+      "lease_exists": false,
+      "worker_poll": 1,
+      "reader_thread_alive": false,
+      "coord_thread_alive": false,
+      "result": {
+        "state": "cancelled",
+        "outcome": "cancelled_by_caller",
+        "worker_exited": true,
+        "worker_returncode": 1,
+        "reader_exited": true,
+        "pipe_closed": true,
+        "lease_cleanup_ok": true,
+        "cleanup_error": null
+      },
+      "ffplay": null
+    },
+    {
+      "worker_pid": 19436,
+      "state": "cancelled",
+      "closed": true,
+      "lease_exists": false,
+      "worker_poll": 1,
+      "reader_thread_alive": false,
+      "coord_thread_alive": false,
+      "result": {
+        "state": "cancelled",
+        "outcome": "cancelled_by_caller",
+        "worker_exited": true,
+        "worker_returncode": 1,
+        "reader_exited": true,
+        "pipe_closed": true,
+        "lease_cleanup_ok": true,
+        "cleanup_error": null
+      },
+      "ffplay": null
+    }
+  ]
+}
