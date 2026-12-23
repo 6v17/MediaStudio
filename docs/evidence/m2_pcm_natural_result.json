@@ -1,6 +1,6 @@
 {
   "schema": "mediastudio.m2_pcm_natural.v1",
-  "started_utc": "2026-12-23T05:37:43.213711+00:00",
+  "started_utc": "2026-12-23T05:42:53.683579+00:00",
   "scope": {
     "source_venv_real_timelinewindow": true,
     "installed_wheel_ui": false,
@@ -14,18 +14,18 @@
   "environment": {
     "python": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.venv\\Scripts\\python.exe",
     "platform": "Windows-10-10.0.26100-SP0",
-    "pid": 35224,
+    "pid": 9652,
     "TEMP": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\temp",
     "TMP": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\temp",
     "MEDIASTUDIO_RUNTIME_DIR": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\runtime"
   },
   "phases": {
     "startup": {
-      "show_to_preview_ack_ms": 254.687
+      "show_to_preview_ack_ms": 428.053
     },
     "play": {
-      "call_ms": 2.168,
-      "play_to_playing_ms": 581.061,
+      "call_ms": 2.135,
+      "play_to_playing_ms": 555.914,
       "reply": {
         "ok": true,
         "playback": {
@@ -50,7 +50,7 @@
         }
       },
       "handle_at_ready": {
-        "worker_pid": 32352,
+        "worker_pid": 14484,
         "state": "streaming",
         "closed": false,
         "lease_exists": true,
@@ -59,7 +59,7 @@
         "coord_thread_alive": true,
         "result": null,
         "ffplay": {
-          "pid": 7288,
+          "pid": 21800,
           "poll": null
         }
       }
@@ -67,30 +67,30 @@
     "natural_end": {
       "state_log": [
         {
-          "offset_ms": 0.006,
+          "offset_ms": 0.005,
           "playback": "playing",
           "pcm": "playing",
           "frame": 0
         },
         {
-          "offset_ms": 7970.345,
+          "offset_ms": 7966.608,
           "playback": "paused",
           "pcm": "draining",
           "frame": 239
         },
         {
-          "offset_ms": 9515.617,
+          "offset_ms": 9358.421,
           "playback": "paused",
           "pcm": "idle",
           "frame": 239
         }
       ],
       "video_end": {
-        "offset_ms": 7970.365,
+        "offset_ms": 7966.625,
         "pcm_state": "draining",
         "pcm_active": true,
         "handle": {
-          "worker_pid": 32352,
+          "worker_pid": 14484,
           "state": "completed",
           "closed": true,
           "lease_exists": false,
@@ -108,17 +108,17 @@
             "cleanup_error": null
           },
           "ffplay": {
-            "pid": 7288,
+            "pid": 21800,
             "poll": null
           }
         }
       },
-      "total_from_playing_ms": 10097.011,
+      "total_from_playing_ms": 9914.663,
       "pcm_state_end": "idle",
       "video_state_end": "paused",
       "frame_end": 239,
       "handle_end": {
-        "worker_pid": 32352,
+        "worker_pid": 14484,
         "state": "completed",
         "closed": true,
         "lease_exists": false,
@@ -156,8 +156,8 @@
       }
     },
     "replay": {
-      "call_ms": 2.237,
-      "call_to_playing_ms": 504.833,
+      "call_ms": 2.318,
+      "call_to_playing_ms": 494.243,
       "reply": {
         "ok": true,
         "playback": {
@@ -184,7 +184,7 @@
       "rewound_frame_from_reply": 0,
       "frame_observed_after_ready": 0,
       "handle": {
-        "worker_pid": 13448,
+        "worker_pid": 18160,
         "state": "streaming",
         "closed": false,
         "lease_exists": true,
@@ -193,7 +193,7 @@
         "coord_thread_alive": true,
         "result": null,
         "ffplay": {
-          "pid": 28076,
+          "pid": 24004,
           "poll": null
         }
       },
@@ -203,7 +203,7 @@
       "requests": [
         {
           "requested": 30,
-          "call_ms": 1.913,
+          "call_ms": 1.582,
           "reply": {
             "ok": true,
             "playback": {
@@ -228,9 +228,9 @@
             }
           },
           "state_after_call": "switching",
-          "settle_ms": 570.08,
+          "settle_ms": 535.261,
           "settled_handle": {
-            "worker_pid": 29016,
+            "worker_pid": 8364,
             "state": "streaming",
             "closed": false,
             "lease_exists": true,
@@ -239,14 +239,14 @@
             "coord_thread_alive": true,
             "result": null,
             "ffplay": {
-              "pid": 30660,
+              "pid": 17416,
               "poll": null
             }
           }
         },
         {
           "requested": 90,
-          "call_ms": 0.739,
+          "call_ms": 0.762,
           "reply": {
             "ok": true,
             "playback": {
@@ -275,7 +275,7 @@
         },
         {
           "requested": 150,
-          "call_ms": 0.511,
+          "call_ms": 0.691,
           "reply": {
             "ok": true,
             "playback": {
@@ -304,7 +304,7 @@
         },
         {
           "requested": 180,
-          "call_ms": 2.214,
+          "call_ms": 2.171,
           "reply": {
             "ok": true,
             "playback": {
@@ -335,7 +335,7 @@
       "final_frame": 180,
       "final_token": 6,
       "final_handle": {
-        "worker_pid": 22348,
+        "worker_pid": 31088,
         "state": "streaming",
         "closed": false,
         "lease_exists": true,
@@ -344,11 +344,11 @@
         "coord_thread_alive": true,
         "result": null,
         "ffplay": {
-          "pid": 24828,
+          "pid": 26484,
           "poll": null
         }
       },
-      "burst_to_final_playing_ms": 559.643,
+      "burst_to_final_playing_ms": 591.369,
       "handles_created": 5,
       "opened_frames": [
         0,
@@ -360,11 +360,11 @@
       "older_unclean": []
     },
     "close": {
-      "call_ms": 51.751,
-      "call_to_closed_ms": 147.48,
+      "call_ms": 48.244,
+      "call_to_closed_ms": 196.707,
       "http_closer_done": true,
       "handles_average_after": {
-        "worker_pid": 22348,
+        "worker_pid": 31088,
         "state": "cancelled",
         "closed": true,
         "lease_exists": false,
@@ -396,6 +396,10 @@
     "older_handles_all_cleaned": true,
     "final_close_clean": true,
     "all_opened_handles_closed": true,
+    "all_epoch_ffplay_pids_recorded": true,
+    "all_epoch_ffplay_exited": true,
+    "epochs_without_ffplay_handles_cleaned": true,
+    "epoch_count_matches_opened_handles": true,
     "heartbeat_observed": true
   },
   "failure": null,
@@ -419,29 +423,169 @@
     "height": 800,
     "pcm_enabled": true
   },
+  "epochs_before_close": [
+    {
+      "token": 1,
+      "frame": 0,
+      "worker_pid": 14484,
+      "ffplay_pid": 21800,
+      "ffplay_process_poll": 0,
+      "ffplay_pid_alive_now": false,
+      "handle_closed": true,
+      "handle_lease_exists": false,
+      "handle_worker_poll": 0,
+      "handle_reader_alive": false,
+      "handle_coord_alive": false
+    },
+    {
+      "token": 2,
+      "frame": 0,
+      "worker_pid": 18160,
+      "ffplay_pid": 24004,
+      "ffplay_process_poll": 1,
+      "ffplay_pid_alive_now": false,
+      "handle_closed": true,
+      "handle_lease_exists": false,
+      "handle_worker_poll": 1,
+      "handle_reader_alive": false,
+      "handle_coord_alive": false
+    },
+    {
+      "token": 3,
+      "frame": 30,
+      "worker_pid": 8364,
+      "ffplay_pid": 17416,
+      "ffplay_process_poll": 1,
+      "ffplay_pid_alive_now": false,
+      "handle_closed": true,
+      "handle_lease_exists": false,
+      "handle_worker_poll": 1,
+      "handle_reader_alive": false,
+      "handle_coord_alive": false
+    },
+    {
+      "token": 5,
+      "frame": 150,
+      "worker_pid": 26808,
+      "ffplay_pid": null,
+      "ffplay_process_poll": null,
+      "ffplay_pid_alive_now": false,
+      "handle_closed": true,
+      "handle_lease_exists": false,
+      "handle_worker_poll": 1,
+      "handle_reader_alive": false,
+      "handle_coord_alive": false
+    },
+    {
+      "token": 6,
+      "frame": 180,
+      "worker_pid": 31088,
+      "ffplay_pid": 26484,
+      "ffplay_process_poll": null,
+      "ffplay_pid_alive_now": true,
+      "handle_closed": false,
+      "handle_lease_exists": true,
+      "handle_worker_poll": null,
+      "handle_reader_alive": true,
+      "handle_coord_alive": true
+    }
+  ],
+  "final_epoch_ffplay_live": [],
+  "epochs": [
+    {
+      "token": 1,
+      "frame": 0,
+      "ffplay_started": true,
+      "ffplay_pid": 21800,
+      "ffplay_process_poll": 0,
+      "ffplay_pid_alive": false,
+      "worker_pid": 14484,
+      "handle_closed": true,
+      "handle_lease_exists": false,
+      "handle_worker_poll": 0,
+      "handle_reader_alive": false,
+      "handle_coord_alive": false
+    },
+    {
+      "token": 2,
+      "frame": 0,
+      "ffplay_started": true,
+      "ffplay_pid": 24004,
+      "ffplay_process_poll": 1,
+      "ffplay_pid_alive": false,
+      "worker_pid": 18160,
+      "handle_closed": true,
+      "handle_lease_exists": false,
+      "handle_worker_poll": 1,
+      "handle_reader_alive": false,
+      "handle_coord_alive": false
+    },
+    {
+      "token": 3,
+      "frame": 30,
+      "ffplay_started": true,
+      "ffplay_pid": 17416,
+      "ffplay_process_poll": 1,
+      "ffplay_pid_alive": false,
+      "worker_pid": 8364,
+      "handle_closed": true,
+      "handle_lease_exists": false,
+      "handle_worker_poll": 1,
+      "handle_reader_alive": false,
+      "handle_coord_alive": false
+    },
+    {
+      "token": 5,
+      "frame": 150,
+      "ffplay_started": false,
+      "ffplay_pid": null,
+      "ffplay_process_poll": null,
+      "ffplay_pid_alive": false,
+      "worker_pid": 26808,
+      "handle_closed": true,
+      "handle_lease_exists": false,
+      "handle_worker_poll": 1,
+      "handle_reader_alive": false,
+      "handle_coord_alive": false
+    },
+    {
+      "token": 6,
+      "frame": 180,
+      "ffplay_started": true,
+      "ffplay_pid": 26484,
+      "ffplay_process_poll": 1,
+      "ffplay_pid_alive": false,
+      "worker_pid": 31088,
+      "handle_closed": true,
+      "handle_lease_exists": false,
+      "handle_worker_poll": 1,
+      "handle_reader_alive": false,
+      "handle_coord_alive": false
+    }
+  ],
   "gui_heartbeat_20ms": {
     "all": {
-      "count": 606,
-      "min": 3.112,
-      "p50": 20.006,
-      "p95": 20.989,
-      "max": 59.487,
-      "mean": 20.059
+      "count": 607,
+      "min": 2.92,
+      "p50": 20.013,
+      "p95": 20.851,
+      "max": 77.176,
+      "mean": 20.073
     },
     "close_call_window": {
-      "count": 4,
-      "min": 19.42,
-      "p50": 20.042,
-      "p95": 20.416,
-      "max": 20.416,
-      "mean": 19.977
+      "count": 7,
+      "min": 2.92,
+      "p50": 20.087,
+      "p95": 20.647,
+      "max": 20.647,
+      "mean": 17.615
     }
   },
   "all_checks_ok": true,
-  "ended_utc": "2026-12-23T05:37:57.647486+00:00",
+  "ended_utc": "2026-12-23T05:43:08.056282+00:00",
   "opened_after": [
     {
-      "worker_pid": 32352,
+      "worker_pid": 14484,
       "state": "completed",
       "closed": true,
       "lease_exists": false,
@@ -461,7 +605,7 @@
       "ffplay": null
     },
     {
-      "worker_pid": 13448,
+      "worker_pid": 18160,
       "state": "cancelled",
       "closed": true,
       "lease_exists": false,
@@ -481,7 +625,7 @@
       "ffplay": null
     },
     {
-      "worker_pid": 29016,
+      "worker_pid": 8364,
       "state": "cancelled",
       "closed": true,
       "lease_exists": false,
@@ -501,7 +645,7 @@
       "ffplay": null
     },
     {
-      "worker_pid": 31244,
+      "worker_pid": 26808,
       "state": "cancelled",
       "closed": true,
       "lease_exists": false,
@@ -521,7 +665,7 @@
       "ffplay": null
     },
     {
-      "worker_pid": 22348,
+      "worker_pid": 31088,
       "state": "cancelled",
       "closed": true,
       "lease_exists": false,

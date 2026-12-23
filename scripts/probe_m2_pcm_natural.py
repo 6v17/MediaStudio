@@ -50,6 +50,7 @@ def main() -> int:
     }
     window = host = None
     opened = []
+    epochs = []
     heartbeat = []
     try:
         project = Project.load(PROJECT_PATH, check_files=True)
@@ -75,12 +76,32 @@ def main() -> int:
 
         # Trace every real handle created by all epochs, including epochs superseded before ready.
         original_opener = host._pcm_controller._opener
+        original_new_feeder = host._pcm_controller._new_feeder
         import threading
         opened_lock = threading.Lock()
+        def tracked_new_feeder(token, frame, context):
+            feeder = original_new_feeder(token, frame, context)
+            record = {"token": token, "frame": frame, "feeder": feeder, "handle": None,
+                      "ffplay_proc": None, "ffplay_pid": None}
+            epochs.append(record)
+            original_ffplay_factory = feeder._ffplay_factory
+            def tracked_ffplay_factory(original=original_ffplay_factory, rec=record, owner=feeder):
+                proc = original()
+                rec["ffplay_proc"] = proc
+                rec["ffplay_pid"] = getattr(proc, "pid", None)
+                rec["handle"] = owner._handle
+                return proc
+            feeder._ffplay_factory = tracked_ffplay_factory
+            return feeder
+        host._pcm_controller._new_feeder = tracked_new_feeder
         def tracked_opener(frame, context):
             result = original_opener(frame, context)
             with opened_lock:
                 opened.append({"wall_ns": time.perf_counter_ns(), "frame": int(frame), "handle": result.handle})
+            for rec in reversed(epochs):
+                if rec["handle"] is None and rec["frame"] == int(frame):
+                    rec["handle"] = result.handle
+                    break
             return result
         host._pcm_controller._opener = tracked_opener
         t_show = time.perf_counter_ns(); window.show()
@@ -207,6 +228,25 @@ def main() -> int:
         if final_handle is replay_handle:
             raise RuntimeError("continuous Seek did not create a new PCM epoch")
 
+        epoch_evidence = []
+        for rec in epochs:
+            handle = rec["handle"]
+            proc = rec["ffplay_proc"]
+            pid = rec["ffplay_pid"]
+            epoch_evidence.append({
+                "token": rec["token"], "frame": rec["frame"],
+                "worker_pid": None if handle is None else handle.worker_pid,
+                "ffplay_pid": pid,
+                "ffplay_process_poll": None if proc is None else proc.poll(),
+                "ffplay_pid_alive_now": _pid_alive(pid),
+                "handle_closed": None if handle is None else bool(handle.closed),
+                "handle_lease_exists": None if handle is None else handle._lease.exists(),
+                "handle_worker_poll": None if handle is None or handle._proc is None else handle._proc.poll(),
+                "handle_reader_alive": None if handle is None else handle._reader_thread.is_alive(),
+                "handle_coord_alive": None if handle is None else handle._coord_thread.is_alive(),
+            })
+        report["epochs_before_close"] = epoch_evidence
+
         # ---- Close while the last Seek epoch is playing; all opened epochs must finish cleanly ----
         t_close0 = time.perf_counter_ns(); window.close(); t_close_call = time.perf_counter_ns()
         wait_until(lambda: host._pcm_controller.state == "closed" and host._pcm_controller._active is None and window._closed and not window._pcm_close_waiting, "final async Close", 45)
@@ -218,6 +258,27 @@ def main() -> int:
                                      "call_to_closed_ms": round((t_closed-t_close0)/1e6,3),
                                      "http_closer_done": closer is not None and not closer.is_alive(),
                                      "handles_average_after": _handle_facts(final_handle, final_feeder)}
+        final_epoch_evidence = []
+        final_epoch_live = []
+        for rec in epochs:
+            proc = rec["ffplay_proc"]; pid = rec["ffplay_pid"]
+            handle = rec["handle"]
+            final_epoch_evidence.append({"token": rec["token"], "frame": rec["frame"],
+                "ffplay_started": proc is not None, "ffplay_pid": pid,
+                "ffplay_process_poll": None if proc is None else proc.poll(),
+                "ffplay_pid_alive": _pid_alive(pid),
+                "worker_pid": None if handle is None else handle.worker_pid,
+                "handle_closed": None if handle is None else bool(handle.closed),
+                "handle_lease_exists": None if handle is None else handle._lease.exists(),
+                "handle_worker_poll": None if handle is None or handle._proc is None else handle._proc.poll(),
+                "handle_reader_alive": None if handle is None else handle._reader_thread.is_alive(),
+                "handle_coord_alive": None if handle is None else handle._coord_thread.is_alive()})
+            if proc is not None and proc.poll() is None:
+                final_epoch_live.append({"token": rec["token"], "frame": rec["frame"], "ffplay_pid": pid, "reason": "popen.poll is None"})
+            if _pid_alive(pid):
+                final_epoch_live.append({"token": rec["token"], "frame": rec["frame"], "ffplay_pid": pid, "reason": "PID still alive"})
+        report["final_epoch_ffplay_live"] = final_epoch_live
+        report["epochs"] = final_epoch_evidence
         hb_gaps = [(b-a)/1e6 for a,b in zip(heartbeat, heartbeat[1:])]
         report["gui_heartbeat_20ms"] = {"all": _summary(hb_gaps), "close_call_window": _summary([(y-x)/1e6 for x,y in zip(heartbeat,heartbeat[1:]) if x>=t_close0 and y<=t_closed])}
         report["checks"] = {
@@ -231,6 +292,10 @@ def main() -> int:
             "older_handles_all_cleaned": not older_bad,
             "final_close_clean": final_handle.closed and not final_handle._lease.exists() and not _pid_alive(final_wpid) and not _pid_alive(final_mpid),
             "all_opened_handles_closed": all(o["handle"].closed and not o["handle"]._lease.exists() for o in opened),
+            "all_epoch_ffplay_pids_recorded": len(epochs) > 0 and all(r["ffplay_pid"] is not None and r["ffplay_process_poll"] is not None for r in final_epoch_evidence if r["ffplay_started"]),
+            "all_epoch_ffplay_exited": not final_epoch_live and all(not r["ffplay_pid_alive"] for r in final_epoch_evidence if r["ffplay_started"]),
+            "epochs_without_ffplay_handles_cleaned": all(r["handle_closed"] is True and r["handle_lease_exists"] is False and r["handle_worker_poll"] is not None and not r["handle_reader_alive"] and not r["handle_coord_alive"] for r in final_epoch_evidence if not r["ffplay_started"] and r["worker_pid"] is not None),
+            "epoch_count_matches_opened_handles": len(epochs) == len(opened),
             "heartbeat_observed": len(heartbeat) > 20 and len(hb_gaps) > 0,
         }
         report["all_checks_ok"] = all(report["checks"].values())
