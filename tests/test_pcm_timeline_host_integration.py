@@ -8,13 +8,14 @@ from pathlib import Path
 import threading
 import time
 
+import pytest
 from PySide6.QtCore import QEventLoop, QTimer
 
 from mediastudio.core.project import TrackKind
 from mediastudio.playback import PCMOpenedStream
 from mediastudio.preview.coordinator import TransactionState
 from mediastudio.ui.timeline_window import TimelineHost
-from test_pcm_playback_feeder import FakeHandle, FakeProc
+from test_pcm_playback_feeder import FakeHandle, FakeProc, _FlakyCleanupHandle
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -293,3 +294,31 @@ def test_close_timeout_keeps_cleanup_responsibility_and_later_terminal_closes(qa
             host._pcm_controller.close(timeout=2)
         if host._pcm_poll_timer.isActive():
             host._pcm_poll_timer.stop()
+
+
+def test_host_retry_pcm_cleanup_entry_recovers_after_cleanup_failed_without_resuming_playback(qapp, phase12_project):
+    handle = _FlakyCleanupHandle(b"\x05\x00\x06\x00" * 20000, fail_attempts=1)
+    handle.reader.buffered_bytes = 96000
+    host = TimelineHost(
+        deepcopy(phase12_project), base_dir=BASE, preview_pipeline="formal", preview_width=160,
+        pcm_stream_opener=lambda f, c: PCMOpenedStream(handle, handle.payload_bytes),
+        pcm_ffplay_factory=lambda: FakeProc(),
+    )
+    try:
+        _wait(lambda: host._preview_coordinator is not None and host._preview_coordinator.worker_available and host._preview_coordinator.has_active_session, "formal preview active")
+        host.playbackCommand('{"action":"play"}')
+        _wait(lambda: host._playback_state == "playing" and host._pcm_controller.state == "playing", "PCM ready")
+        host.playbackCommand('{"action":"pause"}')
+        _wait(lambda: host._pcm_controller.state == "cleanup_failed", "PCM cleanup_failed")
+        assert host._pcm_controller._active is not None and host._pcm_controller._pending is None
+        assert host._playback_state == "paused"
+        with pytest.raises(RuntimeError):
+            host._pcm_controller.request_play(3)
+        response = json.loads(host.retryPcmCleanup())
+        assert response["ok"] is True and response["state"] == "cleanup_retrying"
+        _wait(lambda: host._pcm_controller.state == "idle" and host._pcm_last_event["kind"] == "cleanup_recovered", "explicit retry recovery")
+        assert host._pcm_controller._active is None and handle.stop_calls == 2 and handle.closed
+        assert host._playback_state == "paused" and not host._playback_timer.isActive()
+    finally:
+        host.close()
+        _wait(lambda: host._pcm_controller.state == "closed", "recovered controller close")

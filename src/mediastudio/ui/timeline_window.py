@@ -525,6 +525,18 @@ class TimelineHost(QObject):
     def getPcmAudioState(self) -> str:
         return _json(self._pcm_payload())
 
+    @Slot(result=str)
+    def retryPcmCleanup(self) -> str:
+        """Explicit recovery entry after cleanup_failed; never starts playback."""
+        c = self._pcm_controller
+        if c is None:
+            return _json({"ok": False, "code": "pcm_not_enabled", "state": "disabled"})
+        retried = c.retry_cleanup()
+        if retried:
+            self._pcm_last_event = {"kind": "cleanup_retrying"}
+        self._emit_pcm_audio()
+        return _json({"ok": retried, "state": c.state, "audio": c.snapshot()})
+
     def _pcm_context(self) -> dict[str, Any]:
         return {
             "project": deepcopy(self._project), "sequence_id": self._sequence_id,
@@ -609,6 +621,10 @@ class TimelineHost(QObject):
                     self._emit_playback()
                 if c._closed:
                     self._pcm_close_pending = True
+            elif event["kind"] == "cleanup_recovered":
+                # No playback restart here: cleanup recovery only restores a
+                # usable idle controller. The caller must explicitly Play again.
+                self._pcm_close_pending = bool(c._closed)
             elif event["kind"] == "close_timeout":
                 # Timeout is not close success. Keep the timer running so a
                 # later Feeder terminal can finish the handoff.

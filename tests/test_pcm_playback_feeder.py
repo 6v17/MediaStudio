@@ -295,6 +295,30 @@ class _UnconfirmedCleanupHandle(FakeHandle):
         return self.result
 
 
+class _FlakyCleanupHandle(FakeHandle):
+    """First N cleanup attempts fail; later attempts use the normal verified cleanup."""
+    def __init__(self, payload: bytes, *, fail_attempts: int = 1):
+        super().__init__(payload, block=True)
+        self.fail_remaining = fail_attempts
+
+    def stop(self, timeout=None):
+        self.stop_calls += 1
+        self.reader.stopped.set()
+        if self.fail_remaining > 0:
+            self.fail_remaining -= 1
+            self.result = SimpleNamespace(
+                expected_pcm_bytes=0, delivered_pcm_bytes=0, consumed_pcm_bytes=0,
+                outcome="failed", state="failed", worker_exited=False, worker_returncode=None,
+                reader_exited=False, pipe_closed=False, lease_cleanup_ok=False,
+                cleanup_error="transient cleanup failure", worker_cleanup_verified=False,
+                to_dict=lambda: {"outcome": "failed"},
+            )
+            return self.result
+        self.result = None
+        self.stop_calls -= 1  # FakeHandle.stop() increments once for the successful attempt
+        return super().stop(timeout)
+
+
 def _wait(predicate, timeout=3.0):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
@@ -322,7 +346,7 @@ def test_unconfirmed_cleanup_emits_cleanup_failed_and_never_unlocks_pending_epoc
     assert old.result.lease_cleanup_ok is False
 
     old2 = _UnconfirmedCleanupHandle(_payload(80000)); old2.reader.buffered_bytes = 0; old2.reader.block = True
-    fresh = FakeHandle(_payload()); fresh.reader.buffered_bytes = 96000
+    fresh = FakeHandle(_payload(), block=True); fresh.reader.buffered_bytes = 96000
     calls = []
     def opener(frame, context):
         calls.append(frame)
@@ -392,3 +416,72 @@ def test_bad_expected_byte_alignment_is_rejected_before_ffplay():
     _drive(c, lambda c, es: c.state == "failed", timeout=2)
     state = c.snapshot()
     assert "multiple of 4" in state["error"]
+
+
+def test_cleanup_failed_can_be_retried_to_verified_terminal_and_releases_epoch():
+    payload = _payload(80000)
+    flaky = _FlakyCleanupHandle(payload, fail_attempts=1)
+    flaky.reader.buffered_bytes = 0
+    fresh = FakeHandle(_payload(), block=True); fresh.reader.buffered_bytes = 96000
+    calls = []
+    def opener(frame, context):
+        calls.append(frame)
+        return PCMOpenedStream(flaky if frame == 0 else fresh, flaky.payload_bytes if frame == 0 else fresh.payload_bytes)
+    c = PCMPlaybackController(opener, ffplay_factory=lambda: FakeProc(), prebuffer_bytes=96000)
+    c.request_play(0)
+    _wait(lambda: c._active is not None and c._active._handle is flaky)
+    c.cancel("pause")
+    _drive(c, lambda c, es: c.state == "cleanup_failed", timeout=3)
+    assert c._active is not None and c.snapshot()["retry_available"] is True
+    with pytest.raises(RuntimeError):
+        c.request_play(9)
+    with pytest.raises(RuntimeError):
+        c.request_play(0)
+    assert c.retry_cleanup() is True
+    assert c.state == "cleanup_retrying"
+    events = _drive(c, lambda c, es: c.state == "idle", timeout=3)
+    assert flaky.stop_calls == 2 and flaky.closed and c._active is None
+    assert any(e["kind"] == "cleanup_recovered" for e in events)
+    assert c.request_play(7)["state"] in ("starting", "playing")
+    _drive(c, lambda c, es: c.state == "playing", timeout=3)
+    assert calls == [0, 7]
+    c.cancel("end"); _drive(c, lambda c, es: c.state == "idle", timeout=3)
+
+
+def test_close_escalates_one_retry_after_cleanup_failed_and_closes_on_recovery():
+    payload = _payload(80000)
+    flaky = _FlakyCleanupHandle(payload, fail_attempts=1)
+    flaky.reader.buffered_bytes = 96000
+    c = PCMPlaybackController(lambda f, x: PCMOpenedStream(flaky, flaky.payload_bytes),
+                              ffplay_factory=lambda: FakeProc(), prebuffer_bytes=4)
+    c.request_play(0); _drive(c, lambda c, es: c.state == "playing", timeout=2)
+    c.begin_close(timeout_s=5.0)
+    events = _drive(c, lambda c, es: c.state == "closed", timeout=3)
+    assert flaky.stop_calls == 2 and flaky.closed and c._active is None
+    assert any(e["kind"] == "cleanup_failed" for e in events) and events[-1]["kind"] == "closed"
+    assert c.begin_close()["state"] == "closed"
+
+
+def test_unrecoverable_cleanup_stays_diagnostic_after_timeout_then_explicit_retry_recovers():
+    payload = _payload(80000)
+    flaky = _FlakyCleanupHandle(payload, fail_attempts=10)
+    flaky.reader.buffered_bytes = 96000
+    c = PCMPlaybackController(lambda f, x: PCMOpenedStream(flaky, flaky.payload_bytes),
+                              ffplay_factory=lambda: FakeProc(), prebuffer_bytes=4)
+    c.request_play(0); _drive(c, lambda c, es: c.state == "playing", timeout=2)
+    c.begin_close(timeout_s=0.05)
+    events = []
+    end = time.monotonic() + 2
+    while not c._close_timed_out and time.monotonic() < end:
+        events += c.poll(); time.sleep(0.005)
+    events += c.poll()
+    snap = c.snapshot()
+    assert c._close_timed_out and snap["close_pending"] and snap["state"] != "closed"
+    assert c._active is not None and not c.close(timeout=0.01)
+    assert not any(e["kind"] == "closed" for e in events)
+    # The automatic attempt was not an infinite loop; an explicit retry can recover.
+    flaky.fail_remaining = 0
+    assert c.retry_cleanup() is True
+    _drive(c, lambda c, es: c.state == "closed", timeout=3)
+    assert c._active is None and not c.snapshot()["close_pending"]
+    assert c.error is None

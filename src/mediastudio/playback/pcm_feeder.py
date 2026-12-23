@@ -83,6 +83,11 @@ class PCMPlaybackFeeder:
         self._lock = threading.Lock()
         self._handle: Any = None
         self._proc: Any = None
+        self._retry_available = False
+        self._retry_running = False
+        self._retry_context: dict[str, Any] | None = None
+        self._retry_thread: threading.Thread | None = None
+        self._cleanup_attempt = 1
         self.thread = threading.Thread(target=self._run, name=f"PCMFeeder-{self.token}", daemon=True)
 
     def start(self) -> None:
@@ -111,6 +116,54 @@ class PCMPlaybackFeeder:
 
     def _emit(self, kind: str, **detail: Any) -> None:
         self._event_sink({"token": self.token, "kind": kind, "frame": self.frame, **detail})
+
+    def _finish_terminal(self, handle: Any, kind: str, detail: dict[str, Any]) -> None:
+        """Verify cleanup and emit the requested terminal; cleanup failure is retryable."""
+        confirmed, cleanup = self._cleanup_cancelled(handle)
+        if confirmed:
+            with self._lock:
+                self._handle = self._proc = None
+                self._retry_available = False
+                self._retry_running = False
+                self._retry_context = None
+            self._emit(kind, cleanup_confirmed=True, cleanup=cleanup,
+                       retried=self._cleanup_attempt > 1, cleanup_attempt=self._cleanup_attempt, **detail)
+            return
+        with self._lock:
+            self._retry_available = True
+            self._retry_running = False
+            self._retry_context = {"kind": kind, "detail": dict(detail)}
+        self._emit("cleanup_failed", cleanup_confirmed=False, cleanup=cleanup,
+                   requested_terminal=kind, cleanup_attempt=self._cleanup_attempt,
+                   message="PCM cleanup was not confirmed; an explicit retry is required", detail=detail)
+
+    def request_cleanup_retry(self) -> bool:
+        """Retry the retained handle/proc cleanup on a fresh daemon thread.
+
+        No new epoch is opened. Success only emits the originally requested
+        terminal kind with cleanup_confirmed=True; failure repeats cleanup_failed.
+        """
+        with self._lock:
+            if self._retry_available is not True or self._retry_running or self._handle is None:
+                return False
+            self._retry_running = True
+            self._cleanup_attempt += 1
+            context = dict(self._retry_context or {})
+            handle = self._handle
+        def retry_worker() -> None:
+            try:
+                self._finish_terminal(handle, str(context.get("kind", "failed")), dict(context.get("detail") or {}))
+            except BaseException as exc:
+                with self._lock:
+                    self._retry_running = False
+                    self._retry_available = True
+                self._emit("cleanup_failed", cleanup_confirmed=False, cleanup=None,
+                           requested_terminal=context.get("kind", "failed"), cleanup_attempt=self._cleanup_attempt,
+                           message=f"PCM cleanup retry raised {type(exc).__name__}: {exc}")
+        thread = threading.Thread(target=retry_worker, name=f"PCMFeederRetry-{self.token}-{self._cleanup_attempt}", daemon=True)
+        self._retry_thread = thread
+        thread.start()
+        return True
 
     def _stop_ffplay(self) -> dict[str, Any]:
         """Kill (if needed), wait for exit and verify; return auditable details."""
@@ -280,20 +333,9 @@ class PCMPlaybackFeeder:
                 self._handle = self._proc = None
             self._emit("completed", cleanup_confirmed=True, result=result.to_dict())
         except _PCMFeederCancelled as exc:
-            confirmed, cleanup = self._cleanup_cancelled(handle)
-            if confirmed:
-                self._emit("cancelled", cleanup_confirmed=True, cleanup=cleanup, reason=str(exc) or "cancelled")
-            else:
-                self._emit("cleanup_failed", cleanup_confirmed=False, cleanup=cleanup,
-                           requested_terminal="cancelled", message="PCM cancellation cleanup was not confirmed")
+            self._finish_terminal(handle, "cancelled", {"reason": str(exc) or "cancelled"})
         except BaseException as exc:
-            confirmed, cleanup = self._cleanup_cancelled(handle)
-            if confirmed:
-                self._emit("failed", cleanup_confirmed=True, cleanup=cleanup,
-                           error_type=type(exc).__name__, message=str(exc))
-            else:
-                self._emit("cleanup_failed", cleanup_confirmed=False, cleanup=cleanup,
-                           requested_terminal="failed", error_type=type(exc).__name__, message=str(exc))
+            self._finish_terminal(handle, "failed", {"error_type": type(exc).__name__, "message": str(exc)})
 
 
 class PCMPlaybackController:
@@ -322,6 +364,7 @@ class PCMPlaybackController:
         self._closed = False
         self._close_deadline: float | None = None
         self._close_timed_out = False
+        self._close_retry_started = False
 
     def _new_feeder(self, token: int, frame: int, context: Any) -> PCMPlaybackFeeder:
         return PCMPlaybackFeeder(
@@ -378,6 +421,17 @@ class PCMPlaybackController:
             self.state = "idle"
         return self.token
 
+    def retry_cleanup(self) -> bool:
+        """Explicit recovery entry after cleanup_failed; still never unlocks pending."""
+        if self._active is None or self.state != "cleanup_failed":
+            return False
+        retry = getattr(self._active, "request_cleanup_retry", None)
+        if not callable(retry) or not retry():
+            return False
+        self.state = "cleanup_retrying"
+        self.error = None
+        return True
+
     def begin_drain(self) -> bool:
         """Video reached last frame: keep feeding to natural EOF, remain cancellable."""
         if self._active is not None and self._active_token == self.token and self.state == "playing":
@@ -413,6 +467,11 @@ class PCMPlaybackController:
                 self.state = "cleanup_failed"
                 self.error = str(event.get("message") or "PCM cleanup was not confirmed")
                 out.append({**event, "token": self.token, "owner_token": event_token, "cleanup_confirmed": False})
+                if self._closed and not self._close_retry_started:
+                    # One automatic escalation attempt while closing. Further
+                    # failures stay pinned and can be retried explicitly.
+                    self._close_retry_started = True
+                    self.retry_cleanup()
                 continue
             if kind in ("completed", "cancelled", "failed"):
                 if event.get("cleanup_confirmed") is not True:
@@ -420,19 +479,21 @@ class PCMPlaybackController:
                     self.state = "cleanup_failed"
                     self.error = "PCM terminal arrived without confirmed cleanup"
                     continue
+                was_cleanup_retrying = self.state == "cleanup_retrying"
                 self._active = None
                 self._active_token = None
                 if self._closed:
                     self.state = "closed"
                     self._close_deadline = None
+                    self.error = None
                     out.append({"token": self.token, "kind": "closed", "cleanup_confirmed": True,
-                                "terminal_kind": kind, "owner_token": event_token})
+                                "terminal_kind": kind, "owner_token": event_token, "recovered": was_cleanup_retrying})
                     continue
                 if current:
                     if kind == "failed":
                         self.state = "failed"
                         self.error = str(event.get("message") or event.get("error_type") or "PCM playback failed")
-                        out.append(event)
+                        out.append({**event, "recovered": was_cleanup_retrying})
                     elif kind == "completed":
                         was_draining = self.state == "draining"
                         self.state = "idle"
@@ -441,11 +502,17 @@ class PCMPlaybackController:
                         out.append(event)
                     else:
                         self.state = "idle"
-                elif self._pending is None and self.state in ("cancelling", "switching"):
+                        if was_cleanup_retrying:
+                            out.append({"token": self.token, "kind": "cleanup_recovered",
+                                        "cleanup_confirmed": True, "terminal_kind": kind})
+                elif self._pending is None and self.state in ("cancelling", "switching", "cleanup_retrying"):
                     # The terminal event belongs to an invalidated token. It is
                     # intentionally not published, but its cleanup still ends
                     # the cancellation/switching state.
                     self.state = "idle"
+                    if was_cleanup_retrying:
+                        out.append({"token": self.token, "kind": "cleanup_recovered",
+                                    "cleanup_confirmed": True, "terminal_kind": kind, "owner_token": event_token})
                 if self._pending is not None and self._pending[0] == self.token:
                     self._launch_pending()
                 continue
@@ -458,16 +525,22 @@ class PCMPlaybackController:
             if self.state != "cleanup_failed":
                 self.state = "closing_timeout"
             self.error = "PCM close timed out with cleanup still pending"
-            # Preserve ownership and ask the Feeder again to interrupt its
-            # wait. A timeout is never turned into "closed".
-            self._active.cancel("close_timeout")
+            # Preserve ownership. If cleanup already failed, escalate through
+            # the explicit retry path once; otherwise re-signal interruption.
+            if self.state == "cleanup_failed" and not self._close_retry_started:
+                self._close_retry_started = True
+                self.retry_cleanup()
+            else:
+                self._active.cancel("close_timeout")
             out.append({"token": self.token, "kind": "close_timeout", "cleanup_confirmed": False})
         return out
 
     def snapshot(self) -> dict[str, Any]:
         return {"backend": "pcm_stream", "token": self.token, "state": self.state, "frame": self.frame,
                 "error": self.error, "close_pending": bool(self._closed and self._active is not None),
-                "close_timed_out": self._close_timed_out}
+                "close_timed_out": self._close_timed_out,
+                "retry_available": bool(self._active is not None and self.state == "cleanup_failed"),
+                "cleanup_attempt": None if self._active is None else getattr(self._active, "_cleanup_attempt", None)}
 
     def begin_close(self, timeout_s: float = 20.0) -> dict[str, Any]:
         """Non-blocking close for a GUI caller: cancel and return; poll for terminal."""
@@ -476,11 +549,15 @@ class PCMPlaybackController:
             self.token += 1
             self._pending = None
             self._close_timed_out = False
+            self._close_retry_started = False
             if self._active is not None:
                 self._close_deadline = time.monotonic() + max(0.0, float(timeout_s))
-                if self.state != "cleanup_failed":
+                if self.state == "cleanup_failed":
+                    self._close_retry_started = True
+                    self.retry_cleanup()
+                elif self.state != "cleanup_retrying":
                     self.state = "closing"
-                self._active.cancel("close")
+                    self._active.cancel("close")
             else:
                 self.state = "closed"
                 self._close_deadline = None
