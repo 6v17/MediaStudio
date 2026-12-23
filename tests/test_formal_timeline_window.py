@@ -3,6 +3,7 @@ from __future__ import annotations
 from copy import deepcopy
 import json
 from pathlib import Path
+import threading
 import time
 
 from PySide6.QtCore import QEventLoop, QTimer
@@ -74,3 +75,24 @@ def test_production_window_defaults_to_formal_react_ticket_and_completed_command
         window.close(); _pump(250)
     info = host._formal_closed_info
     assert info is not None and info["thread_finished"] is True and info["live_sessions"] == 0 and info["sessions_created"] == info["sessions_closed"] and info["same_thread_as_create"] is True
+
+
+def test_http_server_retirement_is_off_gui_thread_and_reports_its_join() -> None:
+    from mediastudio.ui.timeline_window import _retire_http_server
+    events = []
+    class SlowServer:
+        def shutdown(self):
+            time.sleep(0.2); events.append(("shutdown", threading.current_thread().name))
+        def server_close(self):
+            events.append(("server_close", threading.current_thread().name))
+    class ServerThread:
+        def join(self, timeout=None):
+            events.append(("join", timeout, threading.current_thread().name))
+    t0 = time.monotonic()
+    closer = _retire_http_server(SlowServer(), ServerThread())
+    assert time.monotonic() - t0 < 0.1
+    assert closer is not threading.current_thread()
+    closer.join(timeout=2.0)
+    assert not closer.is_alive() and closer.daemon is False
+    assert [event[0] for event in events] == ["shutdown", "server_close", "join"]
+    assert all(event[-1] == closer.name for event in events)

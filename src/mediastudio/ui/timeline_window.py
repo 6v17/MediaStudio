@@ -2306,6 +2306,27 @@ def _serve_dist(directory: Path) -> tuple[ThreadingHTTPServer, threading.Thread,
     return server, thread, f"http://127.0.0.1:{port}/index.html"
 
 
+def _retire_http_server(server: ThreadingHTTPServer, server_thread: threading.Thread | None) -> threading.Thread:
+    """Close the local UI server off the GUI thread and return its closer thread."""
+    def retire() -> None:
+        try:
+            server.shutdown()
+        except Exception:
+            pass
+        try:
+            server.server_close()
+        except Exception:
+            pass
+        if server_thread is not None:
+            try:
+                server_thread.join(timeout=3.0)
+            except Exception:
+                pass
+    closer = threading.Thread(target=retire, name="MediaStudio-Timeline-HTTP-Closer", daemon=False)
+    closer.start()
+    return closer
+
+
 class TimelineWindow(QMainWindow):
     """Desktop shell: QWebEngineView + QWebChannel + local static asset server."""
 
@@ -2362,6 +2383,7 @@ class TimelineWindow(QMainWindow):
 
         self._server: ThreadingHTTPServer | None = None
         self._server_thread: threading.Thread | None = None
+        self._http_closer_thread: threading.Thread | None = None
         if dev_url:
             url = QUrl(dev_url)
         else:
@@ -2443,9 +2465,10 @@ class TimelineWindow(QMainWindow):
 
     def _finalize_window_close(self, event: Any) -> None:
         if self._server is not None:
-            self._server.shutdown()
-            self._server.server_close()
-            if self._server_thread is not None:
-                self._server_thread.join(timeout=3.0)
+            server, server_thread = self._server, self._server_thread
+            # shutdown() waits for serve_forever's poll iteration (up to 0.5 s).
+            # Retire it off the GUI thread; non-daemon keeps process exit responsible.
             self._server = None
+            self._server_thread = None
+            self._http_closer_thread = _retire_http_server(server, server_thread)
         super().closeEvent(event)

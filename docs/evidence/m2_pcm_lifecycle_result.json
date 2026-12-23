@@ -1,6 +1,6 @@
 {
   "schema": "mediastudio.m2_pcm_lifecycle.v1",
-  "started_utc": "2026-12-23T05:32:04.547552+00:00",
+  "started_utc": "2026-12-23T05:34:58.444015+00:00",
   "scope": {
     "source_venv_real_timelinewindow": true,
     "installed_wheel_ui": false,
@@ -15,18 +15,18 @@
   "environment": {
     "python": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.venv\\Scripts\\python.exe",
     "platform": "Windows-10-10.0.26100-SP0",
-    "pid": 24700,
+    "pid": 25280,
     "TEMP": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\temp",
     "TMP": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\temp",
     "MEDIASTUDIO_RUNTIME_DIR": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\runtime"
   },
   "phases": {
     "startup": {
-      "show_to_preview_ack_ms": 316.144
+      "show_to_preview_ack_ms": 433.956
     },
     "play": {
-      "call_ms": 2.48,
-      "play_to_playing_ms": 570.3,
+      "call_ms": 2.869,
+      "play_to_playing_ms": 568.74,
       "command": {
         "ok": true,
         "playback": {
@@ -51,7 +51,7 @@
         }
       },
       "handle": {
-        "worker_pid": 22348,
+        "worker_pid": 16344,
         "state": "streaming",
         "closed": false,
         "lease_exists": true,
@@ -60,16 +60,16 @@
         "coord_thread_alive": true,
         "result": null,
         "ffplay": {
-          "pid": 33092,
+          "pid": 9984,
           "poll": null
         }
       }
     },
     "pause": {
-      "call_ms": 1.534,
-      "cleanup_after_call_ms": 42.009,
+      "call_ms": 1.455,
+      "cleanup_after_call_ms": 52.104,
       "before": {
-        "worker_pid": 22348,
+        "worker_pid": 16344,
         "state": "streaming",
         "closed": false,
         "lease_exists": true,
@@ -78,12 +78,12 @@
         "coord_thread_alive": true,
         "result": null,
         "ffplay": {
-          "pid": 33092,
+          "pid": 9984,
           "poll": null
         }
       },
       "after": {
-        "worker_pid": 22348,
+        "worker_pid": 16344,
         "state": "cancelled",
         "closed": true,
         "lease_exists": false,
@@ -163,7 +163,7 @@
         }
       },
       "handle": {
-        "worker_pid": 4456,
+        "worker_pid": 33724,
         "state": "streaming",
         "closed": false,
         "lease_exists": true,
@@ -172,14 +172,14 @@
         "coord_thread_alive": true,
         "result": null,
         "ffplay": {
-          "pid": 23060,
+          "pid": 22080,
           "poll": null
         }
       },
       "frame_after_ready": 120
     },
     "playing_seek": {
-      "call_ms": 1.673,
+      "call_ms": 1.611,
       "reply": {
         "ok": true,
         "playback": {
@@ -208,7 +208,7 @@
       "after": {
         "frame": 60,
         "handle": {
-          "worker_pid": 19436,
+          "worker_pid": 32424,
           "state": "streaming",
           "closed": false,
           "lease_exists": true,
@@ -217,12 +217,12 @@
           "coord_thread_alive": true,
           "result": null,
           "ffplay": {
-            "pid": 31812,
+            "pid": 30116,
             "poll": null
           }
         },
         "previous_handle": {
-          "worker_pid": 4456,
+          "worker_pid": 33724,
           "state": "cancelled",
           "closed": true,
           "lease_exists": false,
@@ -241,7 +241,7 @@
           },
           "ffplay": null
         },
-        "seek_to_new_playing_ms": 587.298
+        "seek_to_new_playing_ms": 550.426
       },
       "old_pid_alive_after": {
         "worker": false,
@@ -249,15 +249,15 @@
       }
     },
     "close": {
-      "call_ms": 47.137,
-      "call_to_closed_ms": 397.629,
+      "call_ms": 51.394,
+      "call_to_closed_ms": 68.317,
       "after_call": {
         "window_pcm_close_waiting": true,
         "host_pcm_close_pending": true,
         "pcm_state": "closing",
         "window_closed_flag": false,
         "pcm_handle_before_close": {
-          "worker_pid": 19436,
+          "worker_pid": 32424,
           "state": "streaming",
           "closed": false,
           "lease_exists": true,
@@ -266,12 +266,12 @@
           "coord_thread_alive": true,
           "result": null,
           "ffplay": {
-            "pid": 31812,
+            "pid": 30116,
             "poll": null
           }
         },
         "pcm_handle_after_call": {
-          "worker_pid": 19436,
+          "worker_pid": 32424,
           "state": "cancelled",
           "closed": true,
           "lease_exists": false,
@@ -292,7 +292,7 @@
         }
       },
       "after": {
-        "worker_pid": 19436,
+        "worker_pid": 32424,
         "state": "cancelled",
         "closed": true,
         "lease_exists": false,
@@ -314,15 +314,19 @@
       "window_visible": false,
       "pcm_timer_active": false,
       "host_formal_closed": true,
+      "http_closer_thread": "MediaStudio-Timeline-HTTP-Closer",
+      "http_closer_alive_after_wait": false,
+      "http_server_thread_alive_after_wait": false,
+      "server_lifecycle_done_offset_ms": 330.097,
       "timeline_ms_from_close_call": {
-        "close_call_return": 47.137,
-        "pcm_close_finished_signal": 48.099,
-        "closed_observed": 397.629,
-        "signal_to_closed_observed": 349.53
+        "close_call_return": 51.394,
+        "pcm_close_finished_signal": 52.733,
+        "closed_observed": 68.317,
+        "signal_to_closed_observed": 15.584
       },
       "server_timing": {
-        "shutdown_ms": 334.335,
-        "server_close_ms": 0.082
+        "shutdown_ms": 273.837,
+        "server_close_ms": 0.069
       },
       "pid_alive_after": {
         "worker": false,
@@ -339,6 +343,7 @@
     "close_call_under_250ms": true,
     "close_was_async": true,
     "close_final_resources_cleaned": true,
+    "http_server_retired_off_gui": true,
     "all_handles_closed": true,
     "all_handles_released": true,
     "window_heartbeat_observed": true
@@ -371,72 +376,72 @@
   },
   "gui_heartbeat_20ms": {
     "all": {
-      "count": 190,
-      "min": 11.869,
-      "p50": 20.063,
-      "p95": 21.176,
-      "max": 348.911,
-      "mean": 21.897
+      "count": 206,
+      "min": 15.221,
+      "p50": 20.0,
+      "p95": 21.183,
+      "max": 64.207,
+      "mean": 20.254
     },
     "pause_cleanup": {
       "count": 2,
-      "min": 17.612,
-      "p50": 19.692,
-      "p95": 19.692,
-      "max": 19.692,
-      "mean": 18.652
+      "min": 19.423,
+      "p50": 20.579,
+      "p95": 20.579,
+      "max": 20.579,
+      "mean": 20.001
     },
     "close_wait": {
       "count": 1,
-      "min": 348.911,
-      "p50": 348.911,
-      "p95": 348.911,
-      "max": 348.911,
-      "mean": 348.911
+      "min": 15.611,
+      "p50": 15.611,
+      "p95": 15.611,
+      "max": 15.611,
+      "mean": 15.611
     },
-    "max_gap_ms": 348.9105,
+    "max_gap_ms": 64.2072,
     "scope": "GUI main-thread QTimer liveness; not proof of frame paint or display latency",
     "slowest_gaps": [
       {
-        "gap_ms": 348.911,
-        "start_offset_ms": 3811.596,
-        "end_offset_ms": 4160.506
+        "gap_ms": 64.207,
+        "start_offset_ms": 3833.951,
+        "end_offset_ms": 3898.158
       },
       {
-        "gap_ms": 57.788,
-        "start_offset_ms": 3753.808,
-        "end_offset_ms": 3811.596
-      },
-      {
-        "gap_ms": 26.931,
+        "gap_ms": 34.442,
         "start_offset_ms": 0.0,
-        "end_offset_ms": 26.931
+        "end_offset_ms": 34.442
       },
       {
-        "gap_ms": 22.476,
-        "start_offset_ms": 773.963,
-        "end_offset_ms": 796.439
+        "gap_ms": 24.711,
+        "start_offset_ms": 152.712,
+        "end_offset_ms": 177.424
       },
       {
-        "gap_ms": 22.254,
-        "start_offset_ms": 1494.23,
-        "end_offset_ms": 1516.484
+        "gap_ms": 22.578,
+        "start_offset_ms": 2313.01,
+        "end_offset_ms": 2335.588
+      },
+      {
+        "gap_ms": 22.191,
+        "start_offset_ms": 2232.617,
+        "end_offset_ms": 2254.809
       }
     ],
     "moment_markers_offset_ms": {
-      "pause_call": 1514.794,
-      "pause_done": 1558.341,
-      "close_call": 3763.539,
-      "close_call_return": 3810.675,
-      "pcm_close_finished_signal": 3811.638,
-      "close_done": 4161.168
+      "pause_call": 1627.274,
+      "pause_done": 1680.838,
+      "close_call": 3845.494,
+      "close_call_return": 3896.888,
+      "pcm_close_finished_signal": 3898.227,
+      "close_done": 3913.811
     }
   },
   "all_checks_ok": true,
-  "ended_utc": "2026-12-23T05:32:10.930496+00:00",
+  "ended_utc": "2026-12-23T05:35:04.986399+00:00",
   "handles_after": [
     {
-      "worker_pid": 22348,
+      "worker_pid": 16344,
       "state": "cancelled",
       "closed": true,
       "lease_exists": false,
@@ -456,7 +461,7 @@
       "ffplay": null
     },
     {
-      "worker_pid": 4456,
+      "worker_pid": 33724,
       "state": "cancelled",
       "closed": true,
       "lease_exists": false,
@@ -476,7 +481,7 @@
       "ffplay": null
     },
     {
-      "worker_pid": 19436,
+      "worker_pid": 32424,
       "state": "cancelled",
       "closed": true,
       "lease_exists": false,

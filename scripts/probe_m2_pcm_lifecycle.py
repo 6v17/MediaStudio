@@ -220,6 +220,8 @@ def main() -> int:
         pump(400)
         before_close_facts = _handle_facts(handle3, feeder3)
         server_timing = {}
+        close_server_ref = window._server
+        server_thread_ref = window._server_thread
         if window._server is not None:
             _orig_shutdown = window._server.shutdown
             _orig_server_close = window._server.server_close
@@ -239,10 +241,19 @@ def main() -> int:
                       "pcm_handle_after_call": _handle_facts(handle3, feeder3)}
         wait_until(lambda: host._pcm_controller.state == "closed" and not host._pcm_close_pending and not window._pcm_close_waiting and window._closed, "asynchronous window Close completion", 45)
         t_close_done = time.perf_counter_ns()
+        closer_ref = window._http_closer_thread
+        end = time.monotonic() + 10
+        while closer_ref is not None and closer_ref.is_alive() and time.monotonic() < end:
+            pump(10)
+        t_server_lifecycle_done = time.perf_counter_ns()
         report["phases"]["close"] = {"call_ms": round((t_close_call-t_close0)/1e6,3), "call_to_closed_ms": round((t_close_done-t_close0)/1e6,3),
                                      "after_call": after_call, "after": _handle_facts(handle3, feeder3),
                                      "window_visible": window.isVisible(), "pcm_timer_active": host._pcm_poll_timer.isActive(),
-                                     "host_formal_closed": bool(host._formal_closed_info and host._formal_closed_info.get("thread_finished"))}
+                                     "host_formal_closed": bool(host._formal_closed_info and host._formal_closed_info.get("thread_finished")),
+                                     "http_closer_thread": None if closer_ref is None else closer_ref.name,
+                                     "http_closer_alive_after_wait": None if closer_ref is None else closer_ref.is_alive(),
+                                     "http_server_thread_alive_after_wait": None if server_thread_ref is None else server_thread_ref.is_alive(),
+                                     "server_lifecycle_done_offset_ms": round((t_server_lifecycle_done-t_close0)/1e6,3)}
         report["phases"]["close"]["timeline_ms_from_close_call"] = {
             "close_call_return": round((t_close_call-t_close0)/1e6,3),
             "pcm_close_finished_signal": round((close_finished_signals[0][0]-t_close0)/1e6,3) if close_finished_signals else None,
@@ -287,6 +298,7 @@ def main() -> int:
             "close_call_under_250ms": report["phases"]["close"]["call_ms"] < 250,
             "close_was_async": after_call["host_pcm_close_pending"] is True and after_call["window_closed_flag"] is False,
             "close_final_resources_cleaned": True,
+            "http_server_retired_off_gui": closer_ref is not None and not closer_ref.is_alive() and (server_thread_ref is None or not server_thread_ref.is_alive()),
             "all_handles_closed": all(h.closed and not h._lease.exists() for h in handles),
             "all_handles_released": all(h._proc.poll() is not None for h in handles),
             "window_heartbeat_observed": len(heartbeat) > 20,
