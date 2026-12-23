@@ -8,6 +8,7 @@ import hashlib
 import os
 from pathlib import Path
 import shutil
+import threading
 import time
 from types import MappingProxyType
 import wave
@@ -449,6 +450,174 @@ def test_production_playback_does_not_accept_a_custom_ffplay_factory(
     with pytest.raises(TypeError, match="ffplay_factory"):
         ProductionPCMPlayback(authorizer, decision.grant, project, base_dir=tmp_path,
                               ffplay_factory=lambda: (_ for _ in ()).throw(AssertionError("bypass")))
+
+
+def test_verification_ticket_must_be_verified_and_is_consumed_once(tmp_path: Path, small_closure):
+    authorizer = ProductionPCMAuthorizer(runtime_closure=small_closure)
+    decision, wav = _authorize_wav(authorizer, tmp_path)
+    assert decision.allowed
+    grant = decision.grant
+    before = authorizer.snapshot(grant)
+    ticket = authorizer.prepare_epoch_verification(grant, request_id="play-A")
+    assert ticket.grant_id == grant.grant_id and ticket.request_id == "play-A"
+    assert ticket.grant_generation == before.generation
+    assert authorizer.snapshot(grant).active_epochs == 0
+    with pytest.raises(PCMGrantError) as raised:
+        authorizer.commit_epoch_verification(ticket)
+    assert raised.value.code == "ticket_not_verified"
+    authorizer.verify_epoch_verification(ticket)
+    assert authorizer.snapshot(grant).active_epochs == 0  # verification alone grants nothing
+    permit = authorizer.commit_epoch_verification(ticket)
+    after = authorizer.snapshot(grant)
+    assert after.active_epochs == 1 and after.generation > before.generation
+    with pytest.raises(PCMGrantError) as raised:
+        authorizer.commit_epoch_verification(ticket)
+    assert raised.value.code == "ticket_consumed"
+    assert authorizer.snapshot(grant).active_epochs == 1
+    authorizer.release_permit(permit, _confirmed(permit))
+
+
+def test_revoke_during_verification_does_not_issue_permit_or_block_revoke(tmp_path: Path, small_closure, monkeypatch):
+    authorizer = ProductionPCMAuthorizer(runtime_closure=small_closure)
+    decision, _wav = _authorize_wav(authorizer, tmp_path)
+    grant = decision.grant
+    ticket = authorizer.prepare_epoch_verification(grant, request_id="play-revoke")
+    entered = threading.Event(); release = threading.Event()
+    def slow_verify(closure):
+        entered.set()
+        assert release.wait(10)
+    monkeypatch.setattr(pcm_authorization, "_validate_environment", slow_verify)
+    result = {}
+    def worker():
+        try:
+            authorizer.verify_epoch_verification(ticket)
+            result["verified"] = True
+        except BaseException as exc:
+            result["error"] = exc
+    thread = threading.Thread(target=worker); thread.start()
+    assert entered.wait(5)
+    t0 = time.perf_counter(); snap = authorizer.snapshot(grant)
+    assert time.perf_counter() - t0 < 0.2 and snap.active_epochs == 0
+    t0 = time.perf_counter(); revoked = authorizer.revoke(grant, reason="project_changed")
+    assert time.perf_counter() - t0 < 0.2
+    assert revoked.lifecycle == "CLOSED" and revoked.active_epochs == 0 and revoked.lock_count == 0
+    release.set(); thread.join(5); assert not thread.is_alive()
+    assert isinstance(result.get("error"), PCMGrantError)
+    assert result["error"].code in ("grant_generation_changed", "grant_not_open")
+    with pytest.raises(PCMGrantError):
+        authorizer.commit_epoch_verification(ticket)
+    assert authorizer.snapshot(grant).active_epochs == 0
+
+
+def test_release_permit_during_another_ticket_verification_does_not_block_or_stale_it(
+        tmp_path: Path, small_closure, monkeypatch):
+    authorizer = ProductionPCMAuthorizer(runtime_closure=small_closure)
+    decision, _wav = _authorize_wav(authorizer, tmp_path)
+    grant = decision.grant
+    old_permit = authorizer.acquire_epoch(grant)
+    ticket = authorizer.prepare_epoch_verification(grant, request_id="seek-next")
+    entered = threading.Event(); release = threading.Event()
+    def slow_verify(closure):
+        entered.set(); assert release.wait(10)
+    monkeypatch.setattr(pcm_authorization, "_validate_environment", slow_verify)
+    result = {}
+    def worker():
+        try:
+            authorizer.verify_epoch_verification(ticket); result["verified"] = True
+        except BaseException as exc:
+            result["error"] = exc
+    thread = threading.Thread(target=worker); thread.start()
+    assert entered.wait(5)
+    t0 = time.perf_counter(); snap = authorizer.snapshot(grant)
+    assert time.perf_counter() - t0 < 0.2 and snap.active_epochs == 1
+    t0 = time.perf_counter(); released = authorizer.release_permit(old_permit, _confirmed(old_permit))
+    assert time.perf_counter() - t0 < 0.2
+    assert released.active_epochs == 0 and released.lifecycle == "OPEN"
+    release.set(); thread.join(5)
+    assert result == {"verified": True}
+    new_permit = authorizer.commit_epoch_verification(ticket)
+    assert authorizer.snapshot(grant).active_epochs == 1
+    authorizer.release_permit(new_permit, _confirmed(new_permit))
+
+
+def test_grant_generation_change_after_verification_rejects_commit(tmp_path: Path, small_closure):
+    authorizer = ProductionPCMAuthorizer(runtime_closure=small_closure)
+    decision, _wav = _authorize_wav(authorizer, tmp_path)
+    grant = decision.grant
+    first = authorizer.prepare_epoch_verification(grant, request_id="first")
+    second = authorizer.prepare_epoch_verification(grant, request_id="second")
+    authorizer.verify_epoch_verification(first)
+    authorizer.verify_epoch_verification(second)
+    permit = authorizer.commit_epoch_verification(first)
+    with pytest.raises(PCMGrantError) as raised:
+        authorizer.commit_epoch_verification(second)
+    assert raised.value.code == "grant_generation_changed"
+    assert authorizer.snapshot(grant).active_epochs == 1
+    authorizer.release_permit(permit, _confirmed(permit))
+
+
+def test_verification_ticket_expiry_is_fail_closed(tmp_path: Path, small_closure, monkeypatch):
+    authorizer = ProductionPCMAuthorizer(runtime_closure=small_closure)
+    decision, _wav = _authorize_wav(authorizer, tmp_path)
+    grant = decision.grant
+    expired_before = authorizer.prepare_epoch_verification(grant, ttl_seconds=0.02)
+    time.sleep(0.04)
+    with pytest.raises(PCMGrantError) as raised:
+        authorizer.verify_epoch_verification(expired_before)
+    assert raised.value.code == "ticket_expired"
+    assert authorizer.snapshot(grant).active_epochs == 0
+    monkeypatch.setattr(pcm_authorization, "_validate_environment", lambda closure: None)
+    late = authorizer.prepare_epoch_verification(grant, ttl_seconds=0.05)
+    authorizer.verify_epoch_verification(late)
+    time.sleep(0.06)
+    with pytest.raises(PCMGrantError) as raised:
+        authorizer.commit_epoch_verification(late)
+    assert raised.value.code == "ticket_expired"
+    assert authorizer.snapshot(grant).active_epochs == 0
+
+
+def test_unstarted_permit_can_be_recovered_but_launched_permit_cannot(tmp_path: Path, small_closure):
+    authorizer = ProductionPCMAuthorizer(runtime_closure=small_closure)
+    wav = tmp_path / "tone.wav"; _write_wav(wav)
+    project = _project_for_wav(wav)
+    decision = authorizer.authorize(project, base_dir=tmp_path)
+    assert decision.allowed
+    grant = decision.grant
+    permit = authorizer.acquire_epoch(grant)
+    assert authorizer.snapshot(grant).active_epochs == 1
+    snap = authorizer.release_unstarted_permit(permit, reason="controller_takeover_failed")
+    assert (snap.lifecycle, snap.active_epochs, snap.lock_count) == ("OPEN", 0, 1)
+    with pytest.raises(PCMGrantError) as raised:
+        authorizer.release_unstarted_permit(permit)
+    assert raised.value.code == "permit_not_active"
+
+    launched = authorizer.acquire_epoch(grant)
+    authorization = authorizer.authorization_for_stream_start(launched, project=project, base_dir=tmp_path)
+    assert authorization.plan_id
+    with pytest.raises(PCMGrantError) as raised:
+        authorizer.release_unstarted_permit(launched)
+    assert raised.value.code == "permit_may_be_started"
+    assert authorizer.snapshot(grant).active_epochs == 1
+    authorizer.release_permit(launched, _confirmed(launched))
+
+
+def test_controller_takeover_failure_returns_unstarted_permit(tmp_path: Path, small_closure, monkeypatch):
+    authorizer = ProductionPCMAuthorizer(runtime_closure=small_closure)
+    wav = tmp_path / "tone.wav"; _write_wav(wav)
+    project = _project_for_wav(wav)
+    decision = authorizer.authorize(project, base_dir=tmp_path)
+    grant = decision.grant
+    session = ProductionPCMPlayback(authorizer, grant, project, base_dir=tmp_path)
+    def boom(frame, context):
+        raise RuntimeError("controller refused takeover")
+    monkeypatch.setattr(session._controller, "request_play", boom)
+    with pytest.raises(RuntimeError, match="controller refused takeover"):
+        session.request_play(0)
+    snap = authorizer.snapshot(grant)
+    assert (snap.lifecycle, snap.active_epochs, snap.lock_count) == ("OPEN", 0, 1)
+    assert session.snapshot()["epochs"] == []
+    session.close(timeout=1)
+    authorizer.revoke(grant)
 
 
 def _wait_for(session: ProductionPCMPlayback, authorizer: ProductionPCMAuthorizer, grant,

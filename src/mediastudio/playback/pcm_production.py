@@ -172,16 +172,11 @@ class ProductionPCMPlayback:
         except BaseException:
             with self._lock:
                 self._records.pop(token, None)
-            # request_play raised before returning; the base implementation did
-            # not start a feeder in that path. Confirm the absence explicitly.
-            evidence = CleanupEvidence(
-                permit_id=permit.permit_id, worker_started=False, worker_exited=True,
-                worker_returncode=None, reader_exited=True, coordinator_exited=True,
-                ffplay_started=False, ffplay_exited=True, pipe_closed=True,
-                handle_closed=True, lease_cleanup_ok=True, cleanup_error=None,
-            )
+            # Controller raised before it could take ownership; no Worker was
+            # authorized or launched. The authorizer rejects this recovery if
+            # authorization_for_stream_start has already been called for it.
             try:
-                self._authorizer.release_permit(permit, evidence)
+                self._authorizer.release_unstarted_permit(permit, reason="controller_takeover_failed")
             except PCMGrantError:
                 pass
             raise

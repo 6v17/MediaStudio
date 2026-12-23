@@ -11,6 +11,7 @@ from enum import Enum
 import ctypes
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -36,6 +37,7 @@ from mediastudio.engines.mlt.runtime import RuntimeLayout
 
 
 POLICY_VERSION = "pcm-authorization-v0.1"
+DEFAULT_VERIFICATION_TICKET_TTL_S = 60.0
 SUPPORTED_FPS = frozenset({
     (30, 1), (25, 1), (24, 1), (60, 1),
     (30000, 1001), (24000, 1001), (27000, 1001),
@@ -126,6 +128,7 @@ class GrantSnapshot:
     lifecycle: str
     active_epochs: int
     activity: str
+    generation: int
     plan_id: str
     sequence_id: str | None
     project_digest: str
@@ -142,7 +145,7 @@ class GrantSnapshot:
         return {
             "grant_id": self.grant_id, "policy_version": self.policy_version,
             "lifecycle": self.lifecycle, "active_epochs": self.active_epochs,
-            "activity": self.activity, "plan_id": self.plan_id,
+            "activity": self.activity, "generation": self.generation, "plan_id": self.plan_id,
             "sequence_id": self.sequence_id, "project_digest": self.project_digest,
             "runtime_manifest_sha256": self.runtime_manifest_sha256,
             "media": [m.to_dict() for m in self.media], "lock_count": self.lock_count,
@@ -239,6 +242,55 @@ class EpochPermit:
         return f"EpochPermit({self._permit_id[:12]}…, epoch={self._epoch_index})"
 
 
+class EpochVerificationTicket:
+    """Opaque one-shot evidence that one background verification was performed."""
+    __slots__ = ("_owner", "_ticket_id", "_grant_id", "_request_id", "_grant_generation",
+                 "_created_at", "_expires_at")
+
+    def __init__(self, owner: object, ticket_id: str, grant_id: str, request_id: object,
+                 grant_generation: int, created_at: float, expires_at: float) -> None:
+        self._owner = owner
+        self._ticket_id = ticket_id
+        self._grant_id = grant_id
+        self._request_id = request_id
+        self._grant_generation = grant_generation
+        self._created_at = created_at
+        self._expires_at = expires_at
+
+    @property
+    def ticket_id(self) -> str: return self._ticket_id
+    @property
+    def grant_id(self) -> str: return self._grant_id
+    @property
+    def request_id(self) -> object: return self._request_id
+    @property
+    def grant_generation(self) -> int: return self._grant_generation
+    @property
+    def created_at(self) -> float: return self._created_at
+    @property
+    def expires_at(self) -> float: return self._expires_at
+
+    def __repr__(self) -> str:
+        return f"EpochVerificationTicket({self._ticket_id[:12]}…, grant={self._grant_id[:12]}…)"
+
+
+@dataclass
+class _TicketState:
+    ticket: EpochVerificationTicket
+    grant_id: str
+    request_id: object
+    grant_generation: int
+    runtime_manifest_sha256: str
+    project_digest: str
+    plan_id: str
+    created_at: float
+    expires_at: float
+    status: str = "PREPARED"  # PREPARED, VERIFYING, VERIFIED, COMMITTED, REJECTED, CANCELLED, EXPIRED
+    verified_at: float | None = None
+    consumed_at: float | None = None
+    reason: str | None = None
+
+
 class _Deny(Exception):
     def __init__(self, code: PCMDenialCode, message: str, path: str | None = None) -> None:
         self.code, self.message, self.path = code, message, path
@@ -258,6 +310,7 @@ class _GrantState:
     media: tuple[MediaBinding, ...]
     locks: list[_LockedMedia]
     lifecycle: str = "OPEN"
+    generation: int = 0
     permits: dict[str, EpochPermit] = field(default_factory=dict)
     next_epoch: int = 0
     revocation_reason: str | None = None
@@ -498,6 +551,8 @@ class ProductionPCMAuthorizer:
         self._runtime = runtime_closure
         self._lock = threading.RLock()
         self._grants: dict[str, _GrantState] = {}
+        self._tickets: dict[str, _TicketState] = {}
+        self._launched_permits: set[str] = set()
 
     @property
     def runtime_closure(self) -> RuntimeClosure:
@@ -640,7 +695,7 @@ class ProductionPCMAuthorizer:
         return GrantSnapshot(
             grant_id=state.grant.grant_id, policy_version=POLICY_VERSION,
             lifecycle=state.lifecycle, active_epochs=active,
-            activity="ACTIVE" if active else "IDLE", plan_id=state.plan_id,
+            activity="ACTIVE" if active else "IDLE", generation=state.generation, plan_id=state.plan_id,
             sequence_id=state.sequence_id, project_digest=state.project_digest,
             runtime_manifest_sha256=state.runtime_manifest_sha256,
             media=state.media, lock_count=sum(1 for lock in state.locks if lock.handle is not None),
@@ -656,13 +711,16 @@ class ProductionPCMAuthorizer:
             return
         if state.lifecycle == "OPEN":
             state.lifecycle = "REVOKING"
+            state.generation += 1
         if state.revocation_reason is None:
             state.revocation_reason = reason
         if not state.permits:
             self._close_locks_locked(state)
 
     def _close_locks_locked(self, state: _GrantState) -> None:
-        state.lifecycle = "CLOSED"
+        if state.lifecycle != "CLOSED":
+            state.lifecycle = "CLOSED"
+            state.generation += 1
         for lock in state.locks:
             lock.close()
 
@@ -672,27 +730,164 @@ class ProductionPCMAuthorizer:
             self._begin_revoke_locked(state, reason)
             return self._snapshot(state)
 
-    def acquire_epoch(self, grant: ProductionPCMGrant) -> EpochPermit:
+    def _require_ticket(self, ticket: Any) -> _TicketState:
+        if not isinstance(ticket, EpochVerificationTicket) or getattr(ticket, "_owner", None) is not self._owner:
+            raise PCMGrantError("ticket_not_found", "verification ticket was not minted by this authorizer")
+        record = self._tickets.get(ticket.ticket_id)
+        if record is None or record.ticket is not ticket:
+            raise PCMGrantError("ticket_not_found", "verification ticket is unknown to this authorizer")
+        return record
+
+    @staticmethod
+    def _ticket_expired(record: _TicketState, now: float | None = None) -> bool:
+        return (time.monotonic() if now is None else now) > record.expires_at
+
+    def prepare_epoch_verification(self, grant: ProductionPCMGrant, *, request_id: object = None,
+                                   ttl_seconds: float | None = None) -> EpochVerificationTicket:
+        """Take a short lock snapshot for one background verification; no permit yet."""
+        ttl = DEFAULT_VERIFICATION_TICKET_TTL_S if ttl_seconds is None else float(ttl_seconds)
+        if not math.isfinite(ttl) or ttl <= 0:
+            raise ValueError("ttl_seconds must be a finite positive number")
         with self._lock:
             state = self._require_grant(grant)
             if state.lifecycle != "OPEN":
-                raise PCMGrantError("grant_not_open", f"cannot acquire epoch from a {state.lifecycle} grant")
+                raise PCMGrantError("grant_not_open", f"cannot prepare epoch from a {state.lifecycle} grant")
+            now = time.monotonic()
+            ticket = EpochVerificationTicket(self._owner, uuid.uuid4().hex, state.grant.grant_id,
+                                             request_id, state.generation, now, now + ttl)
+            self._tickets[ticket.ticket_id] = _TicketState(
+                ticket=ticket, grant_id=state.grant.grant_id, request_id=request_id,
+                grant_generation=state.generation, runtime_manifest_sha256=state.runtime_manifest_sha256,
+                project_digest=state.project_digest, plan_id=state.plan_id,
+                created_at=now, expires_at=now + ttl,
+            )
+            return ticket
+
+    def verify_epoch_verification(self, ticket: EpochVerificationTicket, *,
+                                  is_cancelled=None) -> None:
+        """Run the expensive closure/permission checks without holding the authorizer lock.
+
+        A successful return only marks the ticket VERIFIED.  It does not issue
+        a permit or make it valid to start a Worker.
+        """
+        with self._lock:
+            record = self._require_ticket(ticket)
+            state = self._require_grant_by_id(record.grant_id)
+            if record.status == "VERIFYING":
+                raise PCMGrantError("ticket_in_use", "verification ticket is already being verified")
+            if record.status != "PREPARED":
+                raise PCMGrantError("ticket_not_prepared", f"verification ticket is {record.status}")
+            now = time.monotonic()
+            if self._ticket_expired(record, now):
+                record.status = "EXPIRED"; record.reason = "ticket_expired"
+                raise PCMGrantError("ticket_expired", "verification ticket expired before verification")
+            if state.generation != record.grant_generation:
+                record.status = "REJECTED"; record.reason = "grant_generation_changed"
+                raise PCMGrantError("grant_generation_changed", "grant generation changed since ticket preparation")
+            if state.lifecycle != "OPEN":
+                record.status = "REJECTED"; record.reason = "grant_not_open"
+                raise PCMGrantError("grant_not_open", f"grant is {state.lifecycle}")
+            record.status = "VERIFYING"
+            expected_generation = record.grant_generation
+            locks = tuple(state.locks)
+
+        def cancelled() -> bool:
+            return bool(callable(is_cancelled) and is_cancelled())
+
+        try:
+            if cancelled():
+                raise PCMGrantError("verification_cancelled", "verification was cancelled before heavy checks")
             try:
                 _validate_environment(self._runtime)
             except _Deny as exc:
-                self._begin_revoke_locked(state, exc.code.value)
-                if state.lifecycle == "CLOSED":
+                # Preserve the synchronous acquire_epoch contract: a failed
+                # environment revalidation revokes the grant's future ability
+                # to issue permits.  Existing active permits remain untouched.
+                with self._lock:
+                    record.status = "REJECTED"; record.reason = exc.code.value
+                    self._begin_revoke_locked(state, exc.code.value)
+                    closed = state.lifecycle == "CLOSED"
+                if closed:
                     raise PCMGrantError(exc.code.value, exc.message) from exc
                 raise PCMGrantError("grant_revalidation_failed", exc.message) from exc
+            except PCMGrantError:
+                raise
+            except BaseException as exc:
+                with self._lock:
+                    if record.status == "VERIFYING":
+                        record.status = "REJECTED"; record.reason = "verification_exception"
+                raise PCMGrantError("verification_failed", f"{type(exc).__name__}: {exc}") from exc
+            if cancelled():
+                raise PCMGrantError("verification_cancelled", "verification was cancelled after heavy checks")
+            with self._lock:
+                if record.status != "VERIFYING":
+                    raise PCMGrantError("ticket_not_usable", f"ticket changed state during verification: {record.status}")
+                if self._ticket_expired(record):
+                    record.status = "EXPIRED"; record.reason = "ticket_expired"
+                    raise PCMGrantError("ticket_expired", "verification ticket expired during verification")
+                if state.generation != expected_generation:
+                    record.status = "REJECTED"; record.reason = "grant_generation_changed"
+                    raise PCMGrantError("grant_generation_changed", "grant generation changed during verification")
+                if state.lifecycle != "OPEN":
+                    record.status = "REJECTED"; record.reason = "grant_not_open"
+                    raise PCMGrantError("grant_not_open", f"grant is {state.lifecycle}")
+                if any(not lock.verify_identity() for lock in locks):
+                    record.status = "REJECTED"; record.reason = "locked_media_identity_changed"
+                    self._begin_revoke_locked(state, "locked_media_identity_changed")
+                    if state.lifecycle == "CLOSED":
+                        raise PCMGrantError("locked_media_identity_changed", "a locked media file no longer matches the grant")
+                    raise PCMGrantError("grant_revalidation_failed", "a locked media file no longer matches the grant")
+                record.status = "VERIFIED"; record.verified_at = time.monotonic(); record.reason = None
+        except PCMGrantError as exc:
+            if exc.code == "verification_cancelled":
+                with self._lock:
+                    if record.status == "VERIFYING":
+                        record.status = "CANCELLED"; record.reason = exc.code
+            raise
+        except BaseException as exc:
+            with self._lock:
+                if record.status == "VERIFYING":
+                    record.status = "REJECTED"; record.reason = "verification_exception"
+            raise PCMGrantError("verification_failed", f"{type(exc).__name__}: {exc}") from exc
+
+    def commit_epoch_verification(self, ticket: EpochVerificationTicket) -> EpochPermit:
+        """Short-lock final admission: consume a VERIFIED ticket and issue a permit atomically."""
+        with self._lock:
+            record = self._require_ticket(ticket)
+            state = self._require_grant_by_id(record.grant_id)
+            if record.status == "COMMITTED":
+                raise PCMGrantError("ticket_consumed", "verification ticket has already been consumed")
+            if record.status == "EXPIRED" or self._ticket_expired(record):
+                if record.status != "EXPIRED":
+                    record.status = "EXPIRED"; record.reason = "ticket_expired"
+                raise PCMGrantError("ticket_expired", "verification ticket expired before commit")
+            if record.status != "VERIFIED":
+                raise PCMGrantError("ticket_not_verified", f"verification ticket is {record.status}, not VERIFIED")
+            if state.generation != record.grant_generation:
+                record.status = "REJECTED"; record.reason = "grant_generation_changed"
+                raise PCMGrantError("grant_generation_changed", "grant generation changed since verification")
+            if state.lifecycle != "OPEN":
+                record.status = "REJECTED"; record.reason = "grant_not_open"
+                raise PCMGrantError("grant_not_open", f"grant is {state.lifecycle}")
+            if self._runtime.manifest_sha256 != record.runtime_manifest_sha256:
+                record.status = "REJECTED"; record.reason = "runtime_manifest_changed"
+                raise PCMGrantError("grant_generation_changed", "runtime closure identity differs from ticket")
             if any(not lock.verify_identity() for lock in state.locks):
+                record.status = "REJECTED"; record.reason = "locked_media_identity_changed"
                 self._begin_revoke_locked(state, "locked_media_identity_changed")
-                if state.lifecycle == "CLOSED":
-                    raise PCMGrantError("locked_media_identity_changed", "a locked media file no longer matches the grant")
                 raise PCMGrantError("grant_revalidation_failed", "a locked media file no longer matches the grant")
+            record.status = "COMMITTED"; record.consumed_at = time.monotonic()
+            state.generation += 1
             state.next_epoch += 1
             permit = EpochPermit(self._owner, uuid.uuid4().hex, state.grant.grant_id, state.next_epoch)
             state.permits[permit.permit_id] = permit
             return permit
+
+    def acquire_epoch(self, grant: ProductionPCMGrant) -> EpochPermit:
+        """Synchronous compatibility entry; internally prepare -> verify -> commit."""
+        ticket = self.prepare_epoch_verification(grant)
+        self.verify_epoch_verification(ticket)
+        return self.commit_epoch_verification(ticket)
 
     def _validate_cleanup(self, permit: EpochPermit, evidence: CleanupEvidence) -> None:
         if evidence.permit_id != permit.permit_id:
@@ -724,6 +919,27 @@ class ProductionPCMAuthorizer:
                     return self._snapshot(state)
                 raise PCMGrantError("permit_not_found", "permit is unknown to this grant")
             self._validate_cleanup(permit, evidence)
+            state.permits.pop(permit.permit_id)
+            if state.lifecycle == "REVOKING" and not state.permits:
+                self._close_locks_locked(state)
+            return self._snapshot(state)
+
+    def release_unstarted_permit(self, permit: EpochPermit, *, reason: str = "controller_takeover_failed") -> GrantSnapshot:
+        """Return a freshly issued permit when the Controller never took ownership.
+
+        Once ``authorization_for_stream_start`` has authorized that permit for a
+        Worker launch, this path is forbidden: only real cleanup evidence may
+        return the permit after that point.
+        """
+        with self._lock:
+            if not isinstance(permit, EpochPermit) or getattr(permit, "_owner", None) is not self._owner:
+                raise PCMGrantError("permit_not_found", "permit was not minted by this authorizer")
+            state = self._require_grant_by_id(permit.grant_id)
+            if permit.permit_id not in state.permits:
+                raise PCMGrantError("permit_not_active", "permit is not active")
+            if permit.permit_id in self._launched_permits:
+                raise PCMGrantError("permit_may_be_started",
+                                    "permit has already been authorized for stream start; cleanup evidence is required")
             state.permits.pop(permit.permit_id)
             if state.lifecycle == "REVOKING" and not state.permits:
                 self._close_locks_locked(state)
@@ -761,6 +977,7 @@ class ProductionPCMAuthorizer:
             actual_placeholder = None if placeholder_path is None else str(Path(placeholder_path).expanduser().resolve())
             if actual_placeholder != state.placeholder_path:
                 raise PCMGrantError("placeholder_changed", "placeholder path differs from the authorized snapshot")
+            self._launched_permits.add(permit.permit_id)
             profiles = tuple(sorted({m.profile for m in state.media if m.role == "audio"}))
             return AudioDecodeAuthorization(
                 state.plan_id, profiles or ("pcm_s16le",),
@@ -770,6 +987,7 @@ class ProductionPCMAuthorizer:
 
 __all__ = [
     "AAC_LC_DESCRIPTOR", "AuthorizationDecision", "CleanupEvidence", "EpochPermit",
+    "EpochVerificationTicket", "DEFAULT_VERIFICATION_TICKET_TTL_S",
     "FROZEN_POLICY", "GrantSnapshot", "MediaBinding", "PCMAuthorizationDenial",
     "PCMDenialCode", "PCMGrantError", "POLICY_VERSION", "ProductionPCMAuthorizer",
     "ProductionPCMGrant", "SUPPORTED_FPS", "VERIFIED_AAC_ASSETS", "VerifiedAACAsset",
