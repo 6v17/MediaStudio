@@ -5,7 +5,10 @@ controlled Feeder/handle. E3/E4 use the real PCMPlaybackFeeder/_open_epoch/
 Worker/ffplay through Coordinator→Bridge→adopt. Verified E3 natural
 completion and E4 real cancellation (before Worker start/while playing),
 real seek replacement, and real lease-cleanup-failure retention/block/Revoke/
-retry recovery. TimelineHost integration and default PCM remain unimplemented**.
+retry recovery. E4-C real Close/Revoke races are also verified: close while
+playing, close with an unconfirmed failed cleanup + automatic/manual retry,
+and close+revoke interleaving. TimelineHost integration and default PCM
+remain unimplemented**.
 Scope: 设计 `PCMAuthorizationCoordinator` 到现有 `ProductionPCMPlayback` /
 `PCMPlaybackController` 的异步交接。本文档不修改 TimelineHost、正式 GUI、
 Controller、Feeder 或默认播放路径；Legacy WAV 仍是默认路径。

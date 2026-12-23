@@ -1183,3 +1183,119 @@ def test_e4_real_cleanup_failure_retains_permit_blocks_new_until_retry_confirmed
     finally:
         fault["enabled"] = False
         _close_real_bridge_session(authorizer, grant, playback, coordinator, bridge)
+
+
+def test_e4c_real_close_while_worker_playing_holds_permit_until_confirmed_closed(
+        tmp_path: Path, real_runtime_closure):
+    authorizer, grant, playback, coordinator, bridge = _new_real_bridge_session(tmp_path, real_runtime_closure)
+    try:
+        bridge.request_play(0, project_revision=1)
+        _bridge_drive(bridge, lambda: bridge.state == "audio_ready")
+        token = playback.controller.token
+        record = playback._records[token]
+        assert playback.controller.state == "playing" and authorizer.snapshot(grant).active_epochs == 1
+        status = bridge.close(timeout_s=10.0)
+        assert status["closed"] is True and bridge.state == "closing"
+        assert playback.controller._closed is True and playback.controller.state == "closing"
+        # Close is a cancellation request, not a Permit release.
+        assert record["released"] is False
+        assert authorizer.snapshot(grant).active_epochs == 1
+        events = _bridge_drive(bridge, lambda: record.get("released") is True
+                               and authorizer.snapshot(grant).active_epochs == 0
+                               and playback.controller.state == "closed", timeout=20.0)
+        assert bridge.state == "closed"
+        assert "closed" in [event.kind for event in events]
+        terminal = record["terminal_event"]
+        assert terminal["cleanup_confirmed"] is True
+        assert record["terminal_kind"] in ("cancelled", "failed")
+        assert record["released"] is True
+        assert record["handle"].closed and record["ffplay_proc"].poll() is not None
+        snap = authorizer.snapshot(grant)
+        assert (snap.lifecycle, snap.active_epochs, snap.lock_count) == ("OPEN", 0, 1)
+    finally:
+        _close_real_bridge_session(authorizer, grant, playback, coordinator, bridge)
+
+
+def test_e4c_real_close_during_cleanup_failed_auto_retry_then_manual_recovery(
+        tmp_path: Path, real_runtime_closure, monkeypatch):
+    from mediastudio.engines.mlt import pcm_stream
+
+    authorizer, grant, playback, coordinator, bridge = _new_real_bridge_session(tmp_path, real_runtime_closure)
+    original_rmtree = pcm_stream.shutil.rmtree
+    fault = {"enabled": False, "attempts": 0}
+    handle = None
+    try:
+        bridge.request_play(0, project_revision=1)
+        _bridge_drive(bridge, lambda: bridge.state == "audio_ready")
+        token = playback.controller.token
+        record = playback._records[token]
+        handle = record["handle"]
+        lease = handle._lease.resolve()
+
+        def flaky_rmtree(path, *args, **kwargs):
+            if fault["enabled"] and Path(path).resolve() == lease:
+                fault["attempts"] += 1
+                raise OSError("injected real lease deletion failure during close")
+            return original_rmtree(path, *args, **kwargs)
+
+        monkeypatch.setattr(pcm_stream.shutil, "rmtree", flaky_rmtree)
+        fault["enabled"] = True
+        bridge.pause("fault_before_close")
+        _bridge_drive(bridge, lambda: playback.controller.state == "cleanup_failed"
+                      and record.get("cleanup_failed") is True)
+        assert record["released"] is False and authorizer.snapshot(grant).active_epochs == 1
+        attempts_before_close = fault["attempts"]
+        # Close on cleanup_failed must not release; Controller performs its
+        # first close escalation retry while the fault is still active.
+        status = bridge.close(timeout_s=20.0)
+        assert status["closed"] is True and bridge.state == "closing"
+        assert playback.controller._close_retry_started is True
+        _bridge_drive(bridge, lambda: playback.controller.state == "cleanup_failed"
+                      and fault["attempts"] > attempts_before_close, timeout=20.0)
+        assert record["released"] is False and authorizer.snapshot(grant).active_epochs == 1
+        assert handle._lease.exists() and record["cleanup_failed"] is True
+        # Still unconfirmed: Close+failed auto-retry has not released anything.
+        assert bridge.closed is True and bridge.state == "closing"
+        fault["enabled"] = False
+        assert playback.controller.retry_cleanup() is True
+        assert playback.controller.state == "cleanup_retrying"
+        _bridge_drive(bridge, lambda: record.get("released") is True
+                      and authorizer.snapshot(grant).active_epochs == 0
+                      and playback.controller.state == "closed", timeout=20.0)
+        assert bridge.state == "closed" and authorizer.snapshot(grant).active_epochs == 0
+        assert record["terminal_event"]["cleanup_confirmed"] is True
+        assert record["terminal_kind"] in ("cancelled", "failed")
+        recovery = handle.cleanup_recovery
+        assert recovery is not None and recovery.confirmed is True
+        assert recovery.lease_cleanup_ok and not handle._lease.exists() and handle.closed
+        snap = authorizer.snapshot(grant)
+        assert (snap.lifecycle, snap.active_epochs, snap.lock_count) == ("OPEN", 0, 1)
+    finally:
+        fault["enabled"] = False
+        _close_real_bridge_session(authorizer, grant, playback, coordinator, bridge)
+
+
+def test_e4c_real_close_and_revoke_interleaving_keeps_active_permit_and_lock_until_cleanup(
+        tmp_path: Path, real_runtime_closure):
+    authorizer, grant, playback, coordinator, bridge = _new_real_bridge_session(tmp_path, real_runtime_closure)
+    try:
+        bridge.request_play(0, project_revision=1)
+        _bridge_drive(bridge, lambda: bridge.state == "audio_ready")
+        token = playback.controller.token
+        record = playback._records[token]
+        assert playback.controller.state == "playing"
+        bridge.close(timeout_s=10.0)
+        revoked = authorizer.revoke(grant, reason="e4c_close_revoke_interleave")
+        assert (revoked.lifecycle, revoked.active_epochs, revoked.lock_count) == ("REVOKING", 1, 1)
+        assert record["released"] is False
+        assert bridge.state == "closing" and bridge.closed is True
+        _bridge_drive(bridge, lambda: record.get("released") is True
+                      and authorizer.snapshot(grant).active_epochs == 0
+                      and playback.controller.state == "closed", timeout=20.0)
+        snap = authorizer.snapshot(grant)
+        assert (snap.lifecycle, snap.active_epochs, snap.lock_count) == ("CLOSED", 0, 0)
+        assert record["released"] is True and record["terminal_event"]["cleanup_confirmed"] is True
+        assert record["terminal_kind"] in ("cancelled", "failed")
+        assert bridge.state == "closed"
+    finally:
+        _close_real_bridge_session(authorizer, grant, playback, coordinator, bridge)
