@@ -755,7 +755,12 @@ class ProductionPCMAuthorizer:
             if state.lifecycle != "OPEN":
                 raise PCMGrantError("grant_not_open", f"cannot prepare epoch from a {state.lifecycle} grant")
             now = time.monotonic()
-            self._prune_verification_tickets_locked(now)
+            self._prune_verification_tickets_locked(now, reserve=1)
+            if len(self._tickets) >= MAX_VERIFICATION_TICKET_STATES:
+                raise PCMGrantError(
+                    "verification_capacity_exhausted",
+                    "all verification ticket slots are occupied by in-flight verifications",
+                )
             ticket = EpochVerificationTicket(self._owner, uuid.uuid4().hex, state.grant.grant_id,
                                              request_id, state.generation, now, now + ttl)
             self._tickets[ticket.ticket_id] = _TicketState(
@@ -764,16 +769,16 @@ class ProductionPCMAuthorizer:
                 project_digest=state.project_digest, plan_id=state.plan_id,
                 created_at=now, expires_at=now + ttl,
             )
-            self._prune_verification_tickets_locked(now)
             return ticket
 
-    def _prune_verification_tickets_locked(self, now: float | None = None) -> None:
+    def _prune_verification_tickets_locked(self, now: float | None = None, *, reserve: int = 0) -> None:
         """Bound terminal ticket tombstones without ever evicting in-flight work."""
         now = time.monotonic() if now is None else now
         for ticket_id, record in list(self._tickets.items()):
             if record.status != "VERIFYING" and now > record.expires_at + VERIFICATION_TICKET_RETENTION_S:
                 del self._tickets[ticket_id]
-        overflow = len(self._tickets) - MAX_VERIFICATION_TICKET_STATES
+        target = max(0, MAX_VERIFICATION_TICKET_STATES - reserve)
+        overflow = len(self._tickets) - target
         if overflow <= 0:
             return
         victims = sorted(

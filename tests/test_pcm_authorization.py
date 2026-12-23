@@ -561,15 +561,17 @@ def test_verification_ticket_expiry_is_fail_closed(tmp_path: Path, small_closure
     decision, _wav = _authorize_wav(authorizer, tmp_path)
     grant = decision.grant
     expired_before = authorizer.prepare_epoch_verification(grant, ttl_seconds=0.02)
-    time.sleep(0.04)
+    while time.monotonic() <= expired_before.expires_at:
+        time.sleep(0.005)
     with pytest.raises(PCMGrantError) as raised:
         authorizer.verify_epoch_verification(expired_before)
     assert raised.value.code == "ticket_expired"
     assert authorizer.snapshot(grant).active_epochs == 0
     monkeypatch.setattr(pcm_authorization, "_validate_environment", lambda closure: None)
-    late = authorizer.prepare_epoch_verification(grant, ttl_seconds=0.05)
+    late = authorizer.prepare_epoch_verification(grant, ttl_seconds=0.15)
     authorizer.verify_epoch_verification(late)
-    time.sleep(0.06)
+    while time.monotonic() <= late.expires_at:
+        time.sleep(0.005)
     with pytest.raises(PCMGrantError) as raised:
         authorizer.commit_epoch_verification(late)
     assert raised.value.code == "ticket_expired"
@@ -651,6 +653,50 @@ def test_verification_ticket_store_is_bounded_and_keeps_inflight(tmp_path: Path,
     assert authorizer._tickets[in_flight.ticket_id].status == "VERIFYING"
     assert authorizer._tickets[made[-1].ticket_id].status == "PREPARED"
     release.set(); thread.join(5); assert outcome == {"ok": True}
+    authorizer.revoke(grant)
+
+
+def test_prepare_rejects_when_all_ticket_slots_are_verifying(tmp_path: Path, small_closure, monkeypatch):
+    monkeypatch.setattr(pcm_authorization, "MAX_VERIFICATION_TICKET_STATES", 2)
+    authorizer = ProductionPCMAuthorizer(runtime_closure=small_closure)
+    decision, _wav = _authorize_wav(authorizer, tmp_path)
+    grant = decision.grant
+    entered = [threading.Event(), threading.Event()]
+    release = threading.Event()
+    calls = 0
+    calls_lock = threading.Lock()
+    def slow_validate(closure):
+        nonlocal calls
+        with calls_lock:
+            index = calls; calls += 1
+        entered[index].set()
+        assert release.wait(10)
+    monkeypatch.setattr(pcm_authorization, "_validate_environment", slow_validate)
+    tickets = [authorizer.prepare_epoch_verification(grant, request_id=i) for i in range(2)]
+    outcome = {}
+    def worker(index):
+        try:
+            authorizer.verify_epoch_verification(tickets[index]); outcome[index] = "verified"
+        except BaseException as exc:
+            outcome[index] = exc
+    threads = [threading.Thread(target=worker, args=(i,)) for i in range(2)]
+    for thread in threads: thread.start()
+    assert entered[0].wait(5) and entered[1].wait(5)
+    assert len(authorizer._tickets) == 2
+    assert all(record.status == "VERIFYING" for record in authorizer._tickets.values())
+    before_ids = set(authorizer._tickets)
+    with pytest.raises(PCMGrantError) as raised:
+        authorizer.prepare_epoch_verification(grant, request_id="saturated")
+    assert raised.value.code == "verification_capacity_exhausted"
+    assert set(authorizer._tickets) == before_ids
+    assert all(record.status == "VERIFYING" for record in authorizer._tickets.values())
+    release.set()
+    for thread in threads: thread.join(5)
+    assert outcome == {0: "verified", 1: "verified"}
+    # Once the in-flight verifications finish, a terminal slot can be reclaimed.
+    monkeypatch.setattr(pcm_authorization, "_validate_environment", lambda closure: None)
+    next_ticket = authorizer.prepare_epoch_verification(grant, request_id="after-release")
+    assert next_ticket.ticket_id in authorizer._tickets
     authorizer.revoke(grant)
 
 

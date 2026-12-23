@@ -1,0 +1,343 @@
+"""Race tests for the independent Qt-side PCM authorization coordinator."""
+from __future__ import annotations
+
+from pathlib import Path
+import shutil
+import threading
+import time
+import wave
+
+import pytest
+
+from mediastudio.core.project import (
+    Clip, FrameRate, MediaAsset, Project, ProjectSettings, Sequence, Track, TrackKind,
+)
+from mediastudio.engines.mlt import pcm_authorization
+from mediastudio.engines.mlt.pcm_authorization import PCMGrantError, ProductionPCMAuthorizer
+from mediastudio.engines.mlt.pcm_runtime_identity import (
+    RuntimeDeploymentCheck, capture_runtime_closure,
+)
+from mediastudio.playback.pcm_authorization_coordinator import (
+    PCMAuthorizationCoordinator, PCMAuthorizationResult,
+)
+
+
+FPS = FrameRate(30, 1)
+
+
+def _make_closure(directory: Path):
+    directory.mkdir(parents=True, exist_ok=True)
+    runtime = directory / "runtime"; runtime.mkdir()
+    (runtime / "sentinel.bin").write_bytes(b"pinned runtime sentinel")
+    python_home = directory / "python_home"; python_home.mkdir()
+    (python_home / "stdlib.py").write_text("VALUE = 1\n", encoding="utf-8")
+    (python_home / "python.exe").write_bytes(b"fake interpreter identity file")
+    site = directory / "site-packages"; site.mkdir()
+    (site / "dependency.py").write_text("DEP = 2\n", encoding="utf-8")
+    source = directory / "worker_source"; source.mkdir()
+    (source / "worker.py").write_text("WORKER = 3\n", encoding="utf-8")
+    return capture_runtime_closure(
+        runtime_root=runtime, python_executable=python_home / "python.exe",
+        python_home=python_home, site_packages=site, source_root=source,
+        ffprobe_path=shutil.which("ffprobe"), ffplay_path=shutil.which("ffplay"),
+    )
+
+
+@pytest.fixture(scope="module")
+def closure(tmp_path_factory):
+    return _make_closure(tmp_path_factory.mktemp("pcm-coordinator-closure"))
+
+
+@pytest.fixture(autouse=True)
+def allow_writable_synthetic_test_closures(monkeypatch):
+    monkeypatch.setattr(
+        pcm_authorization, "check_runtime_deployment_readonly_for_current_user",
+        lambda c: RuntimeDeploymentCheck(True, c.file_count, 0, ()),
+    )
+
+
+def _write_wav(path: Path) -> None:
+    frame = b"".join((1000).to_bytes(2, "little", signed=True) for _ in range(2))
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(2); wav.setsampwidth(2); wav.setframerate(48_000)
+        wav.writeframes(frame * 48_000)
+
+
+def _project(wav: Path, name: str = "audio") -> Project:
+    asset = MediaAsset(id=f"asset_{name}", name=name, path=str(wav), duration_frames=30,
+                       frame_rate=FPS, width=0, height=0, has_audio=True, kind="audio")
+    track = Track(id=f"track_{name}", name=name, kind=TrackKind.AUDIO, clips=[
+        Clip(id=f"clip_{name}", asset_id=asset.id, timeline_start=0, source_in=0, source_out=30),
+    ])
+    seq = Sequence(id="seq_test", name="coordinator test", frame_rate=FPS, width=1280, height=720,
+                   audio_sample_rate=48_000, tracks=[track])
+    return Project(id="project_test", name="coordinator test", settings=ProjectSettings(frame_rate=FPS),
+                   media_assets=[asset], sequences=[seq], active_sequence_id=seq.id)
+
+
+def _authorized(tmp_path: Path, closure, name: str = "audio", *, authorizer=None):
+    authorizer = authorizer or ProductionPCMAuthorizer(runtime_closure=closure)
+    wav = tmp_path / f"{name}.wav"; _write_wav(wav)
+    project = _project(wav, name)
+    decision = authorizer.authorize(project, base_dir=tmp_path)
+    assert decision.allowed, decision.denial
+    return authorizer, decision.grant
+
+
+def _poll_until(coordinator: PCMAuthorizationCoordinator, predicate, timeout: float = 10.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        coordinator.poll()
+        if predicate():
+            return
+        time.sleep(0.01)
+    raise AssertionError(f"coordinator state timeout: {coordinator.state} "
+                         f"last={coordinator.last_result} stale={coordinator.stale_result_count}")
+
+
+def _slow_wrapper(authorizer, monkeypatch, *, block_request_id: str):
+    original = authorizer.verify_epoch_verification
+    entered = threading.Event(); release = threading.Event(); seen = []
+
+    def wrapper(ticket, *, is_cancelled=None):
+        seen.append(ticket)
+        if ticket.request_id == block_request_id:
+            entered.set()
+            assert release.wait(10)
+        return original(ticket, is_cancelled=is_cancelled)
+
+    monkeypatch.setattr(authorizer, "verify_epoch_verification", wrapper)
+    return entered, release, seen
+
+
+def test_play_then_seek_supersedes_old_request_and_only_latest_commits(qapp, tmp_path, closure, monkeypatch):
+    authorizer, grant = _authorized(tmp_path, closure)
+    coordinator = PCMAuthorizationCoordinator(authorizer, poll_interval_ms=0)
+    events: list[PCMAuthorizationResult] = []
+    coordinator.resultReady.connect(events.append)
+    coordinator.set_context(grant, project_revision=1)
+    entered, release, seen = _slow_wrapper(authorizer, monkeypatch, block_request_id="seek-A")
+    try:
+        old = coordinator.request_epoch(request_id="seek-A", ttl_seconds=30)
+        assert entered.wait(5)
+        latest = coordinator.request_epoch(request_id="seek-B", ttl_seconds=30)
+        assert latest > old and coordinator.generation == latest
+        assert coordinator.state == "verifying"
+        assert coordinator.take_permit() is None
+        release.set()
+        _poll_until(coordinator, lambda: coordinator.state == "ready")
+        assert coordinator.last_result == PCMAuthorizationResult("ready", latest, "seek-B")
+        assert coordinator.stale_result_count >= 1
+        assert [t.request_id for t in seen] == ["seek-A", "seek-B"]
+        assert authorizer._tickets[seen[0].ticket_id].status == "CANCELLED"
+        ready = coordinator.take_permit()
+        assert ready is not None and ready.request_generation == latest and ready.request_id == "seek-B"
+        assert ready.grant_id == grant.grant_id and ready.project_revision == 1
+        assert coordinator.take_permit() is None
+        snap = authorizer.snapshot(grant)
+        assert snap.active_epochs == 1 and snap.lifecycle == "OPEN"
+        authorizer.release_unstarted_permit(ready.permit, reason="controller_takeover_failed")
+        assert authorizer.snapshot(grant).active_epochs == 0
+        assert any(event.state == "ready" and event.request_generation == latest for event in events)
+    finally:
+        release.set(); coordinator.close(); assert coordinator.wait_for_worker(5)
+        authorizer.revoke(grant)
+
+
+def test_pause_after_verification_before_poll_discards_late_result(qapp, tmp_path, closure, monkeypatch):
+    authorizer, grant = _authorized(tmp_path, closure)
+    coordinator = PCMAuthorizationCoordinator(authorizer, poll_interval_ms=0)
+    coordinator.set_context(grant, project_revision=1)
+    original = authorizer.verify_epoch_verification
+    completed = threading.Event(); seen = []
+
+    def wrapper(ticket, *, is_cancelled=None):
+        seen.append(ticket)
+        result = original(ticket, is_cancelled=is_cancelled)
+        completed.set()
+        return result
+
+    monkeypatch.setattr(authorizer, "verify_epoch_verification", wrapper)
+    try:
+        old = coordinator.request_epoch(request_id="play", ttl_seconds=30)
+        assert completed.wait(10)
+        assert authorizer._tickets[seen[0].ticket_id].status == "VERIFIED"
+        cancelled = coordinator.invalidate("pause")
+        assert cancelled > old and coordinator.state == "cancelled"
+        assert coordinator.last_result.code == "pause"
+        events = coordinator.poll()  # late VERIFIED outcome arrives but generation is stale
+        assert events == [] and coordinator.stale_result_count == 1
+        assert coordinator.state == "cancelled"
+        assert authorizer.snapshot(grant).active_epochs == 0
+        assert coordinator.take_permit() is None
+    finally:
+        coordinator.close(); assert coordinator.wait_for_worker(5)
+        authorizer.revoke(grant)
+
+
+def test_ticket_expiring_while_queued_behind_old_verification_is_denied(qapp, tmp_path, closure, monkeypatch):
+    authorizer, grant = _authorized(tmp_path, closure)
+    coordinator = PCMAuthorizationCoordinator(authorizer, poll_interval_ms=0)
+    coordinator.set_context(grant, project_revision=1)
+    entered, release, _seen = _slow_wrapper(authorizer, monkeypatch, block_request_id="slow-A")
+    try:
+        old = coordinator.request_epoch(request_id="slow-A", ttl_seconds=30)
+        assert entered.wait(5)
+        latest = coordinator.request_epoch(request_id="queued-B", ttl_seconds=0.05)
+        assert latest > old
+        queued_ticket = coordinator._active_job.ticket
+        while time.monotonic() <= queued_ticket.expires_at:
+            time.sleep(0.005)
+        release.set()
+        _poll_until(coordinator, lambda: coordinator.state in ("denied", "failed"))
+        assert coordinator.last_result == PCMAuthorizationResult(
+            "denied", latest, "queued-B", "ticket_expired", coordinator.last_result.message)
+        assert coordinator.take_permit() is None
+        snap = authorizer.snapshot(grant)
+        assert snap.active_epochs == 0 and snap.lifecycle == "OPEN"
+    finally:
+        release.set(); coordinator.close(); assert coordinator.wait_for_worker(5)
+        authorizer.revoke(grant)
+
+
+def test_close_while_verifying_rejects_late_result_and_worker_stops(qapp, tmp_path, closure, monkeypatch):
+    authorizer, grant = _authorized(tmp_path, closure)
+    coordinator = PCMAuthorizationCoordinator(authorizer, poll_interval_ms=0)
+    coordinator.set_context(grant, project_revision=1)
+    entered, release, _seen = _slow_wrapper(authorizer, monkeypatch, block_request_id="pending")
+    try:
+        coordinator.request_epoch(request_id="pending", ttl_seconds=30)
+        assert entered.wait(5)
+        t0 = time.perf_counter(); coordinator.close()
+        assert time.perf_counter() - t0 < 0.2
+        assert coordinator.state == "closed"
+        release.set()
+        assert coordinator.wait_for_worker(5)
+        assert coordinator.poll() == []
+        assert coordinator.stale_result_count >= 1
+        assert coordinator.take_permit() is None
+        assert authorizer.snapshot(grant).active_epochs == 0
+        with pytest.raises(PCMGrantError) as raised:
+            coordinator.request_epoch(request_id="after-close")
+        assert raised.value.code == "coordinator_closed"
+    finally:
+        release.set(); coordinator.close()
+        authorizer.revoke(grant)
+
+
+def test_close_reclaims_unclaimed_ready_permit(qapp, tmp_path, closure):
+    authorizer, grant = _authorized(tmp_path, closure)
+    coordinator = PCMAuthorizationCoordinator(authorizer, poll_interval_ms=0)
+    coordinator.set_context(grant, project_revision=1)
+    try:
+        coordinator.request_epoch(request_id="ready")
+        _poll_until(coordinator, lambda: coordinator.state == "ready")
+        assert authorizer.snapshot(grant).active_epochs == 1
+        coordinator.close()
+        snap = authorizer.snapshot(grant)
+        assert snap.active_epochs == 0 and snap.lifecycle == "OPEN"
+        assert coordinator.take_permit() is None
+        assert coordinator.wait_for_worker(5)
+    finally:
+        authorizer.revoke(grant)
+
+
+def test_project_switch_invalidates_old_request_and_uses_new_grant(qapp, tmp_path, closure, monkeypatch):
+    authorizer, old_grant = _authorized(tmp_path, closure, "audio-old")
+    _other, new_grant = _authorized(tmp_path, closure, "audio-new", authorizer=authorizer)
+    coordinator = PCMAuthorizationCoordinator(authorizer, poll_interval_ms=0)
+    coordinator.set_context(old_grant, project_revision=1)
+    entered, release, seen = _slow_wrapper(authorizer, monkeypatch, block_request_id="project-A")
+    try:
+        old = coordinator.request_epoch(request_id="project-A", ttl_seconds=30)
+        assert entered.wait(5)
+        switched = coordinator.set_context(new_grant, project_revision=2)
+        assert switched > old and coordinator.state == "idle"
+        assert coordinator.project_revision == 2
+        release.set()
+        _poll_until(coordinator, lambda: coordinator.stale_result_count >= 1)
+        assert coordinator.state == "idle"
+        assert authorizer.snapshot(old_grant).active_epochs == 0
+        assert authorizer.snapshot(new_grant).active_epochs == 0
+        latest = coordinator.request_epoch(request_id="project-B", ttl_seconds=30)
+        _poll_until(coordinator, lambda: coordinator.state == "ready")
+        assert coordinator.last_result == PCMAuthorizationResult("ready", latest, "project-B")
+        ready = coordinator.take_permit()
+        assert ready is not None and ready.grant_id == new_grant.grant_id and ready.project_revision == 2
+        assert authorizer.snapshot(new_grant).active_epochs == 1
+        assert authorizer.snapshot(old_grant).active_epochs == 0
+        assert seen[0].grant_id == old_grant.grant_id and seen[-1].grant_id == new_grant.grant_id
+        authorizer.release_unstarted_permit(ready.permit, reason="controller_takeover_failed")
+    finally:
+        release.set(); coordinator.close(); assert coordinator.wait_for_worker(5)
+        authorizer.revoke(old_grant); authorizer.revoke(new_grant)
+
+
+def test_taken_permit_is_caller_owned_and_invalidate_does_not_release_it(qapp, tmp_path, closure):
+    authorizer, grant = _authorized(tmp_path, closure)
+    coordinator = PCMAuthorizationCoordinator(authorizer, poll_interval_ms=0)
+    coordinator.set_context(grant, project_revision=1)
+    try:
+        coordinator.request_epoch(request_id="taken")
+        _poll_until(coordinator, lambda: coordinator.state == "ready")
+        taken = coordinator.take_permit()
+        assert taken is not None and coordinator.state == "taken"
+        coordinator.invalidate("pause")
+        assert authorizer.snapshot(grant).active_epochs == 1  # ownership already passed
+        authorizer.release_unstarted_permit(taken.permit, reason="controller_takeover_failed")
+        assert authorizer.snapshot(grant).active_epochs == 0
+    finally:
+        coordinator.close(); assert coordinator.wait_for_worker(5)
+        authorizer.revoke(grant)
+
+
+def test_default_qt_timer_poll_delivers_ready_result(qapp, tmp_path, closure):
+    authorizer, grant = _authorized(tmp_path, closure)
+    coordinator = PCMAuthorizationCoordinator(authorizer)  # default 10 ms QTimer
+    coordinator.set_context(grant, project_revision=1)
+    events: list[PCMAuthorizationResult] = []
+    coordinator.resultReady.connect(events.append)
+    try:
+        generation = coordinator.request_epoch(request_id="timer-driven")
+        deadline = time.monotonic() + 10
+        while not events and time.monotonic() < deadline:
+            qapp.processEvents()
+            time.sleep(0.01)
+        assert events and events[-1].state == "ready"
+        assert events[-1].request_generation == generation
+        ready = coordinator.take_permit()
+        assert ready is not None and ready.request_generation == generation
+        authorizer.release_unstarted_permit(ready.permit, reason="controller_takeover_failed")
+    finally:
+        coordinator.close(); assert coordinator.wait_for_worker(5)
+        authorizer.revoke(grant)
+
+
+def test_authorizer_revoke_after_verification_surfaces_commit_denial(qapp, tmp_path, closure, monkeypatch):
+    authorizer, grant = _authorized(tmp_path, closure)
+    coordinator = PCMAuthorizationCoordinator(authorizer, poll_interval_ms=0)
+    coordinator.set_context(grant, project_revision=1)
+    original = authorizer.verify_epoch_verification
+    completed = threading.Event(); seen = []
+
+    def wrapper(ticket, *, is_cancelled=None):
+        seen.append(ticket)
+        result = original(ticket, is_cancelled=is_cancelled)
+        completed.set()
+        return result
+
+    monkeypatch.setattr(authorizer, "verify_epoch_verification", wrapper)
+    try:
+        generation = coordinator.request_epoch(request_id="revoked-before-commit", ttl_seconds=30)
+        assert completed.wait(10)
+        assert authorizer._tickets[seen[0].ticket_id].status == "VERIFIED"
+        authorizer.revoke(grant, reason="owner_revoked")
+        results = coordinator.poll()
+        assert len(results) == 1 and results[0].state == "denied"
+        assert results[0].request_generation == generation
+        assert results[0].code == "grant_generation_changed"
+        assert coordinator.take_permit() is None
+        snap = authorizer.snapshot(grant)
+        assert snap.active_epochs == 0 and snap.lifecycle == "CLOSED"
+    finally:
+        coordinator.close(); assert coordinator.wait_for_worker(5)
