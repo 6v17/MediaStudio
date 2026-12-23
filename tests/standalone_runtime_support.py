@@ -84,14 +84,7 @@ def ensure_standalone_runtime() -> Path:
 @lru_cache(maxsize=1)
 def get_standalone_launch():
     from mediastudio.engines.mlt.pcm_worker_launch import PCMWorkerLaunch
-    root = ensure_standalone_runtime()
-    return PCMWorkerLaunch(
-        deployment_root=root,
-        python_executable=root / "python" / "python.exe",
-        runtime_root=root / "runtime",
-        ffplay_path=root / "bin" / "ffplay.exe",
-        ffprobe_path=root / "bin" / "ffprobe.exe",
-    )
+    return PCMWorkerLaunch.from_runtime_closure(get_standalone_closure())
 
 
 @lru_cache(maxsize=1)

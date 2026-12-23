@@ -4,6 +4,10 @@ Status: **production launch contract implemented; affected targeted tests
 passed locally; G5.1 formal acceptance / G5.2 ACL not claimed**.
 Base: `5da6dd7600c7de0c32ee117b5ed5da63fa6931ed`.
 
+Follow-up: G5.1.3.1 (factory-issued/unforgeable launch contract) is documented
+in `m2-pcm-g5.1.3.1-closure-issued-launch.md`; it closes the direct construction
+gap without changing this base implementation's scope.
+
 本轮把G5.1.2原型验证过的隔离启动契约正式落到生产代码，取消了原型
 monkeypatch和旧开发Python/PYTHONPATH/lease cwd启动方式。没有接入新的
 TimelineHost Host-adapter UI开关，没有把PCM设为默认，没有修改两阶段

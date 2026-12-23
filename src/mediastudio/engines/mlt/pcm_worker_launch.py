@@ -6,7 +6,7 @@ one deployment root; lease directories are writable data directories only.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import os
 from pathlib import Path
 import tempfile
@@ -54,7 +54,10 @@ def _has_root(closure: RuntimeClosure, path: Path, kind: str) -> bool:
     return False
 
 
-@dataclass(frozen=True)
+_LAUNCH_ISSUER = object()
+
+
+@dataclass(frozen=True, init=False)
 class PCMWorkerLaunch:
     """One canonical standalone deployment launch plan.
 
@@ -69,13 +72,21 @@ class PCMWorkerLaunch:
     runtime_root: Path
     ffplay_path: Path
     ffprobe_path: Path
+    _source_closure: RuntimeClosure = field(repr=False, compare=False)
+    _issuer: object = field(repr=False, compare=False)
 
-    def __post_init__(self) -> None:
-        root = Path(self.deployment_root).resolve()
-        python_exe = Path(self.python_executable).resolve()
-        runtime = Path(self.runtime_root).resolve()
-        ffplay = Path(self.ffplay_path).resolve()
-        ffprobe = Path(self.ffprobe_path).resolve()
+    def __init__(self, *args, **kwargs) -> None:
+        raise TypeError(
+            "PCMWorkerLaunch is closure-issued; use PCMWorkerLaunch.from_runtime_closure(closure)")
+
+    @staticmethod
+    def _validate_layout(deployment_root, python_executable, runtime_root,
+                         ffplay_path, ffprobe_path) -> tuple[Path, Path, Path, Path, Path]:
+        root = Path(deployment_root).resolve()
+        python_exe = Path(python_executable).resolve()
+        runtime = Path(runtime_root).resolve()
+        ffplay = Path(ffplay_path).resolve()
+        ffprobe = Path(ffprobe_path).resolve()
         expected_python = root / "python" / "python.exe"
         expected_runtime = root / "runtime"
         expected_ffplay = root / "bin" / "ffplay.exe"
@@ -109,11 +120,14 @@ class PCMWorkerLaunch:
             raise PCMWorkerLaunchError(
                 "packaged_mediastudio_missing",
                 f"packaged mediastudio package is not installed under the standalone runtime: {site_packages}")
-        object.__setattr__(self, "deployment_root", root)
-        object.__setattr__(self, "python_executable", python_exe)
-        object.__setattr__(self, "runtime_root", runtime)
-        object.__setattr__(self, "ffplay_path", ffplay)
-        object.__setattr__(self, "ffprobe_path", ffprobe)
+        return root, python_exe, runtime, ffplay, ffprobe
+
+    def _assert_issued(self) -> None:
+        if (getattr(self, "_issuer", None) is not _LAUNCH_ISSUER
+                or not isinstance(getattr(self, "_source_closure", None), RuntimeClosure)):
+            raise PCMWorkerLaunchError(
+                "launch_not_issued",
+                "PCMWorkerLaunch was not issued by the verified closure factory")
 
     @classmethod
     def from_runtime_closure(cls, closure: RuntimeClosure) -> "PCMWorkerLaunch":
@@ -158,19 +172,43 @@ class PCMWorkerLaunch:
                 raise PCMWorkerLaunchError(
                     "closure_not_standalone_complete",
                     f"closure does not include the required standalone {kind} root: {path}")
-        return cls(
-            deployment_root=root,
-            python_executable=closure.python_executable,
-            runtime_root=closure.runtime_root,
-            ffplay_path=bound_ffplay,
-            ffprobe_path=closure.ffprobe_path,
+        root, python_exe, runtime, ffplay, ffprobe = cls._validate_layout(
+            root, closure.python_executable, closure.runtime_root,
+            bound_ffplay, closure.ffprobe_path,
         )
+        try:
+            closure.verify()
+        except RuntimeClosureError as exc:
+            raise PCMWorkerLaunchError(exc.code, str(exc)) from exc
+        issued = object.__new__(cls)
+        for name, value in (
+            ("deployment_root", root), ("python_executable", python_exe),
+            ("runtime_root", runtime), ("ffplay_path", ffplay),
+            ("ffprobe_path", ffprobe), ("_source_closure", closure),
+            ("_issuer", _LAUNCH_ISSUER),
+        ):
+            object.__setattr__(issued, name, value)
+        return issued
+
+    @property
+    def closure_manifest_sha256(self) -> str:
+        self._assert_issued()
+        return self._source_closure.manifest_sha256
+
+    def verify_current(self) -> None:
+        """Rehash the issuing closure immediately before a launch."""
+        self._assert_issued()
+        try:
+            self._source_closure.verify()
+        except RuntimeClosureError as exc:
+            raise PCMWorkerLaunchError(exc.code, str(exc)) from exc
 
     @property
     def worker_cwd(self) -> str:
         return str(self.deployment_root)
 
     def worker_command(self, lease: str | os.PathLike[str]) -> list[str]:
+        self._assert_issued()
         lease_path = Path(lease)
         if not lease_path.is_absolute():
             raise PCMWorkerLaunchError(
@@ -182,6 +220,7 @@ class PCMWorkerLaunch:
         ]
 
     def _base_environment(self) -> dict[str, str]:
+        self._assert_issued()
         system_root_value = os.environ.get("SystemRoot") or os.environ.get("WINDIR")
         if not system_root_value:
             raise PCMWorkerLaunchError("system_root_unavailable", "Windows SystemRoot is unavailable")

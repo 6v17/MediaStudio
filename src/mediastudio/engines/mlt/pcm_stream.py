@@ -923,6 +923,10 @@ def start_pcm_stream(
         raise PCMStreamStartError("project must be a canonical Project")
     if not isinstance(launch, PCMWorkerLaunch):
         raise TypeError("launch must be an explicit PCMWorkerLaunch derived from the pinned RuntimeClosure")
+    # The factory was the only issuance path; re-check its closure identity
+    # now, before creating a lease or starting any process. Post-launch TOCTOU
+    # remains G5.3; a change observed here is a hard rejection with no fallback.
+    launch.verify_current()
     runtime_root = launch.runtime_root
     expected_runtime_version, expected_binding_version = _expected_runtime_metadata(runtime_root)
     base = (Path(base_dir).expanduser().resolve() if base_dir is not None else Path.cwd())

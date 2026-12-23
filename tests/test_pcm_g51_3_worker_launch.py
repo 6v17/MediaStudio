@@ -181,3 +181,76 @@ def test_legacy_timeline_direct_pcm_requires_explicit_standalone_launch(qapp, tm
             project, base_dir=tmp_path, render_preview=False,
             preview_pipeline="legacy", pcm_decode_authorization=_grant(project),
         )
+
+
+def test_public_constructor_and_forged_launch_object_are_rejected(tmp_path: Path):
+    launch = get_standalone_launch()
+    with pytest.raises(TypeError, match="from_runtime_closure"):
+        PCMWorkerLaunch(
+            deployment_root=launch.deployment_root,
+            python_executable=launch.python_executable,
+            runtime_root=launch.runtime_root,
+            ffplay_path=launch.ffplay_path,
+            ffprobe_path=launch.ffprobe_path,
+        )
+    forged = object.__new__(PCMWorkerLaunch)
+    with pytest.raises(PCMWorkerLaunchError) as rejected:
+        forged.worker_command(tmp_path / "absolute-lease")
+    assert rejected.value.code == "launch_not_issued"
+    with pytest.raises(PCMWorkerLaunchError) as rejected_env:
+        forged.worker_environment(tmp_path / "absolute-lease")
+    assert rejected_env.value.code == "launch_not_issued"
+    with pytest.raises(PCMWorkerLaunchError) as rejected_verify:
+        forged.verify_current()
+    assert rejected_verify.value.code == "launch_not_issued"
+
+
+def test_tampered_closure_manifest_is_rejected_at_factory_issuance():
+    closure = get_standalone_closure()
+    tampered = replace(closure, manifest_sha256="0" * 64)
+    with pytest.raises(PCMWorkerLaunchError) as rejected:
+        PCMWorkerLaunch.from_runtime_closure(tampered)
+    assert rejected.value.code == "runtime_identity_changed"
+
+
+def test_runtime_change_after_launch_issuance_is_rejected_before_lease_or_popen(
+        tmp_path: Path, monkeypatch):
+    # Tiny synthetic standalone layout: this case tests the identity contract,
+    # not the real Worker. The real Worker path is covered by other tests.
+    root = tmp_path / "deploy"
+    (root / "python" / "Lib" / "site-packages" / "mediastudio").mkdir(parents=True)
+    (root / "runtime").mkdir()
+    (root / "bin").mkdir()
+    (root / "python" / "python.exe").write_bytes(b"python-placeholder")
+    (root / "bin" / "ffplay.exe").write_bytes(b"ffplay-placeholder")
+    (root / "bin" / "ffprobe.exe").write_bytes(b"ffprobe-placeholder")
+    sentinel = root / "runtime" / "sentinel.bin"
+    sentinel.write_bytes(b"captured-runtime-v1")
+    closure = capture_standalone_runtime_closure(root)
+    launch = PCMWorkerLaunch.from_runtime_closure(closure)
+    assert launch.closure_manifest_sha256 == closure.manifest_sha256
+    sentinel.write_bytes(b"changed-runtime-after-launch-issuance")
+
+    with pytest.raises(PCMWorkerLaunchError) as stale:
+        launch.verify_current()
+    assert stale.value.code == "runtime_identity_changed"
+
+    source = tmp_path / "changed-after-launch.wav"
+    _tone(source, 30)
+    project = _project(source, 30)
+    grant = _grant(project)
+    calls = []
+    monkeypatch.setattr(
+        pcm_stream.subprocess, "Popen",
+        lambda *args, **kwargs: calls.append(("popen", args, kwargs)),
+    )
+    monkeypatch.setattr(
+        pcm_stream.tempfile, "mkdtemp",
+        lambda *args, **kwargs: calls.append(("mkdtemp", args, kwargs)),
+    )
+    with pytest.raises(PCMWorkerLaunchError) as rejected:
+        AudioExportSession.start_pcm_stream(
+            project, decode_authorization=grant, launch=launch,
+        )
+    assert rejected.value.code == "runtime_identity_changed"
+    assert calls == []
