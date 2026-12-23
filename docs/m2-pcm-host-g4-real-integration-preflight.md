@@ -514,6 +514,20 @@ Context切换通过真实legacy `_commit_transaction()` 的G3.2 hook触发。
 三种区别已被证据分开：Host context generation已变≠旧Grant已关闭；
 旧Grant已关闭≠新授权已完成；新授权完成≠新音频audio_ready。
 
+旧事件隔离的精确时序断言（补强）：
+
+- 测试观测器记录真实Adapter `_pcm_adapter_handle_event` 收到的原始事件
+  身份字段（kind/context_generation/intent_generation），不从时间戳猜测；
+- 找到一条 `kind=="closed", context_generation==1` 的真实旧A事件，且其
+  发生时间在`c_play_pending`之后、`c_playing`之前；
+- 断言对应的Host `pcmAudioChanged` snapshot在事件处理后：
+  - `host_adapter_pending`仍等于同一C pending（intent_generation=2,
+    context_generation=3, frame=0）；
+  - `host_adapter_active is None`；
+  - `video_state=="paused"`；
+- 因此不是只在窗口内偶然保持pending，而是确认了身份为旧A的closed事件
+  到达并处理后，C的pending/state仍未被污染。
+
 ### 13.4 G4.2测试清理加固
 
 按上一轮审查，`_finally_close`改为有期限30s、最多3次显式cleanup retry、

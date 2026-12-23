@@ -111,6 +111,7 @@ def _observe_host(host, trace, started):
 
     trace["pcm_events"] = []
     trace["begin_video_calls"] = []
+    trace["adapter_events"] = []
 
     def on_pcm(raw):
         payload = json.loads(raw)
@@ -123,6 +124,17 @@ def _observe_host(host, trace, started):
         })
 
     host.pcmAudioChanged.connect(on_pcm)
+    original_handle_event = host._pcm_adapter_handle_event
+
+    def observed_handle_event(event):
+        trace["adapter_events"].append({
+            "t": elapsed(), "kind": getattr(event, "kind", None),
+            "context_generation": getattr(event, "context_generation", None),
+            "intent_generation": getattr(event, "intent_generation", None),
+        })
+        return original_handle_event(event)
+
+    host._pcm_adapter_handle_event = observed_handle_event
     original_begin = host._begin_video_playback
 
     def observed_begin():
@@ -709,6 +721,27 @@ def test_g42c_real_host_a_b_c_context_switch_delays_old_cleanup_and_late_events_
         assert latest_begin["last_event"]["kind"] == "audio_ready"
         assert latest_begin["active"]["context_generation"] == 3
         assert latest_begin["pending"] is None
+        # The old A context generation=1 emits a late closed event after C's
+        # Play pending is already established. That event is identity-tagged by
+        # the real Adapter handler (not guessed from timing alone), and the Host
+        # snapshot emitted after handling it must still retain the same C pending.
+        c_pending_at = trace["times"]["c_play_pending"]
+        c_playing_at = trace["times"]["c_playing"]
+        old_closed_adapter = [
+            e for e in trace["adapter_events"]
+            if e["kind"] == "closed" and e["context_generation"] == 1
+            and c_pending_at < e["t"] < c_playing_at
+        ]
+        old_closed_host = [
+            e for e in trace["pcm_events"]
+            if e["kind"] == "closed" and c_pending_at < e["t"] < c_playing_at
+        ]
+        assert old_closed_adapter and old_closed_host
+        assert old_closed_adapter[-1]["t"] <= old_closed_host[-1]["t"]
+        after_old_closed = old_closed_host[-1]
+        assert after_old_closed["pending"] == pending_c
+        assert after_old_closed["active"] is None
+        assert after_old_closed["video_state"] == "paused"
         ready_contexts = [
             e["active"]["context_generation"] for e in trace["pcm_events"]
             if e["kind"] == "audio_ready" and e["active"] is not None
