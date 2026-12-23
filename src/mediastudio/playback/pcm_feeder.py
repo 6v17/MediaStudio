@@ -146,13 +146,15 @@ class PCMPlaybackFeeder:
         with self._lock:
             if self._retry_available is not True or self._retry_running or self._handle is None:
                 return False
+            if not callable(getattr(self._handle, "retry_cleanup", None)):
+                return False
             self._retry_running = True
             self._cleanup_attempt += 1
             context = dict(self._retry_context or {})
             handle = self._handle
         def retry_worker() -> None:
             try:
-                self._finish_terminal(handle, str(context.get("kind", "failed")), dict(context.get("detail") or {}))
+                self._retry_terminal(handle, str(context.get("kind", "failed")), dict(context.get("detail") or {}))
             except BaseException as exc:
                 with self._lock:
                     self._retry_running = False
@@ -164,6 +166,47 @@ class PCMPlaybackFeeder:
         self._retry_thread = thread
         thread.start()
         return True
+
+    def _retry_terminal(self, handle: Any, kind: str, detail: dict[str, Any]) -> None:
+        """Recover through PCMStreamHandle.retry_cleanup only; never replay stop()."""
+        ffplay = self._stop_ffplay()
+        recovery_dict: dict[str, Any] | None = None
+        error: str | None = None
+        try:
+            recovery = handle.retry_cleanup(timeout=self._cleanup_timeout_s)
+            recovery_dict = recovery.to_dict() if hasattr(recovery, "to_dict") else dict(recovery)
+            # Do not trust a single advertised flag: require every live
+            # resource field from the independent recovery result.
+            confirmed = bool(
+                ffplay["confirmed"] and recovery_dict.get("confirmed") is True
+                and recovery_dict.get("original_outcome") == "cleanup_error"
+                and recovery_dict.get("worker_exited") is True
+                and recovery_dict.get("worker_returncode") is not None
+                and recovery_dict.get("reader_exited") is True
+                and recovery_dict.get("pipe_closed") is True
+                and recovery_dict.get("lease_cleanup_ok") is True
+                and recovery_dict.get("handle_closed") is True
+                and not recovery_dict.get("cleanup_error")
+            )
+        except BaseException as exc:
+            error = f"{type(exc).__name__}: {exc}"
+            confirmed = False
+        cleanup = {"ffplay": ffplay, "recovery": recovery_dict, "error": error}
+        if confirmed:
+            with self._lock:
+                self._handle = self._proc = None
+                self._retry_available = False
+                self._retry_running = False
+                self._retry_context = None
+            self._emit(kind, cleanup_confirmed=True, cleanup=cleanup, retried=True,
+                       cleanup_attempt=self._cleanup_attempt, **detail)
+            return
+        with self._lock:
+            self._retry_running = False
+            self._retry_available = True
+        self._emit("cleanup_failed", cleanup_confirmed=False, cleanup=cleanup,
+                   requested_terminal=kind, cleanup_attempt=self._cleanup_attempt,
+                   message=error or "PCM cleanup retry was not confirmed", detail=detail)
 
     def _stop_ffplay(self) -> dict[str, Any]:
         """Kill (if needed), wait for exit and verify; return auditable details."""
@@ -539,7 +582,11 @@ class PCMPlaybackController:
         return {"backend": "pcm_stream", "token": self.token, "state": self.state, "frame": self.frame,
                 "error": self.error, "close_pending": bool(self._closed and self._active is not None),
                 "close_timed_out": self._close_timed_out,
-                "retry_available": bool(self._active is not None and self.state == "cleanup_failed"),
+                "retry_available": bool(
+                    self._active is not None and self.state == "cleanup_failed"
+                    and getattr(self._active, "_retry_available", False)
+                    and callable(getattr(getattr(self._active, "_handle", None), "retry_cleanup", None))
+                ),
                 "cleanup_attempt": None if self._active is None else getattr(self._active, "_cleanup_attempt", None)}
 
     def begin_close(self, timeout_s: float = 20.0) -> dict[str, Any]:

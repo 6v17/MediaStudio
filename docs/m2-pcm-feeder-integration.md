@@ -71,10 +71,13 @@ Feeder 要求 `worker_exited/worker_returncode`、`reader_exited`、`pipe_closed
 `lease_cleanup_ok`、无 `cleanup_error` 且 handle.closed，并确认 ffplay 已退出。
 任何一项不成立只发 `cleanup_failed`，Controller 保留 active，禁止启动 pending。
 Feeder 同时保留失败的 handle/proc 与原 terminal kind。`Controller.retry_cleanup()`
-（Host 入口 `retryPcmCleanup()`）启动新的 Feeder 重试线程，复用同一清理/验证路径：
-成功才补发原 terminal 并释放 active；再次失败继续 `cleanup_failed(cleanup_attempt)`，
-资源仍归 Controller 所有。关闭过程中收到 `cleanup_failed` 会自动升级一次重试，
-超时不会伪装成 closed；仍无法恢复时保留可诊断的失败状态和 `retry_available`。
+（Host 入口 `retryPcmCleanup()`）调用底层 `PCMStreamHandle.retry_cleanup(timeout)`：
+底层先确认原 coordinator 已退出并串行回收，只重试未完成的资源步骤，返回独立的
+`PCMCleanupRecoveryResult`，原 frozen `PCMStreamResult` 保持不变。Feeder 只有在新
+结果中 Worker/Reader/Pipe/Lease/closed 全部确认后才补发原 terminal 并释放 active；
+再次失败继续 `cleanup_failed(cleanup_attempt)`，资源仍归 Controller 所有。
+关闭过程中收到 `cleanup_failed` 会自动升级一次重试，超时不会伪装成 closed；
+仍无法恢复时保留可诊断的失败状态和 `retry_available`。
 
 ## 第一版明确不做
 

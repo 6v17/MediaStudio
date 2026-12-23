@@ -153,6 +153,25 @@ class PCMStreamResult:
         return d
 
 
+@dataclass(frozen=True)
+class PCMCleanupRecoveryResult:
+    """Explicit post-CLEANUP_ERROR reclamation record; never changes PCMResult."""
+    original_outcome: str
+    original_error_message: str | None
+    confirmed: bool
+    worker_exited: bool
+    worker_returncode: int | None
+    reader_exited: bool
+    pipe_closed: bool
+    lease_cleanup_ok: bool
+    handle_closed: bool
+    cleanup_error: str | None
+    attempt: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return dict(self.__dict__)
+
+
 _TERMINATE_TIMEOUT = 5.0
 _KILL_TIMEOUT = 3.0
 _NORMAL_EXIT_TIMEOUT = 15.0
@@ -271,6 +290,9 @@ class PCMStreamHandle:
         self._lease_cleanup_ok = False
         self._worker_cleanup_verified = False
         self._resources_released = False
+        self._recovery_lock = threading.Lock()
+        self._cleanup_recovery_result: PCMCleanupRecoveryResult | None = None
+        self._cleanup_recovery_attempts = 0
         self._worker_exited = False
         self._pipe_closed = False
         self._cleanup_error: str | None = None
@@ -294,6 +316,10 @@ class PCMStreamHandle:
         with self._cv: return self._result
     @property
     def worker_pid(self) -> int: return self._pid
+    @property
+    def cleanup_recovery(self) -> PCMCleanupRecoveryResult | None:
+        with self._cv:
+            return self._cleanup_recovery_result
 
     def _begin(self) -> None:
         with self._cv:
@@ -455,9 +481,9 @@ class PCMStreamHandle:
                 lease_cleanup_ok=self._lease_cleanup_ok, authorized_profiles=self._authorization.profiles, authorization_basis=self._authorization.basis,
             )
 
-    def _release_resources(self) -> bool:
+    def _release_resources(self, *, force: bool = False) -> bool:
         # Called only by coordinator after worker termination/exit.
-        if self._resources_released:
+        if self._resources_released and not force:
             return self._lease_cleanup_ok
         proc = self._proc
         try:
@@ -682,6 +708,80 @@ class PCMStreamHandle:
             if self._result is not None: return False
             self._cancel_requested = True; self._cv.notify_all(); return True
 
+    def retry_cleanup(self, timeout: float | None = None) -> PCMCleanupRecoveryResult:
+        """Explicitly reclaim resources after a terminal CLEANUP_ERROR.
+
+        This never changes the original frozen PCMStreamResult or reclassifies
+        the playback outcome. It serializes against a previous recovery call,
+        joins the original coordinator first, then re-runs only the resource
+        verification/reclamation path.
+        """
+        if timeout is not None and (isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout < 0):
+            raise ValueError("timeout must be a non-negative number or None")
+        with self._cv:
+            original = self._result
+            prior = self._cleanup_recovery_result
+        if original is None:
+            raise PCMStreamStateError("retry_cleanup requires a terminal CLEANUP_ERROR result")
+        if original.outcome is not PCMStreamOutcome.CLEANUP_ERROR:
+            raise PCMStreamStateError(f"retry_cleanup requires outcome cleanup_error, got {original.outcome.value}")
+        if prior is not None and prior.confirmed:
+            return prior
+        deadline = None if timeout is None else time.monotonic() + float(timeout)
+        remaining = None
+        if deadline is not None:
+            remaining = max(0.0, deadline - time.monotonic())
+            if not self._recovery_lock.acquire(timeout=remaining):
+                raise PCMStreamTimeout("cleanup retry timed out waiting for another retry")
+        else:
+            self._recovery_lock.acquire()
+        try:
+            with self._cv:
+                prior = self._cleanup_recovery_result
+            if prior is not None and prior.confirmed:
+                return prior
+            coord = self._coord_thread
+            if coord.is_alive():
+                if coord is threading.current_thread():
+                    raise PCMStreamStateError("retry_cleanup cannot run on the completed coordinator thread")
+                if deadline is not None:
+                    coord.join(max(0.0, deadline - time.monotonic()))
+                    if coord.is_alive():
+                        raise PCMStreamTimeout("cleanup retry timed out waiting for the original coordinator to exit")
+                else:
+                    coord.join()
+            # The original terminal is immutable. Re-enter only resource
+            # reclamation with a serialized explicit force flag; already
+            # confirmed Worker/Reader/Pipe steps are idempotently observed,
+            # not terminated again, and lease deletion is retried.
+            ok = self._release_resources(force=True)
+            if ok:
+                self._cleanup_error = None
+            self._cleanup_recovery_attempts += 1
+            closed = bool(self.closed)
+            confirmed = bool(
+                ok and self._worker_exited and self._reader_exited and self._pipe_closed
+                and self._lease_cleanup_ok and closed and not self._cleanup_error
+            )
+            recovery = PCMCleanupRecoveryResult(
+                original_outcome=original.outcome.value,
+                original_error_message=original.error_message,
+                confirmed=confirmed,
+                worker_exited=bool(self._worker_exited),
+                worker_returncode=self._worker_rc,
+                reader_exited=bool(self._reader_exited),
+                pipe_closed=bool(self._pipe_closed),
+                lease_cleanup_ok=bool(self._lease_cleanup_ok),
+                handle_closed=closed,
+                cleanup_error=self._cleanup_error,
+                attempt=self._cleanup_recovery_attempts,
+            )
+            with self._cv:
+                self._cleanup_recovery_result = recovery
+            return recovery
+        finally:
+            self._recovery_lock.release()
+
     def stop(self, timeout: float | None = None) -> PCMStreamResult:
         self.request_stop()
         with self._cv:
@@ -875,7 +975,7 @@ def start_pcm_stream(
 
 
 __all__ = [
-    "PCMChunkReader", "PCMStreamConfig", "PCMStreamState", "PCMStreamOutcome", "PCMStreamResult", "PCMStreamHandle",
+    "PCMChunkReader", "PCMStreamConfig", "PCMStreamState", "PCMStreamOutcome", "PCMStreamResult", "PCMCleanupRecoveryResult", "PCMStreamHandle",
     "PCMStreamError", "PCMStreamStateError", "PCMStreamConsumerOwnershipError", "PCMStreamStartError", "PCMStreamTimeout",
     "PCMStreamFailure", "PCMStreamCancelled", "start_pcm_stream",
 ]

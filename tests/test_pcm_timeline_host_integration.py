@@ -297,7 +297,7 @@ def test_close_timeout_keeps_cleanup_responsibility_and_later_terminal_closes(qa
 
 
 def test_host_retry_pcm_cleanup_entry_recovers_after_cleanup_failed_without_resuming_playback(qapp, phase12_project):
-    handle = _FlakyCleanupHandle(b"\x05\x00\x06\x00" * 20000, fail_attempts=1)
+    handle = _FlakyCleanupHandle(b"\x05\x00\x06\x00" * 20000, fail_attempts=0)
     handle.reader.buffered_bytes = 96000
     host = TimelineHost(
         deepcopy(phase12_project), base_dir=BASE, preview_pipeline="formal", preview_width=160,
@@ -317,7 +317,7 @@ def test_host_retry_pcm_cleanup_entry_recovers_after_cleanup_failed_without_resu
         response = json.loads(host.retryPcmCleanup())
         assert response["ok"] is True and response["state"] == "cleanup_retrying"
         _wait(lambda: host._pcm_controller.state == "idle" and host._pcm_last_event["kind"] == "cleanup_recovered", "explicit retry recovery")
-        assert host._pcm_controller._active is None and handle.stop_calls == 2 and handle.closed
+        assert host._pcm_controller._active is None and handle.stop_calls == 1 and handle.retry_calls == 1 and handle.closed
         assert host._playback_state == "paused" and not host._playback_timer.isActive()
     finally:
         host.close()

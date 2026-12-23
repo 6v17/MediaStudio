@@ -554,3 +554,81 @@ def test_coordinator_exception_does_not_hold_condition_lock_and_all_waiters_fini
         if h._result is None:
             h.close(timeout=5)
     assert h.closed and not h._coord_thread.is_alive() and not h._reader_thread.is_alive()
+
+
+def test_real_retry_cleanup_recovers_lease_failure_through_feeder_and_controller(monkeypatch, tmp_path: Path):
+    """Real worker/handle + real Feeder/Controller: fail lease cleanup, recover explicitly."""
+    from mediastudio.playback import PCMOpenedStream, PCMPlaybackController
+
+    src = tmp_path / "retry-real-lease.wav"; _tone(src, 30); p = _project(src, 30)
+    h = _start(p, config=PCMStreamConfig(max_buffer_bytes=8192, read_chunk_bytes=4096))
+    original_rmtree = pcm_stream.shutil.rmtree
+    fault = {"enabled": False, "attempts": 0}
+    def flaky_rmtree(path, *args, **kwargs):
+        if fault["enabled"] and Path(path).resolve() == h._lease.resolve():
+            fault["attempts"] += 1
+            raise OSError("injected lease deletion failure")
+        return original_rmtree(path, *args, **kwargs)
+    # Target > expected length keeps this real stream in prebuffer waiting while
+    # we cancel it, so no ffplay-like consumer or fake PCM is involved.
+    c = PCMPlaybackController(lambda f, x: PCMOpenedStream(h, h._expected_bytes),
+                              ffplay_factory=lambda: (_ for _ in ()).throw(AssertionError("ffplay must not start before cancel")),
+                              prebuffer_bytes=10**9, prebuffer_timeout_s=50)
+    events: list[dict] = []
+    try:
+        c.request_play(0)
+        _wait(lambda: c._active is not None and c._active._handle is h and h.reader.buffered_bytes > 0, 15)
+        monkeypatch.setattr(pcm_stream.shutil, "rmtree", flaky_rmtree)
+        fault["enabled"] = True
+        c.cancel("pause")
+        end = time.monotonic() + 15
+        while c.state != "cleanup_failed" and time.monotonic() < end:
+            events += c.poll(); time.sleep(0.005)
+        events += c.poll()
+        assert c.state == "cleanup_failed" and c._active is not None
+        original = h.result
+        assert original is not None and original.state is PCMStreamState.FAILED and original.outcome is PCMStreamOutcome.CLEANUP_ERROR
+        assert original.worker_exited and original.worker_returncode is not None
+        assert original.reader_exited and original.pipe_closed and original.lease_cleanup_ok is False
+        assert original.cleanup_error and h._lease.exists() and fault["attempts"] >= 1
+        assert not h._coord_thread.is_alive() and not h._reader_thread.is_alive() and h._resources_released is True
+        # The old public APIs do not recover; only explicit retry_cleanup can.
+        monkeypatch.setattr(pcm_stream.shutil, "rmtree", original_rmtree)
+        fault["enabled"] = False
+        assert h.stop(timeout=3) is original
+        h.close(timeout=3)
+        assert h.result is original and original.lease_cleanup_ok is False and h._lease.exists()
+        assert any(e["kind"] == "cleanup_failed" for e in events)
+        assert c.retry_cleanup() is True and c.state == "cleanup_retrying"
+        end = time.monotonic() + 15
+        while c.state != "idle" and time.monotonic() < end:
+            events += c.poll(); time.sleep(0.005)
+        events += c.poll()
+        assert c.state == "idle" and c._active is None and c._pending is None
+        assert any(e["kind"] == "cleanup_recovered" and e.get("cleanup_confirmed") is True for e in events)
+        recovery = h.cleanup_recovery
+        assert recovery is not None and recovery is not original and recovery.confirmed is True
+        assert recovery.original_outcome == "cleanup_error" and recovery.original_error_message == original.error_message
+        assert recovery.worker_exited and recovery.worker_returncode is not None
+        assert recovery.reader_exited and recovery.pipe_closed and recovery.lease_cleanup_ok
+        assert recovery.handle_closed and recovery.cleanup_error is None
+        assert not h._lease.exists() and h.closed
+        assert not h._coord_thread.is_alive() and not h._reader_thread.is_alive() and h._proc.poll() is not None
+        # Original frozen failure stays intact and the new retry evidence is separate.
+        assert h.result is original and h.result.outcome is PCMStreamOutcome.CLEANUP_ERROR
+        assert h.result.lease_cleanup_ok is False and original.cleanup_error is not None
+        assert h.retry_cleanup(timeout=1) is recovery
+        c.begin_close(timeout_s=2.0)
+        assert c.state == "closed" and not c.snapshot()["close_pending"]
+    finally:
+        monkeypatch.setattr(pcm_stream.shutil, "rmtree", original_rmtree)
+        try:
+            if h._proc.poll() is None:
+                h._proc.kill(); h._proc.wait(timeout=5)
+        except Exception:
+            pass
+        try: h.close(timeout=2)
+        except Exception: pass
+        if h._lease.exists():
+            original_rmtree(h._lease, ignore_errors=True)
+        c.close(timeout=2)

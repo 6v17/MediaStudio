@@ -296,27 +296,40 @@ class _UnconfirmedCleanupHandle(FakeHandle):
 
 
 class _FlakyCleanupHandle(FakeHandle):
-    """First N cleanup attempts fail; later attempts use the normal verified cleanup."""
+    """Initial stop fails; explicit retry_cleanup uses the new recovery result contract."""
     def __init__(self, payload: bytes, *, fail_attempts: int = 1):
         super().__init__(payload, block=True)
         self.fail_remaining = fail_attempts
+        self.retry_calls = 0
+        self.recovery = None
 
     def stop(self, timeout=None):
         self.stop_calls += 1
         self.reader.stopped.set()
-        if self.fail_remaining > 0:
-            self.fail_remaining -= 1
+        if self.result is None:
             self.result = SimpleNamespace(
                 expected_pcm_bytes=0, delivered_pcm_bytes=0, consumed_pcm_bytes=0,
-                outcome="failed", state="failed", worker_exited=False, worker_returncode=None,
+                outcome="cleanup_error", state="failed", worker_exited=False, worker_returncode=None,
                 reader_exited=False, pipe_closed=False, lease_cleanup_ok=False,
                 cleanup_error="transient cleanup failure", worker_cleanup_verified=False,
-                to_dict=lambda: {"outcome": "failed"},
+                to_dict=lambda: {"outcome": "cleanup_error"},
             )
-            return self.result
-        self.result = None
-        self.stop_calls -= 1  # FakeHandle.stop() increments once for the successful attempt
-        return super().stop(timeout)
+        return self.result
+
+    def retry_cleanup(self, timeout=None):
+        self.retry_calls += 1
+        self.closed = True
+        if self.fail_remaining > 0:
+            self.fail_remaining -= 1
+            values = dict(confirmed=False, original_outcome="cleanup_error", worker_exited=False,
+                          worker_returncode=None, reader_exited=False, pipe_closed=False,
+                          lease_cleanup_ok=False, handle_closed=True, cleanup_error="still pinned")
+        else:
+            values = dict(confirmed=True, original_outcome="cleanup_error", worker_exited=True,
+                          worker_returncode=-9, reader_exited=True, pipe_closed=True,
+                          lease_cleanup_ok=True, handle_closed=True, cleanup_error=None)
+        self.recovery = SimpleNamespace(**values, to_dict=lambda: dict(values))
+        return self.recovery
 
 
 def _wait(predicate, timeout=3.0):
@@ -420,7 +433,7 @@ def test_bad_expected_byte_alignment_is_rejected_before_ffplay():
 
 def test_cleanup_failed_can_be_retried_to_verified_terminal_and_releases_epoch():
     payload = _payload(80000)
-    flaky = _FlakyCleanupHandle(payload, fail_attempts=1)
+    flaky = _FlakyCleanupHandle(payload, fail_attempts=0)
     flaky.reader.buffered_bytes = 0
     fresh = FakeHandle(_payload(), block=True); fresh.reader.buffered_bytes = 96000
     calls = []
@@ -440,7 +453,7 @@ def test_cleanup_failed_can_be_retried_to_verified_terminal_and_releases_epoch()
     assert c.retry_cleanup() is True
     assert c.state == "cleanup_retrying"
     events = _drive(c, lambda c, es: c.state == "idle", timeout=3)
-    assert flaky.stop_calls == 2 and flaky.closed and c._active is None
+    assert flaky.stop_calls == 1 and flaky.retry_calls == 1 and flaky.closed and c._active is None
     assert any(e["kind"] == "cleanup_recovered" for e in events)
     assert c.request_play(7)["state"] in ("starting", "playing")
     _drive(c, lambda c, es: c.state == "playing", timeout=3)
@@ -450,14 +463,14 @@ def test_cleanup_failed_can_be_retried_to_verified_terminal_and_releases_epoch()
 
 def test_close_escalates_one_retry_after_cleanup_failed_and_closes_on_recovery():
     payload = _payload(80000)
-    flaky = _FlakyCleanupHandle(payload, fail_attempts=1)
+    flaky = _FlakyCleanupHandle(payload, fail_attempts=0)
     flaky.reader.buffered_bytes = 96000
     c = PCMPlaybackController(lambda f, x: PCMOpenedStream(flaky, flaky.payload_bytes),
                               ffplay_factory=lambda: FakeProc(), prebuffer_bytes=4)
     c.request_play(0); _drive(c, lambda c, es: c.state == "playing", timeout=2)
     c.begin_close(timeout_s=5.0)
     events = _drive(c, lambda c, es: c.state == "closed", timeout=3)
-    assert flaky.stop_calls == 2 and flaky.closed and c._active is None
+    assert flaky.stop_calls == 1 and flaky.retry_calls == 1 and flaky.closed and c._active is None
     assert any(e["kind"] == "cleanup_failed" for e in events) and events[-1]["kind"] == "closed"
     assert c.begin_close()["state"] == "closed"
 

@@ -50,6 +50,7 @@ from .audio_export_session import (
 )
 from .pcm_stream import (
     PCMChunkReader,
+    PCMCleanupRecoveryResult,
     PCMStreamCancelled,
     PCMStreamConfig,
     PCMStreamConsumerOwnershipError,
@@ -107,6 +108,7 @@ __all__ = [
     "AudioExportSessionStateError",
     "expected_pcm_sample_frames",
     "PCMChunkReader",
+    "PCMCleanupRecoveryResult",
     "PCMStreamCancelled",
     "PCMStreamConfig",
     "PCMStreamConsumerOwnershipError",
