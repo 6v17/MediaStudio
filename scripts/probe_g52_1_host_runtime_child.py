@@ -42,6 +42,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True)
     parser.add_argument("--result", required=True)
+    parser.add_argument("--allow-drive-root-ancestor-diagnostic", action="store_true")
     args = parser.parse_args()
     cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
     install = Path(cfg["install_root"]).resolve()
@@ -69,6 +70,10 @@ def main() -> int:
         )
         report["whoami_user"] = who.stdout.strip()
         report["whoami_returncode"] = who.returncode
+        report["whoami_groups_before_qapp"] = subprocess.run(
+            [str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "whoami.exe"), "/groups"],
+            capture_output=True, text=True, timeout=15,
+        ).stdout
         if cfg["runner_account"].lower() not in who.stdout.lower():
             raise RuntimeError(f"child is not running as {cfg['runner_account']}: {who.stdout}")
         report["sys_executable"] = sys.executable
@@ -115,6 +120,10 @@ def main() -> int:
         report["qapplication_class"] = type(app).__name__
         report["qapplication_created_offscreen"] = True
         report["no_window_created"] = True
+        report["whoami_groups_after_qapp"] = subprocess.run(
+            [str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "whoami.exe"), "/groups"],
+            capture_output=True, text=True, timeout=15,
+        ).stdout
 
         from mediastudio.engines.mlt.pcm_authorization import ProductionPCMAuthorizer
         from mediastudio.engines.mlt.pcm_runtime_identity import check_runtime_deployment_readonly_for_current_user
@@ -147,7 +156,30 @@ def main() -> int:
         report["permission_audit_before_authorize"] = protected.to_dict()
         manual_before = acl_helper._manual_audit(install)
         report["manual_audit_before_authorize"] = manual_before
-        if not protected.ok or not manual_before["all_write_denied"]:
+        drive_root_violations = [
+            v for v in protected.violations
+            if Path(v.path).resolve().parent == Path(v.path).resolve()
+        ]
+        other_violations = [
+            v for v in protected.violations
+            if Path(v.path).resolve().parent != Path(v.path).resolve()
+        ]
+        diagnostic_gate = bool(
+            args.allow_drive_root_ancestor_diagnostic
+            and not protected.ok
+            and protected.violations
+            and not other_violations
+            and manual_before["all_write_denied"]
+        )
+        report["readonly_audit_disposition"] = {
+            "strict_production_audit_ok": protected.ok,
+            "drive_root_ancestor_violations": [v.to_dict() for v in drive_root_violations],
+            "other_violations": [v.to_dict() for v in other_violations],
+            "diagnostic_flag": args.allow_drive_root_ancestor_diagnostic,
+            "diagnostic_gate_used": diagnostic_gate,
+            "meaning": "diagnostic continuation only; strict production audit remains failed",
+        }
+        if not manual_before["all_write_denied"] or (not protected.ok and not diagnostic_gate):
             raise RuntimeError(f"Host runtime is not read-only for runner: {protected.to_dict()} / {manual_before}")
 
         report["runner_writable_locations"] = {
@@ -272,6 +304,8 @@ def main() -> int:
         checks["owner_expected_host_closure_digest"] = report["closure_manifest_sha256_before"] == cfg["expected_manifest_sha256"]
         checks["production_readonly_audit_before_authorize"] = protected.ok
         checks["manual_acl_audit_before_authorize"] = manual_before["all_write_denied"]
+        checks["readonly_audit_violations_only_drive_root_ancestors"] = bool(drive_root_violations) and not other_violations
+        checks["readonly_diagnostic_gate_used"] = diagnostic_gate
         checks["authorize_allowed"] = decision.allowed is True
         checks["real_worker_ffplay_reached_playing"] = playback["saw_playing"] is True
         checks["real_worker_ffplay_completed_naturally"] = playback["terminal_kind"] == "completed"
@@ -289,6 +323,9 @@ def main() -> int:
         checks["manual_acl_audit_after_worker"] = manual_after["all_write_denied"]
         checks["headless_audio_dummy_only"] = bool(report["headless_audio_override"])
         report["all_checks_ok"] = all(value is True for value in checks.values())
+        report["diagnostic_playback_checks_ok"] = all(
+            value is True for key, value in checks.items()
+            if not key.startswith("production_readonly_audit"))
     except BaseException as exc:
         report["failure"] = {"type": type(exc).__name__, "message": str(exc), "traceback": traceback.format_exc()[-8000:]}
     report["ended_utc"] = datetime.now(timezone.utc).isoformat()

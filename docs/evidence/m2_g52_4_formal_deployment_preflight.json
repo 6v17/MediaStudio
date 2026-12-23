@@ -1,0 +1,832 @@
+{
+  "schema": "mediastudio.g52.4.formal-deployment-preflight.v1",
+  "scope": "G5.2.4 non-elevated per-user installer + first-run + installed WebEngine normal-sandbox smoke; installed Host PCM strict production path blocked by C:\\ ancestor ACL",
+  "build_manifest_sha256": "54116ace1da7b93617b0e8e6972d16e3ecf988b5df50220dcc3f170309179fcd",
+  "source_identity": {
+    "file_count": 53,
+    "total_bytes": 861446,
+    "tree_sha256": "eb142491c23e922f8f3c9deafec2dc3005bad0ca1cc1f186ceab5caddaa0b4ec",
+    "locked_git_commit": "238a49dc74b867e0edcd223847c416b6f0a18f1f",
+    "git_head_at_build": "1733c8d06582fb7d914bd9cc3f92dd1f9ae26f1a",
+    "source_inputs_dirty": false,
+    "build_toolchain": {
+      "pip": "24.0",
+      "setuptools": "65.5.0",
+      "wheel": "0.48.0"
+    },
+    "build_backend": "setuptools.build_meta"
+  },
+  "installer": {
+    "schema": "mediastudio.g52.4.host-install.v1",
+    "artifact": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_4_work\\stage",
+    "install_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+    "runner_account": "LIUV17\\pcm-runner",
+    "data_root": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004",
+    "checks": {
+      "source_manifest_expected": true,
+      "install_manifest_expected": true,
+      "install_no_low_mandatory_label": true,
+      "data_root_low_mandatory_label": true,
+      "data_root_empty_at_install": true,
+      "install_root_not_inside_data_root": true
+    },
+    "failure": null,
+    "all_checks_ok": true,
+    "installer_account": "liuv17\\liuwe",
+    "installer_sid": "S-1-5-21-2768993284-2615026990-3935475725-1002",
+    "runner_sid": "S-1-5-21-2768993284-2615026990-3935475725-1004",
+    "install_root_under_installer_localappdata": true,
+    "data_root_inside_install_root": false,
+    "source_manifest": {
+      "manifest_sha256": "54116ace1da7b93617b0e8e6972d16e3ecf988b5df50220dcc3f170309179fcd",
+      "file_count": 5380,
+      "total_bytes": 1493506288
+    },
+    "install_low_mandatory_label_absent": true,
+    "installed_manifest": {
+      "manifest_sha256": "54116ace1da7b93617b0e8e6972d16e3ecf988b5df50220dcc3f170309179fcd",
+      "file_count": 5380,
+      "total_bytes": 1493506288
+    },
+    "data_root_label_command_rc": 0,
+    "data_root_acl": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004 liuv17\\pcm-runner:(OI)(CI)(M)\n                                                                                LIUV17\\liuwe:(OI)(CI)(F)\n                                                                                BUILTIN\\Administrators:(OI)(CI)(F)\n                                                                                NT AUTHORITY\\SYSTEM:(OI)(CI)(F)\n                                                                                Mandatory Label\\Low Mandatory Level:(OI)(CI)(NW)\n\n已成功处理 1 个文件; 处理 0 个文件时失败\n",
+    "data_root_label_low": true,
+    "data_root_empty_at_install": true,
+    "install_root_acl": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime liuv17\\pcm-runner:(OI)(CI)(RX)\n                                                              LIUV17\\liuwe:(OI)(CI)(F)\n                                                              BUILTIN\\Administrators:(OI)(CI)(F)\n                                                              NT AUTHORITY\\SYSTEM:(OI)(CI)(F)\n                                                              Mandatory Label\\Medium Mandatory Level:(NW)\n\n已成功处理 1 个文件; 处理 0 个文件时失败\n",
+    "install_root_acl_has_low_label": false
+  },
+  "first_run": {
+    "schema": "mediastudio.g52.4.first-run.v1",
+    "install_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+    "data_root": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004",
+    "checks": {
+      "ran_as_expected_runner_account": true,
+      "data_root_outside_install_root": true,
+      "all_first_run_directories_writable_readback_deleted": true,
+      "install_root_write_denied": true
+    },
+    "directories": {
+      "data": {
+        "path": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\data",
+        "exists": true,
+        "created": true,
+        "readback": true,
+        "deleted": true
+      },
+      "cache": {
+        "path": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\cache",
+        "exists": true,
+        "created": true,
+        "readback": true,
+        "deleted": true
+      },
+      "temp": {
+        "path": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\temp",
+        "exists": true,
+        "created": true,
+        "readback": true,
+        "deleted": true
+      },
+      "webengine_profile": {
+        "path": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\webengine_profile",
+        "exists": true,
+        "created": true,
+        "readback": true,
+        "deleted": true
+      },
+      "webengine_cache": {
+        "path": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\webengine_cache",
+        "exists": true,
+        "created": true,
+        "readback": true,
+        "deleted": true
+      },
+      "LocalAppData": {
+        "path": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\LocalAppData",
+        "exists": true,
+        "created": true,
+        "readback": true,
+        "deleted": true
+      },
+      "RoamingAppData": {
+        "path": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\RoamingAppData",
+        "exists": true,
+        "created": true,
+        "readback": true,
+        "deleted": true
+      },
+      "logs": {
+        "path": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\logs",
+        "exists": true,
+        "created": true,
+        "readback": true,
+        "deleted": true
+      },
+      "state": {
+        "path": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\state",
+        "exists": true,
+        "created": true,
+        "readback": true,
+        "deleted": true
+      },
+      "out": {
+        "path": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\out",
+        "exists": true,
+        "created": true,
+        "readback": true,
+        "deleted": true
+      }
+    },
+    "failure": null,
+    "all_checks_ok": true,
+    "account": "liuv17\\pcm-runner",
+    "sid": "S-1-5-21-2768993284-2615026990-3935475725-1004",
+    "data_root_inside_install_root": false,
+    "tempfile_gettempdir": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\temp",
+    "install_write_denied": true,
+    "install_write_error": "PermissionError(13, 'Permission denied')",
+    "launch_env_file": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\launch-env.json",
+    "launch_env": {
+      "MEDIASTUDIO_DATA_ROOT": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\data",
+      "MEDIASTUDIO_CACHE_DIR": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\cache",
+      "MEDIASTUDIO_TEMP_DIR": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\temp",
+      "MEDIASTUDIO_STATE_DIR": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\state",
+      "MEDIASTUDIO_OUT_DIR": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\out",
+      "LOCALAPPDATA": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\LocalAppData",
+      "APPDATA": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\RoamingAppData",
+      "TEMP": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\temp",
+      "TMP": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\temp",
+      "TMPDIR": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\temp",
+      "QTWEBENGINE_CHROMIUM_FLAGS": "--user-data-dir=C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\webengine_profile --disk-cache-dir=C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\webengine_cache"
+    }
+  },
+  "host_pcm_preflight": {
+    "schema": "mediastudio.g52.1.host-runtime-preflight.v1",
+    "started_utc": "2026-12-23T17:39:25.309591+00:00",
+    "install_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+    "runtime_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\runtime",
+    "runner_out": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_4_work\\runner_out",
+    "runner_tmp": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\temp",
+    "runner_account_expected": "LIUV17\\pcm-runner",
+    "environment": {
+      "PYTHONPATH": null,
+      "PYTHONHOME": null,
+      "PYTHONNOUSERSITE": null,
+      "TEMP": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\temp",
+      "TMP": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\temp",
+      "MEDIASTUDIO_RUNTIME_DIR": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\runtime",
+      "QT_QPA_PLATFORM": "offscreen",
+      "QTWEBENGINE_DISABLE_SANDBOX": null,
+      "SDL_AUDIODRIVER": null,
+      "LOCALAPPDATA": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\LocalAppData",
+      "USERNAME": "pcm-runner",
+      "USERDOMAIN": "LIUV17"
+    },
+    "checks": {},
+    "failure": {
+      "type": "RuntimeError",
+      "message": "Host runtime authorizer denied: PCMAuthorizationDenial(code=<PCMDenialCode.RUNTIME_DEPLOYMENT_NOT_READONLY: 'runtime_deployment_not_readonly'>, message=\"runtime deployment is not read-only for the current process; first violation: {'path': 'c:\\\\\\\\', 'right': 'add_file'}\", path=None)",
+      "traceback": "Traceback (most recent call last):\n  File \"C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_4_work\\probe\\g52_1_host_child.py\", line 212, in main\n    raise RuntimeError(f\"Host runtime authorizer denied: {decision.denial}\")\nRuntimeError: Host runtime authorizer denied: PCMAuthorizationDenial(code=<PCMDenialCode.RUNTIME_DEPLOYMENT_NOT_READONLY: 'runtime_deployment_not_readonly'>, message=\"runtime deployment is not read-only for the current process; first violation: {'path': 'c:\\\\\\\\', 'right': 'add_file'}\", path=None)\n"
+    },
+    "all_checks_ok": false,
+    "whoami_user": "\"用户名\",\"SID\"\n\"liuv17\\pcm-runner\",\"S-1-5-21-2768993284-2615026990-3935475725-1004\"",
+    "whoami_returncode": 0,
+    "whoami_groups_before_qapp": "\n组信息\n-----------------\n\n组名                                   类型   SID          属性                          \n====================================== ====== ============ ==============================\nEveryone                               已知组 S-1-1-0      必需的组, 启用于默认, 启用的组\nBUILTIN\\Users                          别名   S-1-5-32-545 必需的组, 启用于默认, 启用的组\nNT AUTHORITY\\INTERACTIVE               已知组 S-1-5-4      必需的组, 启用于默认, 启用的组\nCONSOLE LOGON                          已知组 S-1-2-1      必需的组, 启用于默认, 启用的组\nNT AUTHORITY\\Authenticated Users       已知组 S-1-5-11     必需的组, 启用于默认, 启用的组\nNT AUTHORITY\\This Organization         已知组 S-1-5-15     必需的组, 启用于默认, 启用的组\nNT AUTHORITY\\本地帐户                  已知组 S-1-5-113    必需的组, 启用于默认, 启用的组\nLOCAL                                  已知组 S-1-2-0      必需的组, 启用于默认, 启用的组\nNT AUTHORITY\\NTLM Authentication       已知组 S-1-5-64-10  必需的组, 启用于默认, 启用的组\nMandatory Label\\Medium Mandatory Level 标签   S-1-16-8192                                \n",
+    "sys_executable": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\python.exe",
+    "sys_prefix": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python",
+    "sys_flags": {
+      "isolated": true,
+      "dont_write_bytecode": true,
+      "safe_path": true
+    },
+    "sys_path": [
+      "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g52_4_work\\probe",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\python311.zip",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\DLLs",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages"
+    ],
+    "host_modules": {
+      "PySide6": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\__init__.py",
+      "QtCore": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\QtCore.pyd",
+      "QtGui": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\QtGui.pyd",
+      "QtWidgets": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\QtWidgets.pyd",
+      "QtWebEngineCore": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\QtWebEngineCore.pyd",
+      "QtWebEngineWidgets": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\QtWebEngineWidgets.pyd",
+      "QtWebChannel": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\QtWebChannel.pyd",
+      "mediastudio": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\mediastudio\\__init__.py",
+      "pcm_production": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\mediastudio\\playback\\pcm_production.py",
+      "pcm_host_adapter": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\mediastudio\\playback\\pcm_host_adapter.py",
+      "timeline_window": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\mediastudio\\ui\\timeline_window.py"
+    },
+    "host_modules_all_under_install": true,
+    "versions": {
+      "mediastudio": "0.33.0a0",
+      "PySide6-Essentials": "6.12.1",
+      "PySide6-Addons": "6.12.1",
+      "PySide6-WebEngine": "6.12.1.140",
+      "shiboken6": "6.12.1"
+    },
+    "pyside_version": "6.12.1",
+    "qapplication_class": "QApplication",
+    "qapplication_created_offscreen": true,
+    "no_window_created": true,
+    "whoami_groups_after_qapp": "\n组信息\n-----------------\n\n组名                                   类型   SID          属性                          \n====================================== ====== ============ ==============================\nEveryone                               已知组 S-1-1-0      必需的组, 启用于默认, 启用的组\nBUILTIN\\Users                          别名   S-1-5-32-545 必需的组, 启用于默认, 启用的组\nNT AUTHORITY\\INTERACTIVE               已知组 S-1-5-4      必需的组, 启用于默认, 启用的组\nCONSOLE LOGON                          已知组 S-1-2-1      必需的组, 启用于默认, 启用的组\nNT AUTHORITY\\Authenticated Users       已知组 S-1-5-11     必需的组, 启用于默认, 启用的组\nNT AUTHORITY\\This Organization         已知组 S-1-5-15     必需的组, 启用于默认, 启用的组\nNT AUTHORITY\\本地帐户                  已知组 S-1-5-113    必需的组, 启用于默认, 启用的组\nLOCAL                                  已知组 S-1-2-0      必需的组, 启用于默认, 启用的组\nNT AUTHORITY\\NTLM Authentication       已知组 S-1-5-64-10  必需的组, 启用于默认, 启用的组\nMandatory Label\\Medium Mandatory Level 标签   S-1-16-8192                                \n",
+    "headless_audio_override": "SDL_AUDIODRIVER=dummy only for probe ffplay env",
+    "closure_capture_s": 11.368,
+    "closure_manifest_sha256_before": "6275751e49711ad0912c0ebf382e478c9c9eacc8ab1817408bde785ea8f5a560",
+    "closure_expected_manifest_sha256": "6275751e49711ad0912c0ebf382e478c9c9eacc8ab1817408bde785ea8f5a560",
+    "closure_file_count": 5380,
+    "closure_total_bytes": 1493506288,
+    "verify_before_authorize_s": 5.756,
+    "permission_audit_before_authorize": {
+      "ok": false,
+      "checked_files": 5380,
+      "checked_dirs": 416,
+      "violations": [
+        {
+          "path": "c:\\",
+          "right": "add_file"
+        },
+        {
+          "path": "c:\\",
+          "right": "add_subdirectory"
+        },
+        {
+          "path": "c:\\",
+          "right": "write_extended_attributes"
+        },
+        {
+          "path": "c:\\",
+          "right": "write_attributes"
+        },
+        {
+          "path": "c:\\",
+          "right": "cannot_confirm:0x10000:error=32"
+        }
+      ]
+    },
+    "manual_audit_before_authorize": {
+      "files": 5380,
+      "dirs": 409,
+      "file_write": 0,
+      "file_delete": 0,
+      "file_write_dac": 0,
+      "dir_write": 0,
+      "dir_delete_child": 0,
+      "dir_write_dac": 0,
+      "samples_allowed": [],
+      "all_write_denied": true
+    },
+    "readonly_audit_disposition": {
+      "strict_production_audit_ok": false,
+      "drive_root_ancestor_violations": [
+        {
+          "path": "c:\\",
+          "right": "add_file"
+        },
+        {
+          "path": "c:\\",
+          "right": "add_subdirectory"
+        },
+        {
+          "path": "c:\\",
+          "right": "write_extended_attributes"
+        },
+        {
+          "path": "c:\\",
+          "right": "write_attributes"
+        },
+        {
+          "path": "c:\\",
+          "right": "cannot_confirm:0x10000:error=32"
+        }
+      ],
+      "other_violations": [],
+      "diagnostic_flag": true,
+      "diagnostic_gate_used": true,
+      "meaning": "diagnostic continuation only; strict production audit remains failed"
+    },
+    "runner_writable_locations": {
+      "runner_out": {
+        "created_readback_deleted": true
+      },
+      "runner_tmp": {
+        "created_readback_deleted": true
+      },
+      "tempfile_gettempdir": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\temp",
+      "temp_is_runner_tmp": true,
+      "user_data_dir": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\data",
+      "user_data": {
+        "created_readback_deleted": true
+      }
+    },
+    "authorize": {
+      "allowed": false,
+      "denial": {
+        "code": "runtime_deployment_not_readonly",
+        "message": "runtime deployment is not read-only for the current process; first violation: {'path': 'c:\\\\', 'right': 'add_file'}",
+        "path": null
+      }
+    },
+    "ended_utc": "2026-12-23T17:39:51.142873+00:00"
+  },
+  "webengine_installed": {
+    "schema": "mediastudio.g52.3.webengine-runtime-smoke.v1",
+    "started_utc": "2026-12-23T17:40:14.562741+00:00",
+    "install_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+    "sandbox_env": {
+      "QTWEBENGINE_DISABLE_SANDBOX": null,
+      "QTWEBENGINE_CHROMIUM_FLAGS": "--user-data-dir=C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\webengine_profile",
+      "QTWEBENGINE_SANDBOX": null
+    },
+    "checks": {
+      "ran_real_qtwebengine_page": true,
+      "load_finished_ok": true,
+      "javascript_executed_expected_values": true,
+      "tohtml_contains_javascript_result": true,
+      "qtwebengineprocess_under_install": true,
+      "module_enumeration_succeeded_for_all_processes": true,
+      "loaded_modules_only_install_or_windows": true,
+      "no_no_sandbox_flag_observed": true,
+      "no_disable_web_security_flag_observed": true,
+      "no_sandbox_disable_env": true,
+      "all_resources_present_under_install": true
+    },
+    "failure": null,
+    "all_checks_ok": true,
+    "qapplication_class": "QApplication",
+    "qt_qpa_platform": "offscreen",
+    "qtwebengineprocess_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\QtWebEngineProcess.exe",
+    "user_data_root": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004",
+    "profile_dir": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\webengine_profile",
+    "html_file": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\g52_3_smoke.html",
+    "html_sha256": "045f2bf5bbcce72df3fcc80174a75078ed03c7792e20da6e49fe1ec81f4ef299",
+    "load_finished": true,
+    "load_ok": true,
+    "javascript": {
+      "called": true,
+      "value": "{\"text\":\"js-answered-42\",\"answer\":42,\"title\":\"G52.3 WebEngine\"}"
+    },
+    "javascript_value": {
+      "text": "js-answered-42",
+      "answer": 42,
+      "title": "G52.3 WebEngine"
+    },
+    "tohtml_called": true,
+    "tohtml_has_js_text": true,
+    "tohtml_length": 238,
+    "qtwebengine_processes": [
+      {
+        "ProcessId": 10048,
+        "ParentProcessId": 22172,
+        "ExecutablePath": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\.\\QtWebEngineProcess.exe",
+        "CommandLine": "\"C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\.\\QtWebEngineProcess.exe\" --type=renderer --webengine-schemes=qrc:lV --webengine-locales-path=\"C:/Users/liuwe/AppData/Local/Programs/MediaStudio/HostRuntime/python/Lib/site-packages/PySide6/translations\\qtwebengine_locales\" --webengine-resources-path=\"C:/Users/liuwe/AppData/Local/Programs/MediaStudio/HostRuntime/python/Lib/site-packages/PySide6\\resources\" --disable-speech-api --touch-events=auto --disable-blink-features=EyeDropperAPI,WebOTP,DocumentPictureInPictureAPI --video-capture-use-gpu-memory-buffer --lang=zh --device-scale-factor=1.25 --num-raster-threads=4 --enable-main-frame-before-activation --renderer-client-id=3 --time-ticks-at-unix-epoch=-1797876669403075 --launch-time-ticks=170945962529 --field-trial-handle=3100,i,5127626722146316840,12813026567946242807,262144 --enable-features=NetworkServiceInProcess2,TracingServiceInProcess --disable-features=BackgroundFetch,EyeDropper,InstalledApp,WebGPUService,WebOTP,WebPayments,WebUSB,kSanitizeOriginalUrlDuringNavigation --variations-seed-version --mojo-platform-channel-handle=3096 /prefetch:1",
+        "Modules": [
+          "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\.\\QtWebEngineProcess.exe",
+          "C:\\Windows\\SYSTEM32\\ntdll.dll",
+          "C:\\Windows\\System32\\KERNEL32.DLL",
+          "C:\\Windows\\System32\\KERNELBASE.dll",
+          "C:\\Windows\\System32\\ucrtbase.dll",
+          "C:\\Windows\\System32\\ADVAPI32.dll",
+          "C:\\Windows\\System32\\msvcrt.dll",
+          "C:\\Windows\\System32\\sechost.dll",
+          "C:\\Windows\\System32\\RPCRT4.dll",
+          "C:\\Windows\\System32\\SHELL32.dll",
+          "C:\\Windows\\System32\\msvcp_win.dll",
+          "C:\\Windows\\System32\\USER32.dll",
+          "C:\\Windows\\System32\\win32u.dll",
+          "C:\\Windows\\System32\\GDI32.dll",
+          "C:\\Windows\\System32\\gdi32full.dll",
+          "C:\\Windows\\System32\\SHLWAPI.dll",
+          "C:\\Windows\\System32\\ole32.dll",
+          "C:\\Windows\\System32\\combase.dll",
+          "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6WebEngineCore.dll",
+          "C:\\Windows\\System32\\COMDLG32.dll",
+          "C:\\Windows\\System32\\shcore.dll",
+          "C:\\Windows\\System32\\OLEAUT32.dll",
+          "C:\\Windows\\System32\\WS2_32.dll",
+          "C:\\Windows\\System32\\CRYPT32.dll",
+          "C:\\Windows\\System32\\SETUPAPI.dll",
+          "C:\\Windows\\System32\\IMM32.dll",
+          "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6Core.dll",
+          "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\MSVCP140.dll",
+          "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\VCRUNTIME140.dll",
+          "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\VCRUNTIME140_1.dll",
+          "C:\\Windows\\SYSTEM32\\WINMM.dll",
+          "C:\\Windows\\SYSTEM32\\USERENV.dll",
+          "C:\\Windows\\WinSxS\\amd64_microsoft.windows.common-controls_6595b64144ccf1df_5.82.26100.8328_none_87eede957a2ccddd\\COMCTL32.dll",
+          "C:\\Windows\\SYSTEM32\\dbghelp.dll",
+          "C:\\Windows\\SYSTEM32\\VERSION.dll",
+          "C:\\Windows\\SYSTEM32\\WINSPOOL.DRV",
+          "C:\\Windows\\SYSTEM32\\CFGMGR32.dll",
+          "C:\\Windows\\SYSTEM32\\bcrypt.dll",
+          "C:\\Windows\\SYSTEM32\\IPHLPAPI.DLL",
+          "C:\\Windows\\SYSTEM32\\WTSAPI32.dll",
+          "C:\\Windows\\SYSTEM32\\powrprof.dll",
+          "C:\\Windows\\SYSTEM32\\dhcpcsvc.DLL",
+          "C:\\Windows\\SYSTEM32\\WINHTTP.dll",
+          "C:\\Windows\\SYSTEM32\\ncrypt.dll",
+          "C:\\Windows\\SYSTEM32\\Secur32.dll",
+          "C:\\Windows\\SYSTEM32\\FONTSUB.dll",
+          "C:\\Windows\\SYSTEM32\\pdh.dll",
+          "C:\\Windows\\SYSTEM32\\PROPSYS.dll",
+          "C:\\Windows\\SYSTEM32\\urlmon.dll",
+          "C:\\Windows\\SYSTEM32\\d3d11.dll",
+          "C:\\Windows\\SYSTEM32\\dxgi.dll",
+          "C:\\Windows\\SYSTEM32\\dwmapi.dll",
+          "C:\\Windows\\SYSTEM32\\DWrite.dll",
+          "C:\\Windows\\SYSTEM32\\d3d9.dll",
+          "C:\\Windows\\SYSTEM32\\MMDevAPI.DLL",
+          "C:\\Windows\\SYSTEM32\\d3d12.dll",
+          "C:\\Windows\\SYSTEM32\\dcomp.dll",
+          "C:\\Windows\\SYSTEM32\\bthprops.cpl",
+          "C:\\Windows\\SYSTEM32\\HID.DLL",
+          "C:\\Windows\\SYSTEM32\\WINUSB.DLL",
+          "C:\\Windows\\SYSTEM32\\UxTheme.dll",
+          "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6WebChannel.dll",
+          "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6Positioning.dll",
+          "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6Quick.dll",
+          "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6Gui.dll",
+          "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6Qml.dll",
+          "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6Network.dll",
+          "C:\\Windows\\SYSTEM32\\MPR.dll",
+          "C:\\Windows\\SYSTEM32\\AUTHZ.dll",
+          "C:\\Windows\\SYSTEM32\\NETAPI32.dll",
+          "C:\\Windows\\SYSTEM32\\icuuc.dll",
+          "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\MSVCP140_1.dll",
+          "C:\\Windows\\SYSTEM32\\SspiCli.dll",
+          "C:\\Windows\\SYSTEM32\\iertutil.dll",
+          "C:\\Windows\\SYSTEM32\\windows.storage.dll",
+          "C:\\Windows\\SYSTEM32\\kernel.appcore.dll",
+          "C:\\Windows\\SYSTEM32\\Microsoft.Internal.WarpPal.dll",
+          "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\MSVCP140_2.dll",
+          "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6QmlMeta.dll",
+          "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6QmlModels.dll",
+          "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6OpenGL.dll",
+          "C:\\Windows\\SYSTEM32\\DNSAPI.dll",
+          "C:\\Windows\\SYSTEM32\\srvcli.dll",
+          "C:\\Windows\\SYSTEM32\\netutils.dll",
+          "C:\\Windows\\SYSTEM32\\dxcore.dll",
+          "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6QmlWorkerScript.dll",
+          "C:\\Windows\\SYSTEM32\\DSPARSE.dll",
+          "C:\\Windows\\SYSTEM32\\DPAPI.DLL",
+          "C:\\Windows\\SYSTEM32\\CRYPTBASE.DLL",
+          "C:\\Windows\\SYSTEM32\\bluetoothapis.dll",
+          "C:\\Windows\\SYSTEM32\\icu.DLL",
+          "C:\\Windows\\SYSTEM32\\DEVOBJ.dll",
+          "C:\\Windows\\SYSTEM32\\UMPDC.dll",
+          "C:\\Windows\\SYSTEM32\\NTASN1.dll",
+          "C:\\Windows\\System32\\bcryptPrimitives.dll",
+          "C:\\Windows\\WinSxS\\amd64_microsoft.windows.common-controls_6595b64144ccf1df_6.0.26100.10248_none_ea67dd6de0a52d58\\comctl32.dll",
+          "C:\\Windows\\System32\\NSI.dll",
+          "C:\\Windows\\SYSTEM32\\profapi.dll"
+        ],
+        "ModulesEnumerated": true,
+        "ModulesError": null
+      }
+    ],
+    "native_module_count": 98,
+    "native_modules": [
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\.\\QtWebEngineProcess.exe",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\MSVCP140.dll",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\MSVCP140_1.dll",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\MSVCP140_2.dll",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6Core.dll",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6Gui.dll",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6Network.dll",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6OpenGL.dll",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6Positioning.dll",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6Qml.dll",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6QmlMeta.dll",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6QmlModels.dll",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6QmlWorkerScript.dll",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6Quick.dll",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6WebChannel.dll",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6WebEngineCore.dll",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\VCRUNTIME140.dll",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\VCRUNTIME140_1.dll",
+      "C:\\Windows\\SYSTEM32\\AUTHZ.dll",
+      "C:\\Windows\\SYSTEM32\\CFGMGR32.dll",
+      "C:\\Windows\\SYSTEM32\\CRYPTBASE.DLL",
+      "C:\\Windows\\SYSTEM32\\DEVOBJ.dll",
+      "C:\\Windows\\SYSTEM32\\DNSAPI.dll",
+      "C:\\Windows\\SYSTEM32\\DPAPI.DLL",
+      "C:\\Windows\\SYSTEM32\\DSPARSE.dll",
+      "C:\\Windows\\SYSTEM32\\DWrite.dll",
+      "C:\\Windows\\SYSTEM32\\FONTSUB.dll",
+      "C:\\Windows\\SYSTEM32\\HID.DLL",
+      "C:\\Windows\\SYSTEM32\\IPHLPAPI.DLL",
+      "C:\\Windows\\SYSTEM32\\MMDevAPI.DLL",
+      "C:\\Windows\\SYSTEM32\\MPR.dll",
+      "C:\\Windows\\SYSTEM32\\Microsoft.Internal.WarpPal.dll",
+      "C:\\Windows\\SYSTEM32\\NETAPI32.dll",
+      "C:\\Windows\\SYSTEM32\\NTASN1.dll",
+      "C:\\Windows\\SYSTEM32\\PROPSYS.dll",
+      "C:\\Windows\\SYSTEM32\\Secur32.dll",
+      "C:\\Windows\\SYSTEM32\\SspiCli.dll",
+      "C:\\Windows\\SYSTEM32\\UMPDC.dll",
+      "C:\\Windows\\SYSTEM32\\USERENV.dll",
+      "C:\\Windows\\SYSTEM32\\UxTheme.dll",
+      "C:\\Windows\\SYSTEM32\\VERSION.dll",
+      "C:\\Windows\\SYSTEM32\\WINHTTP.dll",
+      "C:\\Windows\\SYSTEM32\\WINMM.dll",
+      "C:\\Windows\\SYSTEM32\\WINSPOOL.DRV",
+      "C:\\Windows\\SYSTEM32\\WINUSB.DLL",
+      "C:\\Windows\\SYSTEM32\\WTSAPI32.dll",
+      "C:\\Windows\\SYSTEM32\\bcrypt.dll",
+      "C:\\Windows\\SYSTEM32\\bluetoothapis.dll",
+      "C:\\Windows\\SYSTEM32\\bthprops.cpl",
+      "C:\\Windows\\SYSTEM32\\d3d11.dll",
+      "C:\\Windows\\SYSTEM32\\d3d12.dll",
+      "C:\\Windows\\SYSTEM32\\d3d9.dll",
+      "C:\\Windows\\SYSTEM32\\dbghelp.dll",
+      "C:\\Windows\\SYSTEM32\\dcomp.dll",
+      "C:\\Windows\\SYSTEM32\\dhcpcsvc.DLL",
+      "C:\\Windows\\SYSTEM32\\dwmapi.dll",
+      "C:\\Windows\\SYSTEM32\\dxcore.dll",
+      "C:\\Windows\\SYSTEM32\\dxgi.dll",
+      "C:\\Windows\\SYSTEM32\\icu.DLL",
+      "C:\\Windows\\SYSTEM32\\icuuc.dll",
+      "C:\\Windows\\SYSTEM32\\iertutil.dll",
+      "C:\\Windows\\SYSTEM32\\kernel.appcore.dll",
+      "C:\\Windows\\SYSTEM32\\ncrypt.dll",
+      "C:\\Windows\\SYSTEM32\\netutils.dll",
+      "C:\\Windows\\SYSTEM32\\ntdll.dll",
+      "C:\\Windows\\SYSTEM32\\pdh.dll",
+      "C:\\Windows\\SYSTEM32\\powrprof.dll",
+      "C:\\Windows\\SYSTEM32\\profapi.dll",
+      "C:\\Windows\\SYSTEM32\\srvcli.dll",
+      "C:\\Windows\\SYSTEM32\\urlmon.dll",
+      "C:\\Windows\\SYSTEM32\\windows.storage.dll",
+      "C:\\Windows\\System32\\ADVAPI32.dll",
+      "C:\\Windows\\System32\\COMDLG32.dll",
+      "C:\\Windows\\System32\\CRYPT32.dll",
+      "C:\\Windows\\System32\\GDI32.dll",
+      "C:\\Windows\\System32\\IMM32.dll",
+      "C:\\Windows\\System32\\KERNEL32.DLL",
+      "C:\\Windows\\System32\\KERNELBASE.dll",
+      "C:\\Windows\\System32\\NSI.dll",
+      "C:\\Windows\\System32\\OLEAUT32.dll",
+      "C:\\Windows\\System32\\RPCRT4.dll",
+      "C:\\Windows\\System32\\SETUPAPI.dll",
+      "C:\\Windows\\System32\\SHELL32.dll",
+      "C:\\Windows\\System32\\SHLWAPI.dll",
+      "C:\\Windows\\System32\\USER32.dll",
+      "C:\\Windows\\System32\\WS2_32.dll",
+      "C:\\Windows\\System32\\bcryptPrimitives.dll",
+      "C:\\Windows\\System32\\combase.dll",
+      "C:\\Windows\\System32\\gdi32full.dll",
+      "C:\\Windows\\System32\\msvcp_win.dll",
+      "C:\\Windows\\System32\\msvcrt.dll",
+      "C:\\Windows\\System32\\ole32.dll",
+      "C:\\Windows\\System32\\sechost.dll",
+      "C:\\Windows\\System32\\shcore.dll",
+      "C:\\Windows\\System32\\ucrtbase.dll",
+      "C:\\Windows\\System32\\win32u.dll",
+      "C:\\Windows\\WinSxS\\amd64_microsoft.windows.common-controls_6595b64144ccf1df_5.82.26100.8328_none_87eede957a2ccddd\\COMCTL32.dll",
+      "C:\\Windows\\WinSxS\\amd64_microsoft.windows.common-controls_6595b64144ccf1df_6.0.26100.10248_none_ea67dd6de0a52d58\\comctl32.dll"
+    ],
+    "module_enumeration_failures": [],
+    "module_enumeration_succeeded_for_all_processes": true,
+    "module_path_classes": {
+      "install_root": [
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\.\\QtWebEngineProcess.exe",
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\MSVCP140.dll",
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\MSVCP140_1.dll",
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\MSVCP140_2.dll",
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6Core.dll",
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6Gui.dll",
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6Network.dll",
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6OpenGL.dll",
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6Positioning.dll",
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6Qml.dll",
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6QmlMeta.dll",
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6QmlModels.dll",
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6QmlWorkerScript.dll",
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6Quick.dll",
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6WebChannel.dll",
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\Qt6WebEngineCore.dll",
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\VCRUNTIME140.dll",
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\VCRUNTIME140_1.dll"
+      ],
+      "windows_directory": [
+        "C:\\Windows\\SYSTEM32\\AUTHZ.dll",
+        "C:\\Windows\\SYSTEM32\\CFGMGR32.dll",
+        "C:\\Windows\\SYSTEM32\\CRYPTBASE.DLL",
+        "C:\\Windows\\SYSTEM32\\DEVOBJ.dll",
+        "C:\\Windows\\SYSTEM32\\DNSAPI.dll",
+        "C:\\Windows\\SYSTEM32\\DPAPI.DLL",
+        "C:\\Windows\\SYSTEM32\\DSPARSE.dll",
+        "C:\\Windows\\SYSTEM32\\DWrite.dll",
+        "C:\\Windows\\SYSTEM32\\FONTSUB.dll",
+        "C:\\Windows\\SYSTEM32\\HID.DLL",
+        "C:\\Windows\\SYSTEM32\\IPHLPAPI.DLL",
+        "C:\\Windows\\SYSTEM32\\MMDevAPI.DLL",
+        "C:\\Windows\\SYSTEM32\\MPR.dll",
+        "C:\\Windows\\SYSTEM32\\Microsoft.Internal.WarpPal.dll",
+        "C:\\Windows\\SYSTEM32\\NETAPI32.dll",
+        "C:\\Windows\\SYSTEM32\\NTASN1.dll",
+        "C:\\Windows\\SYSTEM32\\PROPSYS.dll",
+        "C:\\Windows\\SYSTEM32\\Secur32.dll",
+        "C:\\Windows\\SYSTEM32\\SspiCli.dll",
+        "C:\\Windows\\SYSTEM32\\UMPDC.dll",
+        "C:\\Windows\\SYSTEM32\\USERENV.dll",
+        "C:\\Windows\\SYSTEM32\\UxTheme.dll",
+        "C:\\Windows\\SYSTEM32\\VERSION.dll",
+        "C:\\Windows\\SYSTEM32\\WINHTTP.dll",
+        "C:\\Windows\\SYSTEM32\\WINMM.dll",
+        "C:\\Windows\\SYSTEM32\\WINSPOOL.DRV",
+        "C:\\Windows\\SYSTEM32\\WINUSB.DLL",
+        "C:\\Windows\\SYSTEM32\\WTSAPI32.dll",
+        "C:\\Windows\\SYSTEM32\\bcrypt.dll",
+        "C:\\Windows\\SYSTEM32\\bluetoothapis.dll",
+        "C:\\Windows\\SYSTEM32\\bthprops.cpl",
+        "C:\\Windows\\SYSTEM32\\d3d11.dll",
+        "C:\\Windows\\SYSTEM32\\d3d12.dll",
+        "C:\\Windows\\SYSTEM32\\d3d9.dll",
+        "C:\\Windows\\SYSTEM32\\dbghelp.dll",
+        "C:\\Windows\\SYSTEM32\\dcomp.dll",
+        "C:\\Windows\\SYSTEM32\\dhcpcsvc.DLL",
+        "C:\\Windows\\SYSTEM32\\dwmapi.dll",
+        "C:\\Windows\\SYSTEM32\\dxcore.dll",
+        "C:\\Windows\\SYSTEM32\\dxgi.dll",
+        "C:\\Windows\\SYSTEM32\\icu.DLL",
+        "C:\\Windows\\SYSTEM32\\icuuc.dll",
+        "C:\\Windows\\SYSTEM32\\iertutil.dll",
+        "C:\\Windows\\SYSTEM32\\kernel.appcore.dll",
+        "C:\\Windows\\SYSTEM32\\ncrypt.dll",
+        "C:\\Windows\\SYSTEM32\\netutils.dll",
+        "C:\\Windows\\SYSTEM32\\ntdll.dll",
+        "C:\\Windows\\SYSTEM32\\pdh.dll",
+        "C:\\Windows\\SYSTEM32\\powrprof.dll",
+        "C:\\Windows\\SYSTEM32\\profapi.dll",
+        "C:\\Windows\\SYSTEM32\\srvcli.dll",
+        "C:\\Windows\\SYSTEM32\\urlmon.dll",
+        "C:\\Windows\\SYSTEM32\\windows.storage.dll",
+        "C:\\Windows\\System32\\ADVAPI32.dll",
+        "C:\\Windows\\System32\\COMDLG32.dll",
+        "C:\\Windows\\System32\\CRYPT32.dll",
+        "C:\\Windows\\System32\\GDI32.dll",
+        "C:\\Windows\\System32\\IMM32.dll",
+        "C:\\Windows\\System32\\KERNEL32.DLL",
+        "C:\\Windows\\System32\\KERNELBASE.dll",
+        "C:\\Windows\\System32\\NSI.dll",
+        "C:\\Windows\\System32\\OLEAUT32.dll",
+        "C:\\Windows\\System32\\RPCRT4.dll",
+        "C:\\Windows\\System32\\SETUPAPI.dll",
+        "C:\\Windows\\System32\\SHELL32.dll",
+        "C:\\Windows\\System32\\SHLWAPI.dll",
+        "C:\\Windows\\System32\\USER32.dll",
+        "C:\\Windows\\System32\\WS2_32.dll",
+        "C:\\Windows\\System32\\bcryptPrimitives.dll",
+        "C:\\Windows\\System32\\combase.dll",
+        "C:\\Windows\\System32\\gdi32full.dll",
+        "C:\\Windows\\System32\\msvcp_win.dll",
+        "C:\\Windows\\System32\\msvcrt.dll",
+        "C:\\Windows\\System32\\ole32.dll",
+        "C:\\Windows\\System32\\sechost.dll",
+        "C:\\Windows\\System32\\shcore.dll",
+        "C:\\Windows\\System32\\ucrtbase.dll",
+        "C:\\Windows\\System32\\win32u.dll",
+        "C:\\Windows\\WinSxS\\amd64_microsoft.windows.common-controls_6595b64144ccf1df_5.82.26100.8328_none_87eede957a2ccddd\\COMCTL32.dll",
+        "C:\\Windows\\WinSxS\\amd64_microsoft.windows.common-controls_6595b64144ccf1df_6.0.26100.10248_none_ea67dd6de0a52d58\\comctl32.dll"
+      ],
+      "other": []
+    },
+    "outside_root_or_windows_modules": [],
+    "process_paths_under_install": true,
+    "command_lines": [
+      "\"C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\Lib\\site-packages\\PySide6\\.\\QtWebEngineProcess.exe\" --type=renderer --webengine-schemes=qrc:lV --webengine-locales-path=\"C:/Users/liuwe/AppData/Local/Programs/MediaStudio/HostRuntime/python/Lib/site-packages/PySide6/translations\\qtwebengine_locales\" --webengine-resources-path=\"C:/Users/liuwe/AppData/Local/Programs/MediaStudio/HostRuntime/python/Lib/site-packages/PySide6\\resources\" --disable-speech-api --touch-events=auto --disable-blink-features=EyeDropperAPI,WebOTP,DocumentPictureInPictureAPI --video-capture-use-gpu-memory-buffer --lang=zh --device-scale-factor=1.25 --num-raster-threads=4 --enable-main-frame-before-activation --renderer-client-id=3 --time-ticks-at-unix-epoch=-1797876669403075 --launch-time-ticks=170945962529 --field-trial-handle=3100,i,5127626722146316840,12813026567946242807,262144 --enable-features=NetworkServiceInProcess2,TracingServiceInProcess --disable-features=BackgroundFetch,EyeDropper,InstalledApp,WebGPUService,WebOTP,WebPayments,WebUSB,kSanitizeOriginalUrlDuringNavigation --variations-seed-version --mojo-platform-channel-handle=3096 /prefetch:1"
+    ],
+    "any_no_sandbox_flag": false,
+    "any_disable_web_security_flag": false,
+    "resources": [
+      {
+        "relative": "PySide6/QtWebEngineProcess.exe",
+        "exists": true,
+        "size": 802104,
+        "sha256": "807dcd3939338265fa2b569c1706273c2c13476ad6fe92826aa6de63b06867ff"
+      },
+      {
+        "relative": "PySide6/resources/icudtl.dat",
+        "exists": true,
+        "size": 10467680,
+        "sha256": "5070de99fbd8a48378543511fb7a072f85bf36f94b4f4e1d420d54be1435d6f1"
+      },
+      {
+        "relative": "PySide6/resources/qtwebengine_resources.pak",
+        "exists": true,
+        "size": 2268488,
+        "sha256": "2c2b2927269ccfa299bfba88bfb43915bdc305f4f08443116292db3938c338ab"
+      },
+      {
+        "relative": "PySide6/resources/v8_context_snapshot.bin",
+        "exists": true,
+        "size": 694465,
+        "sha256": "a24009cfc5ee85bde183ff591382f1bd123aacb88d90f240e94bea489b1c50f8"
+      },
+      {
+        "relative": "PySide6/translations/qtwebengine_locales/en-US.pak",
+        "exists": true,
+        "size": 550316,
+        "sha256": "3d3967a20a78e66e73bd5293f431e8cd2f08a3275594d9e8aaa998e4b42e6e13"
+      }
+    ],
+    "all_resources_present_under_install": true,
+    "ended_utc": "2026-12-23T17:40:17.384359+00:00"
+  },
+  "owner": {
+    "install_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+    "data_root": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004",
+    "installed_manifest_after_tests": {
+      "manifest_sha256": "54116ace1da7b93617b0e8e6972d16e3ecf988b5df50220dcc3f170309179fcd",
+      "file_count": 5380,
+      "total_bytes": 1493506288
+    },
+    "children_acl": {
+      "data": {
+        "runner_modify": true,
+        "low_label": true
+      },
+      "cache": {
+        "runner_modify": true,
+        "low_label": true
+      },
+      "temp": {
+        "runner_modify": true,
+        "low_label": true
+      },
+      "webengine_profile": {
+        "runner_modify": true,
+        "low_label": true
+      },
+      "webengine_cache": {
+        "runner_modify": true,
+        "low_label": true
+      },
+      "LocalAppData": {
+        "runner_modify": true,
+        "low_label": true
+      },
+      "RoamingAppData": {
+        "runner_modify": true,
+        "low_label": true
+      },
+      "logs": {
+        "runner_modify": true,
+        "low_label": true
+      },
+      "state": {
+        "runner_modify": true,
+        "low_label": true
+      },
+      "out": {
+        "runner_modify": true,
+        "low_label": true
+      }
+    },
+    "drive_root_c_owner": "NT AUTHORITY\\SYSTEM",
+    "drive_root_c_authenticated_users_modify": true,
+    "drive_root_c_relevant_acl": [
+      "    NT AUTHORITY\\Authenticated Users:(M)",
+      "    NT AUTHORITY\\Authenticated Users:(OI)(CI)(IO)(M)",
+      "    BUILTIN\\Users:(RX)",
+      "    BUILTIN\\Users:(OI)(CI)(IO)(GR,GE)"
+    ]
+  },
+  "checks": {
+    "installer_all_checks_ok": true,
+    "install_root_manifest_matches_source": true,
+    "install_root_no_low_label": true,
+    "data_root_low_label_runner_modify": true,
+    "data_root_empty_at_install": true,
+    "first_run_all_checks_ok": true,
+    "first_run_children_inherit_runner_modify_low": true,
+    "first_run_install_root_write_denied": true,
+    "webengine_installed_smoke_all_checks_ok": true,
+    "webengine_normal_sandbox_no_disable_flags": true,
+    "webengine_module_enumeration_fail_closed_ok": true,
+    "webengine_process_and_modules_under_install_or_windows": true,
+    "host_child_was_medium_integrity": true,
+    "host_manual_tree_audit_all_write_denied": true,
+    "host_production_audit_denied_due_drive_root": true,
+    "host_production_authorizer_denied_runtime_deployment_not_readonly": true,
+    "host_pcm_playback_completed": false,
+    "installed_manifest_unchanged_after_tests": true,
+    "installed_tree_no_pycache": true
+  },
+  "install_first_run_webengine_ok": true,
+  "host_pcm_installed_ok": false,
+  "overall_local_deployment_preflight_ok": false,
+  "blocker": {
+    "kind": "environment_drive_root_acl_vs_production_readonly_audit",
+    "summary": "Installed Medium-integrity runner is correctly produced from installed Medium python. Production readonly auditor and Authorizer deny because C:\\ grants NT AUTHORITY\\Authenticated Users Modify on this machine. All 5380 closure files/409 dirs manual audit are write-denied, and all ancestors except C:\\ have no reported violations. Earlier .cache Host tests launched Low-integrity artifacts and did not expose this C:\\ ancestor issue.",
+    "remediation_options": [
+      "Harden this machine C:\\ ACL (owner SYSTEM; requires admin; not performed) so Authenticated Users cannot mutate drive root, or",
+      "Decision to refine production ancestor audit/authorizer policy to distinguish drive root; code change not made in G5.2.4"
+    ],
+    "host_pcm_playback_not_run": true
+  }
+}

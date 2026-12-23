@@ -33,8 +33,8 @@ def query_engine_processes() -> list[dict]:
     script = (
         "$ErrorActionPreference='Stop'; $out=@(); "
         "$ps=@(Get-CimInstance Win32_Process -Filter \"Name='QtWebEngineProcess.exe'\"); "
-        "foreach($p in $ps){ $m=@(); try { $m=@((Get-Process -Id $p.ProcessId -ErrorAction Stop).Modules | ForEach-Object { $_.FileName }) } catch {}; "
-        "$out += [pscustomobject]@{ProcessId=[int]$p.ProcessId; ParentProcessId=[int]$p.ParentProcessId; ExecutablePath=$p.ExecutablePath; CommandLine=$p.CommandLine; Modules=$m} }; "
+        "foreach($p in $ps){ $m=@(); $menum=$true; $merr=$null; try { $m=@((Get-Process -Id $p.ProcessId -ErrorAction Stop).Modules | ForEach-Object { $_.FileName }) } catch { $menum=$false; $merr=$_.Exception.Message }; "
+        "$out += [pscustomobject]@{ProcessId=[int]$p.ProcessId; ParentProcessId=[int]$p.ParentProcessId; ExecutablePath=$p.ExecutablePath; CommandLine=$p.CommandLine; Modules=$m; ModulesEnumerated=$menum; ModulesError=$merr} }; "
         "@($out) | ConvertTo-Json -Depth 5"
     )
     done = subprocess.run(
@@ -173,9 +173,21 @@ def main() -> int:
         module_paths = sorted({m for p in processes for m in (p.get("Modules") or []) if m})
         result["native_module_count"] = len(module_paths)
         result["native_modules"] = module_paths
+        result["module_enumeration_failures"] = [
+            {"pid": p.get("ProcessId"), "error": p.get("ModulesError") or "empty module list"}
+            for p in processes
+            if p.get("ModulesEnumerated") is not True or not (p.get("Modules") or [])
+        ]
+        result["module_enumeration_succeeded_for_all_processes"] = bool(processes) and not result["module_enumeration_failures"]
+        windows_root = Path(os.environ.get("SystemRoot", r"C:\Windows")).resolve()
+        result["module_path_classes"] = {
+            "install_root": sorted(m for m in module_paths if Path(m).resolve().is_relative_to(install)),
+            "windows_directory": sorted(m for m in module_paths if Path(m).resolve().is_relative_to(windows_root)),
+            "other": sorted(m for m in module_paths if not Path(m).resolve().is_relative_to(install) and not Path(m).resolve().is_relative_to(windows_root)),
+        }
         result["outside_root_or_windows_modules"] = [
             m for m in module_paths
-            if not (Path(m).resolve().is_relative_to(install) or Path(m).resolve().is_relative_to(Path(os.environ.get("SystemRoot", r"C:\Windows")).resolve()))
+            if not (Path(m).resolve().is_relative_to(install) or Path(m).resolve().is_relative_to(windows_root))
         ]
         result["process_paths_under_install"] = bool(processes) and all(
             p.get("ExecutablePath") and Path(p["ExecutablePath"]).resolve().is_relative_to(install) for p in processes)
@@ -209,7 +221,12 @@ def main() -> int:
         }
         checks["tohtml_contains_javascript_result"] = result["tohtml_called"] is True and result["tohtml_has_js_text"] is True
         checks["qtwebengineprocess_under_install"] = result["process_paths_under_install"]
-        checks["loaded_modules_only_install_or_windows"] = not result["outside_root_or_windows_modules"]
+        checks["module_enumeration_succeeded_for_all_processes"] = result["module_enumeration_succeeded_for_all_processes"]
+        checks["loaded_modules_only_install_or_windows"] = (
+            result["module_enumeration_succeeded_for_all_processes"]
+            and result["native_module_count"] > 0
+            and not result["outside_root_or_windows_modules"]
+        )
         checks["no_no_sandbox_flag_observed"] = result["any_no_sandbox_flag"] is False
         checks["no_disable_web_security_flag_observed"] = result["any_disable_web_security_flag"] is False
         checks["no_sandbox_disable_env"] = not any(
