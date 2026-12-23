@@ -2,9 +2,10 @@
 
 Status: **G3.1 (Host context helper, initial context, fail-closed state),
 G3.2 (Formal/Legacy authoritative commit hooks), G3.3 (Open/New adopt and
-Save As context switches), and G3.4 navigation cancellation are implemented
-and tested. G3.5 continuous switching/fault-injection integration is still
-pending review/implementation.** Base design reviewed:
+Save As context switches), G3.4 navigation cancellation, and G3.5 real
+Adapter+Host fault-injection integration are implemented and tested. G3.6
+high-level caller final regression is still pending
+review/implementation.** Base design reviewed:
 `14236bf39f3245f72ee151b13192bf224ff902bb`; G3.1 parent:
 `97d1fcddf1d739c3cf9c7af75246b67da3fe07d5`.
 
@@ -344,7 +345,42 @@ Adapter已实现以下语义，Host只需触发`begin_context`并正确响应其
   `navigation_cancel_failed`，保留playhead/revision与旧intent（fail-closed）。
 - 只影响显式Adapter模式；旧`_pcm_controller` guard与默认Legacy WAV导航
   行为未改。Formal和Legacy preview的Adapter分支均测试。
-- G3.4测试验证：空窗/空闲导航仍允许且不切换context；pending时导航取消intent
+- G3.4测试验证：空闲导航仍允许且不切换context；pending时导航取消intent
   后更新playhead；playing时导航cancel旧音频、state paused、timer停止；
   取消后context generation与begin_context次数不变；adapter.pause异常时
   导航完全被阻止；无Adapter的Legacy WAV默认导航仍正常。
+
+## 12. G3.5实现记录（本轮）
+
+Host级故障注入改为使用**真实`PCMHostAdapter`状态机**，通过其可控
+Authorizer/Pipeline依赖模拟Grant/Permit/cleanup所有权；不是Fake Adapter。
+真实Worker/ffplay默认Pipeline的Stage F证据继续独立保留。
+
+发现并修复的Adapter竞态：
+
+- 原`pause()`清空`_intent_map`，而`_poll_binding`对未找到的Bridge
+  generation回退原始数字。原Bridge generation可能恰好等于Host新pending的
+  adapter intent generation（例如pause后Bridge gen2/新adapter intent2），
+  使旧`cancelled`/`audio_ready`/`audio_failed`误命中新intent。
+- 修复：`pause()`保留同一pipeline已有的Bridge→adapter intent映射（context
+  begin/invalidate/close时仍清空）；`_poll_binding`只查映射，未映射则为
+  None，不再把原始Bridge generation透传给Host。
+- Adapter单元测试构造Bridge gen2与新adapter intent2碰撞，验证旧事件映射
+  回旧intent1，unknown generation映射None，新pending不受污染。
+
+G3.5真实Adapter+Host测试（5项）：
+
+1. A→B→C连续commit：Host context generation已到3，但旧Grant仍REVOKING/
+   active1/lock1时Authorizer只收到初始A调用，B/C都未授权；实际清理确认后
+   才只为最新C授权并创建Pipeline，B始终无调用。
+2. cleanup_failed：旧Grant/Permit保持REVOKING/active1/lock1；新context的
+   Host pending被清、视频paused；`retryPcmCleanup()`只转发旧pipeline；
+   在真实cleanup确认前不授权新context，确认后才启动B授权。
+3. ownership_uncertain：旧Grant/Permit不被误release；Host pending清、
+   视频停、新context不授权，多次poll不自动释放或猜cleanup成功。
+4. 同context导航取消后立即新Play：旧Bridge gen2碰撞新adapter intent2；
+   旧cancelled/audio_ready/audio_failed和unknown generation均不能取消新
+   pending或提前启动视频；只有新Bridge gen3→adapter intent2的ready才启动。
+5. Close与切换交错：旧Grant清理未确认时Host保持closing、timer不停止、
+   不发pcmCloseFinished、不授权新context；旧迟到事件不复活音频/视频；
+   确认真实cleanup后才发一次True并到adapter phase closed。

@@ -459,3 +459,33 @@ def test_revoke_retry_exhaustion_is_explicit_and_manual_revoke_retry_recovers():
     call_b.complete(authorizer.allowed(call_b))
     _drive(adapter, lambda: len(factory.pipelines) == 1)
     assert factory.pipelines[0].context.project.name == "B"
+
+
+def test_pause_retains_old_intent_mapping_and_unknown_generation_cannot_alias_new_pending():
+    adapter, authorizer, factory = _adapter()
+    pipeline = _ready_pipeline(adapter, authorizer, factory, "A")
+    # Choose bridge generations that would collide with adapter intent numbers
+    # if pause cleared the mapping and the adapter fell back to raw numbers.
+    factory._bridge_counter = 1
+    first = adapter.request_play(0)
+    assert first.intent_generation == 1
+    old_bridge_generation = factory._bridge_counter
+    assert old_bridge_generation == 2
+    adapter.pause("navigation")
+    second = adapter.request_play(1)
+    assert second.intent_generation == 2
+    assert factory._bridge_counter == 3  # new bridge generation is distinct
+    pipeline.events.extend([
+        BridgeEvent("cancelled", intent_generation=old_bridge_generation, code="navigation"),
+        BridgeEvent("audio_ready", intent_generation=old_bridge_generation, token=70),
+        BridgeEvent("audio_ready", intent_generation=999999, token=71),
+    ])
+    events = adapter.poll()
+    cancelled = [e for e in events if e.kind == "cancelled"]
+    ready = [e for e in events if e.kind == "audio_ready"]
+    assert cancelled and cancelled[-1].intent_generation == first.intent_generation
+    old_ready = [e for e in ready if e.bridge_intent_generation == old_bridge_generation]
+    assert old_ready and old_ready[-1].intent_generation == first.intent_generation
+    assert all(e.intent_generation != second.intent_generation for e in ready)
+    unknown = [e for e in ready if e.bridge_intent_generation == 999999]
+    assert unknown and unknown[-1].intent_generation is None

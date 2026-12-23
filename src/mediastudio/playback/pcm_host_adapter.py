@@ -294,7 +294,6 @@ class PCMHostAdapter:
         self._pending_intent = None
         if self._current is not None and self._current.context.generation == self._context_generation:
             self._current.pipeline.pause(reason)
-            self._intent_map.clear()
 
     def retry_cleanup(self) -> bool:
         self._assert_owner_thread()
@@ -565,7 +564,11 @@ class PCMHostAdapter:
                                          "close_timeout", "closed"):
                 continue
             bridge_generation = getattr(raw, "intent_generation", None)
-            adapter_generation = self._intent_map.get(bridge_generation, bridge_generation)
+            # Unknown/expired bridge generations must never masquerade as a
+            # newly issued adapter intent. Keep old mappings across pause so
+            # late ready/cancel/error events identify their original intent.
+            adapter_generation = (self._intent_map.get(bridge_generation)
+                                  if bridge_generation is not None else None)
             events.append(HostPCMEvent(
                 kind=str(kind), context_generation=binding.context.generation,
                 intent_generation=adapter_generation,
