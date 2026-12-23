@@ -992,6 +992,28 @@ class ProductionPCMAuthorizer:
                 self._close_locks_locked(state)
             return self._snapshot(state)
 
+    def validate_unstarted_permit_for_handoff(self, permit: EpochPermit,
+                                             grant: ProductionPCMGrant) -> None:
+        """Read-only short-lock check for handing an unlaunched permit to playback.
+
+        It never consumes/cancels a ticket, changes a grant generation or
+        active_epochs, or marks the permit as launched.  Stream-start validation
+        remains the final launch authority.
+        """
+        with self._lock:
+            state = self._require_grant(grant)
+            if not isinstance(permit, EpochPermit) or getattr(permit, "_owner", None) is not self._owner:
+                raise PCMGrantError("permit_not_found", "permit was not minted by this authorizer")
+            if permit.grant_id != state.grant.grant_id:
+                raise PCMGrantError("permit_wrong_grant", "permit belongs to a different grant")
+            if state.lifecycle != "OPEN":
+                raise PCMGrantError("grant_not_open", f"cannot hand off permit from a {state.lifecycle} grant")
+            if permit.permit_id not in state.permits:
+                raise PCMGrantError("permit_not_active", "permit is not active")
+            if permit.permit_id in self._launched_permits:
+                raise PCMGrantError("permit_may_be_started",
+                                    "permit has already been authorized for stream start")
+
     def _require_grant_by_id(self, grant_id: str) -> _GrantState:
         state = self._grants.get(grant_id)
         if state is None:

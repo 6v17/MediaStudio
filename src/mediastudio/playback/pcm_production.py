@@ -29,6 +29,7 @@ from mediastudio.playback.pcm_feeder import (
     PCMPlaybackFeeder,
     default_ffplay_factory,
 )
+from mediastudio.playback.pcm_pending_bridge import HandoffOutcome, HandoffResult
 
 
 class _ObservedPCMPlaybackController(PCMPlaybackController):
@@ -89,6 +90,7 @@ class ProductionPCMPlayback:
         self._records: dict[int, dict[str, Any]] = {}
         self._confirmations: queue.SimpleQueue[int] = queue.SimpleQueue()
         self._lock = threading.RLock()
+        self._ownership_uncertain = False
         self._controller = _ObservedPCMPlaybackController(
             self._open_epoch, ffplay_factory=ffplay_factory, feeder_signal=self._on_feeder_signal,
             prebuffer_bytes=prebuffer_bytes, prebuffer_timeout_s=prebuffer_timeout_s,
@@ -100,6 +102,101 @@ class ProductionPCMPlayback:
 
     def _record(self, token: int) -> dict[str, Any]:
         return self._records[int(token)]
+
+    def _handoff_block_locked(self) -> str | None:
+        if self._ownership_uncertain:
+            return "ownership_uncertain"
+        state = self._controller.state
+        if self._controller._closed or state in ("closing", "closing_timeout", "closed"):
+            return "closed"
+        if state == "cleanup_failed":
+            return "cleanup_failed"
+        if state == "cleanup_retrying":
+            return "cleanup_retrying"
+        return None
+
+    def handoff_block_reason(self) -> str | None:
+        """Whether Playback must refuse a new permit handoff right now."""
+        with self._lock:
+            return self._handoff_block_locked()
+
+    def _reject_handoff(self, permit: EpochPermit, reason: str) -> HandoffResult:
+        permit_id = getattr(permit, "permit_id", None)
+        try:
+            self._authorizer.release_unstarted_permit(permit, reason=f"handoff_rejected:{reason}")
+        except BaseException as exc:
+            with self._lock:
+                self._ownership_uncertain = True
+            return HandoffResult(
+                HandoffOutcome.OWNERSHIP_UNCERTAIN, permit_id=permit_id,
+                code="handoff_release_unconfirmed", message=f"{type(exc).__name__}: {exc}",
+            )
+        return HandoffResult(HandoffOutcome.REJECTED_BEFORE_CONTROLLER,
+                             permit_id=permit_id, code=reason)
+
+    def adopt_epoch_permit(self, permit: EpochPermit, *, frame: int,
+                           request_generation: int, request_id: Any,
+                           project_revision: Any) -> HandoffResult:
+        """Accept a Coordinator-taken, still-unlaunched permit without re-acquiring it.
+
+        Returns an explicit HandoffResult.  Never calls acquire_epoch or
+        releases a permit once the Controller might have started an epoch.
+        """
+        permit_id = getattr(permit, "permit_id", None)
+        with self._lock:
+            block = self._handoff_block_locked()
+        if block is not None:
+            return self._reject_handoff(permit, block)
+        if not isinstance(frame, int) or isinstance(frame, bool) or frame < 0:
+            return self._reject_handoff(permit, "invalid_frame")
+        try:
+            self._authorizer.validate_unstarted_permit_for_handoff(permit, self._grant)
+        except PCMGrantError as exc:
+            # Ownership is not provable.  In particular do not try to release a
+            # permit that may already have been authorized for stream start.
+            with self._lock:
+                self._ownership_uncertain = True
+            return HandoffResult(HandoffOutcome.OWNERSHIP_UNCERTAIN, permit_id=permit_id,
+                                 code=exc.code, message=str(exc))
+        with self._lock:
+            block = self._handoff_block_locked()
+            if block is None:
+                token = int(self._controller.token) + 1
+                record = {
+                    "permit": permit, "frame": int(frame), "handle": None,
+                    "ffplay_proc": None, "ffplay_started": False, "released": False,
+                    "controller_token": token, "request_generation": request_generation,
+                    "request_id": request_id, "project_revision": project_revision,
+                    "handoff_uncertain": False,
+                }
+                self._records[token] = record
+        if block is not None:
+            return self._reject_handoff(permit, block)
+        try:
+            response = self._controller.request_play(
+                frame, context={"token": token, "permit": permit,
+                                "request_generation": request_generation,
+                                "request_id": request_id,
+                                "project_revision": project_revision},
+            )
+        except BaseException as exc:
+            with self._lock:
+                record["handoff_uncertain"] = True
+                record["handoff_error"] = f"{type(exc).__name__}: {exc}"
+                self._ownership_uncertain = True
+            return HandoffResult(HandoffOutcome.OWNERSHIP_UNCERTAIN, permit_id=permit_id,
+                                 code="controller_request_exception",
+                                 message=f"{type(exc).__name__}: {exc}")
+        response_token = response.get("token") if isinstance(response, dict) else None
+        if response_token != token:
+            with self._lock:
+                record["handoff_uncertain"] = True
+                record["handoff_error"] = f"controller token mismatch: expected {token}, got {response_token}"
+                self._ownership_uncertain = True
+            return HandoffResult(HandoffOutcome.OWNERSHIP_UNCERTAIN, permit_id=permit_id,
+                                 code="controller_token_mismatch",
+                                 message=record["handoff_error"])
+        return HandoffResult(HandoffOutcome.ACCEPTED, token=token, permit_id=permit_id)
 
     def _on_feeder_signal(self, kind: str, token: int, payload: Any) -> None:
         with self._lock:
@@ -160,6 +257,11 @@ class ProductionPCMPlayback:
             raise PCMGrantError("playback_closed", "cannot request play on a closed production playback session")
         if self._controller.state == "cleanup_failed":
             raise PCMGrantError("cleanup_failed", "cannot request a new epoch while cleanup is unconfirmed")
+        if self._ownership_uncertain:
+            raise PCMGrantError("ownership_uncertain",
+                                "a previous handoff ownership is uncertain; cleanup must be resolved first")
+        if self._controller.state == "cleanup_retrying":
+            raise PCMGrantError("cleanup_retrying", "cleanup has not been confirmed yet")
         permit = self._authorizer.acquire_epoch(self._grant)
         # The next controller.request_play increments token exactly once before
         # launching the feeder synchronously in this call.
@@ -255,6 +357,7 @@ class ProductionPCMPlayback:
                 "handle_present": record.get("handle") is not None,
                 "terminal_kind": record.get("terminal_kind"), "released": record.get("released", False),
                 "cleanup_failed": record.get("cleanup_failed", False),
+                "handoff_uncertain": record.get("handoff_uncertain", False),
                 "release_error": record.get("release_error"),
                 "release_blocked": record.get("release_blocked"), "start_error": record.get("start_error"),
             } for token, record in sorted(self._records.items())]

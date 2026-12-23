@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import deque
 from pathlib import Path
 import shutil
+import threading
 import time
 import wave
 
@@ -83,6 +84,7 @@ class _PlaybackStub:
         self.cancel_calls = []
         self.adopt_calls = []
         self.active_permits = {}
+        self.owned_permits = {}
         self.tokens = 0
         self.begin_close_calls = []
         self.auto_ready = False
@@ -102,9 +104,17 @@ class _PlaybackStub:
         self.tokens += 1
         token = self.tokens
         self.active_permits[token] = permit.permit_id
+        self.owned_permits[token] = permit
         if self.auto_ready:
             self.push("ready", token=token)
         return HandoffResult(HandoffOutcome.ACCEPTED, token=token, permit_id=permit.permit_id)
+
+    def release_unstarted_owned(self, authorizer, *, token, reason="stage_d_test_cleanup"):
+        """Playback-as-owner cleanup for a permit it accepted but never launched."""
+        permit = self.owned_permits[token]
+        authorizer.release_unstarted_permit(permit, reason=reason)
+        self.owned_permits.pop(token, None)
+        self.active_permits.pop(token, None)
 
     def push(self, kind, *, token=None, **extra):
         self._events.append({"kind": kind, "token": token, **extra})
@@ -164,9 +174,9 @@ def _authorized(tmp_path: Path, closure):
 
 
 def _release_unused(authorizer, grant, playback):
-    for call in playback.adopt_calls:
+    for token in list(playback.owned_permits):
         try:
-            authorizer.release_unstarted_permit(call["permit"], reason="stage_d_test_cleanup")
+            playback.release_unstarted_owned(authorizer, token=token, reason="stage_d_test_cleanup")
         except PCMGrantError:
             pass
     return authorizer.snapshot(grant).active_epochs
@@ -199,7 +209,7 @@ def test_real_coordinator_ready_is_taken_and_handed_off_before_audio_ready(qapp,
         assert [e.kind for e in ready_events] == ["audio_ready"]
         assert ready_events[0].token == token and ready_events[0].intent_generation == command.intent_generation
         assert bridge.state == "audio_ready"
-        authorizer.release_unstarted_permit(permit, reason="stage_d_test_cleanup")
+        playback.release_unstarted_owned(authorizer, token=token, reason="stage_d_test_cleanup")
         assert authorizer.snapshot(grant).active_epochs == 0
     finally:
         bridge.close(); assert coordinator.wait_for_worker(5)
@@ -239,55 +249,106 @@ def test_real_coordinator_ready_outcome_is_stale_when_old_cleanup_failed_was_que
         assert len(playback.adopt_calls) == 1 and playback.active_permits == {old_token: old_permit.permit_id}
         assert "audio_ready" not in kinds and "audio_starting" not in kinds
         assert seek.intent_generation > 0
-        authorizer.release_unstarted_permit(old_permit, reason="stage_d_test_cleanup")
+        playback.release_unstarted_owned(authorizer, token=old_token, reason="stage_d_test_cleanup")
         assert authorizer.snapshot(grant).active_epochs == 0
     finally:
         bridge.close(); assert coordinator.wait_for_worker(5)
         _release_unused(authorizer, grant, playback); authorizer.revoke(grant)
 
 
-def test_real_coordinator_pending_pause_discards_late_verification_without_permit(qapp, tmp_path, closure):
+@pytest.mark.parametrize("operation", ["pause", "close"])
+@pytest.mark.parametrize("stage", ["not_picked", "running_verification", "verified_before_commit"])
+def test_real_coordinator_pause_or_close_at_exact_worker_stages(
+        qapp, tmp_path, closure, monkeypatch, operation, stage):
     authorizer, grant = _authorized(tmp_path, closure)
     coordinator = PCMAuthorizationCoordinator(authorizer, poll_interval_ms=0)
     playback = _PlaybackStub()
     bridge = PCMPendingPlaybackBridge(coordinator, playback,
                                       release_unstarted_permit=authorizer.release_unstarted_permit)
+    gate = None
+    original_validate = None
+    entered = None
+    validation_calls = []
+    observed_ticket = None
     try:
         bridge.set_context(grant, project_revision=1)
-        bridge.request_play(0, project_revision=1)
-        bridge.pause("pause")
-        assert bridge.state == "cancelled"
-        # If the worker had not picked the job yet it is discarded immediately
-        # with no outcome; if running, wait for it to finish. Either way stale.
-        _wait_worker_idle(coordinator)
+        if stage in ("not_picked", "running_verification"):
+            original_validate = pcm_authorization._validate_environment
+            entered = threading.Event()
+            gate = threading.Event()
+
+            def gated_validate(closure_arg):
+                validation_calls.append(1)
+                entered.set()
+                assert gate.wait(15)
+                return original_validate(closure_arg)
+
+            monkeypatch.setattr(pcm_authorization, "_validate_environment", gated_validate)
+        if stage == "not_picked":
+            # A occupies the only worker and blocks inside validation. B remains
+            # a prepared pending job; it must never be handed to the worker.
+            bridge.request_play(0, project_revision=1)
+            assert entered.wait(10)
+            second = bridge.request_play(1, project_revision=1)
+            pending = coordinator._pending_job
+            assert pending is not None and pending.request_id == second.request_id
+            observed_ticket = pending.ticket
+            assert authorizer._tickets[observed_ticket.ticket_id].status == "PREPARED"
+        elif stage == "running_verification":
+            bridge.request_play(0, project_revision=1)
+            assert entered.wait(10)
+            running = coordinator._running_job
+            assert running is not None
+            observed_ticket = running.ticket
+            assert authorizer._tickets[observed_ticket.ticket_id].status == "VERIFYING"
+        else:
+            bridge.request_play(0, project_revision=1)
+            _wait_for_outcome(coordinator)
+            assert coordinator._active_job is not None and coordinator._owned_permit is None
+            observed_ticket = coordinator._active_job.ticket
+            assert authorizer._tickets[observed_ticket.ticket_id].status == "VERIFIED"
+        if operation == "pause":
+            bridge.pause("pause")
+            assert bridge.state == "cancelled"
+        else:
+            snapshot = bridge.close(timeout_s=1.5)
+            assert snapshot["closed"] is True and bridge.state in ("closed", "closing")
+        if stage == "not_picked":
+            # The pending ticket is explicitly terminal and was never verified.
+            assert coordinator._pending_job is None
+            assert authorizer._tickets[observed_ticket.ticket_id].status == "CANCELLED"
+            assert validation_calls == [1]
+            gate.set()
+        elif stage == "running_verification":
+            gate.set()
+        if operation == "pause":
+            _wait_worker_idle(coordinator)
+            bridge.poll()
+            assert bridge.state == "cancelled"
+        else:
+            assert coordinator.wait_for_worker(5)
+            bridge.poll()
+            assert bridge.state == "closed"
+        if stage == "not_picked":
+            assert len(validation_calls) == 1  # B never reached real closure validation
+        elif stage == "running_verification":
+            assert authorizer._tickets[observed_ticket.ticket_id].status == "CANCELLED"
+        else:
+            # Verified is not committed; cancelling first leaves it uncommitted.
+            retained = authorizer._tickets.get(observed_ticket.ticket_id)
+            assert retained is None or retained.status == "VERIFIED"
+        assert playback.adopt_calls == []
+        assert coordinator._owned_permit is None
+        assert authorizer.snapshot(grant).active_epochs == 0
         events = bridge.poll()
         assert "audio_ready" not in _kinds(events) and "audio_starting" not in _kinds(events)
-        assert playback.adopt_calls == [] and coordinator._owned_permit is None
-        assert authorizer.snapshot(grant).active_epochs == 0
-        assert authorizer.snapshot(grant).lifecycle == "OPEN"
-        assert bridge.state == "cancelled"
     finally:
-        bridge.close(); assert coordinator.wait_for_worker(5)
-        authorizer.revoke(grant)
-
-
-def test_real_coordinator_pending_close_discards_late_verification_without_permit(qapp, tmp_path, closure):
-    authorizer, grant = _authorized(tmp_path, closure)
-    coordinator = PCMAuthorizationCoordinator(authorizer, poll_interval_ms=0)
-    playback = _PlaybackStub()
-    bridge = PCMPendingPlaybackBridge(coordinator, playback,
-                                      release_unstarted_permit=authorizer.release_unstarted_permit)
-    try:
-        bridge.set_context(grant, project_revision=1)
-        bridge.request_play(0, project_revision=1)
-        snapshot = bridge.close(timeout_s=1.5)
-        assert snapshot["closed"] is True and bridge.state == "closed"
-        assert coordinator.wait_for_worker(5)
-        events = bridge.poll()
-        assert "audio_ready" not in _kinds(events)
-        assert playback.adopt_calls == [] and coordinator._owned_permit is None
-        assert authorizer.snapshot(grant).active_epochs == 0
-        assert bridge.state == "closed"
-    finally:
+        if gate is not None:
+            gate.set()
+        if not bridge.closed:
+            try:
+                bridge.close()
+            except Exception:
+                pass
         coordinator.wait_for_worker(5)
         authorizer.revoke(grant)

@@ -606,6 +606,30 @@ def test_unstarted_permit_can_be_recovered_but_launched_permit_cannot(tmp_path: 
     assert launched.permit_id not in authorizer._launched_permits
 
 
+def test_validate_unstarted_permit_for_handoff_is_read_only_and_launch_aware(tmp_path: Path, small_closure):
+    authorizer = ProductionPCMAuthorizer(runtime_closure=small_closure)
+    wav = tmp_path / "tone.wav"; _write_wav(wav)
+    project = _project_for_wav(wav)
+    decision = authorizer.authorize(project, base_dir=tmp_path)
+    assert decision.allowed
+    grant = decision.grant
+    permit = authorizer.acquire_epoch(grant)
+    before = authorizer.snapshot(grant)
+    authorizer.validate_unstarted_permit_for_handoff(permit, grant)
+    after = authorizer.snapshot(grant)
+    assert after == before
+    assert (after.generation, after.active_epochs) == (before.generation, 1)
+    authorizer.authorization_for_stream_start(permit, project=project, base_dir=tmp_path)
+    with pytest.raises(PCMGrantError) as raised:
+        authorizer.validate_unstarted_permit_for_handoff(permit, grant)
+    assert raised.value.code == "permit_may_be_started"
+    authorizer.release_permit(permit, _confirmed(permit))
+    with pytest.raises(PCMGrantError) as raised:
+        authorizer.validate_unstarted_permit_for_handoff(permit, grant)
+    assert raised.value.code == "permit_not_active"
+    assert authorizer.snapshot(grant).active_epochs == 0
+
+
 @pytest.mark.parametrize("exception", [
     PCMGrantError("validator_dependency_failed", "validator raised PCMGrantError"),
     RuntimeError("validator crashed"),

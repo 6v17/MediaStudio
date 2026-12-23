@@ -1,9 +1,10 @@
 # M2 PCM：Coordinator → ProductionPCMPlayback → Controller 桥接设计
 
-Status: **design frozen; Stage C pure state machine implemented with controlled
-doubles; Stage D bridge tests use the real ProductionPCMAuthorizer and
-PCMAuthorizationCoordinator with a controlled Playback double; real
-ProductionPCMPlayback/Controller/TimelineHost integration is not implemented**.
+Status: **design frozen; Stage C pure state machine and Stage D real
+Authorizer+Coordinator bridge tests implemented; Stage E1
+ProductionPCMPlayback.adopt_epoch_permit() + read-only handoff validation are
+implemented and tested with a stub Controller. Real
+Controller/Feeder/Worker/TimelineHost integration is not implemented**.
 Scope: 设计 `PCMAuthorizationCoordinator` 到现有 `ProductionPCMPlayback` /
 `PCMPlaybackController` 的异步交接。本文档不修改 TimelineHost、正式 GUI、
 Controller、Feeder 或默认播放路径；Legacy WAV 仍是默认路径。
