@@ -368,6 +368,7 @@ class AudioExportSession:
         base_dir: str | os.PathLike[str] | None = None,
         placeholder_path: str | os.PathLike[str] | None = None,
         policy=None,
+        runtime_root: str | os.PathLike[str] | None = None,
     ):
         """Launch a fresh producer process for one continuous PCM epoch.
 
@@ -380,6 +381,7 @@ class AudioExportSession:
         return start_pcm_stream(
             project, decode_authorization=decode_authorization, config=config,
             sequence_id=sequence_id, base_dir=base_dir, placeholder_path=placeholder_path, policy=policy,
+            runtime_root=runtime_root,
         )
 
     def __enter__(self) -> AudioExportSession:

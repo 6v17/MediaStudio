@@ -65,6 +65,18 @@ from .pcm_stream import (
     PCMStreamTimeout,
     start_pcm_stream,
 )
+from .pcm_runtime_identity import RuntimeClosure, RuntimeClosureError, RuntimeRootSpec, capture_runtime_closure
+from .pcm_authorization import (
+    AuthorizationDecision,
+    CleanupEvidence,
+    EpochPermit,
+    GrantSnapshot,
+    PCMAuthorizationDenial,
+    PCMDenialCode,
+    PCMGrantError,
+    ProductionPCMAuthorizer,
+    ProductionPCMGrant,
+)
 
 __all__ = [
     "MltRuntimeUnavailable",
@@ -122,4 +134,17 @@ __all__ = [
     "PCMStreamStateError",
     "PCMStreamTimeout",
     "start_pcm_stream",
+    "RuntimeClosure",
+    "RuntimeClosureError",
+    "RuntimeRootSpec",
+    "capture_runtime_closure",
+    "AuthorizationDecision",
+    "CleanupEvidence",
+    "EpochPermit",
+    "GrantSnapshot",
+    "PCMAuthorizationDenial",
+    "PCMDenialCode",
+    "PCMGrantError",
+    "ProductionPCMAuthorizer",
+    "ProductionPCMGrant",
 ]

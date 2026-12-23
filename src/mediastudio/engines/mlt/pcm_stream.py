@@ -915,6 +915,7 @@ def start_pcm_stream(
     base_dir: str | Path | None = None,
     placeholder_path: str | Path | None = None,
     policy: AudioExportPolicy | None = None,
+    runtime_root: str | Path | None = None,
 ) -> PCMStreamHandle:
     """Launch one fresh producer process and bounded stream handle (see design doc)."""
     if config is None:
@@ -928,7 +929,7 @@ def start_pcm_stream(
         raise TypeError("policy must be AudioExportPolicy")
     if not isinstance(project, Project):
         raise PCMStreamStartError("project must be a canonical Project")
-    runtime_root = RuntimeLayout.default().root.resolve()
+    runtime_root = Path(runtime_root).expanduser().resolve() if runtime_root is not None else RuntimeLayout.default().root.resolve()
     expected_runtime_version, expected_binding_version = _expected_runtime_metadata(runtime_root)
     base = (Path(base_dir).expanduser().resolve() if base_dir is not None else Path.cwd())
     lease = Path(tempfile.mkdtemp(prefix="mediastudio-pcm-")).resolve()

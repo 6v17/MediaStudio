@@ -120,11 +120,12 @@ def _resolve_asset_path(asset: MediaAsset, base_dir: str | Path | None) -> Path:
     return raw.resolve()
 
 
-def _validate_placeholder(path: Path, sequence: Sequence, required_frames: int) -> tuple[S2PlaceholderInfo, MediaProbe]:
+def _validate_placeholder(path: Path, sequence: Sequence, required_frames: int, *,
+                          layout: RuntimeLayout | None = None) -> tuple[S2PlaceholderInfo, MediaProbe]:
     if not path.is_file():
         raise S2PlaceholderRejected("missing_file", f"placeholder file does not exist: {path}")
     try:
-        probe = probe_media(path)
+        probe = probe_media(path, layout=layout)
     except Exception as exc:
         raise S2PlaceholderRejected("probe_failed", f"media probe raised {type(exc).__name__}: {exc}") from exc
     if not probe.supported or probe.has_video is not True or probe.kind != "video":
