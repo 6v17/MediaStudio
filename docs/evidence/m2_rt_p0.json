@@ -1,0 +1,468 @@
+{
+  "schema": "mediastudio.m2_rt_p0.v1",
+  "purpose": "M2-RT-P0 ffplay instrument validation only; no MediaStudio PCM Worker, no formal acceptance verdict",
+  "started_utc": "2026-12-23T03:18:45.886120+00:00",
+  "probe": {
+    "script": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\scripts\\probe_m2_rt_p0.py",
+    "script_sha256": "a81f834eef34a18d189600ab946675f95834cee6c8f2593e0506ea25d92b3c0d",
+    "python_executable": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\Python\\Python311\\python.exe",
+    "python_version": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
+    "platform": "Windows-10-10.0.26300-SP0",
+    "cwd": "C:\\Windows\\System32",
+    "cwd_used_for_relative_paths": false,
+    "env_TEMP": "C:\\Users\\liuwe\\AppData\\Local\\Temp",
+    "env_TMP": "C:\\Users\\liuwe\\AppData\\Local\\Temp",
+    "env_PYTHONPATH": null
+  },
+  "tool": {
+    "requested_name": "ffplay",
+    "shutil_which": "C:\\Users\\liuwe\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-9.0.1-full_build\\bin\\ffplay.EXE",
+    "resolved_path": "C:\\Users\\liuwe\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-9.0.1-full_build\\bin\\ffplay.exe",
+    "size_bytes": 223755776,
+    "mtime_ns": 1786511668000000000,
+    "sha256": "caf78df19f40fc8002d455d0b33006b8bab11f04470dda7e34b36b9ee64531c2",
+    "version_exit_code": 0,
+    "version_first_line": "ffplay version 9.0.1-full_build-www.gyan.dev Copyright (c) 2003-2026 the FFmpeg developers",
+    "version_output_tail": "libavdevice    63.  1.101 / 63.  1.101\nlibavfilter    12.  1.101 / 12.  1.101\nlibswscale     10.  1.101 / 10.  1.101\nlibswresample   7.  1.101 /  7.  1.101",
+    "sdl_audiodriver_env": null,
+    "explicit_audio_buffer_size_option": null,
+    "invocation": {
+      "stream": [
+        "C:\\Users\\liuwe\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-9.0.1-full_build\\bin\\ffplay.exe",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nodisp",
+        "-autoexit",
+        "-i",
+        "pipe:0"
+      ],
+      "file": [
+        "C:\\Users\\liuwe\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-9.0.1-full_build\\bin\\ffplay.exe",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nodisp",
+        "-autoexit",
+        "-i",
+        "<canonical-wav>"
+      ]
+    }
+  },
+  "reused_legacy_writer": {
+    "module_file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\scripts\\experiment_184_gapless_feeder.py",
+    "module_sha256": "a780c27205cdc5b3d4396400a36417e1bc41b31e5758812bae0c147e192b533e",
+    "usage": "imported PipeSession, wav_header, pcm_sine and split_chunks; historic main() not called"
+  },
+  "canonical_wav": {
+    "path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\phase1841_stream\\phase12_canonical.wav",
+    "source_note": "existing gitignored phase1841 stream canonical WAV; copied into P0 evidence, not regenerated here",
+    "size_bytes": 1536078,
+    "wav_sha256": "6ea6c3f53da6127ffa78fa42035a797577515e91ec8d167883a3e78da5cf74dd",
+    "pcm_sha256": "22ec5d2c3e2a5a3774db018a533c22ae84f25dfd9f364e8ae1f88e0d8aa75653",
+    "pcm_bytes": 1536000,
+    "channels": 2,
+    "sample_width_bytes": 2,
+    "sample_rate": 48000,
+    "sample_frames": 384000,
+    "compression": "NONE",
+    "duration_seconds": 8.0,
+    "pcm_start_offset_bytes": 78,
+    "matches_known_canonical_wav_sha256": true,
+    "matches_known_canonical_pcm_sha256": true
+  },
+  "scope": {
+    "device_output_underrun": "not_measured",
+    "audible_sound_verified": false,
+    "meaning_of_stream_rc0": "process exit only; not proof of delivery completeness, audio continuity or device underrun",
+    "healthy_gap_controls_are_separate_ffplay_processes": true,
+    "normal_healthy_feed_pacing": "natural blocking pipe backpressure in a writer thread; no sleep pacing",
+    "gap_control_only": "deliberate sleep before the second 1-second chunk"
+  },
+  "cases": {
+    "wav_file_baseline": {
+      "case": "wav_file_baseline",
+      "transport": "direct canonical WAV file (no stdin streaming)",
+      "command": [
+        "C:\\Users\\liuwe\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-9.0.1-full_build\\bin\\ffplay.exe",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nodisp",
+        "-autoexit",
+        "-i",
+        "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\phase1841_stream\\phase12_canonical.wav"
+      ],
+      "pid": 27376,
+      "started_t0_perf_counter_ns": 119256498019100,
+      "popen_returned_offset_ms": 8.979,
+      "alive_poll_count": 288,
+      "first_alive_offset_ms": 8.985,
+      "last_alive_offset_ms": 8727.677,
+      "returncode": 0,
+      "timed_out": false,
+      "exited": true,
+      "wall_s": 8.757901,
+      "expected_audio_duration_s": 8.0,
+      "wall_minus_audio_duration_ms": 757.901,
+      "stderr_nonempty": false,
+      "stderr": "",
+      "byte_ledger": {
+        "input": "file path",
+        "pcm_bytes_expected": 1536000,
+        "wav_bytes": 1536078
+      },
+      "cleanup": {
+        "process_exited": true,
+        "stderr_tempfile_closed_before_explicit_close": false,
+        "stderr_tempfile_closed_after_explicit_close": true
+      }
+    },
+    "healthy_stream": {
+      "case": "healthy_stream",
+      "transport": "single 44-byte RIFF/WAV header declaring full data length, followed by raw s16le 48k stereo chunks on stdin",
+      "command": [
+        "C:\\Users\\liuwe\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-9.0.1-full_build\\bin\\ffplay.exe",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nodisp",
+        "-autoexit",
+        "-i",
+        "pipe:0"
+      ],
+      "pid": 22244,
+      "t0_perf_counter": 119265.361132,
+      "declared_data_bytes": 1056000,
+      "declared_payload_duration_s": 5.5,
+      "provided_payload_bytes": 1056000,
+      "provided_payload_duration_s": 5.5,
+      "provided_chunks": 6,
+      "header_bytes": 44,
+      "header_and_first_chunk_start_offset_ms": 8.47,
+      "write_timeline": [
+        {
+          "index": 0,
+          "bytes": 192000,
+          "write_start_offset_ms": 8.47,
+          "write_done_offset_ms": 63.645,
+          "write_wall_ms": 55.175
+        },
+        {
+          "index": 1,
+          "bytes": 192000,
+          "write_start_offset_ms": 63.663,
+          "write_done_offset_ms": 69.126,
+          "write_wall_ms": 5.463
+        },
+        {
+          "index": 2,
+          "bytes": 192000,
+          "write_start_offset_ms": 69.135,
+          "write_done_offset_ms": 78.758,
+          "write_wall_ms": 9.623
+        },
+        {
+          "index": 3,
+          "bytes": 192000,
+          "write_start_offset_ms": 78.767,
+          "write_done_offset_ms": 79.103,
+          "write_wall_ms": 0.336
+        },
+        {
+          "index": 4,
+          "bytes": 192000,
+          "write_start_offset_ms": 79.108,
+          "write_done_offset_ms": 2106.025,
+          "write_wall_ms": 2026.917
+        },
+        {
+          "index": 5,
+          "bytes": 96000,
+          "write_start_offset_ms": 2106.04,
+          "write_done_offset_ms": 2438.208,
+          "write_wall_ms": 332.168
+        }
+      ],
+      "inter_chunk_gap_ms": [
+        0.018,
+        0.009,
+        0.009,
+        0.005,
+        0.015
+      ],
+      "injected_delays_before_chunk_s": {},
+      "measured_injected_gap_ms": null,
+      "expected": {
+        "header_bytes": 44,
+        "expected_header_hex": "52494646241d100057415645666d7420100000000100020080bb000000ee02000400100064617461001d1000",
+        "expected_written_total_bytes": 1056044,
+        "expected_payload_sha256": "c52850f192f3a2bbcafd0b12f5c289810331991913c77250a5b50aa580697e87",
+        "expected_stream_sha256": "bcc8209f3d63b1fb661bb988f1d49e7049283aabbee8bacd5aaf42ba9c7b5782",
+        "header_sha256": "ee8eb8971dde2b6b7969fa234d45ea69bd183a9ea235b9ab4b482875cf0b731d",
+        "all_declared_bytes_provided_by_case": true
+      },
+      "ledger": {
+        "bytes_written_total_including_header": 1056044,
+        "payload_bytes_written": 1056000,
+        "payload_duration_written_s": 5.5,
+        "chunks_completed": 6,
+        "input_chunks_provided": 6,
+        "provided_chunks_not_written": 0,
+        "declared_chunks_required": 6,
+        "declared_chunks_not_provided": 0,
+        "all_declared_payload_written": true,
+        "all_provided_chunk_bytes_accounted": true,
+        "stream_sha256_actual_written": "bcc8209f3d63b1fb661bb988f1d49e7049283aabbee8bacd5aaf42ba9c7b5782",
+        "stream_sha256_expected": "bcc8209f3d63b1fb661bb988f1d49e7049283aabbee8bacd5aaf42ba9c7b5782",
+        "stream_sha256_matches_expected_written_bytes": true,
+        "feed_reason": "complete",
+        "feed_error": null
+      },
+      "returncode": 0,
+      "timed_out": false,
+      "process_exited": true,
+      "wall_s": 5.809,
+      "audio_duration_s": 5.5,
+      "wall_minus_audio_duration_ms": 309.0,
+      "process_alive_samples": 191,
+      "writer_thread_exited": true,
+      "writer_thread_done_offset_ms": 2438.244,
+      "stderr_nonempty": false,
+      "stderr": "",
+      "cleanup": {
+        "process_exited": true,
+        "stdin_closed_after_wait": true,
+        "stderr_tempfile_open_before_explicit_close": true,
+        "stderr_tempfile_closed_after_explicit_close": true,
+        "writer_thread_alive_after_wait": false
+      }
+    },
+    "one_second_gap": {
+      "case": "one_second_gap",
+      "transport": "single 44-byte RIFF/WAV header declaring full data length, followed by raw s16le 48k stereo chunks on stdin",
+      "command": [
+        "C:\\Users\\liuwe\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-9.0.1-full_build\\bin\\ffplay.exe",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nodisp",
+        "-autoexit",
+        "-i",
+        "pipe:0"
+      ],
+      "pid": 30908,
+      "t0_perf_counter": 119271.1735897,
+      "declared_data_bytes": 1056000,
+      "declared_payload_duration_s": 5.5,
+      "provided_payload_bytes": 1056000,
+      "provided_payload_duration_s": 5.5,
+      "provided_chunks": 6,
+      "header_bytes": 44,
+      "header_and_first_chunk_start_offset_ms": 9.497,
+      "write_timeline": [
+        {
+          "index": 0,
+          "bytes": 192000,
+          "write_start_offset_ms": 9.497,
+          "write_done_offset_ms": 60.059,
+          "write_wall_ms": 50.562
+        },
+        {
+          "index": 1,
+          "bytes": 192000,
+          "write_start_offset_ms": 1060.229,
+          "write_done_offset_ms": 1065.365,
+          "write_wall_ms": 5.136
+        },
+        {
+          "index": 2,
+          "bytes": 192000,
+          "write_start_offset_ms": 1065.379,
+          "write_done_offset_ms": 1074.535,
+          "write_wall_ms": 9.157
+        },
+        {
+          "index": 3,
+          "bytes": 192000,
+          "write_start_offset_ms": 1074.546,
+          "write_done_offset_ms": 1074.824,
+          "write_wall_ms": 0.279
+        },
+        {
+          "index": 4,
+          "bytes": 192000,
+          "write_start_offset_ms": 1074.829,
+          "write_done_offset_ms": 3089.044,
+          "write_wall_ms": 2014.215
+        },
+        {
+          "index": 5,
+          "bytes": 96000,
+          "write_start_offset_ms": 3089.058,
+          "write_done_offset_ms": 3434.94,
+          "write_wall_ms": 345.882
+        }
+      ],
+      "inter_chunk_gap_ms": [
+        1000.17,
+        0.014,
+        0.011,
+        0.005,
+        0.014
+      ],
+      "injected_delays_before_chunk_s": {
+        "1": 1.0
+      },
+      "measured_injected_gap_ms": 1000.17,
+      "expected": {
+        "header_bytes": 44,
+        "expected_header_hex": "52494646241d100057415645666d7420100000000100020080bb000000ee02000400100064617461001d1000",
+        "expected_written_total_bytes": 1056044,
+        "expected_payload_sha256": "c52850f192f3a2bbcafd0b12f5c289810331991913c77250a5b50aa580697e87",
+        "expected_stream_sha256": "bcc8209f3d63b1fb661bb988f1d49e7049283aabbee8bacd5aaf42ba9c7b5782",
+        "header_sha256": "ee8eb8971dde2b6b7969fa234d45ea69bd183a9ea235b9ab4b482875cf0b731d",
+        "all_declared_bytes_provided_by_case": true
+      },
+      "ledger": {
+        "bytes_written_total_including_header": 1056044,
+        "payload_bytes_written": 1056000,
+        "payload_duration_written_s": 5.5,
+        "chunks_completed": 6,
+        "input_chunks_provided": 6,
+        "provided_chunks_not_written": 0,
+        "declared_chunks_required": 6,
+        "declared_chunks_not_provided": 0,
+        "all_declared_payload_written": true,
+        "all_provided_chunk_bytes_accounted": true,
+        "stream_sha256_actual_written": "bcc8209f3d63b1fb661bb988f1d49e7049283aabbee8bacd5aaf42ba9c7b5782",
+        "stream_sha256_expected": "bcc8209f3d63b1fb661bb988f1d49e7049283aabbee8bacd5aaf42ba9c7b5782",
+        "stream_sha256_matches_expected_written_bytes": true,
+        "feed_reason": "complete",
+        "feed_error": null
+      },
+      "returncode": 0,
+      "timed_out": false,
+      "process_exited": true,
+      "wall_s": 6.781,
+      "audio_duration_s": 5.5,
+      "wall_minus_audio_duration_ms": 1281.0,
+      "process_alive_samples": 223,
+      "writer_thread_exited": true,
+      "writer_thread_done_offset_ms": 3434.995,
+      "stderr_nonempty": false,
+      "stderr": "",
+      "cleanup": {
+        "process_exited": true,
+        "stdin_closed_after_wait": true,
+        "stderr_tempfile_open_before_explicit_close": true,
+        "stderr_tempfile_closed_after_explicit_close": true,
+        "writer_thread_alive_after_wait": false
+      }
+    },
+    "early_eof": {
+      "case": "early_eof",
+      "transport": "single 44-byte RIFF/WAV header declaring full data length, followed by raw s16le 48k stereo chunks on stdin",
+      "command": [
+        "C:\\Users\\liuwe\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-9.0.1-full_build\\bin\\ffplay.exe",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nodisp",
+        "-autoexit",
+        "-i",
+        "pipe:0"
+      ],
+      "pid": 14624,
+      "t0_perf_counter": 119277.9578813,
+      "declared_data_bytes": 1056000,
+      "declared_payload_duration_s": 5.5,
+      "provided_payload_bytes": 192000,
+      "provided_payload_duration_s": 1.0,
+      "provided_chunks": 1,
+      "header_bytes": 44,
+      "header_and_first_chunk_start_offset_ms": 8.114,
+      "write_timeline": [
+        {
+          "index": 0,
+          "bytes": 192000,
+          "write_start_offset_ms": 8.114,
+          "write_done_offset_ms": 64.387,
+          "write_wall_ms": 56.273
+        }
+      ],
+      "inter_chunk_gap_ms": [],
+      "injected_delays_before_chunk_s": {},
+      "measured_injected_gap_ms": null,
+      "expected": {
+        "header_bytes": 44,
+        "expected_header_hex": "52494646241d100057415645666d7420100000000100020080bb000000ee02000400100064617461001d1000",
+        "expected_written_total_bytes": 192044,
+        "expected_payload_sha256": "6058e5d2db266e86a0cdce50fabaadf832c908556eb793b6d8ec416d63a0bb91",
+        "expected_stream_sha256": "36654ae59b2ecc4430aa6e45422096a065abe0cf6d4b8ab7c3a2448ea83fd7fb",
+        "header_sha256": "ee8eb8971dde2b6b7969fa234d45ea69bd183a9ea235b9ab4b482875cf0b731d",
+        "all_declared_bytes_provided_by_case": false
+      },
+      "ledger": {
+        "bytes_written_total_including_header": 192044,
+        "payload_bytes_written": 192000,
+        "payload_duration_written_s": 1.0,
+        "chunks_completed": 1,
+        "input_chunks_provided": 1,
+        "provided_chunks_not_written": 0,
+        "declared_chunks_required": 6,
+        "declared_chunks_not_provided": 5,
+        "all_declared_payload_written": false,
+        "all_provided_chunk_bytes_accounted": true,
+        "stream_sha256_actual_written": "36654ae59b2ecc4430aa6e45422096a065abe0cf6d4b8ab7c3a2448ea83fd7fb",
+        "stream_sha256_expected": "36654ae59b2ecc4430aa6e45422096a065abe0cf6d4b8ab7c3a2448ea83fd7fb",
+        "stream_sha256_matches_expected_written_bytes": true,
+        "feed_reason": "complete",
+        "feed_error": null
+      },
+      "returncode": 0,
+      "timed_out": false,
+      "process_exited": true,
+      "wall_s": 1.254,
+      "audio_duration_s": 5.5,
+      "wall_minus_audio_duration_ms": -4246.0,
+      "process_alive_samples": 41,
+      "writer_thread_exited": true,
+      "writer_thread_done_offset_ms": 64.431,
+      "stderr_nonempty": false,
+      "stderr": "",
+      "cleanup": {
+        "process_exited": true,
+        "stdin_closed_after_wait": true,
+        "stderr_tempfile_open_before_explicit_close": true,
+        "stderr_tempfile_closed_after_explicit_close": true,
+        "writer_thread_alive_after_wait": false
+      }
+    }
+  },
+  "after_all_cases": {
+    "case_pids": [
+      27376,
+      22244,
+      30908,
+      14624
+    ],
+    "case_pid_count": 4,
+    "all_case_pids_unique": true,
+    "active_legacy_feeder_threads": [],
+    "baseline_process_exited": true,
+    "stream_processes_exited": {
+      "healthy_stream": true,
+      "one_second_gap": true,
+      "early_eof": true
+    },
+    "writer_threads_exited": {
+      "healthy_stream": true,
+      "one_second_gap": true,
+      "early_eof": true
+    },
+    "all_case_processes_exited": true,
+    "all_writer_threads_exited": true
+  },
+  "finished_utc": "2026-12-23T03:19:09.002096+00:00"
+}

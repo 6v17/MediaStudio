@@ -1,0 +1,367 @@
+{
+  "schema": "mediastudio.m2_rt_c1.v1",
+  "purpose": "preview-only vs real S1 audio playback + real-video MLT preview concurrency",
+  "started_utc": "2026-12-23T03:41:28.350039+00:00",
+  "python_executable": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\venv\\Scripts\\python.exe",
+  "python": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
+  "platform": "Windows-10-10.0.26100-SP0",
+  "cpu_count": 16,
+  "cwd": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede",
+  "env_TEMP": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\temp",
+  "env_TMP": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\temp",
+  "env_MEDIASTUDIO_RUNTIME_DIR": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\runtime",
+  "env_PYTHONPATH": null,
+  "orchestrator_script": {
+    "path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\m2_rt_c1_wheel_probe.py",
+    "sha256": "3008e2ee4a799b2f4c3d15a5d4ada0fc49d6edacd1358bac7412e79c4890e675"
+  },
+  "preview_helper": {
+    "path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\c1_preview_helper.py",
+    "sha256": "105b42d6b290e44847744ec8a7a2537432888607793c043f37e7881886f34a79"
+  },
+  "audio_s1_driver": {
+    "path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\m2_rt_s1_wheel_probe.py",
+    "sha256": "491425880cfe9b787b7529a3b84d068be1f71d150f0c72c0a133d85f9e6285b6"
+  },
+  "configuration": {
+    "project": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\fixtures\\c1\\bench_12s.project.json",
+    "project_sha256": "73325b3172e80b6f7d100c58ac2dc9889471232d16c560a24008c97475f7aafd",
+    "assets": {
+      "a1_blue_440.mp4": {
+        "path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\fixtures\\c1\\assets\\a1_blue_440.mp4",
+        "sha256": "e736162b694833c373e6b1c60531b88ee7a7b0e34665a259f45a3d41468f1d8e",
+        "size_bytes": 142780
+      },
+      "v1_base.mp4": {
+        "path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\fixtures\\c1\\assets\\v1_base.mp4",
+        "sha256": "bcce5e96143c560e1bbff0a98841581f7f1c437cccdc8168635627b92d84b567",
+        "size_bytes": 626527
+      }
+    },
+    "preview_width_requested": 640,
+    "frames": 360,
+    "target_fps": 30.0
+  },
+  "scope": {
+    "real_mlt_video_decode_and_rgba_render": true,
+    "production_qt_webengine_react_ui": false,
+    "formal_quality_threshold": false,
+    "device_underrun_or_av_sync": "not_measured",
+    "note": "Only preview helper CPU/RSS has a same-run baseline. Audio integrity is checked; audio CPU/RSS baseline was not collected in S1."
+  },
+  "phase": "concurrent",
+  "baseline_path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\m2_rt_c1_preview_only.json",
+  "baseline_summary": {
+    "all_frames_rendered": true,
+    "failure": null,
+    "session_closed": true,
+    "compile_wall_ms": 74.801,
+    "compile_cpu_s": 0.140625,
+    "schedule": {
+      "frames_rendered": 360,
+      "all_requested_frames_rendered": true,
+      "target_fps": 30.0,
+      "target_period_ms": 33.333333,
+      "target_duration_ms": 12000.0,
+      "loop_wall_s": 11.979268,
+      "effective_fps": 30.052,
+      "render_wall_ms": {
+        "count": 360,
+        "min": 10.72,
+        "median": 12.106,
+        "p95": 14.556,
+        "max": 54.598,
+        "mean": 12.62
+      },
+      "dispatch_minus_target_ms": {
+        "count": 360,
+        "min": 0.004,
+        "median": 0.31,
+        "p95": 0.699,
+        "max": 22.031,
+        "mean": 0.43
+      },
+      "finish_minus_target_ms": {
+        "count": 360,
+        "min": 10.946,
+        "median": 12.479,
+        "p95": 15.087,
+        "max": 54.601,
+        "mean": 13.051
+      },
+      "frames_started_after_target": 360,
+      "frames_completed_after_next_target": 4,
+      "max_consecutive_start_after_target": 360,
+      "unique_rgba_sha256_count": 240,
+      "frames_started_after_next_target": 0,
+      "max_consecutive_start_after_next_target": 0,
+      "max_consecutive_finish_after_next_target": 2,
+      "started_after_target_note": "target is earliest release time; any positive dispatch delay is counted, not a missed frame"
+    },
+    "resources": {
+      "cpu_delta_total_s": 9.03125,
+      "cpu_delta_loop_s": 8.796875,
+      "avg_one_core_percent_loop": 73.434,
+      "wall_s_total": 12.253248,
+      "rss_mb_start": 27.168,
+      "rss_mb_peak_sampled": 216.02,
+      "rss_mb_end": 216.02,
+      "rss_samples_count": 361
+    }
+  },
+  "baseline_sha256": "ed7130122fb7524558506ceafc843ba643452b45d9dd10de16b4aa518795e52a",
+  "concurrent_preview_path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\m2_rt_c1_preview_concurrent.json",
+  "audio_result_path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\m2_rt_c1_audio_concurrent.json",
+  "checks": {
+    "valid_preview_only_baseline": true,
+    "baseline_uses_same_preview_helper": true,
+    "baseline_input_matches": true,
+    "ffplay_detected_during_audio_run": true,
+    "detected_ffplay_pid_matches_audio_report": true,
+    "preview_helper_returncode_zero": true,
+    "preview_no_timeout": true,
+    "preview_all_frames_rendered": true,
+    "preview_session_closed": true,
+    "preview_real_frames_vary": true,
+    "concurrent_uses_same_preview_helper": true,
+    "concurrent_input_matches": true,
+    "audio_driver_returncode_zero": true,
+    "audio_no_timeout": true,
+    "audio_all_checks_ok": true,
+    "audio_bytes_equal_expected": true,
+    "audio_sha_matches": true,
+    "audio_ffplay_returncode_zero": true,
+    "audio_still_alive_when_preview_exited": true,
+    "no_ffplay_processes_remaining": true,
+    "no_failure": true
+  },
+  "failure": null,
+  "audio_still_alive_when_preview_exited": true,
+  "after_processes": {
+    "ffplay_pids_remaining_after": [],
+    "preview_helper_exited": true,
+    "audio_driver_exited": true
+  },
+  "detection": {
+    "existing_ffplay_pids_before_audio": [],
+    "new_ffplay_pids": [
+      17092
+    ],
+    "detected": true,
+    "first_seen_offsets_ms": {
+      "17092": 1594.582
+    },
+    "observed_new_ffplay_pids": [
+      17092,
+      27424
+    ],
+    "transient_ffplay_pids_ignored": [
+      27424
+    ],
+    "stable_required_alive_ms": 1000.0
+  },
+  "detected_ffplay_pid_matches_audio_report": true,
+  "audio_report_ffplay_pid": 17092,
+  "timing_ms": {
+    "audio_spawn_to_ffplay_detected": 2598.284,
+    "audio_spawn_to_ffplay_first_seen": 1594.582,
+    "audio_spawn_to_preview_spawn": 2610.537,
+    "preview_wall_s": 12.388232,
+    "audio_wall_s": 32.5013
+  },
+  "baseline_metrics": {
+    "all_frames_rendered": true,
+    "failure": null,
+    "session_closed": true,
+    "compile_wall_ms": 74.801,
+    "compile_cpu_s": 0.140625,
+    "schedule": {
+      "frames_rendered": 360,
+      "all_requested_frames_rendered": true,
+      "target_fps": 30.0,
+      "target_period_ms": 33.333333,
+      "target_duration_ms": 12000.0,
+      "loop_wall_s": 11.979268,
+      "effective_fps": 30.052,
+      "render_wall_ms": {
+        "count": 360,
+        "min": 10.72,
+        "median": 12.106,
+        "p95": 14.556,
+        "max": 54.598,
+        "mean": 12.62
+      },
+      "dispatch_minus_target_ms": {
+        "count": 360,
+        "min": 0.004,
+        "median": 0.31,
+        "p95": 0.699,
+        "max": 22.031,
+        "mean": 0.43
+      },
+      "finish_minus_target_ms": {
+        "count": 360,
+        "min": 10.946,
+        "median": 12.479,
+        "p95": 15.087,
+        "max": 54.601,
+        "mean": 13.051
+      },
+      "frames_started_after_target": 360,
+      "frames_completed_after_next_target": 4,
+      "max_consecutive_start_after_target": 360,
+      "unique_rgba_sha256_count": 240,
+      "frames_started_after_next_target": 0,
+      "max_consecutive_start_after_next_target": 0,
+      "max_consecutive_finish_after_next_target": 2,
+      "started_after_target_note": "target is earliest release time; any positive dispatch delay is counted, not a missed frame"
+    },
+    "resources": {
+      "cpu_delta_total_s": 9.03125,
+      "cpu_delta_loop_s": 8.796875,
+      "avg_one_core_percent_loop": 73.434,
+      "wall_s_total": 12.253248,
+      "rss_mb_start": 27.168,
+      "rss_mb_peak_sampled": 216.02,
+      "rss_mb_end": 216.02,
+      "rss_samples_count": 361
+    }
+  },
+  "concurrent_metrics": {
+    "all_frames_rendered": true,
+    "failure": null,
+    "session_closed": true,
+    "compile_wall_ms": 71.624,
+    "compile_cpu_s": 0.171875,
+    "schedule": {
+      "frames_rendered": 360,
+      "all_requested_frames_rendered": true,
+      "target_fps": 30.0,
+      "target_period_ms": 33.333333,
+      "target_duration_ms": 12000.0,
+      "loop_wall_s": 11.979918,
+      "effective_fps": 30.05,
+      "render_wall_ms": {
+        "count": 360,
+        "min": 10.791,
+        "median": 12.122,
+        "p95": 14.579,
+        "max": 44.748,
+        "mean": 12.474
+      },
+      "dispatch_minus_target_ms": {
+        "count": 360,
+        "min": 0.003,
+        "median": 0.368,
+        "p95": 0.608,
+        "max": 12.039,
+        "mean": 0.388
+      },
+      "finish_minus_target_ms": {
+        "count": 360,
+        "min": 10.876,
+        "median": 12.476,
+        "p95": 14.973,
+        "max": 44.752,
+        "mean": 12.862
+      },
+      "frames_started_after_target": 360,
+      "frames_completed_after_next_target": 2,
+      "max_consecutive_start_after_target": 360,
+      "unique_rgba_sha256_count": 240,
+      "frames_started_after_next_target": 0,
+      "max_consecutive_start_after_next_target": 0,
+      "max_consecutive_finish_after_next_target": 1,
+      "started_after_target_note": "target is earliest release time; any positive dispatch delay is counted, not a missed frame"
+    },
+    "resources": {
+      "cpu_delta_total_s": 9.28125,
+      "cpu_delta_loop_s": 8.984375,
+      "avg_one_core_percent_loop": 74.995,
+      "wall_s_total": 12.260757,
+      "rss_mb_start": 27.133,
+      "rss_mb_peak_sampled": 216.871,
+      "rss_mb_end": 216.871,
+      "rss_samples_count": 361
+    }
+  },
+  "comparison": {
+    "delta_concurrent_minus_baseline": {
+      "schedule": {
+        "dispatch_minus_target_ms": {
+          "median": 0.058,
+          "p95": -0.091,
+          "max": -9.992
+        },
+        "effective_fps": -0.002,
+        "finish_minus_target_ms": {
+          "median": -0.003,
+          "p95": -0.114,
+          "max": -9.849
+        },
+        "frames_completed_after_next_target": -2,
+        "frames_rendered": 0,
+        "frames_started_after_next_target": 0,
+        "frames_started_after_target": 0,
+        "loop_wall_s": 0.00065,
+        "max_consecutive_finish_after_next_target": -1,
+        "max_consecutive_start_after_next_target": 0,
+        "max_consecutive_start_after_target": 0,
+        "render_wall_ms": {
+          "median": 0.016,
+          "p95": 0.023,
+          "max": -9.85
+        },
+        "target_duration_ms": 0.0,
+        "target_fps": 0.0,
+        "target_period_ms": 0.0,
+        "unique_rgba_sha256_count": 0
+      },
+      "resources": {
+        "avg_one_core_percent_loop": 1.561,
+        "cpu_delta_loop_s": 0.1875,
+        "cpu_delta_total_s": 0.25,
+        "rss_mb_end": 0.851,
+        "rss_mb_peak_sampled": 0.851,
+        "rss_mb_start": -0.035,
+        "rss_samples_count": 0,
+        "wall_s_total": 0.007509
+      }
+    },
+    "audio_bytes_read": 5760000,
+    "audio_payload_bytes_written": 5760000,
+    "audio_sha256": "ea2a112481a87b9490650da814a8925f4fd9c4d9d85d1924564fe80d69eb811a",
+    "audio_oracle_sha256": "ea2a112481a87b9490650da814a8925f4fd9c4d9d85d1924564fe80d69eb811a",
+    "audio_all_probe_checks_ok": true,
+    "audio_ffplay_returncode": 0,
+    "audio_timing_ms": {
+      "start_call_to_handle_return": 1090.23,
+      "prebuffer_wait_s": 0.320126,
+      "ffplay_wall_s": 30.88593,
+      "start_call_to_ffplay_exit": 32296.751
+    }
+  },
+  "process_exit": {
+    "preview_returncode": 0,
+    "preview_timed_out": false,
+    "audio_driver_returncode": 0,
+    "audio_timed_out": false,
+    "audio_still_alive_when_preview_exited": true,
+    "preview_stdout_tail": "{\r\n  \"out\": \"C:\\\\Users\\\\liuwe\\\\Desktop\\\\python_work_place\\\\m2-installed-wheel-604fede\\\\m2_rt_c1_preview_concurrent.json\",\r\n  \"all_frames_rendered\": true,\r\n  \"failure\": null,\r\n  \"schedule\": {\r\n    \"t0_perf_counter_ns\": 120621629210800,\r\n    \"target_fps\": 30.0,\r\n    \"target_period_ms\": 33.333333,\r\n    \"target_duration_ms\": 12000.0,\r\n    \"frames_rendered\": 360,\r\n    \"all_requested_frames_rendered\": true,\r\n    \"loop_wall_s\": 11.979918,\r\n    \"effective_fps\": 30.05,\r\n    \"render_wall_ms\": {\r\n      \"count\": 360,\r\n      \"min\": 10.791,\r\n      \"median\": 12.122,\r\n      \"p95\": 14.579,\r\n      \"max\": 44.748,\r\n      \"mean\": 12.474\r\n    },\r\n    \"dispatch_minus_target_ms\": {\r\n      \"count\": 360,\r\n      \"min\": 0.003,\r\n      \"median\": 0.368,\r\n      \"p95\": 0.608,\r\n      \"max\": 12.039,\r\n      \"mean\": 0.388\r\n    },\r\n    \"finish_minus_target_ms\": {\r\n      \"count\": 360,\r\n      \"min\": 10.876,\r\n      \"median\": 12.476,\r\n      \"p95\": 14.973,\r\n      \"max\": 44.752,\r\n      \"mean\": 12.862\r\n    },\r\n    \"frames_started_after_target\": 360,\r\n    \"frames_completed_after_next_target\": 2,\r\n    \"max_consecutive_start_after_target\": 360,\r\n    \"unique_rgba_sha256_count\": 240,\r\n    \"rendered_frame_count\": 360,\r\n    \"loop_end_offset_ms\": 12005.287\r\n  },\r\n  \"resources\": {\r\n    \"cpu_seconds_process_start\": 0.0625,\r\n    \"cpu_seconds_after_loop\": 9.328125,\r\n    \"cpu_seconds_final\": 9.34375,\r\n    \"cpu_delta_total_s\": 9.28125,\r\n    \"wall_s_total\": 12.260757,\r\n    \"cpu_delta_loop_s\": 8.984375,\r\n    \"avg_one_core_percent_loop\": 74.995,\r\n    \"rss_mb_start\": 27.133,\r\n    \"rss_mb_peak_sampled\": 216.871,\r\n    \"rss_mb_end\": 216.871,\r\n    \"rss_samples_count\": 361,\r\n    \"scope\": \"helper process only; excludes audio Worker/ffplay and orchestrator\"\r\n  },\r\n  \"cleanup\": {\r\n    \"session_present\": true,\r\n    \"session_closed\": true\r\n  }\r\n}\r\n",
+    "preview_stderr_tail": "",
+    "audio_stdout_tail": "{\r\n  \"out\": \"C:\\\\Users\\\\liuwe\\\\Desktop\\\\python_work_place\\\\m2-installed-wheel-604fede\\\\m2_rt_c1_audio_concurrent.json\",\r\n  \"all_probe_checks_ok\": true,\r\n  \"failure\": null,\r\n  \"actual\": {\r\n    \"bytes_read_from_reader\": 5760000,\r\n    \"payload_bytes_written_to_ffplay_stdin\": 5760000,\r\n    \"bytes_written_total_including_header\": 5760044,\r\n    \"chunks_read_written\": 238,\r\n    \"actual_pcm_sha256\": \"ea2a112481a87b9490650da814a8925f4fd9c4d9d85d1924564fe80d69eb811a\",\r\n    \"actual_bytes_equal_oracle\": true,\r\n    \"write_wall_ms_min_median_max\": [\r\n      0.018,\r\n      166.428,\r\n      1900.569\r\n    ]\r\n  },\r\n  \"timing_ms\": {\r\n    \"start_call_to_handle_return\": 1090.23,\r\n    \"start_call_to_first_observed_nonzero_buffered\": 1382.135,\r\n    \"start_call_to_prebuffer_reached\": 1410.357,\r\n    \"start_call_to_ffplay_spawn\": 1410.821,\r\n    \"ffplay_spawn_to_popen_return\": 8.0,\r\n    \"start_call_to_first_chunk_read_return\": 1419.191,\r\n    \"start_call_to_first_chunk_write_done\": 1468.941,\r\n    \"first_chunk_read_return_to_first_write_done\": 49.75,\r\n    \"start_call_to_source_eof_read\": 29137.221,\r\n    \"start_call_to_stdin_close_done\": 29137.244,\r\n    \"start_call_to_ffplay_exit\": 32296.751,\r\n    \"ffplay_wall_s\": 30.88593,\r\n    \"ffplay_wall_minus_audio_s\": 0.886,\r\n    \"start_call_to_finish_returned\": 32297.366,\r\n    \"start_call_to_handle_close_returned\": 32297.402,\r\n    \"prebuffer_wait_s\": 0.320126,\r\n    \"prebuffer_target_bytes\": 96000,\r\n    \"buffered_bytes_at_prebuffer_reached\": 96000,\r\n    \"first_nonzero_observed_was_polled\": true,\r\n    \"audible_onset_measured\": false\r\n  },\r\n  \"ffplay_returncode\": 0,\r\n  \"worker_pid\": 248,\r\n  \"after\": {\r\n    \"processes_after\": {\r\n      \"ffplay_pid\": 17092,\r\n      \"ffplay_exited\": true\r\n    },\r\n    \"feeder_threads_active\": [],\r\n    \"pcm_reader_threads_active\": [],\r\n    \"pcm_coord_threads_active\": [],\r\n    \"pcm_leases_before\": [],\r\n    \"pcm_leases_after\": [],\r\n    \"new_pcm_lease_residue\": []\r\n  },\r\n  \"failed_checks\": []\r\n}\r\n",
+    "audio_stderr_tail": ""
+  },
+  "all_c1_checks_ok": true,
+  "ended_utc": "2026-12-23T03:42:00.966186+00:00",
+  "raw_paths": {
+    "preview_only": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\m2_rt_c1_preview_only.json",
+    "concurrent_preview": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\m2_rt_c1_preview_concurrent.json",
+    "concurrent_audio": "C:\\Users\\liuwe\\Desktop\\python_work_place\\m2-installed-wheel-604fede\\m2_rt_c1_audio_concurrent.json"
+  },
+  "raw_sha256": {
+    "preview_only": "ed7130122fb7524558506ceafc843ba643452b45d9dd10de16b4aa518795e52a",
+    "concurrent_preview": "b6d90aec1b2b197825c623742bc5850358523df632f37066947243aae159533a",
+    "concurrent_audio": "362e351f7d118d641fe657ab0793d70b7b2aca12c6ae236f9057f3f394bc1060"
+  }
+}
