@@ -1,6 +1,8 @@
 # M2 PCM：Coordinator → ProductionPCMPlayback → Controller 桥接设计
 
-Status: **proposal for review; not implemented**.
+Status: **design frozen; Stage C pure state machine implemented with controlled
+doubles; real ProductionPCMPlayback/Controller/TimelineHost integration is not
+implemented**.
 Scope: 设计 `PCMAuthorizationCoordinator` 到现有 `ProductionPCMPlayback` /
 `PCMPlaybackController` 的异步交接。本文档不修改 TimelineHost、正式 GUI、
 Controller、Feeder 或默认播放路径；Legacy WAV 仍是默认路径。
@@ -30,9 +32,11 @@ Authorization ready 与 Audio ready 必须是两个不同事件。桥接层不�
 当前 UI 意图的记录，但不拥有 Authorizer、Grant 或已交给 Controller 的
 Permit。
 
-拟议主线程 API：
+主线程 API（Stage C 的纯 Python `PCMPendingPlaybackBridge` 已实现；无 Qt
+依赖，尚未接到 Host）：
 
 ```text
+set_context(grant, project_revision) -> generation # 项目切换；不 revoke 旧Grant
 request_play(frame, project_revision) -> BridgeCommand
 request_seek(frame, project_revision) -> BridgeCommand
 pause(reason)

@@ -147,6 +147,9 @@ class PCMAuthorizationCoordinator(QObject):
     @property
     def project_revision(self) -> Any: return self._project_revision
     @property
+    def grant_id(self) -> str | None:
+        return None if self._grant is None else self._grant.grant_id
+    @property
     def last_result(self) -> PCMAuthorizationResult | None: return self._last_result
     @property
     def stale_result_count(self) -> int: return self._stale_result_count
@@ -371,6 +374,9 @@ class PCMAuthorizationCoordinator(QObject):
         now = _monotonic()
         retries, self._ticket_cancel_retries = self._ticket_cancel_retries, []
         for record in retries:
+            if now - record.first_failed_at >= TICKET_CANCEL_RETRY_WINDOW_S:
+                self._ticket_cancel_abandoned += 1
+                continue
             if now < record.next_attempt_at:
                 self._ticket_cancel_retries.append(record)
                 continue

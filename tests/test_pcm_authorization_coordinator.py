@@ -623,12 +623,12 @@ def test_ticket_cancel_retry_stops_when_lifetime_window_expires(
     try:
         coordinator._cancel_ticket_if_prepared(ticket, "aged")
         assert len(calls) == 1 and coordinator.pending_ticket_cancel_retries == 1
-        now[0] = 110.0  # one retry is due, but the 10 s lifetime window is now exhausted
+        now[0] = 110.0  # the retry is due, but the 10 s lifetime window is already exhausted
         coordinator.poll()
-        assert len(calls) == 2
+        assert len(calls) == 1  # lifetime is checked before attempting another cancel call
         assert coordinator.ticket_cancel_abandoned == 1
         assert coordinator.pending_ticket_cancel_retries == 0
-        now[0] = 200.0; coordinator.poll(); assert len(calls) == 2
+        now[0] = 200.0; coordinator.poll(); assert len(calls) == 1
     finally:
         coordinator.close(); assert coordinator.wait_for_worker(5)
         authorizer.revoke(grant)
