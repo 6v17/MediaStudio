@@ -1,0 +1,302 @@
+{
+  "schema": "mediastudio.g52.standalone-cross-account-acl-probe.v1",
+  "scope": "standalone deployment root; distinct owner LIUV17\\liuwe and restricted runner LIUV17\\pcm-runner; real Windows ACL, real Authorizer, real Worker, bound real ffplay; no mocked permission check",
+  "owner": {
+    "account": "LIUV17\\liuwe",
+    "runner_account": "LIUV17\\pcm-runner",
+    "runner_is_admin": false,
+    "deployment_root": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\install",
+    "closure_manifest_sha256": "3faa509e51657f9f79f96551cf601c18450f7cc54fc16e108f8e8acae2039a64",
+    "closure_file_count": 1400,
+    "closure_total_bytes": 811888854,
+    "acl_model": {
+      "work_root_and_install": "LIUV17\\pcm-runner read/execute only (inherited RX); no write/delete/rename/write-DAC grants",
+      "probe_dir": "runner RX",
+      "runner_out": "runner Modify (outside closure)",
+      "runner_tmp": "runner Modify (outside closure)"
+    },
+    "acl_samples": {
+      ".": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run liuv17\\pcm-runner:(OI)(CI)(RX)\n                                                                                    LIUV17\\liuwe:(OI)(CI)(F)\n                                                                                    BUILTIN\\Administrators:(OI)(CI)(F)\n                                                                                    NT AUTHORITY\\SYSTEM:(OI)(CI)(F)\n                                                                                    Mandatory Label\\Low Mandatory Level:(I)(OI)(CI)(NW)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+      "install": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\install liuv17\\pcm-runner:(I)(OI)(CI)(RX)\n                                                                                            LIUV17\\liuwe:(I)(OI)(CI)(F)\n                                                                                            BUILTIN\\Administrators:(I)(OI)(CI)(F)\n                                                                                            NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n                                                                                            Mandatory Label\\Low Mandatory Level:(I)(OI)(CI)(NW)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+      "install\\runtime": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\install\\runtime liuv17\\pcm-runner:(I)(OI)(CI)(RX)\n                                                                                                    LIUV17\\liuwe:(I)(OI)(CI)(F)\n                                                                                                    BUILTIN\\Administrators:(I)(OI)(CI)(F)\n                                                                                                    NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n                                                                                                    Mandatory Label\\Low Mandatory Level:(I)(OI)(CI)(NW)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+      "probe": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\probe liuv17\\pcm-runner:(I)(OI)(CI)(RX)\n                                                                                          LIUV17\\liuwe:(I)(OI)(CI)(F)\n                                                                                          BUILTIN\\Administrators:(I)(OI)(CI)(F)\n                                                                                          NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n                                                                                          Mandatory Label\\Low Mandatory Level:(I)(OI)(CI)(NW)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+      "runner_out": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\runner_out liuv17\\pcm-runner:(OI)(CI)(M)\n                                                                                               liuv17\\pcm-runner:(I)(OI)(CI)(RX)\n                                                                                               LIUV17\\liuwe:(I)(OI)(CI)(F)\n                                                                                               BUILTIN\\Administrators:(I)(OI)(CI)(F)\n                                                                                               NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n                                                                                               Mandatory Label\\Low Mandatory Level:(I)(OI)(CI)(NW)\n\nSuccessfully processed 1 files; Failed processing 0 files",
+      "runner_tmp": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\runner_tmp liuv17\\pcm-runner:(OI)(CI)(M)\n                                                                                               liuv17\\pcm-runner:(I)(OI)(CI)(RX)\n                                                                                               LIUV17\\liuwe:(I)(OI)(CI)(F)\n                                                                                               BUILTIN\\Administrators:(I)(OI)(CI)(F)\n                                                                                               NT AUTHORITY\\SYSTEM:(I)(OI)(CI)(F)\n                                                                                               Mandatory Label\\Low Mandatory Level:(I)(OI)(CI)(NW)\n\nSuccessfully processed 1 files; Failed processing 0 files"
+    },
+    "owner_checks": {
+      "owner_closure_unchanged_after_child": true,
+      "owner_closure_files_and_bytes_unchanged": true,
+      "runner_is_not_local_administrator": true,
+      "launcher_child_exit_zero": true,
+      "launcher_child_same_closure_digest": true
+    }
+  },
+  "launch": {
+    "method": "current-user LIUV17\\liuwe scheduled task in a normal user session -> CreateProcessWithLogonW -> pcm-runner",
+    "child_executable": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\install\\python\\python.exe",
+    "child_flags": [
+      "-I",
+      "-B"
+    ],
+    "child_is_standalone_runtime": true,
+    "pySide_note": "Worker-only standalone artifact has no PySide6; child exercised ProductionPCMAuthorizer + start_pcm_stream(launch) + bound ffplay directly, not ProductionPCMPlayback/PCMFeeder (those import PySide6)."
+  },
+  "launcher": {
+    "created": true,
+    "winerror": 0,
+    "pid": 9468,
+    "exit_code": 0,
+    "wait_result": 0
+  },
+  "child": {
+    "schema": "mediastudio.g52.standalone-acl-child.v1",
+    "started_utc": "2026-12-23T16:41:35.272601+00:00",
+    "install_root": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\install",
+    "runtime_root": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\install\\runtime",
+    "runner_out": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\runner_out",
+    "runner_tmp": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\runner_tmp",
+    "runner_account_expected": "LIUV17\\pcm-runner",
+    "environment": {
+      "PYTHONPATH": null,
+      "PYTHONHOME": null,
+      "PYTHONNOUSERSITE": null,
+      "TEMP": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\runner_tmp",
+      "TMP": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\runner_tmp",
+      "MEDIASTUDIO_RUNTIME_DIR": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\install\\runtime",
+      "USERNAME": "pcm-runner",
+      "USERDOMAIN": "LIUV17"
+    },
+    "checks": {
+      "ran_as_pcm_runner": true,
+      "installed_mediastudio_under_deploy_root": true,
+      "isolated_standalone_python": true,
+      "owner_expected_closure_digest": true,
+      "production_readonly_audit_before_authorize": true,
+      "manual_acl_audit_before_authorize": true,
+      "runner_writable_temp_and_out": true,
+      "authorize_allowed": true,
+      "acquire_epoch_succeeded": true,
+      "all_post_verify_attempts_blocked": true,
+      "closure_verified_after_attempts": true,
+      "hashes_unchanged_after_attempts": true,
+      "production_readonly_audit_after_attempts": true,
+      "manual_acl_audit_after_attempts": true,
+      "probe_permit_released_without_worker": true,
+      "real_worker_started": true,
+      "real_worker_used_standalone_python_I_B": true,
+      "real_worker_pcm_bytes_equal_source": true,
+      "real_worker_completed": true,
+      "real_worker_worker_cleanup_verified": true,
+      "real_worker_permit_released": true,
+      "real_worker_permit_active_before_release": true,
+      "real_worker_lease_removed": true,
+      "real_worker_handle_closed": true,
+      "ffplay_started_with_launch_bound_path": true,
+      "ffplay_exited_zero": true,
+      "lease_created_under_runner_tmp": true,
+      "revoke_closed_grant": true,
+      "production_readonly_audit_after_worker": true,
+      "manual_acl_audit_after_worker": true,
+      "hashes_unchanged_after_worker": true
+    },
+    "failure": null,
+    "all_checks_ok": true,
+    "whoami_user": "\"用户名\",\"SID\"\n\"liuv17\\pcm-runner\",\"S-1-5-21-2768993284-2615026990-3935475725-1004\"",
+    "whoami_returncode": 0,
+    "mediastudio_file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\install\\python\\Lib\\site-packages\\mediastudio\\__init__.py",
+    "mediastudio_version": "0.33.0a0",
+    "sys_executable": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\install\\python\\python.exe",
+    "sys_prefix": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\install\\python",
+    "sys_flags": {
+      "isolated": true,
+      "dont_write_bytecode": true,
+      "safe_path": true
+    },
+    "closure_capture_s": 4.069,
+    "closure_manifest_sha256_before": "3faa509e51657f9f79f96551cf601c18450f7cc54fc16e108f8e8acae2039a64",
+    "closure_expected_manifest_sha256": "3faa509e51657f9f79f96551cf601c18450f7cc54fc16e108f8e8acae2039a64",
+    "closure_file_count": 1400,
+    "closure_total_bytes": 811888854,
+    "verify_before_authorize_s": 1.975,
+    "readable_manifest_bytes": 1977,
+    "permission_audit_before_authorize": {
+      "ok": true,
+      "checked_files": 1400,
+      "checked_dirs": 138,
+      "violations": []
+    },
+    "manual_audit_before_authorize": {
+      "files": 1403,
+      "dirs": 132,
+      "file_write": 0,
+      "file_delete": 0,
+      "file_write_dac": 0,
+      "dir_write": 0,
+      "dir_delete_child": 0,
+      "dir_write_dac": 0,
+      "samples_allowed": [],
+      "all_write_denied": true
+    },
+    "runner_writable_locations": {
+      "runner_out": {
+        "wrote_read_back_deleted": true
+      },
+      "runner_tmp": {
+        "wrote_read_back_deleted": true
+      },
+      "tempfile_gettempdir": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\runner_tmp",
+      "temp_is_runner_tmp": true
+    },
+    "authorize": {
+      "allowed": true,
+      "denial": null
+    },
+    "acquire_epoch_s": 2.16,
+    "post_verify_attempts": {
+      "write_existing_manifest": {
+        "blocked": true,
+        "detail": "PermissionError winerror=None errno=13"
+      },
+      "replace_manifest": {
+        "blocked": true,
+        "detail": "PermissionError winerror=5 errno=13"
+      },
+      "delete_manifest": {
+        "blocked": true,
+        "detail": "PermissionError winerror=5 errno=13"
+      },
+      "rename_manifest": {
+        "blocked": true,
+        "detail": "PermissionError winerror=5 errno=13"
+      },
+      "rename_runtime_dir": {
+        "blocked": true,
+        "detail": "PermissionError winerror=5 errno=13"
+      },
+      "create_new_file_in_install": {
+        "blocked": true,
+        "detail": "PermissionError winerror=None errno=13"
+      },
+      "modify_acl": {
+        "blocked": true,
+        "detail": "rc=5 已成功处理 0 个文件; 处理 1 个文件时失败\nC:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\install: 拒绝访问。"
+      }
+    },
+    "hashes_unchanged_after_attempts": true,
+    "verify_after_attempts_s": 2.008,
+    "permission_audit_after_attempts": {
+      "ok": true,
+      "checked_files": 1400,
+      "checked_dirs": 138,
+      "violations": []
+    },
+    "manual_audit_after_attempts": {
+      "files": 1403,
+      "dirs": 132,
+      "file_write": 0,
+      "file_delete": 0,
+      "file_write_dac": 0,
+      "dir_write": 0,
+      "dir_delete_child": 0,
+      "dir_write_dac": 0,
+      "samples_allowed": [],
+      "all_write_denied": true
+    },
+    "probe_permit_released": true,
+    "real_worker": {
+      "active_epochs_after_acquire": 1,
+      "worker_started": true,
+      "worker_pid": 18316,
+      "worker_command": [
+        "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\install\\python\\python.exe",
+        "-I",
+        "-B",
+        "-u",
+        "-m",
+        "mediastudio.engines.mlt.pcm_stream_worker",
+        "--lease",
+        "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\runner_tmp\\mediastudio-pcm-xgpkh975"
+      ],
+      "lease_path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\runner_tmp\\mediastudio-pcm-xgpkh975",
+      "lease_parent_is_runner_tmp": true,
+      "received_pcm_bytes": 192000,
+      "expected_pcm_bytes": 192000,
+      "pcm_bytes_equal_source": true,
+      "worker_state": "completed",
+      "worker_outcome": "completed",
+      "worker_returncode": 0,
+      "worker_cleanup_verified": true,
+      "worker_exited": true,
+      "reader_exited": true,
+      "pipe_closed": true,
+      "lease_cleanup_ok": true,
+      "cleanup_error": null,
+      "worker_expected_pcm_bytes": 192000,
+      "worker_delivered_pcm_bytes": 192000,
+      "worker_consumed_pcm_bytes": 192000,
+      "handle_closed": true,
+      "lease_removed_after_completion": true,
+      "ffplay_started": true,
+      "ffplay_pid": 28916,
+      "ffplay_command": [
+        "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\install\\bin\\ffplay.exe",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nodisp",
+        "-autoexit",
+        "-i",
+        "pipe:0"
+      ],
+      "ffplay_cwd": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g5_2_standalone_acl_run\\install",
+      "ffplay_audio_driver": "dummy (headless ACL probe only)",
+      "ffplay_returncode": 0,
+      "ffplay_exited": true,
+      "active_epochs_before_release": 1,
+      "cleanup_evidence": {
+        "permit_id": "9566c16f8d224dd28f0a87909e865b86",
+        "worker_started": true,
+        "worker_exited": true,
+        "worker_returncode": 0,
+        "reader_exited": true,
+        "coordinator_exited": true,
+        "ffplay_started": true,
+        "ffplay_exited": true,
+        "pipe_closed": true,
+        "handle_closed": true,
+        "lease_cleanup_ok": true,
+        "cleanup_error": null
+      },
+      "permit_released": true,
+      "active_epochs_after_release": 0,
+      "activity_after_release": "IDLE"
+    },
+    "revoke_after_natural": {
+      "lifecycle": "CLOSED",
+      "active_epochs": 0,
+      "lock_count": 0
+    },
+    "verify_after_worker_s": 1.913,
+    "permission_audit_after_worker": {
+      "ok": true,
+      "checked_files": 1400,
+      "checked_dirs": 138,
+      "violations": []
+    },
+    "manual_audit_after_worker": {
+      "files": 1403,
+      "dirs": 132,
+      "file_write": 0,
+      "file_delete": 0,
+      "file_write_dac": 0,
+      "dir_write": 0,
+      "dir_delete_child": 0,
+      "dir_write_dac": 0,
+      "samples_allowed": [],
+      "all_write_denied": true
+    },
+    "hashes_unchanged_after_worker": true,
+    "ended_utc": "2026-12-23T16:42:00.624442+00:00"
+  },
+  "all_checks_ok": true
+}
