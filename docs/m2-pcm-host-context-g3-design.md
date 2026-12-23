@@ -1,0 +1,262 @@
+# M2 PCM Host G3设计审查：项目上下文失效与安全切换
+
+Status: **design review only; no G3 Host/Window/UI code is implemented in this
+change**. Base reviewed: `14236bf39f3245f72ee151b13192bf224ff902bb`.
+
+本轮只解决：项目内容/媒体路径/sequence发生权威变化后，旧Adapter context如何
+安全退役，以及新context何时才能被启用。不添加TimelineWindow实验开关，不改
+默认Legacy WAV，不重新扩展底层PCM授权或播放器验证。
+
+## 1. 核心结论
+
+1. **失效以“权威提交成功”为唯一触发条件**，不以Host `_revision`变化为
+   触发条件。播放头移动、preview刷新、Save（同路径）等可能改snapshot/
+   revision，但不改授权绑定内容。
+2. **项目内容身份由Adapter/Authorizer持有**。Host只交不可变Project
+   snapshot、sequence_id、base_dir、placeholder_path给
+   `adapter.begin_context(...)`；Host不计算第二套digest、不把Host
+   `_revision`传给Bridge、不以revision比较决定Grant是否失效。
+3. **每个成功内容提交生成一个新Adapter context generation**。Host不需要
+   先比较canonical JSON是否“真的不同”；任何成功的权威项目替换/路径变化
+   都保守地调用一次`begin_context`。Adapter已经实现旧context退役、仅保留
+   最新context、Grant CLOSED/lock_release门控，Host不能让旧context继续
+   接受新Play。
+4. **失败不得误杀旧context**。候选验证失败、事务拒绝、legacy编译失败、
+   import重复/拒绝等不调用`begin_context`。这些命令之前可能已经
+   `_pause_playback()`，那只是停止播放，不应被实现成context失效/revoke。
+5. **旧pipeline退役由Adapter内部完成**，Host只调用`begin_context`（不调用
+   `adapter.close`，否则整个adapter会话关闭）。Host不在GUI线程同步等待
+   cleanup，也不在新Grant未READY时自动改走Legacy WAV。
+
+## 2. 已核对的权威写点与建议hook位置
+
+以下行号基于本次审查的Host版本，实现时应以符号为准。
+
+### 2.1 Formal提交：`_formal_commit_from_descriptor`
+
+当前代码约335–357：
+
+- 它是formal事务唯一修改权威`_project/_sequence_id/_revision`的位置；
+- 赋值发生在338–343；
+- 随后设置preview/persistence、invalidate monitor、发布snapshot；
+- 只有coordinator确认commit时才会调用该handler；候选验证失败/事务拒绝
+  不会进入。
+
+**建议：**在权威赋值完成后（约343之后）、发布snapshot/发送完成通知前，
+调用一次Host私有`_pcm_adapter_context_changed(reason=kind)`。不把hook放在
+`_formal_propose()`接收候选时，也不放在`_on_formal_transaction_finished()`
+才补做；commit handler自身是唯一成功点，也覆盖`commit_without_preview`
+和异步完成两种情况。
+
+**失败不得触发：**`_formal_propose`的`preview_worker_unavailable/
+transaction_busy`拒绝、coordinator校验失败/拒绝（committed=false）均不得
+调用begin_context。测试必须验证这些路径后旧Adapter context generation与
+Grant仍未失效。
+
+### 2.2 Legacy提交：`_commit_transaction`
+
+当前约1089–1122：
+
+- 在1096–1108先编译/渲染候选preview；失败且不允许preview_failure时返回
+  false，此时尚未修改项目元组；
+- 在1113–1116才正式替换`_project/_undo_stack/_redo_stack/_sequence_id/
+  _playhead_frame/_revision`；
+- `allow_preview_failure=True`的relink等即使preview失败也仍提交。
+
+**建议：**在1113–1116完成、`_invalidate_audio_monitor()/._publish()`之前，
+调用一次context-change helper。preview失败返回false不调用；即使
+allow_preview_failure为真，只要最终提交成功就要调用。
+
+### 2.3 Open / New / Adopt document
+
+当前两个入口：
+
+- Legacy：`_adopt_document()`约1194–1230；先暂停并尝试编译新preview，
+  但按现有策略即使preview build失败仍adopt新文档；权威赋值约1215–1221。
+- Formal：`_adopt_document_formal()`约1232–1262；在现有formal idle/未busy
+  条件后暂停并adopt新文档；权威赋值约1240–1259。
+
+**建议：**两者在完成新project/path/base_dir/sequence/playhead赋值后，调用
+helper传入新snapshot/new base_dir/new sequence。它同时覆盖newProjectAt、
+openProjectAt、profile/恢复等最终走adopt的入口。旧context由Adapter通过
+`begin_context(new)`自然退役，不调用adapter.close。
+
+新文档adopt即使preview构建失败，只要现有Host策略仍adopt它，就必须为新
+上下文调用begin_context；不能继续用旧项目的Grant去play新项目。
+
+### 2.4 Save As：会改变base_dir和媒体路径，必须失效
+
+`saveProjectAsAt()`约1318–1356目前会：
+
+- 可能在候选里把相对media路径改为基于旧base解析后的路径；
+- 成功后设置新的`_project`、`_project_path`、`_base_dir`。
+
+这不是“只写同一文件”的save。**建议：**在Save As成功替换
+`_project/_base_dir`之后调用begin_context新上下文。
+
+- 同路径的`saveProject()`只持久化、不改项目/base_dir，不触发context失效。
+- formal deferred save在`_formal_after_idle()`中最终调用Save/SaveAs；SaveAs
+  仍会经过同一hook，不可遗漏。
+- placeholder_path按配置原样传给Adapter；新base_dir由Authorizer绑定/
+  resolve，Host不自行重算digest。
+
+### 2.5 Undo / Redo / Import / 各类编辑与媒体变化
+
+这些入口不需要各自重复写一套失效逻辑，只要最终成功进入2.1/2.2的
+commit handler即会被覆盖，但要确认没有旁路：
+
+- `_history_command()` undo/redo：formal经`_formal_propose`，legacy经
+  `_commit_transaction`；成功才会进commit handler。
+- import：后台`_import_worker`不修改Host权威project；`_poll_import()`在
+  candidate确有变化后formal propose/legacy commit。probing/progress、重复
+  import没有commit，不失效。formal proposal拒绝亦不失效。
+- create/selectSequence、add/removeTrack、applyClipEdit、removeMediaAsset、
+  relinkMediaAssetAt、recover autosave等都经commit/propose；统一hook覆盖。
+- relink有`allow_preview_failure=True`：仍属成功提交，必须失效旧媒体
+  授权/锁绑定。
+- import/undo等上游若先调用`_pause_playback()`，只停止播放，不能因此提前
+  revoke/新context；commit成功才切换。
+
+### 2.6 不能触发的点
+
+- `set_playhead_frame()`：只读导航，无clip/content修改。当前formal/legacy
+  都会增加`_revision`（约2405–2421）。绝不能用`_revision`变化来失效Grant。
+  导航后新的Play仍使用原context的同一Grant，由Adapter创建新epoch。
+- 预览渲染完成/刷新、thumbnail、UI选择、滚动、hover等。
+- 同路径saveProject、autosave写盘、recovery探测本身（不改变project）。
+- `_formal_propose()`被接收但尚未commit（pending）；拒绝/失败更不能触发。
+- context请求期间的播放头/视频tick：不改变授权绑定内容。
+
+## 3. Host helper的拟议行为（G3实现时）
+
+新增一个仅在有`_pcm_host_adapter`时生效的私有helper，例如
+`_pcm_adapter_context_changed(reason: str)`。只在Host owner main thread调用。
+
+```text
+on authoritative content/path/sequence commit (already assigned):
+  if no adapter: return
+  stop video timer; playback_state = paused
+  clear Host pending/active intent + _pcm_deferred_resume
+  try:
+      adapter.begin_context(
+          project_snapshot=self._project,
+          sequence_id=self._sequence_id,
+          base_dir=self._formal_base_dir(),
+          placeholder_path=self._pcm_placeholder_path,
+      )
+  except Exception:
+      fail closed: attempt adapter.invalidate_context(...),
+      record explicit Host error, keep video stopped/paused,
+      do not auto-fallback to Legacy WAV
+  emit playback/pcm diagnostics
+```
+
+要点：
+
+- `begin_context`内部deepcopy/规范序列化snapshot，并把Grant授权放后台；
+  Host不调用同步`authorize()`/`acquire_epoch()`，也不在commit handler里
+  等待pipeline cleanup。
+- Host先清自己的pending/active/视频状态，确保旧context的迟到
+  `audio_ready`绝不可能启动视频；Adapter的retiring事件本来也不会穿透为
+  audio_ready。
+- 清除`_pcm_deferred_resume`，避免一个旧音频deferred resume在新项目上
+  自动Play。`_formal_deferred_seek`是UI导航目标，是否保留由现有deferred
+  seek策略决定，但不能带起旧音频resume。
+- 不调用`adapter.close()`；`begin_context`自己会retire current并让旧
+  Coordinator worker退出，连续B/C只更新Adapter内部latest context。
+- Host不持有/比较/自算project digest；`GrantSnapshot.project_digest`和
+  Adapter内部`context_generation`才是权威。Host只在G2已有
+  `_pcm_adapter_pending/active`中匹配Adapter返回的generation。
+
+### 3.1 初始上下文
+
+G3还需要在Host构造完成（project/sequence/base_dir确定之后、明确传入了
+adapter时）调用一次`begin_context(initial project, ...)`，作为初始
+background Grant准备。G2的FakeAdapter测试默认“adapter ready”不会覆盖
+这个初始化点；G3测试应记录构造时调用并校验传入initial snapshot/sequence/
+base。默认无adapter时不得调用；不能自动创建Adapter。
+
+### 3.2 context切换失败的处理
+
+项目已被Host权威提交后，`begin_context`若因canonicalization/closed等抛
+异常，不能继续把旧context当成新项目可用授权，也不能撤销已提交的项目数据。
+建议捕获并记录显式Host错误、停视频/清intent，尝试调用
+`invalidate_context`让旧pipeline进入退役；之后保持阻断，无自动WAV回退。
+具体错误字段/恢复API在实现前确认。
+
+## 4. 连续切换、旧Grant清理与播放请求
+
+Adapter已实现以下语义，Host只需触发`begin_context`并正确响应其状态：
+
+- A → B → C：每次成功commit调用begin_context；旧A仍retiring时，B/C只更新
+  latest context。Adapter只为最终C启动一次后台Grant authorize，不为B并行
+  启动。Host不能自己创建第二套Adapter/worker或补发B授权。
+- cleanup_failed / ownership_uncertain：旧pipeline和Permit保留，Adapter
+  blocking新Grant/Pipeline；Host保持旧视频已停、pending/active清空。
+  retry_cleanup只恢复旧清理，不自动在新项目Play。
+- old Grant REVOKING：Authorizer锁与activity保持到真实release；Grant
+  CLOSED/lock_count=0前Adapter不放行新authorize。
+- 新context在Adapter phase恢复/ready前，Host的Play只可把请求交给Adapter
+  的pending机制，不能自己启动视频或fallback到Legacy。
+- G3不新增“后台自动续播”：context切换不自动对最新项目发Play；必须用户
+  后续显式Play。Adapter pending已有明确决定：context变化会清旧intent。
+
+## 5. 必须一起核对的导航guard缺口
+
+当前`set_playhead_frame()` formal分支只检查`_pcm_controller`活跃状态
+（约2393–2396）。Adapter模式下`_pcm_controller is None`，所以在
+`_pcm_adapter_pending`/`_pcm_adapter_active`/`_playback_state=="playing"`
+时，导航可能仍被接受并改变playhead/preview，而同时旧音频epoch仍播放。
+这不是Grant失效问题，但会造成视频定位与音频epoch不对应。
+
+**建议G3实现时一并补：**导航guard识别Adapter pending/active/播放状态，并在
+这些状态阻止readonly导航（与现有legacy PCM的“播放中不允许导航”语义
+对齐）；空闲时导航仍可增加`_revision`，但不得调用begin_context、不得
+revoke/改context generation。是否同时为legacy preview路径补guard需确认，
+避免无意改变既有UI行为。
+
+## 6. G3故障注入/接口测试清单（实现阶段）
+
+使用可控FakeAdapter记录`begin_context/invalidate_context/request_*`调用，
+再辅以既有真实Adapter测试；至少覆盖：
+
+1. Host构造带adapter时调用一次初始begin_context，传入initial project copy/
+   sequence/base/placeholder；默认Host不调用/不创建adapter。
+2. Formal commit成功：在commit handler内恰一次begin_context，传入已提交
+   candidate/new sequence/base；state已权威更新；视频停、pending/active清。
+3. Formal proposal被拒绝/validation失败：不调用begin_context/invalidate，
+   old context generation/Grant仍可被再次Play；之前暂停不等于退役。
+4. Legacy编译成功commit调用一次；编译失败返回False不调用；
+   allow_preview_failure成功提交仍调用一次。
+5. Undo、Redo、Import成功各触发一次；Import拒绝/重复不触发。
+6. create/selectSequence触发新sequence context；add/removeTrack、clip edit、
+   removeMedia、relink、recover autosave均通过commit hook触发。
+7. Open/New（legacy与formal）切换旧context到新project/base/sequence；旧
+   pending/active不残留；新上下文ready前Play仍audio_pending/不启视频。
+8. Save As路径/base变化触发；同路径saveProject不触发。
+9. `set_playhead_frame()`（空闲可导航时）不改context generation、不
+   begin_context、不revoke旧Grant；仅`_revision`/playhead变。
+10. Adapter模式下播放/音频pending时导航被拒绝（guard缺口修复）。
+11. 连续A→B→C成功提交：Host发起最新context，Adapter只授权最终C；旧A
+    cleanup_failed/ownership_uncertain时无新Grant/新Pipeline/新视频启动。
+12. 旧context的迟到audio_ready在新generation下被忽略，不启动视频。
+13. 新context尚未ready时显式Play只交给Adapter pending，不提前video start，
+    不自动旧WAV fallback；切context清掉未派发旧intent，不自动续播。
+14. begin_context异常时fail-closed：视频停/intent清/记录错误/旧context
+    invalidate，无Legacy WAV自动回退。
+15. G1 close retry、G2 Play/Seek/Pause、真实Adapter F1–F4和legacy默认
+    回归仍保持通过。
+
+## 7. 实现前待确认
+
+1. hook放在`_formal_commit_from_descriptor`/`_commit_transaction`权威赋值
+   之后、`_publish`之前是否与现有信号/transaction完成通知顺序兼容。
+2. `begin_context`异常时采用invalidate+显式错误状态的具体Host字段/返回码。
+3. 是否本轮同时修复`set_playhead_frame`对Adapter pending/active的guard（建议
+   是，至少formal）。
+4. Save As即使project JSON语义相同但base/media path变化也必须视为新
+   context；需确认placeholder配置是否随路径变更。
+5. `_formal_deferred_seek`在内容提交后的现有语义（保留UI目标但不自动旧
+   音频resume）是否按本设计确认。
+6. G3只改Host接线和测试；TimelineWindow实验开关、默认启用、G3之后的UI
+   行为仍留待单独审查。
