@@ -324,10 +324,14 @@ descriptor: D-AAC-LC-48-S
 oracle: single_asset_full_source
   bytes = 1536000; sample_frames = 384000; format = raw s16le/48000/stereo
   sha256 = 6d7b312b8653f9385a92a7eb24254971ee8c7c7a3c2859cf56e5ab0d5e09d229
-  evidence: independent FFmpeg CLI raw decode of this exact source during
-    the v0.1 review (reported 8.1-essentials_build-www.gyan.dev):
+  evidence: independent FFmpeg CLI raw decode of this exact source (reported
+    8.1-essentials_build-www.gyan.dev) and an isolated real MLT S1 decode of
+    the full 240-frame source (source_in=0, source_out=240, timeline_start=0;
+    one audio track/clip, no video graph, zero mix). Both outputs are
+    byte-for-byte equal (1,536,000 bytes, 384,000 sample frames).
+    docs/evidence/m2_aac_a2_oracle.json (script:
+    scripts/probe_m2_aac_a2_oracle.py).
     ffmpeg -v error -i <asset> -map 0:a:0 -vn -f s16le -ac 2 -ar 48000 -
-  note: no standalone MLT-vs-CLI oracle record for a2 alone is claimed.
 ```
 
 The existing real S2 phase12 test covers the two assets together in their
