@@ -1,9 +1,11 @@
 # M2 PCM Host适配层设计：冻结核心到TimelineHost的受控接入
 
-Status: **proposal design plus a minimal pure-Python `PCMHostAdapter`
-implementation in `src/mediastudio/playback/pcm_host_adapter.py`, covered by
-controlled-dependency tests. No TimelineHost/Qt/GUI connection is implemented;
-Legacy WAV remains the default**.
+Status: **minimal pure-Python `PCMHostAdapter` implemented in
+`src/mediastudio/playback/pcm_host_adapter.py`, covered by controlled-dependency
+tests and Stage F tests using the real default pipeline (real Project,
+Authorizer, Coordinator, Bridge, ProductionPlayback, Feeder, Worker and
+ffplay). No TimelineHost/Qt/GUI connection is implemented; Legacy WAV remains
+the default**.
 
 Scope: 设计一个独立主线程适配层，让TimelineHost只通过它持有并驱动
 ProductionPCMAuthorizer相关对象；不改现有视频预览架构、不改默认播放路径、
@@ -225,6 +227,14 @@ Host内容提交（main）
 
 项目open/new/profile替换可先退役旧pipeline再准备新；旧Grant revocation始终
 由adapter/authorizer完成，Coordinator不负责revoke。
+
+撤销本身也是fail-closed门控：`authorizer.revoke()`失败时旧Grant进入
+`_pending_revocations`，有限重试（默认最多3次）；revoke成功但返回
+REVOKING时继续等待真实清理使Grant CLOSED/lock_count==0；在确认旧Grant
+CLOSED且锁释放之前不启动新Grant授权或Pipeline。重试预算耗尽进入显式
+`phase=="revoke_failed"`，不再自动重试，只有
+`retry_revocations()`重新打开预算。`begin_context()`/`invalidate_context()`
+清空上一Grant的`grant_digest`，避免诊断状态泄漏旧项目身份。
 
 ## 7. 显式实验开关与Legacy默认
 

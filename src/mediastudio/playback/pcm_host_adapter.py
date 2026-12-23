@@ -34,6 +34,9 @@ class PCMHostAdapterThreadError(PCMHostAdapterError):
                          "PCMHostAdapter state must only be touched on its owning thread")
 
 
+HOST_REVOKE_MAX_ATTEMPTS = 3
+
+
 @dataclass(frozen=True)
 class HostPCMCommand:
     state: str
@@ -87,6 +90,15 @@ class _Binding:
     grant: Any
     context: _ContextSpec
     project_digest: str
+
+
+@dataclass
+class _PendingRevocation:
+    grant: Any
+    reason: str
+    attempts: int = 0
+    status: str = "pending"  # pending | waiting | failed
+    last_error: str | None = None
 
 
 class _RealHostPipeline:
@@ -162,6 +174,8 @@ class PCMHostAdapter:
         self._pending_intent: _Intent | None = None
         self._intent_seq = 0
         self._intent_map: dict[Any, int] = {}
+        self._pending_revocations: list[_PendingRevocation] = []
+        self._revocation_failed = False
         self._stale_grants_revoked = 0
 
     # -- read-only diagnostics ------------------------------------------------
@@ -185,6 +199,8 @@ class PCMHostAdapter:
 
     @property
     def phase(self) -> str:
+        if self._revocation_failed:
+            return "revoke_failed"
         if self._closed:
             return "closed" if self._settled_closed() else "closing"
         if self._grant_task is not None:
@@ -194,6 +210,8 @@ class PCMHostAdapter:
         if self._current is not None:
             return "epoch_verifying" if bool(
                 getattr(self._current.pipeline, "heavy_in_progress", False)) else "ready"
+        if self._pending_revocations:
+            return "revoking"
         if self._latest_context is not None:
             return self._context_outcome or "waiting"
         return "idle"
@@ -216,6 +234,12 @@ class PCMHostAdapter:
             },
             "context_outcome": self._context_outcome, "context_code": self._context_code,
             "last_error": self._last_error,
+            "revocation_failed": self._revocation_failed,
+            "pending_revocations": None if not self._pending_revocations else [
+                {"reason": r.reason, "attempts": r.attempts,
+                 "status": r.status, "last_error": r.last_error}
+                for r in self._pending_revocations
+            ],
             "current_state": None if self._current is None else self._current.pipeline.state,
             "retiring_state": None if self._retiring is None else self._retiring.pipeline.state,
         }
@@ -237,6 +261,7 @@ class PCMHostAdapter:
         self._context_outcome = None
         self._context_code = None
         self._last_error = None
+        self._grant_digest = None
         self._pending_intent = None
         self._intent_map.clear()
         self._retire_current("context_changed")
@@ -252,6 +277,7 @@ class PCMHostAdapter:
         self._attempted_generation = None
         self._context_outcome = None
         self._context_code = None
+        self._grant_digest = None
         self._pending_intent = None
         self._intent_map.clear()
         self._retire_current(reason)
@@ -277,6 +303,18 @@ class PCMHostAdapter:
             return False
         return bool(binding.pipeline.retry_cleanup())
 
+    def retry_revocations(self) -> bool:
+        """Explicitly re-open the finite retry budget after revocation_failed."""
+        self._assert_owner_thread()
+        reset = False
+        for record in self._pending_revocations:
+            if record.status == "failed":
+                record.status = "pending"; record.attempts = 0; record.last_error = None
+                reset = True
+        if reset:
+            self._revocation_failed = False
+        return reset
+
     def close(self, timeout_s: float = 20.0) -> dict[str, Any]:
         self._assert_owner_thread()
         if self._closed:
@@ -299,6 +337,7 @@ class PCMHostAdapter:
                 self._retiring = None
         if self._current is not None:
             self._poll_binding(self._current, events, retiring=False)
+        self._attempt_pending_revocations(events)
         self._maybe_start_grant()
         return events
 
@@ -312,7 +351,8 @@ class PCMHostAdapter:
             raise PCMHostAdapterError("host_adapter_closed", "PCMHostAdapter is closed")
 
     def _settled_closed(self) -> bool:
-        return (self._grant_task is None and self._current is None and self._retiring is None)
+        return (self._grant_task is None and self._current is None and self._retiring is None
+                and not self._pending_revocations and not self._revocation_failed)
 
     def _request(self, kind: str, frame: int) -> HostPCMCommand:
         self._assert_owner_thread(); self._ensure_open()
@@ -347,6 +387,8 @@ class PCMHostAdapter:
     # -- grant acquisition / pipeline lifecycle -------------------------------
     def _maybe_start_grant(self) -> None:
         if self._closed or self._grant_task is not None or self._retiring is not None:
+            return
+        if self._pending_revocations or self._revocation_failed:
             return
         context = self._latest_context
         if context is None or self._current is not None:
@@ -398,7 +440,7 @@ class PCMHostAdapter:
         grant = getattr(decision, "grant", None) if allowed else None
         if not latest:
             if grant is not None:
-                self._revoke_stale(grant, "stale_context_authorization")
+                self._request_revocation(grant, "stale_context_authorization")
             return
         if not allowed or grant is None:
             denial = getattr(decision, "denial", None)
@@ -418,7 +460,7 @@ class PCMHostAdapter:
             self._grant_digest = digest
             pipeline = self._pipeline_factory(self._authorizer, grant, context)
         except BaseException as exc:
-            self._revoke_stale(grant, "context_validation_failed")
+            self._request_revocation(grant, "context_validation_failed")
             self._context_outcome = "failed"; self._context_code = "context_validation_failed"
             self._last_error = f"{type(exc).__name__}: {exc}"
             self._pending_intent = None
@@ -443,12 +485,56 @@ class PCMHostAdapter:
                 events.append(HostPCMEvent("context_failed", context.generation,
                                            code="request_dispatch_failed", message=self._last_error))
 
-    def _revoke_stale(self, grant: Any, reason: str) -> None:
-        try:
-            self._authorizer.revoke(grant, reason=reason)
-            self._stale_grants_revoked += 1
-        except BaseException as exc:
-            self._last_error = f"{type(exc).__name__}: {exc}"
+    def _request_revocation(self, grant: Any, reason: str) -> None:
+        if any(record.grant is grant for record in self._pending_revocations):
+            return
+        self._pending_revocations.append(_PendingRevocation(grant=grant, reason=reason))
+
+    def _attempt_pending_revocations(self, events: list[HostPCMEvent]) -> None:
+        if not self._pending_revocations:
+            return
+        remaining: list[_PendingRevocation] = []
+        for record in self._pending_revocations:
+            if record.status == "failed":
+                remaining.append(record)
+                continue
+            if record.status == "waiting":
+                try:
+                    snap = self._authorizer.snapshot(record.grant)
+                except BaseException as exc:
+                    record.last_error = f"{type(exc).__name__}: {exc}"
+                    record.status = "pending"
+                else:
+                    if (snap.lifecycle == "CLOSED" and snap.active_epochs == 0
+                            and snap.lock_count == 0):
+                        self._stale_grants_revoked += 1
+                        continue
+                    remaining.append(record)
+                    continue
+            record.attempts += 1
+            try:
+                snapshot = self._authorizer.revoke(record.grant, reason=record.reason)
+            except BaseException as exc:
+                message = f"{type(exc).__name__}: {exc}"
+                record.last_error = message; self._last_error = message
+                if record.attempts >= HOST_REVOKE_MAX_ATTEMPTS:
+                    record.status = "failed"; self._revocation_failed = True
+                    events.append(HostPCMEvent(
+                        "revocation_failed", self._context_generation,
+                        code=str(getattr(exc, "code", "revocation_failed")), message=message,
+                    ))
+                    remaining.append(record)
+                else:
+                    remaining.append(record)
+                continue
+            record.last_error = None
+            if (snapshot.lifecycle == "CLOSED" and snapshot.active_epochs == 0
+                    and snapshot.lock_count == 0):
+                self._stale_grants_revoked += 1
+            else:
+                record.status = "waiting"
+                remaining.append(record)
+        self._pending_revocations = remaining
 
     def _retire_current(self, reason: str, timeout_s: float = 20.0) -> None:
         binding = self._current
@@ -465,10 +551,7 @@ class PCMHostAdapter:
             binding.pipeline.close(timeout_s=timeout_s)
         except BaseException as exc:
             self._last_error = f"pipeline.close: {type(exc).__name__}: {exc}"
-        try:
-            self._authorizer.revoke(binding.grant, reason=reason)
-        except BaseException as exc:
-            self._last_error = f"authorizer.revoke: {type(exc).__name__}: {exc}"
+        self._request_revocation(binding.grant, reason)
 
     def _poll_binding(self, binding: _Binding, events: list[HostPCMEvent], *, retiring: bool) -> None:
         try:

@@ -69,6 +69,8 @@ class _FakeAuthorizer:
         self.revoked = []
         self.validations = []
         self.validation_error = None
+        self.revoke_failures = 0
+        self.revoke_attempts = 0
         self._counter = 0
 
     def authorize(self, project, *, sequence_id=None, base_dir=None, placeholder_path=None):
@@ -100,6 +102,10 @@ class _FakeAuthorizer:
         return _FakeSnapshot(grant.project_digest)
 
     def revoke(self, grant, *, reason="revoked_by_owner"):
+        self.revoke_attempts += 1
+        if self.revoke_failures > 0:
+            self.revoke_failures -= 1
+            raise RuntimeError("injected grant revoke failure")
         self.revoked.append((grant, reason))
         return _FakeSnapshot(grant.project_digest, lifecycle="CLOSED", lock_count=0)
 
@@ -316,9 +322,11 @@ def test_grant_context_validation_failure_revokes_without_pipeline():
 def test_many_context_switches_during_retirement_only_authorize_latest():
     adapter, authorizer, factory = _adapter()
     old_pipeline = _ready_pipeline(adapter, authorizer, factory, "A")
+    assert adapter.grant_digest is not None
     old_pipeline.closed_settled = False
     old_pipeline.events.append(BridgeEvent("audio_ready", intent_generation=None, token=1))
     adapter.begin_context(_FakeProject("B"), sequence_id="seq", base_dir="/tmp/base")
+    assert adapter.grant_digest is None  # old context digest must not leak into B
     adapter.begin_context(_FakeProject("C"), sequence_id="seq", base_dir="/tmp/base")
     adapter.begin_context(_FakeProject("D"), sequence_id="seq", base_dir="/tmp/base")
     assert len(authorizer.calls) == 1 and len(factory.pipelines) == 1
@@ -336,6 +344,9 @@ def test_many_context_switches_during_retirement_only_authorize_latest():
     assert [p.context.project.name for p in factory.pipelines] == ["A", "D"]
     assert adapter.phase == "ready"
     assert len(authorizer.revoked) == 1 and authorizer.revoked[0][1] == "context_changed"
+    assert adapter.grant_digest is not None
+    adapter.invalidate_context("digest_clear_check")
+    assert adapter.grant_digest is None
 
 
 def test_unified_heavy_phase_blocks_grant_authorization_until_old_epoch_verify_finishes():
@@ -388,3 +399,63 @@ def test_close_while_grant_authorizing_revokes_late_grant_and_finally_reaches_cl
     assert authorizer.revoked and authorizer.revoked[-1][0].project_name == "A"
     assert authorizer.revoked[-1][1] == "stale_context_authorization"
     assert factory.pipelines == [] and adapter.heavy_phase == "idle"
+
+
+def test_revoke_failure_blocks_new_grants_and_only_latest_context_resumes_after_recovery():
+    adapter, authorizer, factory = _adapter()
+    adapter.begin_context(_FakeProject("A"), sequence_id="seq", base_dir="/tmp/base")
+    call_a = _wait_call(authorizer, 0)
+    adapter.begin_context(_FakeProject("B"), sequence_id="seq", base_dir="/tmp/base")
+    adapter.begin_context(_FakeProject("C"), sequence_id="seq", base_dir="/tmp/base")
+    authorizer.revoke_failures = 1
+    call_a.complete(authorizer.allowed(call_a))
+    events = _drive(adapter, lambda: adapter.phase == "revoking")
+    assert adapter.phase == "revoking"
+    assert authorizer.revoke_attempts == 1 and authorizer.revoked == []
+    assert len(authorizer.calls) == 1  # neither B nor C started while A unconfirmed
+    assert factory.pipelines == [] and adapter.heavy_phase == "idle"
+    assert all(e.kind != "revocation_failed" for e in events)
+    # Next poll confirms A's revoke. Only the latest context C may start.
+    events = adapter.poll()
+    _drive(adapter, lambda: len(authorizer.calls) == 2)
+    call_c = _wait_call(authorizer, 1)
+    assert call_c.project.name == "C"
+    assert authorizer.revoked[0][0].project_name == "A"
+    assert authorizer.revoked[0][1] == "stale_context_authorization"
+    assert all(call.project.name != "B" for call in authorizer.calls)
+    call_c.complete(authorizer.allowed(call_c))
+    _drive(adapter, lambda: len(factory.pipelines) == 1)
+    assert [p.context.project.name for p in factory.pipelines] == ["C"]
+
+
+def test_revoke_retry_exhaustion_is_explicit_and_manual_revoke_retry_recovers():
+    adapter, authorizer, factory = _adapter()
+    adapter.begin_context(_FakeProject("A"), sequence_id="seq", base_dir="/tmp/base")
+    call_a = _wait_call(authorizer, 0)
+    adapter.begin_context(_FakeProject("B"), sequence_id="seq", base_dir="/tmp/base")
+    authorizer.revoke_failures = 100
+    call_a.complete(authorizer.allowed(call_a))
+    events = _drive(adapter, lambda: adapter.phase == "revoking")  # attempt 1
+    events.extend(adapter.poll())  # attempt 2
+    assert adapter.phase == "revoking" and authorizer.revoke_attempts == 2
+    events.extend(adapter.poll())  # attempt 3 -> exhausted
+    assert adapter.phase == "revoke_failed"
+    assert authorizer.revoke_attempts == 3
+    assert len(authorizer.calls) == 1 and factory.pipelines == []
+    assert any(e.kind == "revocation_failed" for e in events)
+    # No silent infinite retry.
+    adapter.poll()
+    assert authorizer.revoke_attempts == 3
+    assert len(authorizer.calls) == 1 and adapter.phase == "revoke_failed"
+    # Explicit recovery reopens a finite attempt budget.
+    authorizer.revoke_failures = 0
+    assert adapter.retry_revocations() is True
+    events = adapter.poll()
+    _drive(adapter, lambda: len(authorizer.calls) == 2)
+    call_b = _wait_call(authorizer, 1)
+    assert call_b.project.name == "B"
+    assert authorizer.revoked and authorizer.revoked[-1][0].project_name == "A"
+    assert adapter.stale_grants_revoked == 1
+    call_b.complete(authorizer.allowed(call_b))
+    _drive(adapter, lambda: len(factory.pipelines) == 1)
+    assert factory.pipelines[0].context.project.name == "B"
