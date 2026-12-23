@@ -303,6 +303,49 @@ def test_real_controller_post_call_exception_is_uncertain_while_precheck_is_defi
                 pass
 
 
+def test_sync_request_play_post_accept_exception_preserves_record_and_permit(tmp_path, closure, monkeypatch):
+    authorizer, grant, playback, harness = _setup(tmp_path, closure)
+    controller = playback.controller
+    original_request = controller.request_play
+
+    def accept_then_raise(frame, *, context=None):
+        original_request(frame, context=context)
+        raise RuntimeError("sync request failed after Controller accepted")
+
+    monkeypatch.setattr(controller, "request_play", accept_then_raise)
+    try:
+        with pytest.raises(RuntimeError, match="sync request failed after Controller accepted"):
+            playback.request_play(0)
+        assert controller.token == 1 and controller.state == "starting"
+        assert len(harness.feeders) == 1 and harness.feeders[0].started is True
+        assert authorizer.snapshot(grant).active_epochs == 1
+        record = playback._records[1]
+        assert record["permit"].grant_id == grant.grant_id
+        assert record["handoff_uncertain"] is True
+        assert "RuntimeError: sync request failed after Controller accepted" in record["handoff_error"]
+        assert playback.handoff_block_reason() == "ownership_uncertain"
+        # The old rollback would have popped this record and swallowed the
+        # failed unstarted release. Both must now remain owned/pinned.
+        with pytest.raises(PCMGrantError) as raised:
+            playback.request_play(0)
+        assert raised.value.code == "ownership_uncertain"
+        assert controller.token == 1 and len(harness.feeders) == 1
+        assert authorizer.snapshot(grant).active_epochs == 1
+        # Only real terminal cleanup evidence, through Production.poll(), may
+        # return the possibly-started permit.
+        _finish_current_via_cleanup(playback, harness)
+        assert playback._records[1]["released"] is True
+        assert authorizer.snapshot(grant).active_epochs == 0
+        assert playback.handoff_block_reason() == "ownership_uncertain"
+    finally:
+        if authorizer.snapshot(grant).active_epochs:
+            try:
+                authorizer.release_unstarted_permit(
+                    next(iter(playback._records.values()))["permit"], reason="e2_test_cleanup")
+            except (PCMGrantError, StopIteration):
+                pass
+
+
 def test_real_controller_accept_then_ready_event_audio_ready_via_bridge(qapp, tmp_path, closure):
     authorizer, grant, playback, harness = _setup(tmp_path, closure)
     coordinator = PCMAuthorizationCoordinator(authorizer, poll_interval_ms=0)

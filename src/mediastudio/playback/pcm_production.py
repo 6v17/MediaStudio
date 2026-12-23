@@ -288,21 +288,47 @@ class ProductionPCMPlayback:
         # The next controller.request_play increments token exactly once before
         # launching the feeder synchronously in this call.
         token = self._controller.token + 1
+        before_token = int(self._controller.token)
+        before_state = self._controller.state
+        before_active = self._controller._active
+        before_pending = self._controller._pending
         with self._lock:
             self._records[token] = {"permit": permit, "frame": int(frame), "handle": None,
                                     "ffplay_proc": None, "ffplay_started": False, "released": False}
         try:
             return self._controller.request_play(frame, context={"token": token, "permit": permit})
-        except BaseException:
+        except BaseException as exc:
+            controller_progressed = (
+                int(self._controller.token) != before_token
+                or self._controller.state != before_state
+                or self._controller._active is not before_active
+                or self._controller._pending is not before_pending
+            )
+            if controller_progressed:
+                # The Controller may have accepted the request or launched a
+                # Feeder before raising. Keep the record/permit, never use the
+                # unstarted-return path, and block later epochs.
+                with self._lock:
+                    record = self._records[token]
+                    record["handoff_uncertain"] = True
+                    record["handoff_error"] = f"{type(exc).__name__}: {exc}"
+                    self._ownership_uncertain = True
+                raise
+            # Controller state is exactly unchanged: prove the refusal happened
+            # before takeover, then return the unstarted permit. Keep the
+            # record until that return is confirmed.
+            try:
+                self._authorizer.release_unstarted_permit(
+                    permit, reason="controller_preaccept_rejected")
+            except BaseException as release_exc:
+                with self._lock:
+                    record = self._records[token]
+                    record["handoff_uncertain"] = True
+                    record["handoff_error"] = f"{type(release_exc).__name__}: {release_exc}"
+                    self._ownership_uncertain = True
+                raise
             with self._lock:
                 self._records.pop(token, None)
-            # Controller raised before it could take ownership; no Worker was
-            # authorized or launched. The authorizer rejects this recovery if
-            # authorization_for_stream_start has already been called for it.
-            try:
-                self._authorizer.release_unstarted_permit(permit, reason="controller_takeover_failed")
-            except PCMGrantError:
-                pass
             raise
 
     def cancel(self, reason: str = "cancel") -> int:

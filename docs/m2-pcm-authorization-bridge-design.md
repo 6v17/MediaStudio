@@ -1,10 +1,10 @@
 # M2 PCM：Coordinator → ProductionPCMPlayback → Controller 桥接设计
 
-Status: **design frozen; Stage C/D and Stage E1 are implemented; Stage E2
-tests now use the real ProductionPCMAuthorizer, PCMAuthorizationCoordinator,
-ProductionPCMPlayback and PCMPlaybackController with a controlled Feeder and
-completion handle. Real Feeder/Worker start/ready/cleanup and TimelineHost
-integration remain unimplemented**.
+Status: **design frozen; Stage C/D and Stage E1/E2 are implemented; E2 uses a
+controlled Feeder/handle. The E3 happy path now uses the real
+PCMPlaybackFeeder/_open_epoch/Worker/ffplay through Coordinator→Bridge→adopt
+for startup, audio_ready and natural completion/cleanup. Real cancellation and
+cleanup-failure E4 scenarios and TimelineHost integration remain unimplemented**.
 Scope: 设计 `PCMAuthorizationCoordinator` 到现有 `ProductionPCMPlayback` /
 `PCMPlaybackController` 的异步交接。本文档不修改 TimelineHost、正式 GUI、
 Controller、Feeder 或默认播放路径；Legacy WAV 仍是默认路径。

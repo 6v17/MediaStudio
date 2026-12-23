@@ -871,3 +871,88 @@ def test_real_worker_permits_are_released_only_after_confirmed_cleanup_and_can_b
             session.close(timeout=5)
         except Exception:
             pass
+
+
+def test_real_bridge_adopts_permit_and_real_worker_reaches_audio_ready_then_natural_completion(
+        tmp_path: Path, real_runtime_closure):
+    from mediastudio.playback.pcm_authorization_coordinator import PCMAuthorizationCoordinator
+    from mediastudio.playback.pcm_pending_bridge import PCMPendingPlaybackBridge
+
+    authorizer = ProductionPCMAuthorizer(runtime_closure=real_runtime_closure)
+    wav = tmp_path / "tone.wav"; _write_wav(wav)
+    project = _project_for_wav(wav)
+    decision = authorizer.authorize(project, base_dir=tmp_path)
+    assert decision.allowed, decision.denial
+    grant = decision.grant
+    playback = ProductionPCMPlayback(authorizer, grant, project, base_dir=tmp_path)
+    coordinator = PCMAuthorizationCoordinator(authorizer, poll_interval_ms=0)
+    bridge = PCMPendingPlaybackBridge(
+        coordinator, playback, release_unstarted_permit=authorizer.release_unstarted_permit)
+    events = []
+    try:
+        bridge.set_context(grant, project_revision=1)
+        command = bridge.request_play(0, project_revision=1)
+        deadline = time.monotonic() + 30
+        while bridge.state != "audio_ready" and time.monotonic() < deadline:
+            events.extend(bridge.poll())
+            if bridge.state not in ("auth_pending", "controller_accepted", "audio_ready"):
+                break
+            time.sleep(0.005)
+        assert bridge.state == "audio_ready", {
+            "bridge": bridge.snapshot(), "last": coordinator.last_result,
+            "authorizer": authorizer.snapshot(grant).to_dict(),
+        }
+        kinds = [event.kind for event in events]
+        assert "audio_starting" in kinds and "audio_ready" in kinds
+        ready_events = [event for event in events if event.kind == "audio_ready"]
+        assert len(ready_events) == 1
+        token = playback.controller.token
+        assert ready_events[0].token == token and ready_events[0].intent_generation == command.intent_generation
+        assert playback.controller.state == "playing"
+        record = playback._records[token]
+        assert record["permit"].grant_id == grant.grant_id and record.get("terminal_kind") is None
+        assert record["handle"] is not None and record["handle"].worker_pid
+        assert record["ffplay_proc"] is not None and record["ffplay_proc"].poll() is None
+        active = authorizer.snapshot(grant)
+        assert (active.lifecycle, active.activity, active.active_epochs) == ("OPEN", "ACTIVE", 1)
+        # The Bridge did not release an accepted/launched permit. Only real
+        # Feeder terminal cleanup (including ffplay) may return it.
+        deadline = time.monotonic() + 25
+        while time.monotonic() < deadline:
+            events.extend(bridge.poll())
+            if authorizer.snapshot(grant).active_epochs == 0 and record.get("released") is True:
+                break
+            time.sleep(0.005)
+        else:
+            raise AssertionError({
+                "bridge": bridge.snapshot(), "authorizer": authorizer.snapshot(grant).to_dict(),
+                "terminal": record.get("terminal_kind"),
+            })
+        terminal = record["terminal_event"]
+        assert terminal["kind"] == "completed" and terminal["cleanup_confirmed"] is True
+        assert terminal["result"]["expected_pcm_bytes"] == 192_000
+        assert record["released"] is True
+        assert record["ffplay_proc"].poll() is not None
+        assert record["handle"].closed and not record["handle"]._reader_thread.is_alive()
+        assert authorizer.snapshot(grant).active_epochs == 0
+        assert authorizer.snapshot(grant).activity == "IDLE"
+        assert authorizer.snapshot(grant).lifecycle == "OPEN"
+        assert playback.controller.state == "idle"
+        assert "audio_completed" in [event.kind for event in events]
+        # The real released permit is not returned automatically by Bridge on
+        # completion; Production's confirmation path did that exactly once.
+        assert coordinator._owned_permit is None
+    finally:
+        try:
+            bridge.close()
+        except Exception:
+            pass
+        coordinator.wait_for_worker(5)
+        try:
+            playback.close(timeout=10)
+        except Exception:
+            pass
+        try:
+            authorizer.revoke(grant)
+        except Exception:
+            pass
