@@ -335,6 +335,11 @@ class ProductionPCMPlayback:
         self._assert_owner_thread()
         return self._controller.cancel(reason)
 
+    def retry_cleanup(self) -> bool:
+        """Explicit recovery only; never starts a new epoch."""
+        self._assert_owner_thread()
+        return self._controller.retry_cleanup()
+
     def _cleanup_evidence(self, record: dict[str, Any]) -> CleanupEvidence | None:
         handle = record.get("handle")
         if handle is None:

@@ -632,3 +632,30 @@ def test_ticket_cancel_retry_stops_when_lifetime_window_expires(
     finally:
         coordinator.close(); assert coordinator.wait_for_worker(5)
         authorizer.revoke(grant)
+
+
+def test_work_in_progress_tracks_queued_verifying_and_unpolled_outcome(qapp, tmp_path, closure):
+    authorizer, grant = _authorized(tmp_path, closure)
+    coordinator = PCMAuthorizationCoordinator(authorizer, poll_interval_ms=0)
+    coordinator.set_context(grant, project_revision=1)
+    try:
+        assert coordinator.work_in_progress is False
+        coordinator.request_epoch(request_id="work-in-progress", ttl_seconds=30)
+        assert coordinator.work_in_progress is True
+        deadline = time.monotonic() + 10
+        while coordinator._outcomes.empty() and time.monotonic() < deadline:
+            time.sleep(0.005)
+        assert not coordinator._outcomes.empty()
+        assert coordinator.work_in_progress is True  # verified outcome queued, not polled yet
+        _poll_until(coordinator, lambda: coordinator.state == "ready")
+        taken = coordinator.take_permit()
+        assert taken is not None
+        deadline = time.monotonic() + 5
+        while coordinator.work_in_progress and time.monotonic() < deadline:
+            coordinator.poll()
+            time.sleep(0.005)
+        assert coordinator.work_in_progress is False
+        authorizer.release_unstarted_permit(taken.permit, reason="test_cleanup")
+    finally:
+        coordinator.close(); assert coordinator.wait_for_worker(5)
+        authorizer.revoke(grant)

@@ -233,6 +233,7 @@ def test_production_playback_rejects_off_thread_state_changes_before_any_mutatio
             "adopt_epoch_permit": lambda: playback.adopt_epoch_permit(
                 permit, frame=0, request_generation=1, request_id="wrong", project_revision=1),
             "cancel": lambda: playback.cancel("wrong-thread"),
+            "retry_cleanup": lambda: playback.retry_cleanup(),
             "poll": lambda: playback.poll(),
             "begin_close": lambda: playback.begin_close(),
             "close": lambda: playback.close(timeout=0),
@@ -250,10 +251,10 @@ def test_production_playback_rejects_off_thread_state_changes_before_any_mutatio
     thread = threading.Thread(target=off_thread); thread.start(); thread.join(5)
     assert not thread.is_alive()
     assert set(errors) == {
-        "controller_property", "request_play", "adopt_epoch_permit", "cancel",
+        "controller_property", "request_play", "adopt_epoch_permit", "cancel", "retry_cleanup",
         "poll", "begin_close", "close", "revoke", "handoff_block_reason_readonly",
     }
-    for name in ("controller_property", "request_play", "adopt_epoch_permit", "cancel",
+    for name in ("controller_property", "request_play", "adopt_epoch_permit", "cancel", "retry_cleanup",
                  "poll", "begin_close", "close", "revoke"):
         assert isinstance(errors[name], ProductionPCMPlaybackThreadError), (name, errors[name])
         assert errors[name].code == "playback_wrong_thread"

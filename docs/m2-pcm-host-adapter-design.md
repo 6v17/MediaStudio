@@ -1,6 +1,9 @@
 # M2 PCM Host适配层设计：冻结核心到TimelineHost的受控接入
 
-Status: **proposal for interface review; no TimelineHost change or GUI integration implemented**.
+Status: **proposal design plus a minimal pure-Python `PCMHostAdapter`
+implementation in `src/mediastudio/playback/pcm_host_adapter.py`, covered by
+controlled-dependency tests. No TimelineHost/Qt/GUI connection is implemented;
+Legacy WAV remains the default**.
 
 Scope: 设计一个独立主线程适配层，让TimelineHost只通过它持有并驱动
 ProductionPCMAuthorizer相关对象；不改现有视频预览架构、不改默认播放路径、
@@ -306,6 +309,12 @@ Playback（可替换测试feeder）验证：
     closed；不能把synthetic closure autouse permission override当生产验收。
 
 ## 10. 进入实现前的待确认接口点
+
+更新（最小Adapter实现已落地）：本轮采纳①adapter私有串行grant worker；②给
+Coordinator增加只读`work_in_progress`；③给Authorizer增加只读
+`validate_grant_context()`，Adapter的唯一内容身份取Grant绑定后
+`GrantSnapshot.project_digest`，不自行重新哈希。第4–8项仍需在Host接入前
+随Host调用点一起定稿。
 
 1. grant准备worker归属adapter还是后续独立的Authorizer coordinator？
    本文建议adapter私有一个串行grant worker，以冻结现有核心API；但必须确保

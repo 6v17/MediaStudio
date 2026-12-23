@@ -630,6 +630,32 @@ def test_validate_unstarted_permit_for_handoff_is_read_only_and_launch_aware(tmp
     assert authorizer.snapshot(grant).active_epochs == 0
 
 
+def test_validate_grant_context_uses_authorizer_digest_and_rejects_changed_snapshot(tmp_path: Path, small_closure):
+    authorizer = ProductionPCMAuthorizer(runtime_closure=small_closure)
+    wav = tmp_path / "tone.wav"; _write_wav(wav)
+    project = _project_for_wav(wav)
+    decision = authorizer.authorize(project, base_dir=tmp_path)
+    assert decision.allowed
+    grant = decision.grant
+    before = authorizer.snapshot(grant)
+    validated = authorizer.validate_grant_context(
+        grant, project=project, sequence_id=project.active_sequence_id, base_dir=tmp_path)
+    assert validated == before
+    assert validated.project_digest == before.project_digest
+    changed = deepcopy(project); changed.name = "changed content"
+    with pytest.raises(PCMGrantError) as raised:
+        authorizer.validate_grant_context(grant, project=changed, base_dir=tmp_path)
+    assert raised.value.code == "project_context_mismatch"
+    with pytest.raises(PCMGrantError) as raised:
+        authorizer.validate_grant_context(grant, project=project, sequence_id="not-the-sequence",
+                                           base_dir=tmp_path)
+    assert raised.value.code == "sequence_changed"
+    with pytest.raises(PCMGrantError) as raised:
+        authorizer.validate_grant_context(grant, project=project, base_dir=tmp_path / "other")
+    assert raised.value.code == "base_dir_changed"
+    assert authorizer.snapshot(grant) == before
+
+
 @pytest.mark.parametrize("exception", [
     PCMGrantError("validator_dependency_failed", "validator raised PCMGrantError"),
     RuntimeError("validator crashed"),

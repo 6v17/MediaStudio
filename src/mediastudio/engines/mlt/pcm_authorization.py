@@ -1014,6 +1014,38 @@ class ProductionPCMAuthorizer:
                 raise PCMGrantError("permit_may_be_started",
                                     "permit has already been authorized for stream start")
 
+    def validate_grant_context(self, grant: ProductionPCMGrant, *, project: Any,
+                               sequence_id: str | None = None,
+                               base_dir: str | os.PathLike[str] | None = None,
+                               placeholder_path: str | os.PathLike[str] | None = None) -> GrantSnapshot:
+        """Validate a Grant against its original canonical project context.
+
+        Read-only. The authoritative content identity is the Authorizer's bound
+        ``GrantSnapshot.project_digest``; callers must not re-hash a separately
+        canonicalized project and assume it is the same identity.
+        """
+        with self._lock:
+            state = self._require_grant(grant)
+            try:
+                actual_snapshot = project.to_json()
+            except Exception as exc:
+                raise PCMGrantError("project_context_invalid",
+                                    f"cannot canonicalize project: {type(exc).__name__}: {exc}") from exc
+            if actual_snapshot != state.project_snapshot:
+                raise PCMGrantError("project_context_mismatch",
+                                    "project differs from the grant's canonical snapshot")
+            if sequence_id is not None and state.sequence_id != sequence_id:
+                raise PCMGrantError("sequence_changed", "sequence differs from the authorized sequence")
+            if base_dir is not None:
+                actual_base = str(Path(base_dir).expanduser().resolve())
+                if actual_base != state.base_dir:
+                    raise PCMGrantError("base_dir_changed", "base_dir differs from the authorized snapshot")
+            actual_placeholder = None if placeholder_path is None else str(
+                Path(placeholder_path).expanduser().resolve())
+            if actual_placeholder != state.placeholder_path:
+                raise PCMGrantError("placeholder_changed", "placeholder path differs from the authorized snapshot")
+            return self._snapshot(state)
+
     def _require_grant_by_id(self, grant_id: str) -> _GrantState:
         state = self._grants.get(grant_id)
         if state is None:

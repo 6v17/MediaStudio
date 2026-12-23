@@ -156,6 +156,12 @@ class PCMAuthorizationCoordinator(QObject):
     @property
     def worker_alive(self) -> bool: return self._worker.is_alive()
     @property
+    def work_in_progress(self) -> bool:
+        """True while an epoch ticket is queued/running or its outcome is unpolled."""
+        with self._job_condition:
+            queued_or_running = self._pending_job is not None or self._running_job is not None
+        return self._active_job is not None or queued_or_running
+    @property
     def pending_request_count(self) -> int:
         with self._job_condition:
             return 1 if self._pending_job is not None else 0
