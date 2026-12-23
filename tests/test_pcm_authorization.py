@@ -956,3 +956,230 @@ def test_real_bridge_adopts_permit_and_real_worker_reaches_audio_ready_then_natu
             authorizer.revoke(grant)
         except Exception:
             pass
+
+
+def _new_real_bridge_session(tmp_path: Path, closure):
+    from mediastudio.playback.pcm_authorization_coordinator import PCMAuthorizationCoordinator
+    from mediastudio.playback.pcm_pending_bridge import PCMPendingPlaybackBridge
+
+    authorizer = ProductionPCMAuthorizer(runtime_closure=closure)
+    wav = tmp_path / "tone.wav"; _write_wav(wav)
+    project = _project_for_wav(wav)
+    decision = authorizer.authorize(project, base_dir=tmp_path)
+    assert decision.allowed, decision.denial
+    grant = decision.grant
+    playback = ProductionPCMPlayback(authorizer, grant, project, base_dir=tmp_path)
+    coordinator = PCMAuthorizationCoordinator(authorizer, poll_interval_ms=0)
+    bridge = PCMPendingPlaybackBridge(
+        coordinator, playback, release_unstarted_permit=authorizer.release_unstarted_permit)
+    bridge.set_context(grant, project_revision=1)
+    return authorizer, grant, playback, coordinator, bridge
+
+
+def _bridge_drive(bridge, predicate, timeout: float = 30.0):
+    events = []
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        events.extend(bridge.poll())
+        if predicate():
+            return events
+        time.sleep(0.005)
+    raise AssertionError(f"bridge real-worker wait timeout: {bridge.snapshot()}")
+
+
+def _close_real_bridge_session(authorizer, grant, playback, coordinator, bridge, timeout=10.0):
+    try:
+        bridge.close()
+    except Exception:
+        pass
+    try:
+        coordinator.wait_for_worker(5)
+    except Exception:
+        pass
+    try:
+        playback.close(timeout=timeout)
+    except Exception:
+        pass
+    try:
+        authorizer.revoke(grant, reason="e4_test_teardown")
+    except Exception:
+        pass
+
+
+def test_e4_real_cancel_before_worker_start_uses_confirmed_no_worker_cleanup(
+        tmp_path: Path, real_runtime_closure, monkeypatch):
+    from mediastudio.playback.pcm_feeder import PCMPlaybackFeeder
+    from mediastudio.playback import pcm_production
+
+    authorizer, grant, playback, coordinator, bridge = _new_real_bridge_session(tmp_path, real_runtime_closure)
+    original_run = PCMPlaybackFeeder._run
+    entered = threading.Event(); gate = threading.Event()
+
+    def gated_run(feeder):
+        entered.set()
+        assert gate.wait(10)
+        return original_run(feeder)
+
+    monkeypatch.setattr(PCMPlaybackFeeder, "_run", gated_run)
+    real_start = pcm_production.start_pcm_stream
+    start_calls = []
+
+    def marker_start(*args, **kwargs):
+        start_calls.append(1)
+        return real_start(*args, **kwargs)
+
+    monkeypatch.setattr(pcm_production, "start_pcm_stream", marker_start)
+    try:
+        command = bridge.request_play(0, project_revision=1)
+        _bridge_drive(bridge, lambda: bridge.state == "controller_accepted")
+        assert entered.wait(10)
+        assert bridge.state == "controller_accepted" and start_calls == []
+        controller = playback.controller
+        token = controller.token
+        record = playback._records[token]
+        assert record["handle"] is None and record.get("worker_start_attempted") is not True
+        assert controller.state == "starting"
+        bridge.pause("before_worker")
+        assert bridge.state == "cancelled" and authorizer.snapshot(grant).active_epochs == 1
+        gate.set()
+        _bridge_drive(bridge, lambda: record.get("released") is True
+                      and authorizer.snapshot(grant).active_epochs == 0)
+        assert start_calls == []
+        assert record["terminal_kind"] == "cancelled"
+        assert record["terminal_event"]["cleanup_confirmed"] is True
+        assert record["handle"] is None and record["ffplay_started"] is False
+        assert record["released"] is True and controller.state == "idle"
+        assert authorizer.snapshot(grant).active_epochs == 0
+        assert command.intent_generation == bridge.intent_generation
+    finally:
+        gate.set()
+        _close_real_bridge_session(authorizer, grant, playback, coordinator, bridge)
+
+
+def test_e4_real_cancel_while_worker_playing_keeps_permit_until_real_cleanup(
+        tmp_path: Path, real_runtime_closure):
+    authorizer, grant, playback, coordinator, bridge = _new_real_bridge_session(tmp_path, real_runtime_closure)
+    try:
+        bridge.request_play(0, project_revision=1)
+        _bridge_drive(bridge, lambda: bridge.state == "audio_ready")
+        token = playback.controller.token
+        record = playback._records[token]
+        assert playback.controller.state == "playing"
+        assert record["handle"] is not None and record["handle"].worker_pid
+        assert record["ffplay_proc"].poll() is None
+        assert authorizer.snapshot(grant).active_epochs == 1
+        bridge.pause("cancel_while_playing")
+        # Command did not release; cleanup must be confirmed and polled.
+        assert bridge.state == "cancelled"
+        assert record["released"] is False
+        assert authorizer.snapshot(grant).active_epochs == 1
+        _bridge_drive(bridge, lambda: record.get("released") is True
+                      and authorizer.snapshot(grant).active_epochs == 0)
+        terminal = record["terminal_event"]
+        assert terminal["kind"] in ("cancelled", "failed") and terminal["cleanup_confirmed"] is True
+        assert record["terminal_kind"] in ("cancelled", "failed") and record["released"] is True
+        assert record["handle"].closed and record["handle"].result.worker_exited is True
+        assert record["ffplay_proc"].poll() is not None
+        snap = authorizer.snapshot(grant)
+        assert (snap.lifecycle, snap.active_epochs, snap.lock_count) == ("OPEN", 0, 1)
+    finally:
+        _close_real_bridge_session(authorizer, grant, playback, coordinator, bridge)
+
+
+def test_e4_real_seek_replaces_playing_epoch_and_releases_old_only_with_cleanup(
+        tmp_path: Path, real_runtime_closure):
+    authorizer, grant, playback, coordinator, bridge = _new_real_bridge_session(tmp_path, real_runtime_closure)
+    try:
+        bridge.request_play(0, project_revision=1)
+        _bridge_drive(bridge, lambda: bridge.state == "audio_ready")
+        old_token = playback.controller.token
+        old_record = playback._records[old_token]
+        assert old_record["released"] is False
+        seek = bridge.request_seek(15, project_revision=1)
+        assert bridge.state == "auth_pending"
+        # The old Permit remains active until its real Worker/ffplay cleanup is
+        # drained by Production.poll().
+        assert old_record["released"] is False and authorizer.snapshot(grant).active_epochs == 1
+        _bridge_drive(bridge, lambda: bridge.state == "audio_ready"
+                      and playback.controller.token != old_token)
+        new_token = playback.controller.token
+        new_record = playback._records[new_token]
+        assert old_record["released"] is True and old_record["terminal_kind"] in ("cancelled", "failed")
+        assert new_record["released"] is False and new_record["handle"] is not None
+        assert playback.controller.state == "playing" and authorizer.snapshot(grant).active_epochs == 1
+        assert bridge.intent_generation == seek.intent_generation
+        bridge.pause("seek_cleanup")
+        assert new_record["released"] is False and authorizer.snapshot(grant).active_epochs == 1
+        _bridge_drive(bridge, lambda: new_record.get("released") is True
+                      and authorizer.snapshot(grant).active_epochs == 0)
+        assert new_record["terminal_kind"] in ("cancelled", "failed")
+        assert new_record["terminal_event"]["cleanup_confirmed"] is True
+        assert old_record["released"] is True and new_record["released"] is True
+    finally:
+        _close_real_bridge_session(authorizer, grant, playback, coordinator, bridge)
+
+
+def test_e4_real_cleanup_failure_retains_permit_blocks_new_until_retry_confirmed(
+        tmp_path: Path, real_runtime_closure, monkeypatch):
+    from mediastudio.engines.mlt import pcm_stream
+
+    authorizer, grant, playback, coordinator, bridge = _new_real_bridge_session(tmp_path, real_runtime_closure)
+    original_rmtree = pcm_stream.shutil.rmtree
+    fault = {"enabled": False, "attempts": 0}
+    handle = None
+    try:
+        bridge.request_play(0, project_revision=1)
+        _bridge_drive(bridge, lambda: bridge.state == "audio_ready")
+        token = playback.controller.token
+        record = playback._records[token]
+        handle = record["handle"]
+        assert handle is not None and handle.worker_pid
+        original_fault_lease = handle._lease.resolve()
+
+        def flaky_rmtree(path, *args, **kwargs):
+            if fault["enabled"] and Path(path).resolve() == original_fault_lease:
+                fault["attempts"] += 1
+                raise OSError("injected real lease deletion failure")
+            return original_rmtree(path, *args, **kwargs)
+
+        monkeypatch.setattr(pcm_stream.shutil, "rmtree", flaky_rmtree)
+        fault["enabled"] = True
+        bridge.pause("cleanup_failure")
+        _bridge_drive(bridge, lambda: playback.controller.state == "cleanup_failed"
+                      and record.get("cleanup_failed") is True)
+        assert playback.handoff_block_reason() == "cleanup_failed"
+        assert record["released"] is False and authorizer.snapshot(grant).active_epochs == 1
+        original_result = handle.result
+        assert original_result is not None and original_result.lease_cleanup_ok is False
+        assert original_result.cleanup_error and fault["attempts"] >= 1
+        assert handle._lease.exists()
+        # A new Bridge request is invalidated before it can commit/adopt while
+        # the old real cleanup is unconfirmed.
+        bridge.request_play(0, project_revision=1)
+        _bridge_drive(bridge, lambda: bridge.state == "blocked")
+        assert authorizer.snapshot(grant).active_epochs == 1
+        assert len(playback._records) == 1 and coordinator._owned_permit is None
+        assert playback.controller.state == "cleanup_failed"
+        # Revoke with an active, unconfirmed old Permit: REVOKING keeps lock.
+        revoked = authorizer.revoke(grant, reason="e4_cleanup_failure_revoke")
+        assert (revoked.lifecycle, revoked.active_epochs, revoked.lock_count) == ("REVOKING", 1, 1)
+        assert authorizer.snapshot(grant).lifecycle == "REVOKING"
+        # Disable the injected real lease fault, retry through Controller/Feeder.
+        fault["enabled"] = False
+        assert playback.controller.retry_cleanup() is True
+        assert playback.controller.state == "cleanup_retrying"
+        assert playback.handoff_block_reason() == "cleanup_retrying"
+        _bridge_drive(bridge, lambda: record.get("released") is True
+                      and authorizer.snapshot(grant).active_epochs == 0, timeout=25)
+        snap = authorizer.snapshot(grant)
+        assert (snap.lifecycle, snap.active_epochs, snap.lock_count) == ("CLOSED", 0, 0)
+        assert record["terminal_kind"] in ("cancelled", "failed")
+        assert record["terminal_event"]["cleanup_confirmed"] is True
+        recovery = handle.cleanup_recovery
+        assert recovery is not None and recovery.confirmed is True
+        assert recovery.lease_cleanup_ok and not handle._lease.exists() and handle.closed
+        assert handle.result is original_result and original_result.lease_cleanup_ok is False
+        assert playback.handoff_block_reason() is None
+    finally:
+        fault["enabled"] = False
+        _close_real_bridge_session(authorizer, grant, playback, coordinator, bridge)

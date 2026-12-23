@@ -338,8 +338,30 @@ class ProductionPCMPlayback:
     def _cleanup_evidence(self, record: dict[str, Any]) -> CleanupEvidence | None:
         handle = record.get("handle")
         if handle is None:
-            return None
+            # The real Feeder confirmed a terminal before _open_epoch was ever
+            # attempted (for example cancellation while its run was still
+            # gated). No Worker handle/resource existed, so this is the
+            # explicit no-worker confirmation path. Once worker_start_attempted
+            # is true, absence of a handle is never proof that nothing ran.
+            if record.get("worker_start_attempted") is True:
+                return None
+            return CleanupEvidence(
+                permit_id=record["permit"].permit_id,
+                worker_started=False, worker_exited=True, worker_returncode=None,
+                reader_exited=True, coordinator_exited=True,
+                ffplay_started=False, ffplay_exited=True,
+                pipe_closed=True, handle_closed=True, lease_cleanup_ok=True,
+                cleanup_error=None,
+            )
         result = handle.result
+        terminal = record.get("terminal_event") or {}
+        if terminal.get("retried") is True and terminal.get("cleanup_confirmed") is True:
+            # A confirmed explicit retry emits the original terminal again,
+            # while handle.result intentionally preserves the first failure.
+            # Use the separate real recovery record only when it is confirmed.
+            recovery = getattr(handle, "cleanup_recovery", None)
+            if recovery is not None and getattr(recovery, "confirmed", False) is True:
+                result = recovery
         if result is None:
             return None
         proc = record.get("ffplay_proc")
