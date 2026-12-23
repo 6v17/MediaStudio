@@ -9,6 +9,7 @@ authoritative code and are excluded from the closure.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import ctypes
 import hashlib
 import json
 import os
@@ -69,6 +70,127 @@ class RuntimeClosure:
             "roots": [r.to_dict() for r in self.roots], "runtime_root": self.runtime_root,
             "python_executable": self.python_executable, "ffprobe_path": self.ffprobe_path,
         }
+
+
+@dataclass(frozen=True)
+class RuntimeDeploymentViolation:
+    path: str
+    right: str
+
+    def to_dict(self) -> dict[str, str]:
+        return {"path": self.path, "right": self.right}
+
+
+@dataclass(frozen=True)
+class RuntimeDeploymentCheck:
+    """Effective-rights result for the current process token (no write performed)."""
+
+    ok: bool
+    checked_files: int
+    checked_dirs: int
+    violations: tuple[RuntimeDeploymentViolation, ...]
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "ok": self.ok, "checked_files": self.checked_files, "checked_dirs": self.checked_dirs,
+            "violations": [v.to_dict() for v in self.violations],
+        }
+
+
+_FILE_PROBE_RIGHTS = (
+    ("file_write_data", 0x00000002), ("file_append_data", 0x00000004),
+    ("file_write_extended_attributes", 0x00000010), ("file_write_attributes", 0x00000100),
+    ("delete", 0x00010000), ("write_dac", 0x00040000), ("write_owner", 0x00080000),
+)
+_DIR_PROBE_RIGHTS = (
+    ("add_file", 0x00000002), ("add_subdirectory", 0x00000004),
+    ("write_extended_attributes", 0x00000010), ("write_attributes", 0x00000100),
+    ("delete_child", 0x00000040), ("delete", 0x00010000),
+    ("write_dac", 0x00040000), ("write_owner", 0x00080000),
+)
+
+
+def check_runtime_deployment_readonly_for_current_user(closure: RuntimeClosure) -> RuntimeDeploymentCheck:
+    """Ask Windows whether this process's token can mutate any closure file/dir.
+
+    This is an effective-access probe using ``CreateFileW`` with each specific
+    mutating right; no file content or ACL is changed.  Ancestors of closure
+    roots are also checked so rename/replace through a writable parent is a
+    violation.  Permission errors other than access-denied are treated as
+    violations (unknown access is not accepted as read-only).
+    """
+    if os.name != "nt":
+        return RuntimeDeploymentCheck(False, 0, 0, (RuntimeDeploymentViolation("<platform>", "not_windows"),))
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
+                               ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
+    k32.CreateFileW.restype = ctypes.c_void_p
+    k32.CloseHandle.argtypes = [ctypes.c_void_p]
+    k32.CloseHandle.restype = ctypes.c_int
+    invalid = ctypes.c_void_p(-1).value
+    violations: list[RuntimeDeploymentViolation] = []
+    files: set[str] = set()
+    dirs: set[str] = set()
+
+    def add_tree(path: Path) -> None:
+        if not path.is_dir():
+            raise RuntimeClosureError("runtime_path_missing", f"closure root is no longer a directory: {path}")
+        dirs.add(os.path.normcase(str(path)))
+        for dirpath, dirnames, filenames in os.walk(path, followlinks=False):
+            dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+            dirs.add(os.path.normcase(dirpath))
+            for name in filenames:
+                if name.endswith((".pyc", ".pyo")):
+                    continue
+                files.add(os.path.normcase(os.path.join(dirpath, name)))
+
+    for root in closure.roots:
+        path = Path(root.path)
+        if root.kind == "tree":
+            add_tree(path)
+        elif root.kind == "file":
+            if not path.is_file():
+                raise RuntimeClosureError("runtime_path_missing", f"closure file root is missing: {path}")
+            files.add(os.path.normcase(str(path)))
+        else:
+            raise RuntimeClosureError("runtime_root_kind_invalid", f"invalid closure root kind: {root.kind!r}")
+        # A writable ancestor lets an ordinary process replace/rename the root.
+        for ancestor in path.parents:
+            dirs.add(os.path.normcase(str(ancestor)))
+            if ancestor == ancestor.parent:
+                break
+
+    def granted(path: str, right: int, is_dir: bool) -> bool:
+        handle = k32.CreateFileW(path, right, 0x7, None, 3, 0x02000000 if is_dir else 0x80, None)
+        if handle in (None, 0, invalid):
+            error = ctypes.get_last_error()
+            if error == 5:  # ERROR_ACCESS_DENIED
+                return False
+            # Fail closed: a sharing/lock/other error does not prove read-only.
+            violations.append(RuntimeDeploymentViolation(path, f"cannot_confirm:{right:#x}:error={error}"))
+            return False
+        k32.CloseHandle(handle)
+        return True
+
+    checked_files = 0
+    checked_dirs = 0
+    # Files first; stop collecting duplicate reports after a clear violation set
+    # would be huge, but still record at least one issue per right class.
+    for path in sorted(files):
+        checked_files += 1
+        for name, right in _FILE_PROBE_RIGHTS:
+            if granted(path, right, False):
+                violations.append(RuntimeDeploymentViolation(path, name))
+                if len(violations) >= 100:
+                    return RuntimeDeploymentCheck(False, checked_files, checked_dirs, tuple(violations))
+    for path in sorted(dirs):
+        checked_dirs += 1
+        for name, right in _DIR_PROBE_RIGHTS:
+            if granted(path, right, True):
+                violations.append(RuntimeDeploymentViolation(path, name))
+                if len(violations) >= 100:
+                    return RuntimeDeploymentCheck(False, checked_files, checked_dirs, tuple(violations))
+    return RuntimeDeploymentCheck(not violations, checked_files, checked_dirs, tuple(violations))
 
 
 def _is_reparse(st: os.stat_result) -> bool:
@@ -203,4 +325,8 @@ def capture_runtime_closure(
     )
 
 
-__all__ = ["CLOSURE_SCHEMA", "RuntimeClosure", "RuntimeClosureError", "RuntimeRootSpec", "capture_runtime_closure"]
+__all__ = [
+    "CLOSURE_SCHEMA", "RuntimeClosure", "RuntimeClosureError", "RuntimeDeploymentCheck",
+    "RuntimeDeploymentViolation", "RuntimeRootSpec", "capture_runtime_closure",
+    "check_runtime_deployment_readonly_for_current_user",
+]

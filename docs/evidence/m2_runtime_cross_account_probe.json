@@ -1,0 +1,191 @@
+{
+  "schema": "mediastudio.m2.runtime-cross-account-probe.v1",
+  "started_utc": "2026-12-23T07:04:55.588924+00:00",
+  "scope": "install owner and runner are distinct Windows local accounts; disposable copies",
+  "runner_account": "LIUV17\\pcm-runner",
+  "install_owner_account": "LIUV17\\liuwe",
+  "work_path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\m2-cross-acct-rhd0pg5u",
+  "runtime_files": 597,
+  "copy_s": 12.206,
+  "runner_is_admin": false,
+  "owner_before_acl": "LIUV17\\liuwe",
+  "owner_after_acl": "LIUV17\\liuwe",
+  "acl_granted": {
+    "install_and_files": "RX inherited",
+    "runner_out_and_runner_tmp": "Modify"
+  },
+  "parent_launch": {
+    "rc": 1,
+    "stdout": "",
+    "stderr": "Start-Process : This command cannot be run due to the error: Access is denied.\nAt line:1 char:200\n+ ... COUNT,$pw); Start-Process -FilePath $env:ComSpec -ArgumentList ('/d / ...\n+                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n    + CategoryInfo          : InvalidOperation: (:) [Start-Process], InvalidOperationException\n    + FullyQualifiedErrorId : InvalidOperationException,Microsoft.PowerShell.Commands.StartProcessCommand\n \n"
+  },
+  "owner_after_run": "LIUV17\\liuwe",
+  "launch_history": {
+    "python_subprocess_powershell": "Access is denied (PowerShell started from Python pipe context)",
+    "interactive_pwsh_console": "succeeded; child ran as liuv17\\pcm-runner SID ...-1004",
+    "note": "Initial parent orchestrator failed to launch; no child report/log produced from that attempt. Successful run used the same command from the interactive PowerShell console."
+  },
+  "child": {
+    "schema": "mediastudio.m2.runtime-cross-account-child.v1",
+    "started_utc": "2026-12-23T07:09:58.385746+00:00",
+    "install_root": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\m2-cross-acct-rhd0pg5u\\install",
+    "runtime_root": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\m2-cross-acct-rhd0pg5u\\install\\runtime",
+    "runner_out": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\m2-cross-acct-rhd0pg5u\\install\\runner_out",
+    "runner_tmp": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\m2-cross-acct-rhd0pg5u\\install\\runner_tmp",
+    "environment": {
+      "SDL_AUDIODRIVER": "dummy",
+      "PATH": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\m2-cross-acct-rhd0pg5u\\install\\bin;C:\\Python314\\Scripts\\;C:\\Python314\\;C:\\Windows\\system32;C:\\Windows;C:\\Windows\\System32\\Wbem;C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\;C:\\Windows\\System32\\OpenSSH\\;C:\\Program Files\\dotnet\\;C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common;C:\\Users\\liuwe\\AppData\\Local\\Programs\\Python\\Python311\\;C:\\Users\\liuwe\\AppData\\Local\\Programs\\Python\\Python313\\;C:\\Users\\liuwe\\flutter_configs\\flutter\\bin;C:\\WINDOWS\\twain_32\\Fl;C:\\Program Files\\Git\\cmd;C:\\ProgramData\\chocolatey\\bin;C:\\Program Files\\nodejs\\;C:\\Users\\pcm-runner\\AppData\\Local\\Microsoft\\WindowsApps",
+      "PYTHONPATH_present": false
+    },
+    "checks": {
+      "ran_as_pcm_runner": true,
+      "readonly_audit_before_authorize": true,
+      "all_attempts_blocked": true,
+      "hashes_unchanged_after_attempts": true,
+      "readonly_audit_after_attempts": true,
+      "real_worker_played_naturally": true,
+      "permit_released_only_after_cleanup": true,
+      "readonly_audit_after_worker": true,
+      "hashes_unchanged_after_worker": true
+    },
+    "failure": null,
+    "all_checks_ok": true,
+    "whoami_user": "用户信息\n----------------\n\n用户名            SID                                           \n================= ==============================================\nliuv17\\pcm-runner S-1-5-21-2768993284-2615026990-3935475725-1004",
+    "permission_audit_before_authorize": {
+      "files": 7724,
+      "dirs": 624,
+      "file_write": 0,
+      "file_delete": 0,
+      "file_write_dac": 0,
+      "dir_create_delete": 0,
+      "dir_write_dac": 0,
+      "samples_allowed": [],
+      "all_write_denied": true
+    },
+    "closure_capture_s": 9.243,
+    "closure_manifest_sha256_before": "7fa520aeca66a805b0ffe12e4ab065b57cb090843b583f0e50c2f4e4ff5c30e0",
+    "closure_file_count": 7721,
+    "closure_total_bytes": 780793046,
+    "verify_before_authorize_s": 10.146,
+    "readable_manifest_bytes": 1977,
+    "authorize": {
+      "allowed": true,
+      "denial": null
+    },
+    "acquire_verify_s": 8.77,
+    "post_verify_attempts": {
+      "write_manifest": "BLOCKED PermissionError winerror=None errno=13",
+      "write_avcodec": "BLOCKED PermissionError winerror=None errno=13",
+      "replace_avcodec": "BLOCKED PermissionError winerror=5 errno=13",
+      "delete_module": "BLOCKED PermissionError winerror=5 errno=13",
+      "rename_runtime": "BLOCKED PermissionError winerror=5 errno=13",
+      "create_new_file": "BLOCKED PermissionError winerror=None errno=13",
+      "modify_acl": "BLOCKED rc=5 已成功处理 0 个文件; 处理 1 个文件时失败\nC:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\m2-cross-acct-rhd0pg5u\\install: 拒绝访问。"
+    },
+    "hashes_unchanged_after_attempts": true,
+    "verify_after_attempts_s": 8.754,
+    "permission_audit_after_attempts": {
+      "files": 7724,
+      "dirs": 624,
+      "file_write": 0,
+      "file_delete": 0,
+      "file_write_dac": 0,
+      "dir_create_delete": 0,
+      "dir_write_dac": 0,
+      "samples_allowed": [],
+      "all_write_denied": true
+    },
+    "probe_permit_released": true,
+    "real_worker": {
+      "saw_playing": true,
+      "controller": {
+        "backend": "pcm_stream",
+        "token": 1,
+        "state": "idle",
+        "frame": 0,
+        "error": null,
+        "close_pending": false,
+        "close_timed_out": false,
+        "retry_available": false,
+        "cleanup_attempt": null
+      },
+      "active_epochs": 0,
+      "activity": "IDLE",
+      "lifecycle": "OPEN",
+      "epochs": [
+        {
+          "token": 1,
+          "frame": 0,
+          "permit_id": "ea6cf42cdd7847238980bf7e97681e9c",
+          "handle_present": true,
+          "terminal_kind": "completed",
+          "released": true,
+          "cleanup_failed": false,
+          "release_error": null,
+          "release_blocked": null,
+          "start_error": null
+        }
+      ],
+      "terminal_kind": "completed",
+      "permit_released": true,
+      "worker_pid": 27344,
+      "ffplay_pid": 9124,
+      "cleanup_failed": false
+    },
+    "revoke_after_natural": {
+      "grant_id": "e4a5b3ec72f049a388c02754deaa0c57",
+      "policy_version": "pcm-authorization-v0.1",
+      "lifecycle": "CLOSED",
+      "active_epochs": 0,
+      "activity": "IDLE",
+      "plan_id": "760b78b35b154d74f5e69c4b7eb1df464d701ee2fea85d763cff2eed02446465",
+      "sequence_id": "seq_cross",
+      "project_digest": "1ece4afe3e8e78537ad52036e0fad2e0b2423701206f4ce868590ac839b98120",
+      "runtime_manifest_sha256": "7fa520aeca66a805b0ffe12e4ab065b57cb090843b583f0e50c2f4e4ff5c30e0",
+      "media": [
+        {
+          "role": "audio",
+          "asset_id": "asset_tone",
+          "path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\m2-cross-acct-rhd0pg5u\\install\\runner_tmp\\tone.wav",
+          "sha256": "013b88a97ef9c712cf951365fd82bcab2425955791cf4c108f54e57a97c12a2b",
+          "size": 192044,
+          "file_id": "4e9f6360:00060000001dbd62",
+          "profile": "pcm_s16le_wav_48000_stereo"
+        }
+      ],
+      "lock_count": 0,
+      "revocation_reason": "cross account probe complete"
+    },
+    "verify_after_worker_s": 8.362,
+    "permission_audit_after_worker": {
+      "files": 7724,
+      "dirs": 624,
+      "file_write": 0,
+      "file_delete": 0,
+      "file_write_dac": 0,
+      "dir_create_delete": 0,
+      "dir_write_dac": 0,
+      "samples_allowed": [],
+      "all_write_denied": true
+    },
+    "hashes_unchanged_after_worker": true,
+    "ended_utc": "2026-12-23T07:11:09.668646+00:00"
+  },
+  "checks": {
+    "distinct_install_owner_and_runner": true,
+    "runner_not_admin": true,
+    "owner_unchanged_by_acl_setup": true,
+    "child_ran_as_pcm_runner": true,
+    "child_readonly_audit_before_authorize": true,
+    "child_all_attempts_blocked": true,
+    "child_hashes_unchanged_after_attempts": true,
+    "child_readonly_audit_after_attempts": true,
+    "child_real_worker_played_naturally": true,
+    "child_permit_released_only_after_cleanup": true,
+    "child_readonly_audit_after_worker": true,
+    "child_hashes_unchanged_after_worker": true
+  },
+  "failure": null,
+  "all_checks_ok": true,
+  "ended_utc": "2026-12-23T07:11:09.668646+00:00"
+}

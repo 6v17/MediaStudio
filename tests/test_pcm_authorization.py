@@ -23,7 +23,9 @@ from mediastudio.engines.mlt.pcm_authorization import (
     AAC_LC_DESCRIPTOR, CleanupEvidence, PCMDenialCode, PCMGrantError,
     ProductionPCMAuthorizer, VERIFIED_AAC_ASSETS,
 )
-from mediastudio.engines.mlt.pcm_runtime_identity import RuntimeClosureError, capture_runtime_closure
+from mediastudio.engines.mlt.pcm_runtime_identity import (
+    RuntimeClosureError, capture_runtime_closure, check_runtime_deployment_readonly_for_current_user,
+)
 from mediastudio.engines.mlt.runtime import RuntimeLayout
 from mediastudio.playback.pcm_production import ProductionPCMPlayback
 
@@ -380,6 +382,16 @@ def test_runtime_closure_detects_added_files_and_keeps_complete_roots(tmp_path: 
     with pytest.raises(RuntimeClosureError) as raised:
         closure.verify()
     assert raised.value.code == "runtime_identity_changed"
+
+
+def test_runtime_deployment_checker_rejects_a_writable_closure(tmp_path: Path):
+    closure = _make_closure(tmp_path / "writable_pin")
+    result = check_runtime_deployment_readonly_for_current_user(closure)
+    assert result.ok is False
+    assert result.checked_files > 0
+    assert any(v.path and v.right in (
+        "file_write_data", "file_append_data", "write_dac", "delete",
+    ) for v in result.violations)
 
 
 def _wait_for(session: ProductionPCMPlayback, authorizer: ProductionPCMAuthorizer, grant,
