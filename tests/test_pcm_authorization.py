@@ -439,6 +439,18 @@ def test_authorize_denies_when_ffplay_is_not_bound_in_the_closure(tmp_path: Path
     assert decision2.denial.code is PCMDenialCode.RUNTIME_FFPLAY_NOT_BOUND
 
 
+def test_production_playback_does_not_accept_a_custom_ffplay_factory(
+        tmp_path: Path, small_closure, monkeypatch):
+    wav = tmp_path / "tone.wav"; _write_wav(wav)
+    project = _project_for_wav(wav)
+    authorizer = ProductionPCMAuthorizer(runtime_closure=small_closure)
+    decision = authorizer.authorize(project, base_dir=tmp_path)
+    assert decision.allowed, decision.denial
+    with pytest.raises(TypeError, match="ffplay_factory"):
+        ProductionPCMPlayback(authorizer, decision.grant, project, base_dir=tmp_path,
+                              ffplay_factory=lambda: (_ for _ in ()).throw(AssertionError("bypass")))
+
+
 def _wait_for(session: ProductionPCMPlayback, authorizer: ProductionPCMAuthorizer, grant,
               predicate, timeout: float = 15.0):
     end = time.monotonic() + timeout
