@@ -1283,6 +1283,8 @@ class TimelineHost(QObject):
         self._recovery_project = None
         self._thumbnail_cache_dir = thumbnail_cache_dir(path)
         self._discover_recovery()
+        self._formal_deferred_seek = None
+        self._pcm_adapter_context_changed("adopt_document_legacy")
         self._invalidate_audio_monitor()
         self._publish()
         return _json({"ok": True, "snapshot": self._snapshot, "preview_error": error})
@@ -1315,6 +1317,7 @@ class TimelineHost(QObject):
         self._formal_deferred_save = None
         self._formal_deferred_seek = None
         self._start_formal_preview()  # closes old Worker coordinator, starts new generation 1 Worker
+        self._pcm_adapter_context_changed("adopt_document_formal")
         self._invalidate_audio_monitor()
         self._publish()
         return _json({"ok": True, "snapshot": self._snapshot, "preview_error": self.preview_error})
@@ -1410,6 +1413,7 @@ class TimelineHost(QObject):
             self._save_error = None
             self._recovery_project = None
             self._thumbnail_cache_dir = thumbnail_cache_dir(path)
+            self._pcm_adapter_context_changed("save_as")
             self._publish()
             return _json({"ok": True, "snapshot": self._snapshot})
         except Exception as exc:

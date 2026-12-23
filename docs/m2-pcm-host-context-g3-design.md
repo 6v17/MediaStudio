@@ -1,9 +1,9 @@
 # M2 PCM Host G3设计审查：项目上下文失效与安全切换
 
-Status: **G3.1 (Host context helper, initial context, fail-closed state) and
-G3.2 (Formal/Legacy authoritative commit hooks) are implemented and tested.
-G3.3 Open/New/Save As wiring, G3.4 navigation guard, and G3.5 continuous
-switching/fault-injection integration are still pending
+Status: **G3.1 (Host context helper, initial context, fail-closed state),
+G3.2 (Formal/Legacy authoritative commit hooks), and G3.3 (Open/New adopt and
+Save As context switches) are implemented and tested. G3.4 navigation guard
+and G3.5 continuous switching/fault-injection integration are still pending
 review/implementation.** Base design reviewed:
 `14236bf39f3245f72ee151b13192bf224ff902bb`; G3.1 parent:
 `97d1fcddf1d739c3cf9c7af75246b67da3fe07d5`.
@@ -304,3 +304,24 @@ revoke/改context generation。是否同时为legacy preview路径补guard需确
   的行为；Legacy成功恰一次；Legacy编译失败不调用且旧context仍能Play；
   Legacy allow_preview_failure但最终提交成功仍调用；失败的提交不清理/重试
   持久context_unavailable错误状态。
+
+## 10. G3.3实现记录（本轮）
+
+- Legacy `_adopt_document()`在完成新Project/path/base_dir/sequence/revision、
+  recovery/thumbnail状态处理后、`_publish()`前调用
+  `_pcm_adapter_context_changed("adopt_document_legacy")`；同时在文档切换
+  清`_formal_deferred_seek=None`（helper已清`_pcm_deferred_resume`）。
+- Formal `_adopt_document_formal()`在完整新状态赋值、清除formal pending/
+  deferred save/seek并调用`_start_formal_preview()`之后、`_publish()`前调用
+  `_pcm_adapter_context_changed("adopt_document_formal")`。
+- `saveProjectAsAt()`在保存成功、`_project/_project_path/_base_dir/_saved_json`
+  等全部替换并刷新thumbnail目录后、`_publish()`前调用
+  `_pcm_adapter_context_changed("save_as")`。不比较JSON是否相同；两次连续
+  Save As即使第二次JSON与第一次一致，也因路径/base变化再次切换。
+- 失败路径不调用/不提前切换：文件不存在/读取失败、项目validation失败、
+  Save As保存异常均发生在hook前；旧context generation/error状态保持，
+  旧context仍可发起Play。
+- G3.3测试验证：Legacy/Formal adopt成功传新project/sequence/base并更新
+  generation；旧deferred seek/resume清除；open缺失文件失败；文档校验失败
+  （legacy+formal）；SaveAs成功切换；第二次SaveAs内容相同仍切换；
+  SaveAs保存失败不切换且旧context可Play。
