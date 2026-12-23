@@ -205,6 +205,7 @@ class PCMWorkerLaunch:
 
     @property
     def worker_cwd(self) -> str:
+        self._assert_issued()
         return str(self.deployment_root)
 
     def worker_command(self, lease: str | os.PathLike[str]) -> list[str]:

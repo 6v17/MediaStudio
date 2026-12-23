@@ -203,6 +203,9 @@ def test_public_constructor_and_forged_launch_object_are_rejected(tmp_path: Path
     with pytest.raises(PCMWorkerLaunchError) as rejected_verify:
         forged.verify_current()
     assert rejected_verify.value.code == "launch_not_issued"
+    with pytest.raises(PCMWorkerLaunchError) as rejected_cwd:
+        _ = forged.worker_cwd
+    assert rejected_cwd.value.code == "launch_not_issued"
 
 
 def test_tampered_closure_manifest_is_rejected_at_factory_issuance():

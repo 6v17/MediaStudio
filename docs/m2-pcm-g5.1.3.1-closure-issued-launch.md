@@ -26,7 +26,7 @@ PCM入口等显式传launch的调用点没有类型约束之外的来源保证�
 - 只有factory内部通过`object.__new__`创建实例并设置模块私有issuer对象
   `_LAUNCH_ISSUER`和`_source_closure`；
 - `worker_command/worker_environment/ffplay_environment/verify_current`及
-  两个closure identity property都先`_assert_issued()`；
+  两个closure identity property、以及`worker_cwd`属性都先`_assert_issued()`；
 - `object.__new__`出来但没有issuer/closure字段的伪对象统一被拒绝为
   `PCMWorkerLaunchError(code="launch_not_issued")`，不再漏成AttributeError；
 - 这是Python in-process构造门禁，不是对恶意同进程任意Python代码的
@@ -92,6 +92,10 @@ factory被拒绝；旧/部分closure的结构失败码仍保留，不会被前�
    - 用该stale launch调用`AudioExportSession.start_pcm_stream`同样抛
      `runtime_identity_changed`；
    - monkeypatch记录`tempfile.mkdtemp`与`Popen`，断言两者调用列表为空。
+
+后补一致性修补（G5.1.3.1边界）：`worker_cwd`原先漏调`_assert_issued()`；
+现已补上，并在`test_public_constructor_and_forged_launch_object_are_rejected`
+中增加伪造对象访问`worker_cwd`也被拒为`launch_not_issued`的断言。
 
 原有结构拒绝/无launch默认/ffplay无PATH/真实Worker Popen契约/真实S1字节保真
 等测试保留。`tests/standalone_runtime_support.get_standalone_launch()`也不再
