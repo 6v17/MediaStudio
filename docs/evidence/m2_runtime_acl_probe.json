@@ -1,0 +1,129 @@
+{
+  "schema": "mediastudio.m2.runtime-acl-probe.v1",
+  "started_utc": "2026-12-23T06:46:18.484635+00:00",
+  "scope": "disposable copy; current non-elevated user with explicit deny ACE; real Worker",
+  "source_runtime": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.runtime",
+  "acl_mask_hex": "0x10156",
+  "threat_model": "ordinary non-admin runtime account; does not protect against admin/owner changing ACL with WRITE_DAC",
+  "checks": {
+    "permission_audit_blocks_write_delete_all": true,
+    "all_attacks_blocked": true,
+    "hashes_unchanged_after_attempts": true,
+    "closure_valid_after_attempts": true,
+    "real_worker_played": true,
+    "permit_released_after_worker_cleanup": true,
+    "closure_valid_after_worker": true,
+    "hashes_unchanged_after_worker": true,
+    "permission_audit_still_blocks_after_worker": true
+  },
+  "failure": null,
+  "all_checks_ok": true,
+  "user": "LIUV17\\liuwe",
+  "work": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\m2-runtime-acl-bkshmv6q",
+  "copied_files": 597,
+  "copied_bytes": 332764864,
+  "closure_manifest_sha256_before": "e48c186dbafb47a3bfb876f045f899fc34429b65d3ea37c4b9578804d0394141",
+  "closure_roots": [
+    "mlt_runtime",
+    "python_home",
+    "site_packages",
+    "worker_source",
+    "python_executable",
+    "ffprobe"
+  ],
+  "permission_audit_after_acl_before_authorize": {
+    "files": 597,
+    "dirs": 73,
+    "file_write_allowed": 0,
+    "file_delete_allowed": 0,
+    "dir_write_allowed": 0,
+    "errors": 0
+  },
+  "verify_before_authorize_s": 2.47,
+  "ambient_python_env": {
+    "PYTHONPATH": null,
+    "PYTHONHOME": null
+  },
+  "authorization": {
+    "allowed": true,
+    "denial": null,
+    "lifecycle": "OPEN",
+    "locks": 1
+  },
+  "acquire_after_verify_s": 1.64,
+  "toctou_attempts_after_acquire_before_worker": {
+    "write_open_manifest": "BLOCKED: PermissionError winerror=None errno=13",
+    "write_open_avcodec": "BLOCKED: PermissionError winerror=None errno=13",
+    "replace_avcodec": "BLOCKED: PermissionError winerror=5 errno=13",
+    "delete_module": "BLOCKED: PermissionError winerror=5 errno=13",
+    "rename_runtime": "BLOCKED: PermissionError winerror=5 errno=13",
+    "rename_install": "BLOCKED: PermissionError winerror=5 errno=13",
+    "create_new_file": "BLOCKED: PermissionError winerror=None errno=13"
+  },
+  "hashes_before_worker": {
+    "runtime-manifest.json": "aa0ca3550fbfb96b9f75a419bbbe0dde8ae82755ba32cd7ad4b7cbc14e25a4b5",
+    "mlt-7.42.0\\bin\\avcodec-63.dll": "0c4d20986f5b913a879760dca390e3362b9824f0377072c3533adcdb0dbfa105",
+    "mlt-7.42.0\\modules\\libmltavformat.dll": "07a8d3c7c36a451177627d7831cafa219af84327a13fa33f538ccd5bfcdfb8ad"
+  },
+  "hashes_after_attempts_equal": true,
+  "verify_after_attempts_s": 1.93,
+  "permission_audit_after_attempts": {
+    "files": 597,
+    "dirs": 73,
+    "file_write_allowed": 0,
+    "file_delete_allowed": 0,
+    "dir_write_allowed": 0,
+    "errors": 0
+  },
+  "authorization_for_stream_start_after_attempts": "AudioDecodeAuthorization",
+  "probe_permit_released": true,
+  "real_worker": {
+    "saw_playing": true,
+    "controller": {
+      "backend": "pcm_stream",
+      "token": 1,
+      "state": "idle",
+      "frame": 0,
+      "error": null,
+      "close_pending": false,
+      "close_timed_out": false,
+      "retry_available": false,
+      "cleanup_attempt": null
+    },
+    "active_epochs": 0,
+    "activity": "IDLE",
+    "lifecycle": "OPEN",
+    "lock_count": 1,
+    "epochs": [
+      {
+        "token": 1,
+        "frame": 0,
+        "permit_id": "b44df978b18548c58e0778e70fa8aa07",
+        "handle_present": true,
+        "terminal_kind": "completed",
+        "released": true,
+        "cleanup_failed": false,
+        "release_error": null,
+        "release_blocked": null,
+        "start_error": null
+      }
+    ],
+    "permit_released": true,
+    "terminal_kind": "completed",
+    "worker_pid": 31848,
+    "ffplay_pid": 9696
+  },
+  "verify_after_worker_s": 1.074,
+  "permission_audit_after_worker": {
+    "files": 597,
+    "dirs": 73,
+    "file_write_allowed": 0,
+    "file_delete_allowed": 0,
+    "dir_write_allowed": 0,
+    "errors": 0
+  },
+  "hashes_after_worker_equal": true,
+  "writable_again_after_acl_restore": true,
+  "temp_copy_removed": true,
+  "ended_utc": "2026-12-23T06:46:33.926099+00:00"
+}
