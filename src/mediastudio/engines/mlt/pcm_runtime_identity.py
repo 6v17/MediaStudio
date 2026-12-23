@@ -19,6 +19,11 @@ import stat
 import sys
 
 from mediastudio.engines.mlt.runtime import RuntimeLayout
+from mediastudio.engines.mlt.pcm_runtime_permissions import (
+    AccessState, DeploymentPermissionModel, DirectoryComponent,
+    RightObservation, evaluate_runtime_deployment,
+    FILE_MUTATION_RIGHTS, DIR_MUTATION_RIGHTS, PARENT_CREATE_RIGHTS,
+)
 
 
 CLOSURE_SCHEMA = "mediastudio.pcm-runtime-closure.v1"
@@ -91,38 +96,42 @@ class RuntimeDeploymentCheck:
     checked_files: int
     checked_dirs: int
     violations: tuple[RuntimeDeploymentViolation, ...]
+    notes: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, object]:
         return {
             "ok": self.ok, "checked_files": self.checked_files, "checked_dirs": self.checked_dirs,
             "violations": [v.to_dict() for v in self.violations],
+            "notes": list(self.notes),
         }
 
 
-_FILE_PROBE_RIGHTS = (
-    ("file_write_data", 0x00000002), ("file_append_data", 0x00000004),
-    ("file_write_extended_attributes", 0x00000010), ("file_write_attributes", 0x00000100),
-    ("delete", 0x00010000), ("write_dac", 0x00040000), ("write_owner", 0x00080000),
-)
-_DIR_PROBE_RIGHTS = (
-    ("add_file", 0x00000002), ("add_subdirectory", 0x00000004),
-    ("write_extended_attributes", 0x00000010), ("write_attributes", 0x00000100),
-    ("delete_child", 0x00000040), ("delete", 0x00010000),
-    ("write_dac", 0x00040000), ("write_owner", 0x00080000),
-)
+_RIGHT_BITS = {
+    "add_file": 0x00000002, "add_subdirectory": 0x00000004,
+    "file_write_data": 0x00000002, "file_append_data": 0x00000004,
+    "write_extended_attributes": 0x00000010, "file_write_extended_attributes": 0x00000010,
+    "write_attributes": 0x00000100, "file_write_attributes": 0x00000100,
+    "delete_child": 0x00000040, "delete": 0x00010000,
+    "write_dac": 0x00040000, "write_owner": 0x00080000,
+}
 
 
 def check_runtime_deployment_readonly_for_current_user(closure: RuntimeClosure) -> RuntimeDeploymentCheck:
-    """Ask Windows whether this process's token can mutate any closure file/dir.
+    """Collect Windows effective rights and apply the pure path policy.
 
-    This is an effective-access probe using ``CreateFileW`` with each specific
-    mutating right; no file content or ACL is changed.  Ancestors of closure
-    roots are also checked so rename/replace through a writable parent is a
-    violation.  Permission errors other than access-denied are treated as
-    violations (unknown access is not accepted as read-only).
+    No write is performed.  Closure contents and execution-container
+    directories are checked for all mutating rights.  Ancestors above those
+    containers are checked only for actual path-replacement capabilities:
+    component DELETE, parent DELETE_CHILD, and strict WRITE_DAC/WRITE_OWNER.
+    Create/write-attribute rights on far ancestors are not by themselves a
+    path-replacement capability.  Drive-root self-DELETE is not an
+    authorization input (Win32 cannot normally delete/rename a volume root);
+    its sharing-conflict observation is recorded in ``notes``.
     """
     if os.name != "nt":
-        return RuntimeDeploymentCheck(False, 0, 0, (RuntimeDeploymentViolation("<platform>", "not_windows"),))
+        return RuntimeDeploymentCheck(
+            False, 0, 0, (RuntimeDeploymentViolation("<platform>", "not_windows"),),
+            ("permission policy: g52.4.2-windows-path-components-v1",))
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     k32.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
                                ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
@@ -130,17 +139,17 @@ def check_runtime_deployment_readonly_for_current_user(closure: RuntimeClosure) 
     k32.CloseHandle.argtypes = [ctypes.c_void_p]
     k32.CloseHandle.restype = ctypes.c_int
     invalid = ctypes.c_void_p(-1).value
-    violations: list[RuntimeDeploymentViolation] = []
     files: set[str] = set()
-    dirs: set[str] = set()
+    tree_dirs: set[str] = set()
+    observations: dict[str, dict[str, RightObservation]] = {}
 
     def add_tree(path: Path) -> None:
         if not path.is_dir():
             raise RuntimeClosureError("runtime_path_missing", f"closure root is no longer a directory: {path}")
-        dirs.add(os.path.normcase(str(path)))
+        tree_dirs.add(os.path.normcase(str(path)))
         for dirpath, dirnames, filenames in os.walk(path, followlinks=False):
             dirnames[:] = [d for d in dirnames if d != "__pycache__"]
-            dirs.add(os.path.normcase(dirpath))
+            tree_dirs.add(os.path.normcase(dirpath))
             for name in filenames:
                 if name.endswith((".pyc", ".pyo")):
                     continue
@@ -156,43 +165,79 @@ def check_runtime_deployment_readonly_for_current_user(closure: RuntimeClosure) 
             files.add(os.path.normcase(str(path)))
         else:
             raise RuntimeClosureError("runtime_root_kind_invalid", f"invalid closure root kind: {root.kind!r}")
-        # A writable ancestor lets an ordinary process replace/rename the root.
-        for ancestor in path.parents:
-            dirs.add(os.path.normcase(str(ancestor)))
-            if ancestor == ancestor.parent:
-                break
 
-    def granted(path: str, right: int, is_dir: bool) -> bool:
-        handle = k32.CreateFileW(path, right, 0x7, None, 3, 0x02000000 if is_dir else 0x80, None)
+    # Execution containers are direct parents of roots (deployment root, bin/,
+    # etc).  They can host untracked DLLs/entries or are the Worker cwd, so
+    # they keep the strict "no mutating right" policy.
+    containers: set[str] = set()
+    for root in closure.roots:
+        parent = os.path.normcase(str(Path(root.path).parent))
+        if parent not in tree_dirs:
+            containers.add(parent)
+
+    ancestors: set[str] = set()
+    for root in closure.roots:
+        for ancestor in Path(root.path).parents:
+            key = os.path.normcase(str(ancestor))
+            if key not in tree_dirs and key not in containers:
+                ancestors.add(key)
+
+    def probe(path: str, right: str, is_dir: bool) -> None:
+        path_obs = observations.setdefault(path, {})
+        if right in path_obs:
+            return
+        handle = k32.CreateFileW(path, _RIGHT_BITS[right], 0x7, None, 3, 0x02000000 if is_dir else 0x80, None)
         if handle in (None, 0, invalid):
             error = ctypes.get_last_error()
             if error == 5:  # ERROR_ACCESS_DENIED
-                return False
-            # Fail closed: a sharing/lock/other error does not prove read-only.
-            violations.append(RuntimeDeploymentViolation(path, f"cannot_confirm:{right:#x}:error={error}"))
-            return False
+                path_obs[right] = RightObservation(AccessState.DENIED)
+            else:
+                # Unknown is fail-closed where the right is authorization-relevant.
+                path_obs[right] = RightObservation(AccessState.UNKNOWN, error)
+            return
         k32.CloseHandle(handle)
-        return True
+        path_obs[right] = RightObservation(AccessState.ALLOWED)
 
     checked_files = 0
-    checked_dirs = 0
-    # Files first; stop collecting duplicate reports after a clear violation set
-    # would be huge, but still record at least one issue per right class.
     for path in sorted(files):
         checked_files += 1
-        for name, right in _FILE_PROBE_RIGHTS:
-            if granted(path, right, False):
-                violations.append(RuntimeDeploymentViolation(path, name))
-                if len(violations) >= 100:
-                    return RuntimeDeploymentCheck(False, checked_files, checked_dirs, tuple(violations))
-    for path in sorted(dirs):
-        checked_dirs += 1
-        for name, right in _DIR_PROBE_RIGHTS:
-            if granted(path, right, True):
-                violations.append(RuntimeDeploymentViolation(path, name))
-                if len(violations) >= 100:
-                    return RuntimeDeploymentCheck(False, checked_files, checked_dirs, tuple(violations))
-    return RuntimeDeploymentCheck(not violations, checked_files, checked_dirs, tuple(violations))
+        for right in FILE_MUTATION_RIGHTS:
+            probe(path, right, False)
+    for path in sorted(tree_dirs | containers):
+        for right in DIR_MUTATION_RIGHTS:
+            probe(path, right, True)
+
+    components: list[DirectoryComponent] = []
+    for path in sorted(ancestors):
+        parent_path = Path(path).parent
+        parent_key = os.path.normcase(str(parent_path))
+        parent = None if parent_key == path else parent_key
+        components.append(DirectoryComponent(path=path, parent=parent))
+        for right in ("write_dac", "write_owner", "delete_child", "delete"):
+            probe(path, right, True)
+        for right in PARENT_CREATE_RIGHTS:
+            probe(path, right, True)
+
+    model = DeploymentPermissionModel(
+        closure_files=tuple(sorted(files)),
+        closure_dirs=tuple(sorted(tree_dirs)),
+        execution_container_dirs=tuple(sorted(containers)),
+        ancestor_directories=tuple(components),
+    )
+    decision = evaluate_runtime_deployment(model, observations)
+    checked_dirs = len(tree_dirs | containers | ancestors)
+    return RuntimeDeploymentCheck(
+        ok=decision.ok,
+        checked_files=checked_files,
+        checked_dirs=checked_dirs,
+        violations=tuple(RuntimeDeploymentViolation(v.path, v.right) for v in decision.violations),
+        notes=(
+            "permission policy: g52.4.2-windows-path-components-v1",
+            f"execution_containers={len(containers)} ancestor_components={len(ancestors)} "
+            f"rename_replace_risks={len(decision.rename_replace_risks)}",
+            *decision.notes,
+        ),
+    )
 
 
 def bound_ffplay_path(closure: RuntimeClosure) -> str:

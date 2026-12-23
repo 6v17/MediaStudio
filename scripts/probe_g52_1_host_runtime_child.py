@@ -304,8 +304,9 @@ def main() -> int:
         checks["owner_expected_host_closure_digest"] = report["closure_manifest_sha256_before"] == cfg["expected_manifest_sha256"]
         checks["production_readonly_audit_before_authorize"] = protected.ok
         checks["manual_acl_audit_before_authorize"] = manual_before["all_write_denied"]
-        checks["readonly_audit_violations_only_drive_root_ancestors"] = bool(drive_root_violations) and not other_violations
-        checks["readonly_diagnostic_gate_used"] = diagnostic_gate
+        if args.allow_drive_root_ancestor_diagnostic:
+            checks["readonly_audit_violations_only_drive_root_ancestors"] = bool(drive_root_violations) and not other_violations
+            checks["readonly_diagnostic_gate_used"] = diagnostic_gate
         checks["authorize_allowed"] = decision.allowed is True
         checks["real_worker_ffplay_reached_playing"] = playback["saw_playing"] is True
         checks["real_worker_ffplay_completed_naturally"] = playback["terminal_kind"] == "completed"
