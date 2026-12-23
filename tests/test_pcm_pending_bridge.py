@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -10,6 +11,7 @@ import pytest
 from mediastudio.playback.pcm_authorization_coordinator import PCMAuthorizationResult
 from mediastudio.playback.pcm_pending_bridge import (
     BridgeEvent, HandoffOutcome, HandoffResult, PCMPendingPlaybackBridge, PCMBridgeError,
+    PCMBridgeThreadError,
 )
 
 
@@ -131,6 +133,7 @@ class _Playback:
         self.released_before_controller = []
         self.begin_close_calls = []
         self.begin_close_state_override = None
+        self.poll_calls = 0
 
     def handoff_block_reason(self):
         return self.block_reason
@@ -163,6 +166,7 @@ class _Playback:
         self._events.append({"kind": kind, "token": token, **extra})
 
     def poll(self):
+        self.poll_calls += 1
         events = list(self._events)
         self._events.clear()
         return events
@@ -228,6 +232,70 @@ def test_pending_and_authorization_ready_do_not_imply_audio_ready():
     assert bridge.state == "audio_ready"
     assert "audio_ready" not in _kinds(bridge.poll())
     assert releases == [] and len(playback.active_permits) == 1
+
+
+def test_bridge_rejects_off_thread_calls_before_any_state_or_callback_change():
+    bridge, coordinator, playback, releases = _setup()
+    bridge.request_play(0, project_revision=1)
+    before_bridge = bridge.snapshot()
+    before_coordinator = (coordinator.generation, list(coordinator.requests),
+                          list(coordinator.invalidations), coordinator.take_calls,
+                          coordinator.poll_calls, coordinator.close_calls, coordinator.state)
+    before_playback = (list(playback.cancel_calls), list(playback.adopt_calls),
+                       list(playback.begin_close_calls), playback.poll_calls, playback.block_reason)
+    errors = {}
+
+    def off_thread():
+        calls = {
+            "set_context": lambda: bridge.set_context(SimpleNamespace(grant_id="g-other"), project_revision=2),
+            "request_play": lambda: bridge.request_play(1, project_revision=1),
+            "request_seek": lambda: bridge.request_seek(1, project_revision=1),
+            "pause": lambda: bridge.pause("wrong-thread"),
+            "close": lambda: bridge.close(),
+            "poll": lambda: bridge.poll(),
+        }
+        for name, call in calls.items():
+            try:
+                call()
+            except BaseException as exc:
+                errors[name] = exc
+            else:
+                errors[name] = None
+
+    thread = threading.Thread(target=off_thread); thread.start(); thread.join(5)
+    assert not thread.is_alive()
+    assert set(errors) == {"set_context", "request_play", "request_seek", "pause", "close", "poll"}
+    assert all(isinstance(exc, PCMBridgeThreadError) for exc in errors.values())
+    assert all(exc.code == "bridge_wrong_thread" for exc in errors.values())
+    assert bridge.snapshot() == before_bridge
+    assert (coordinator.generation, coordinator.requests, coordinator.invalidations,
+            coordinator.take_calls, coordinator.poll_calls, coordinator.close_calls,
+            coordinator.state) == before_coordinator
+    assert coordinator.requests == before_coordinator[1]
+    assert (playback.cancel_calls, playback.adopt_calls, playback.begin_close_calls,
+            playback.poll_calls, playback.block_reason) == before_playback
+    assert releases == []
+    # The bridge is still usable on its owner thread.
+    coordinator.complete_ready()
+    accepted_events = bridge.poll()
+    assert bridge.state == "controller_accepted" and "audio_starting" in _kinds(accepted_events)
+
+
+def test_closed_event_alone_invalidates_pending_authorization_before_coordinator_poll():
+    bridge, coordinator, playback, releases = _setup()
+    bridge.request_play(0, project_revision=1)
+    coordinator.complete_ready()
+    playback.push("closed", token=None)
+    assert playback.handoff_block_reason() is None  # must not rely on the separate block query
+    events = bridge.poll()
+    kinds = _kinds(events)
+    assert "closed" in kinds and "authorization_invalidated" in kinds
+    assert kinds.index("closed") < kinds.index("authorization_invalidated")
+    assert bridge.state == "blocked"
+    assert "playback_closed" in coordinator.invalidations
+    assert coordinator.take_calls == 0 and coordinator._owned is None
+    assert playback.adopt_calls == [] and releases == []
+    assert "audio_starting" not in kinds and "audio_ready" not in kinds
 
 
 def test_ready_but_cleanup_failed_already_queued_is_consumed_before_coordinator_poll():

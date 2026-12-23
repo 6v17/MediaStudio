@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import dataclass, field
 from enum import Enum
+import threading
 from typing import Any, Callable
 
 from mediastudio.engines.mlt.pcm_authorization import PCMGrantError
@@ -19,6 +20,12 @@ class PCMBridgeError(RuntimeError):
     def __init__(self, code: str, message: str | None = None) -> None:
         self.code = code
         super().__init__(message or code)
+
+
+class PCMBridgeThreadError(PCMBridgeError):
+    def __init__(self) -> None:
+        super().__init__("bridge_wrong_thread",
+                         "PCMPendingPlaybackBridge state must only be touched on its owning thread")
 
 
 class HandoffOutcome(str, Enum):
@@ -75,6 +82,9 @@ class _Intent:
 class PCMPendingPlaybackBridge:
     """Pure main-thread coordinator → playback handoff state machine.
 
+    State-mutating methods and poll() enforce the constructing Python thread
+    and raise PCMBridgeThreadError before touching any dependency.
+
     Dependency interface expected from ``coordinator``:
       project_revision, grant_id, generation,
       set_context(grant, project_revision), request_epoch(...),
@@ -92,12 +102,14 @@ class PCMPendingPlaybackBridge:
         self._coordinator = coordinator
         self._playback = playback
         self._release_unstarted = release_unstarted_permit
+        self._owner_thread_id = threading.get_ident()
         self._closed = False
         self._state = "idle"
         self._current: _Intent | None = None
         self._next_request_id = 0
         self._outbox: deque[BridgeEvent] = deque()
         self._ownership_uncertain = False
+        self._playback_closed = False
         self._release_failures = 0
         self._last_block_reason: str | None = None
 
@@ -134,6 +146,7 @@ class PCMPendingPlaybackBridge:
 
     # -- host commands (main thread only; no Qt signal/thread code here) -----
     def set_context(self, grant: Any, *, project_revision: Any) -> int:
+        self._assert_owner_thread()
         self._assert_open()
         self._cancel_previous("project_switched")
         generation = self._coordinator.set_context(grant, project_revision=project_revision)
@@ -148,9 +161,9 @@ class PCMPendingPlaybackBridge:
         return self._begin_request("seek", frame, project_revision)
 
     def pause(self, reason: str = "pause") -> int:
+        self._assert_owner_thread()
         if self._closed:
             return self._coordinator.generation
-        self._assert_owner_surface()
         old = self._current
         generation = self._coordinator.invalidate(reason)
         self._playback.cancel(reason)
@@ -163,9 +176,9 @@ class PCMPendingPlaybackBridge:
         return generation
 
     def close(self, timeout_s: float = 20.0) -> dict[str, Any]:
+        self._assert_owner_thread()
         if self._closed:
             return self.snapshot()
-        self._assert_owner_surface()
         old = self._current
         if old is not None and old.state == "auth_pending":
             old.state = "cancelled"
@@ -181,6 +194,7 @@ class PCMPendingPlaybackBridge:
     # -- single main-thread driver ------------------------------------------
     def poll(self) -> list[BridgeEvent]:
         """First consume old Playback events, then maybe commit/handoff auth."""
+        self._assert_owner_thread()
         events = self._drain_outbox()
         playback_events = self._process_playback_events(self._playback.poll())
         events.extend(playback_events)
@@ -209,13 +223,12 @@ class PCMPendingPlaybackBridge:
         if self._closed:
             raise PCMBridgeError("bridge_closed", "PCM pending-playback bridge is closed")
 
-    @staticmethod
-    def _assert_owner_surface() -> None:
-        # Pure Python state machine has no Qt affinity; it is called on the
-        # owner thread by the Qt adapter.  Kept as a hook for that adapter.
-        return None
+    def _assert_owner_thread(self) -> None:
+        if threading.get_ident() != self._owner_thread_id:
+            raise PCMBridgeThreadError()
 
     def _begin_request(self, kind: str, frame: int, project_revision: Any) -> BridgeCommand:
+        self._assert_owner_thread()
         self._assert_open()
         if not isinstance(frame, int) or isinstance(frame, bool) or frame < 0:
             raise PCMBridgeError("invalid_frame", "PCM playback requires a non-negative integer frame")
@@ -261,6 +274,8 @@ class PCMPendingPlaybackBridge:
 
     # -- playback state/block helpers ---------------------------------------
     def _playback_block_reason(self) -> str | None:
+        if self._playback_closed:
+            return "closed"
         reason = self._playback.handoff_block_reason()
         if reason is not None:
             return str(reason)
@@ -306,6 +321,7 @@ class PCMPendingPlaybackBridge:
                                             code=code or "cleanup_failed", message=message))
                 continue
             if kind == "closed":
+                self._playback_closed = True
                 self._state = "closed"
                 produced.append(BridgeEvent("closed", None if current is None else current.generation,
                                             None if current is None else current.request_id, token=token,
@@ -476,5 +492,5 @@ class PCMPendingPlaybackBridge:
 
 __all__ = [
     "BridgeCommand", "BridgeEvent", "HandoffOutcome", "HandoffResult",
-    "PCMPendingPlaybackBridge", "PCMBridgeError",
+    "PCMPendingPlaybackBridge", "PCMBridgeError", "PCMBridgeThreadError",
 ]

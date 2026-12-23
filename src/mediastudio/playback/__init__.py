@@ -7,13 +7,13 @@ from .pcm_authorization_coordinator import (
 )
 from .pcm_pending_bridge import (
     BridgeCommand, BridgeEvent, HandoffOutcome, HandoffResult,
-    PCMPendingPlaybackBridge, PCMBridgeError,
+    PCMPendingPlaybackBridge, PCMBridgeError, PCMBridgeThreadError,
 )
 
 __all__ = [
     "CoordinatedEpochPermit", "PCMAuthorizationCoordinator", "PCMAuthorizationResult",
     "PCMCoordinatorThreadError",
-    "PCMPendingPlaybackBridge", "PCMBridgeError", "BridgeCommand", "BridgeEvent",
+    "PCMPendingPlaybackBridge", "PCMBridgeError", "PCMBridgeThreadError", "BridgeCommand", "BridgeEvent",
     "HandoffOutcome", "HandoffResult",
     "PCMOpenedStream", "PCMPlaybackController", "PCMPlaybackFeeder", "ProductionPCMPlayback",
 ]
