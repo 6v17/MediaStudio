@@ -38,6 +38,8 @@ from mediastudio.engines.mlt.runtime import RuntimeLayout
 
 POLICY_VERSION = "pcm-authorization-v0.1"
 DEFAULT_VERIFICATION_TICKET_TTL_S = 60.0
+VERIFICATION_TICKET_RETENTION_S = 300.0
+MAX_VERIFICATION_TICKET_STATES = 512
 SUPPORTED_FPS = frozenset({
     (30, 1), (25, 1), (24, 1), (60, 1),
     (30000, 1001), (24000, 1001), (27000, 1001),
@@ -753,6 +755,7 @@ class ProductionPCMAuthorizer:
             if state.lifecycle != "OPEN":
                 raise PCMGrantError("grant_not_open", f"cannot prepare epoch from a {state.lifecycle} grant")
             now = time.monotonic()
+            self._prune_verification_tickets_locked(now)
             ticket = EpochVerificationTicket(self._owner, uuid.uuid4().hex, state.grant.grant_id,
                                              request_id, state.generation, now, now + ttl)
             self._tickets[ticket.ticket_id] = _TicketState(
@@ -761,7 +764,25 @@ class ProductionPCMAuthorizer:
                 project_digest=state.project_digest, plan_id=state.plan_id,
                 created_at=now, expires_at=now + ttl,
             )
+            self._prune_verification_tickets_locked(now)
             return ticket
+
+    def _prune_verification_tickets_locked(self, now: float | None = None) -> None:
+        """Bound terminal ticket tombstones without ever evicting in-flight work."""
+        now = time.monotonic() if now is None else now
+        for ticket_id, record in list(self._tickets.items()):
+            if record.status != "VERIFYING" and now > record.expires_at + VERIFICATION_TICKET_RETENTION_S:
+                del self._tickets[ticket_id]
+        overflow = len(self._tickets) - MAX_VERIFICATION_TICKET_STATES
+        if overflow <= 0:
+            return
+        victims = sorted(
+            ((ticket_id, record) for ticket_id, record in self._tickets.items()
+             if record.status != "VERIFYING"),
+            key=lambda item: item[1].expires_at,
+        )
+        for ticket_id, _record in victims[:overflow]:
+            del self._tickets[ticket_id]
 
     def verify_epoch_verification(self, ticket: EpochVerificationTicket, *,
                                   is_cancelled=None) -> None:
@@ -839,10 +860,14 @@ class ProductionPCMAuthorizer:
                     raise PCMGrantError("grant_revalidation_failed", "a locked media file no longer matches the grant")
                 record.status = "VERIFIED"; record.verified_at = time.monotonic(); record.reason = None
         except PCMGrantError as exc:
-            if exc.code == "verification_cancelled":
-                with self._lock:
+            with self._lock:
+                if exc.code == "verification_cancelled":
                     if record.status == "VERIFYING":
                         record.status = "CANCELLED"; record.reason = exc.code
+                elif record.status == "VERIFYING":
+                    # Includes PCMGrantError raised by an injected validation
+                    # dependency: never leave a ticket stuck in VERIFYING.
+                    record.status = "REJECTED"; record.reason = exc.code
             raise
         except BaseException as exc:
             with self._lock:
@@ -920,6 +945,7 @@ class ProductionPCMAuthorizer:
                 raise PCMGrantError("permit_not_found", "permit is unknown to this grant")
             self._validate_cleanup(permit, evidence)
             state.permits.pop(permit.permit_id)
+            self._launched_permits.discard(permit.permit_id)
             if state.lifecycle == "REVOKING" and not state.permits:
                 self._close_locks_locked(state)
             return self._snapshot(state)
@@ -941,6 +967,7 @@ class ProductionPCMAuthorizer:
                 raise PCMGrantError("permit_may_be_started",
                                     "permit has already been authorized for stream start; cleanup evidence is required")
             state.permits.pop(permit.permit_id)
+            self._launched_permits.discard(permit.permit_id)
             if state.lifecycle == "REVOKING" and not state.permits:
                 self._close_locks_locked(state)
             return self._snapshot(state)

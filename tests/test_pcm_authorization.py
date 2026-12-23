@@ -587,6 +587,7 @@ def test_unstarted_permit_can_be_recovered_but_launched_permit_cannot(tmp_path: 
     assert authorizer.snapshot(grant).active_epochs == 1
     snap = authorizer.release_unstarted_permit(permit, reason="controller_takeover_failed")
     assert (snap.lifecycle, snap.active_epochs, snap.lock_count) == ("OPEN", 0, 1)
+    assert permit.permit_id not in authorizer._launched_permits
     with pytest.raises(PCMGrantError) as raised:
         authorizer.release_unstarted_permit(permit)
     assert raised.value.code == "permit_not_active"
@@ -594,11 +595,63 @@ def test_unstarted_permit_can_be_recovered_but_launched_permit_cannot(tmp_path: 
     launched = authorizer.acquire_epoch(grant)
     authorization = authorizer.authorization_for_stream_start(launched, project=project, base_dir=tmp_path)
     assert authorization.plan_id
+    assert launched.permit_id in authorizer._launched_permits
     with pytest.raises(PCMGrantError) as raised:
         authorizer.release_unstarted_permit(launched)
     assert raised.value.code == "permit_may_be_started"
     assert authorizer.snapshot(grant).active_epochs == 1
     authorizer.release_permit(launched, _confirmed(launched))
+    assert launched.permit_id not in authorizer._launched_permits
+
+
+@pytest.mark.parametrize("exception", [
+    PCMGrantError("validator_dependency_failed", "validator raised PCMGrantError"),
+    RuntimeError("validator crashed"),
+])
+def test_verify_exception_never_leaves_ticket_verifying(tmp_path: Path, small_closure, monkeypatch, exception):
+    authorizer = ProductionPCMAuthorizer(runtime_closure=small_closure)
+    decision, _wav = _authorize_wav(authorizer, tmp_path)
+    grant = decision.grant
+    ticket = authorizer.prepare_epoch_verification(grant, request_id="verify-exception")
+    def broken_validation(closure):
+        raise exception
+    monkeypatch.setattr(pcm_authorization, "_validate_environment", broken_validation)
+    with pytest.raises(PCMGrantError) as raised:
+        authorizer.verify_epoch_verification(ticket)
+    if isinstance(exception, PCMGrantError):
+        assert raised.value.code == "validator_dependency_failed"
+    else:
+        assert raised.value.code == "verification_failed"
+    assert authorizer._tickets[ticket.ticket_id].status == "REJECTED"
+    with pytest.raises(PCMGrantError) as raised_commit:
+        authorizer.commit_epoch_verification(ticket)
+    assert raised_commit.value.code in ("ticket_not_verified", "ticket_not_prepared")
+    assert authorizer.snapshot(grant).active_epochs == 0
+
+
+def test_verification_ticket_store_is_bounded_and_keeps_inflight(tmp_path: Path, small_closure, monkeypatch):
+    monkeypatch.setattr(pcm_authorization, "MAX_VERIFICATION_TICKET_STATES", 4)
+    authorizer = ProductionPCMAuthorizer(runtime_closure=small_closure)
+    decision, _wav = _authorize_wav(authorizer, tmp_path)
+    grant = decision.grant
+    entered = threading.Event(); release = threading.Event()
+    def slow_validate(closure):
+        entered.set(); assert release.wait(10)
+    monkeypatch.setattr(pcm_authorization, "_validate_environment", slow_validate)
+    in_flight = authorizer.prepare_epoch_verification(grant, request_id="in-flight")
+    outcome = {}
+    def worker():
+        try:
+            authorizer.verify_epoch_verification(in_flight); outcome["ok"] = True
+        except BaseException as exc:
+            outcome["error"] = exc
+    thread = threading.Thread(target=worker); thread.start(); assert entered.wait(5)
+    made = [authorizer.prepare_epoch_verification(grant, request_id=f"t-{i}") for i in range(12)]
+    assert len(authorizer._tickets) <= 4
+    assert authorizer._tickets[in_flight.ticket_id].status == "VERIFYING"
+    assert authorizer._tickets[made[-1].ticket_id].status == "PREPARED"
+    release.set(); thread.join(5); assert outcome == {"ok": True}
+    authorizer.revoke(grant)
 
 
 def test_controller_takeover_failure_returns_unstarted_permit(tmp_path: Path, small_closure, monkeypatch):
