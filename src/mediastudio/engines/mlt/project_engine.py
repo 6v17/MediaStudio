@@ -11,6 +11,7 @@ is up to the caller.
 
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
 import gc
 from pathlib import Path
 import queue
@@ -19,14 +20,36 @@ import time
 from typing import Any
 
 from ...core.export_settings import ExportSettings
-from ...core.media_engine import (
-    EngineListener,
-    ExportResult,
-    PlaybackState,
-)
+from ...core.media_engine import ExportResult, FramePacket, PlaybackState
 from ...core.project import Project
 from .compiler import CompiledProjectInfo, MltProjectCompiler, MltProjectSession
 from .runtime import RuntimeLayout, initialize_mlt
+
+
+class EngineListener(ABC):
+    """Receives :class:`MltProjectEngine` events.
+
+    Callbacks run on the engine's own worker thread, not the caller's, so
+    implementations must be safe to call off the calling thread.
+    """
+
+    @abstractmethod
+    def on_frame(self, packet: FramePacket) -> None: ...
+
+    @abstractmethod
+    def on_state_changed(self, state: PlaybackState, position: int) -> None: ...
+
+    @abstractmethod
+    def on_composition_loaded(self, info: CompiledProjectInfo) -> None: ...
+
+    @abstractmethod
+    def on_export_finished(self, result: ExportResult) -> None: ...
+
+    @abstractmethod
+    def on_engine_error(self, message: str) -> None: ...
+
+    def on_export_progress(self, rendered_frames: int, total_frames: int) -> None:
+        """Optional: emitted while an export advances (default: ignored)."""
 
 
 class MltProjectEngine:
@@ -68,9 +91,6 @@ class MltProjectEngine:
 
     def seek(self, frame: int) -> None:
         self._submit("seek", int(frame))
-
-    def update_overlay(self, settings: Any) -> None:
-        raise NotImplementedError("Phase 1.2 canonical renderer has no editable PIP/transform parameters")
 
     def export_video(self, output_path: str, *, settings: ExportSettings | None = None) -> None:
         self._submit("export", str(output_path), settings)
@@ -253,8 +273,13 @@ class MltProjectEngine:
                         emit_state(PlaybackState.PAUSED)
                     out_path, settings = args
                     started = time.perf_counter()
+
+                    def report_progress(rendered: int, total: int) -> bool:
+                        self._safe_emit("on_export_progress", rendered, total)
+                        return True
+
                     try:
-                        code = session.export(out_path, settings)
+                        code = session.export(out_path, settings, progress=report_progress)
                         result = ExportResult(
                             path=out_path,
                             ok=True,

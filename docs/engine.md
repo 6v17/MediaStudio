@@ -29,9 +29,9 @@ engines/mlt/     runtime.py（唯一 import mlt7 的地方）→ compiler.py →
 | `Clip` | `asset_id`、`timeline_start`（序列帧坐标）、`source_in` / `source_out`（素材自己的帧坐标，左闭右开）、`transform`、`audio` |
 | `ClipAudio` | 片段在音频轨上的声音：`volume` 是线性增益（1 原样，0 静音，最大 2），`fade_in_frames` / `fade_out_frames` 是从片段两端量起的帧数，两者之和不超过片段长度。默认值不写进 JSON，所以旧文档读进来再写出去一个字节不变。只有音频轨上的片段可以带 |
 | `SubtitleOverlay` | 整条序列烧录的一份字幕：`path`（SRT 或 ASS 文件，UTF-8）、`font_family`、`font_size`（字高占画面高度的百分比，0 表示用文件自己的）、`enabled`。放在 `Sequence.subtitles`，没有字幕时没有这个键 |
-| `MediaAsset` | 稳定 id、路径、原生帧数、原生帧率、宽高、`has_audio`、`kind`（`video` / `audio`） |
+| `MediaAsset` | 稳定 id、路径、原生帧数、原生帧率、宽高、`has_audio`、`kind`（`video` / `audio` / `image`）。`image` 是静帧：没有自己的长度和帧率，`duration_frames` 是导入时在工程网格上分配的时长（默认 5 秒，可给 `import_media(image_duration_frames=…)` 改），宽高是像素尺寸；带旋转元数据的照片按转正后的尺寸记录 |
 | `ClipTransform` | 归一化的位置与缩放；默认是铺满 |
-| `Transition` | 保留字段，**渲染时忽略** |
+| `Transition` | 同一条轨道上两个相邻片段（`from_clip_id` 的 `timeline_end` 必须等于 `to_clip_id` 的 `timeline_start`）之间的叠化；时长以较短的片段为上限，0 表示保留不渲染。视频轨渲染为 A/B 卷叠化，音频轨渲染为交叉淡变 |
 
 时间语义：全部是零基的整数帧，区间一律左闭右开。不变量是每个素材都是恒定帧率，并且帧率与序列相同；只有在这个前提下“一个素材帧等于一个时间轴帧”才成立，但两套坐标始终是不同的字段。违反不变量的素材会被明确拒绝（`unsupported_vfr`、`frame_rate_mismatch`），不会静默处理。
 
@@ -45,13 +45,13 @@ engines/mlt/     runtime.py（唯一 import mlt7 的地方）→ compiler.py →
   - 裁切会让淡变让位：被裁的那一端的淡变缩短被裁掉的帧数；缩短后两个淡变还是放不下时，另一个让出剩下的部分。拆分后每一半在自己的两端淡变。
 - `core.project_lifecycle`：`create_blank_project`、`create_sequence`、`activate_sequence`、`add_track`、`remove_track`、`set_track_locked`、`set_track_enabled`。
 - `core.media_library`：`asset_references`、`remove_media_asset`、`resolve_asset_path`、`missing_media_assets`、`relink_media_asset`。
-- `core.media_import.import_media(project, paths, probe, *, base_dir=None, id_factory=None)`：逐个探测并加入支持的素材；不支持的逐个报告，不影响其它文件。它只加素材，不放片段。
+- `core.media_import.import_media(project, paths, probe, *, base_dir=None, id_factory=None, image_duration_frames=None)`：逐个探测并加入支持的素材；不支持的逐个报告，不影响其它文件。它只加素材，不放片段。静帧图片得到 `image_duration_frames`（工程网格上的帧数，默认 5 秒）；探测是并行的（最多 8 个一起），结果按传入顺序落地，id 和重复判定与顺序探测完全一致。
 
 撤销/重做不在基座里，由调用方自己保存历史。
 
 ## 4. 探测与缩略图
 
-- `engines.mlt.media_probe.probe_media(path) -> MediaProbe`：先用 `ffprobe` 分类流，再用编译器将来用的同一套 MLT 配置打开一次，读出原生帧数。可变帧率和静帧图片会返回 `supported=False` 并说明原因。带旋转元数据的视频（手机竖拍）是支持的：MLT 渲染时自动转正，不同比例时加黑边；探测结果的 `width` / `height` 就是转正以后的尺寸，`rotation` 是转了多少度。
+- `engines.mlt.media_probe.probe_media(path) -> MediaProbe`：先用 `ffprobe` 分类流，视频再用编译器将来用的同一套 MLT 配置打开一次，读出原生帧数。可变帧率会返回 `supported=False` 并说明原因。带旋转元数据的视频（手机竖拍）是支持的：MLT 渲染时自动转正，不同比例时加黑边；探测结果的 `width` / `height` 就是转正以后的尺寸，`rotation` 是转了多少度。静帧图片返回 `kind="image"`、`supported=True`：没有时长和帧率（`duration_frames=None`），时长由导入分配。
 - `engines.mlt.media_probe.length_on_grid(path, frame_rate) -> int`：MLT 在指定帧网格上数出来的帧数。查完文件就关掉。
 - `core.media_import.asset_on_grid(path, *, frame_rate, duration_frames, width, height, has_audio)`：给“帧率和序列不一样”的视频建素材。MLT 渲染时会换帧率，所以 25 fps 和 29.97 fps 的镜头可以放在同一条 30 fps 时间轴上；这样的素材按序列的帧网格数帧，它的片段的 `source_in` / `source_out` 也是。`duration_frames` 要等于 `length_on_grid` 的结果（`frames_on_grid(duration_seconds, frame_rate)` 按同样的方式取整），编译器不接受对不上的长度。只适用于恒定帧率的文件：实测 MLT 播可变帧率文件时，片段头尾各约 0.3 秒是定格的。
 - `engines.mlt.media_thumbnails.generate_thumbnail(asset, cache_dir, *, ffmpeg=None)`：用系统 `ffmpeg` 取一帧并缓存。
@@ -70,10 +70,10 @@ session = MltProjectCompiler(preview_width=960).compile(project, sequence_id=Non
 2. **黑色背景轨**：长度等于序列，保证空隙处是黑的。
 3. **视频轨按列表顺序自下而上**，`hide=2`（只出画面）。**视频片段自带的声音永远不会被用到**；要一个素材的原声，就把它另外放到一条音频轨上。
 4. 空隙用空片段补；`transform` 不是默认值时，给片段挂 `affine` 滤镜，并在它的时间范围内叠一层 `affine` 合成。没有 `transform` 时，上层轨会整幅盖住下层。
-5. **解码器按“素材 × 轨道”共用**：同一轨道上既没有 `transform` 也没有声音设置的片段共用一个解码器，播放列表为每个片段切片；带 `transform` 或带 `ClipAudio` 的片段单独打开一个。共用不跨轨道，所以同一个文件在一条轨上当画面、另一条轨上当声音时各有各的解码器，不会互相抢位置。搭图之前先算出一共需要哪些解码器，然后几个一起打开（`MltProjectCompiler(open_threads=…)`，默认 8；给 1 就是一个一个开）。
+5. **解码器按“素材 × 轨道”共用**：同一轨道上既没有 `transform` 也没有声音设置的片段共用一个解码器，播放列表为每个片段切片；带 `transform` 或带 `ClipAudio` 的片段单独打开一个。共用不跨轨道，所以同一个文件在一条轨上当画面、另一条轨上当声音时各有各的解码器，不会互相抢位置。搭图之前先算出一共需要哪些解码器，然后几个一起打开（`MltProjectCompiler(open_threads=…)`，默认 8；给 1 就是一个一个开）。**静帧图片走缓存视频**（`engines.mlt.still_cache`）：编译时发现图片没有对应的 CFR 短视频，就用 `ffmpeg -loop 1` 按素材的帧率和分配时长转一份，缓存在 `<base_dir>/.mediastudio-cache/stills/`（`MltProjectCompiler(still_cache_dir=…)` 可改），键是路径 + 大小/mtime + 帧率 + 时长 + 配方版本；之后编译直接命中缓存。这样静帧的每一帧解码结果一致（MLT 直接挂图片的两条转换路径会让片段首帧闪烁），且共用解码器、transform、导出对静帧和视频一视同仁。需要本机有 ffmpeg。
 6. **片段的声音**：音频轨上带 `ClipAudio` 的片段挂 ffmpeg 的 `volume` 和 `afade`（MLT 的 `avfilter.*`）。淡变的时间按片段在轨道上的位置换算，所以直接跳到淡变中间读到的电平和顺序播到那里一样。
 7. **字幕**：`Sequence.subtitles` 启用时，在 tractor 上挂 `avfilter.subtitles`（SRT）或 `avfilter.ass`（ASS）。tractor 在所有轨道和转场之上，所以预览、`read_next` 和导出读到的画面都带字幕；没有台词的时间段画面逐字节不变。`font_size` 按字幕脚本的行数换算成 libass 的字号（SRT 和没写 `PlayResY` 的 ASS 按 288 行），同一个工程导出成多大自然而然是同一个比例。字体取自系统，运行时不带字体，找不到指定的字体时用默认字体。
-8. `Transition` 被忽略。
+8. `Transition` 渲染：时长 > 0 的 `dissolve` 把所在轨道拆成 A/B 两条播放列表——片段按轨道顺序交替上卷，带入场转场的片段在自己的卷上提前 `duration_frames` 开始，与非重叠区另一卷的空隙正好互补，程序总时长不变。重叠区 `[T-d, T)` 上，视频挂 `luma` 转场（无 luma 图即直交叉叠化），音频给两个片段各挂一段互补的 `afade` 并都汇入混音总线。时长为 0 的转场保留不渲染（进 `ignored_transition_ids`），其余 kind 编译时报错；禁用/空轨道上的转场不渲染。渲染了的转场列在 `CompiledProjectInfo.rendered_transition_ids`，拆卷后的第二条 MLT 轨道下标在 `CompiledTrack.mlt_track_index_b`。
 
 `session.info` 是一份可序列化的图说明（`CompiledProjectInfo`）：宽高、帧率、总帧数、每条轨对应的 MLT 下标、是否有声音、是否烧了字幕（`has_subtitles`）、实际打开了多少个解码器（`decoders_opened`）。
 
@@ -87,7 +87,7 @@ session = MltProjectCompiler(preview_width=960).compile(project, sequence_id=Non
 | `seek(position)` | 把流定位到这一帧，接着 `read_next()` 从这里读 |
 | `read_next(width=None, height=None, image=True, audio=True) -> FramePacket` | 按播放顺序取下一帧，不跳转。画面和这一刻的混音出自同一个 MLT 帧，所以是同一瞬间 |
 | `samples_for_frame(position) -> int` | 这一帧带多少个采样点（有理数帧率下各帧不完全相同，取声音前要按它来要） |
-| `export(path, settings=None) -> int` | 导出 MP4，编码、画质、尺寸、音频码率由 `settings` 决定（见下面“导出参数”），默认 H.264（veryfast，crf 20）+ 有声音时 AAC 192k；先写 `.partial.mp4` 再改名 |
+| `export(path, settings=None, progress=None) -> int` | 导出 MP4，编码、画质、尺寸、音频码率、导出范围由 `settings` 决定（见下面“导出参数”），默认 H.264（veryfast，crf 20）+ 有声音时 AAC 192k；先写 `.partial.mp4` 再改名。给了 `progress` 后编码不阻塞，回调收到 `(已渲染帧数, 总帧数)`，返回 `False` 即取消（抛 `ProjectCompileError`，临时文件不留） |
 | `export_audio_wav(path) -> int` | 把整条序列的混音写成一个 16 位立体声 WAV；只解码声音，不解码画面 |
 | `close()` | 按依赖的逆序释放 MLT 对象。取过帧以后，素材文件一直被这个会话占着（Windows 上不能移动、删除、覆盖），`close()` 之后才放开；只打开还没取过帧的不占文件 |
 
@@ -106,6 +106,7 @@ session = MltProjectCompiler(preview_width=960).compile(project, sequence_id=Non
 | `crf` | `20` | 画质，0 最好，51 最差 |
 | `audio_bitrate_kbps` | `192` | AAC 码率，16–1024；没有音轨时不用 |
 | `width` / `height` | `0` | 输出尺寸，0 表示跟序列相同。只给一边时另一边按序列的宽高比推出；两边都给时必须和序列同一个比例。都是偶数 |
+| `start_frame` / `end_frame` | `0` | 只导出这个左闭右开区间（序列自己的帧坐标）；`0/0` 表示整条序列。越界在导出时被拒绝 |
 
 ```python
 from mediastudio.core.export_settings import ExportSettings
@@ -120,7 +121,7 @@ engine.export_video("out.mp4", settings=ExportSettings(crf=18))
 
 ## 7. 自带线程的播放引擎
 
-`MltProjectEngine(preview_width=960, sequence_id=None, with_audio=False)` 实现了 `core.media_engine.MediaEngine`。所有方法立即返回，工作在它自己的线程里做，结果通过 `EngineListener` 回调：`on_frame(FramePacket)`、`on_state_changed(state, position)`、`on_export_finished(ExportResult)`、`on_engine_error(message)`。接口有 `start(project, base_dir=...)`、`play()`、`pause()`、`stop()`、`seek(frame)`、`export_video(path, settings=None)`、`close()`。
+`MltProjectEngine(preview_width=960, sequence_id=None, with_audio=False)` 自带工作线程。所有方法立即返回，工作在它自己的线程里做，结果通过 `EngineListener` 回调（定义在 `engines.mlt.project_engine`）：`on_frame(FramePacket)`、`on_state_changed(state, position)`、`on_export_finished(ExportResult)`、`on_engine_error(message)`；导出进行中还会收到可选的 `on_export_progress(rendered, total)`（默认忽略）。接口有 `start(project, base_dir=...)`、`play()`、`pause()`、`stop()`、`seek(frame)`、`export_video(path, settings=None)`、`close()`；再次调用 `start(...)` 会重新编译并替换当前工程。
 
 它按墙上的时钟每帧发一个画面包，来不及时会跳帧。`with_audio=True` 时每个包还带着同一帧的混音；怎么把声音送到设备是调用方的事。回调可能在非调用线程上执行，实现方要自己保证线程安全。
 
@@ -132,6 +133,7 @@ engine.export_video("out.mp4", settings=ExportSettings(crf=18))
 python -m mediastudio.export_worker   --snapshot P --base-dir D --sequence-id S --output out.mp4 --status st.json
                                       [--export-settings settings.json]
     st.json: compiling → rendering → done | failed
+             rendering 阶段带 rendered_frames / total_frames，约 4 次/秒刷新
              failed 的 code 是 export_settings_invalid（参数文件有问题，还没开始渲染）或 export_failed
 
 python -m mediastudio.monitor_worker  --snapshot P --base-dir D --sequence-id S --output out.wav --status st.json
@@ -189,4 +191,4 @@ python -m mediastudio.monitor_worker  --snapshot P --base-dir D --sequence-id S 
 
 `monitor_worker`（整条混音写成 WAV）还留着，给只要一个声音文件的场合用；实时播放不需要它了。
 
-计划中：硬件编码的安全探测；多轨字幕与字幕轨道的启停；转场；解码器在不同次编译之间复用（现在每重新编译一次都会把文件重新打开一遍）。
+计划中：硬件编码的安全探测；多轨字幕与字幕轨道的启停；更多转场种类（wipe、slide 等，目前只有 dissolve）；解码器在不同次编译之间复用（现在每重新编译一次都会把文件重新打开一遍）。

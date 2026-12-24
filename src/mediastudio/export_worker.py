@@ -61,7 +61,21 @@ def main(argv: list[str] | None = None) -> int:
         session = compiler.compile(project, sequence_id=args.sequence_id, base_dir=Path(args.base_dir))
         _write_status(status, {"stage": "rendering", "total_frames": session.info.total_frames, "has_audio": session.info.has_audio, "pid": os.getpid()})
         try:
-            code = session.export(args.output, settings)
+            last_report = [0.0]
+
+            def report(rendered: int, total: int) -> bool:
+                # The status file is for polling callers; rewrite it at most 4x/s.
+                now = time.perf_counter()
+                if now - last_report[0] >= 0.25:
+                    last_report[0] = now
+                    _write_status(status, {
+                        "stage": "rendering", "total_frames": total,
+                        "rendered_frames": rendered, "has_audio": session.info.has_audio,
+                        "pid": os.getpid(),
+                    })
+                return True
+
+            code = session.export(args.output, settings, progress=report)
         except ExportSettingsError as exc:
             return reject_settings(exc)
         output = Path(args.output)

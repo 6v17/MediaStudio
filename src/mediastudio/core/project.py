@@ -144,10 +144,13 @@ class ProjectSettings:
 
 @dataclass(frozen=True)
 class MediaAsset:
-    """An immutable library entry: CFR video or audio-only source.
+    """An immutable library entry: CFR video, audio-only source or still image.
 
     Video entries keep the original v1 JSON shape. Audio-only entries add
     ``kind:"audio"``, frame_rate = import project grid, width/height = 0.
+    Image entries add ``kind:"image"`` with their pixel size and a chosen
+    ``duration_frames`` on the import grid: a still has no length of its own,
+    the project assigns one and MLT stretches the picture to fit.
     """
 
     id: str
@@ -175,8 +178,8 @@ class MediaAsset:
             "height": self.height,
             "has_audio": self.has_audio,
         }
-        if self.kind == "audio":
-            result["kind"] = "audio"
+        if self.kind != "video":
+            result["kind"] = self.kind
         return result
 
     @classmethod
@@ -394,12 +397,13 @@ class Clip:
 
 @dataclass
 class Transition:
-    """Reserved transition descriptor between adjacent clips of one track.
+    """A dissolve between two adjacent clips of one track.
 
-    Phase 1.1 persists and referentially validates this structure but does not
-    render it or shorten timeline duration.  ``duration_frames`` is a nominal
-    overlap length in Sequence frames; zero means "relationship reserved, not
-    configured yet".  Effect semantics are deliberately left to a later phase.
+    ``duration_frames`` is the overlap length in Sequence frames; during it the
+    outgoing clip fades out while the incoming one fades in, and the total
+    program duration does not change.  Zero means "relationship reserved, not
+    configured yet": the transition is validated and carried, but renders
+    nothing.  Kinds other than ``"dissolve"`` are rejected at compile time.
     """
 
     from_clip_id: str
@@ -729,20 +733,22 @@ class Project:
                     add(f"{path}.duration_frames", "must be a positive integer (asset-native frames)")
                 if not isinstance(asset.frame_rate, FrameRate):
                     add(f"{path}.frame_rate", "must be a FrameRate")
-                if asset.kind not in ("video", "audio"):
-                    add(f"{path}.kind", "must be 'video' or 'audio'")
+                if asset.kind not in ("video", "audio", "image"):
+                    add(f"{path}.kind", "must be 'video', 'audio' or 'image'")
                 if not _is_int(asset.width) or asset.width < 0:
                     add(f"{path}.width", "must be a non-negative integer")
                 if not _is_int(asset.height) or asset.height < 0:
                     add(f"{path}.height", "must be a non-negative integer")
-                if asset.kind == "video" and (asset.width <= 0 or asset.height <= 0):
-                    add(f"{path}.width", "video assets require positive width/height")
+                if asset.kind in ("video", "image") and (asset.width <= 0 or asset.height <= 0):
+                    add(f"{path}.width", f"{asset.kind} assets require positive width/height")
                 if asset.kind == "audio" and (asset.width != 0 or asset.height != 0):
                     add(f"{path}.width", "audio-only assets require width=height=0")
                 if not isinstance(asset.has_audio, bool):
                     add(f"{path}.has_audio", "must be a boolean")
                 if asset.kind == "audio" and asset.has_audio is not True:
                     add(f"{path}.has_audio", "audio-only assets must set has_audio=true")
+                if asset.kind == "image" and asset.has_audio is not False:
+                    add(f"{path}.has_audio", "image assets must set has_audio=false")
 
         sequences: dict[str, Sequence] = {}
         if not isinstance(self.sequences, list):

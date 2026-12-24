@@ -158,6 +158,31 @@ def test_a_bad_asset_among_many_is_still_reported(phase12_project: Project) -> N
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows keeps an open file from being moved")
+def test_decoders_opened_before_a_batch_failure_are_released(phase12_project: Project, tmp_path: Path) -> None:
+    project = _timeline(phase12_project, per_clip_assets=True)      # eight assets, each with a file of its own
+    copies: list[Path] = []
+    for number, asset in enumerate(project.media_assets[3:]):
+        copies.append(tmp_path / f"clip_{number}.mp4")
+        shutil.copyfile(asset.path, copies[-1])
+        project.media_assets[3 + number] = replace(asset, path=str(copies[-1]))
+    # The model is consistent and says 120 frames, the file has 240: one asset of
+    # the parallel batch fails in the middle, after the others already opened.
+    target = project.media_assets[-1]
+    project.media_assets[-1] = replace(target, duration_frames=120)
+    for track in project.sequences[0].tracks:
+        for index, clip in enumerate(track.clips):
+            if clip.asset_id == target.id:
+                track.clips[index] = replace(clip, source_out=min(clip.source_out, 120))
+    project.validate()
+    with pytest.raises(ProjectCompileError, match="metadata mismatch"):
+        MltProjectCompiler(preview_width=320).compile(project)
+    for copy in copies:             # every decoder that did open must have been released
+        moved = copy.with_suffix(".moved")
+        os.replace(copy, moved)
+        os.replace(moved, copy)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows keeps an open file from being moved")
 def test_files_are_held_from_the_first_frame_read_until_close(phase12_project: Project, tmp_path: Path) -> None:
     project = _timeline(phase12_project, per_clip_assets=True)      # eight assets, each with a file of its own
     copies: list[Path] = []

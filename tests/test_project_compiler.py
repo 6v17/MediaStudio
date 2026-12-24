@@ -189,20 +189,28 @@ def test_random_seek_and_repeated_render_are_deterministic(compiled: MltProjectS
     assert compiled.render(60).rgba == first
 
 
-def test_compiler_handles_example_transition_as_reserved_noop(repo_root: Path) -> None:
+def test_compiler_renders_example_transition_as_dissolve(repo_root: Path) -> None:
     docs = repo_root / "docs"
     project = Project.load(docs / "project-model.example.json", check_files=True)
     session = MltProjectCompiler().compile(project, base_dir=docs)
     try:
         assert session.info.total_frames == 240
-        assert session.info.ignored_transition_ids == ("transition_intro_outro",)
+        # The example's 12-frame dissolve between clip_intro and clip_outro renders.
+        assert session.info.rendered_transition_ids == ("transition_intro_outro",)
+        assert session.info.ignored_transition_ids == ()
         assert session.info.audio_track_count == 1
         assert session.info.audio_mix_transition_count == 0
         # The example carries burned subtitles and a dialogue clip with its own volume.
         assert session.info.has_subtitles is True
         assert session.info.decoders_opened == 4
-        # The reserved transition does not shorten duration or hide the V1 outro.
+        # Duration does not shrink and the V1 outro is still there.
         assert session.render(0).rgba != session.render(180).rgba
+        # The dissolve overlaps [108, 120): mid-overlap looks like neither neighbour.
+        solo_before = session.render(100).rgba
+        solo_after = session.render(130).rgba
+        mid = session.render(114).rgba
+        assert mid != solo_before and mid != solo_after
+        assert session.render(100).rgba == solo_before  # outside the overlap, untouched
     finally:
         session.close()
 

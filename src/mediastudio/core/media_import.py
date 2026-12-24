@@ -4,6 +4,7 @@ MediaAsset remains a library reference; no Clip or timeline state is created
 by importing. Probe implementations are injected so this module stays pure.
 """
 from __future__ import annotations
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import dataclass
 from fractions import Fraction
@@ -11,6 +12,16 @@ import os
 from pathlib import Path
 from typing import Any, Callable, Iterable
 from .project import FrameRate, MediaAsset, Project, new_id
+
+
+def _safe_probe(probe: Callable[[Path], MediaProbe], resolved: Path) -> tuple[str, Any]:
+    """One probe call with its error mapping; runs on a pool thread."""
+    try:
+        return ("ok", probe(resolved))
+    except MediaProbeError as exc:
+        return ("error", (exc.code, str(exc)))
+    except Exception as exc:
+        return ("error", ("probe_failed", f"{type(exc).__name__}: {exc}"))
 
 
 class MediaProbeError(ValueError):
@@ -106,34 +117,67 @@ def import_media(
     *,
     base_dir: str | Path | None = None,
     id_factory: Callable[[], str] | None = None,
+    image_duration_frames: int | None = None,
 ) -> MediaImportReport:
     """Probe files and add supported MediaAssets to a canonical Project copy.
 
     Missing/unsupported files are reported individually and do not abort valid
-    siblings. No clips, tracks, playhead or selection are created.
+    siblings. No clips, tracks, playhead or selection are created.  Still images
+    get ``image_duration_frames`` on the project grid (default: five seconds);
+    a still has no length of its own, so the import assigns one.
     """
     project.validate()
     next_project = deepcopy(project)
     known: dict[str, str] = {_resolved_key(Path(asset.path), base_dir): asset.id for asset in next_project.media_assets}
-    items: list[ImportItem] = []
     make_id = id_factory or (lambda: new_id("asset"))
+    default_still = (
+        image_duration_frames
+        if image_duration_frames is not None
+        else frames_on_grid(5, next_project.settings.frame_rate)
+    )
+    if not isinstance(default_still, int) or isinstance(default_still, bool) or default_still <= 0:
+        raise ValueError(f"image_duration_frames must be a positive integer (got {default_still!r})")
+
+    # Plan first (cheap filesystem checks, in order), then probe the survivors in
+    # parallel: probing is subprocess- and MLT-bound, and the opens do not depend
+    # on each other.  Results are applied strictly in input order, so ids and the
+    # duplicate handling stay exactly as they were when probing was sequential.
+    plan: list[tuple[str, Any]] = []
+    pending: list[Path] = []
     for supplied in paths:
         raw = Path(supplied).expanduser()
         resolved = raw.resolve() if raw.is_absolute() else ((Path(base_dir) if base_dir is not None else Path.cwd()) / raw).resolve()
         if not resolved.is_file():
-            items.append(ImportItem(str(resolved), "rejected", "missing_file", "file does not exist or is not a regular file"))
+            plan.append(("item", ImportItem(str(resolved), "rejected", "missing_file", "file does not exist or is not a regular file")))
             continue
         key = os.path.normcase(str(resolved))
         if key in known:
+            plan.append(("item", ImportItem(str(resolved), "duplicate", "duplicate_path", "file is already in the project media library", known[key])))
+            continue
+        plan.append(("probe", resolved))
+        pending.append(resolved)
+    probed: dict[str, tuple[str, Any]] = {}
+    if pending:
+        workers = min(8, len(pending))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = {os.path.normcase(str(resolved)): pool.submit(_safe_probe, probe, resolved) for resolved in pending}
+            for key, future in futures.items():
+                probed[key] = future.result()
+
+    items: list[ImportItem] = []
+    for kind, payload in plan:
+        if kind == "item":
+            items.append(payload)
+            continue
+        resolved = payload
+        key = os.path.normcase(str(resolved))
+        if key in known:  # an earlier path in this same batch may have imported it
             items.append(ImportItem(str(resolved), "duplicate", "duplicate_path", "file is already in the project media library", known[key]))
             continue
-        try:
-            result = probe(resolved)
-        except MediaProbeError as exc:
-            items.append(ImportItem(str(resolved), "rejected", exc.code, str(exc)))
-            continue
-        except Exception as exc:
-            items.append(ImportItem(str(resolved), "rejected", "probe_failed", f"{type(exc).__name__}: {exc}"))
+        outcome, result = probed[key]
+        if outcome == "error":
+            code, message = result
+            items.append(ImportItem(str(resolved), "rejected", code, message))
             continue
         if not result.supported:
             code = "unsupported_vfr" if result.variable_frame_rate else f"unsupported_{result.kind}"
@@ -152,6 +196,16 @@ def import_media(
                 id=make_id(), name=resolved.stem or resolved.name, path=str(resolved),
                 duration_frames=duration_frames, frame_rate=FrameRate(rate.num, rate.den),
                 width=0, height=0, has_audio=True, kind="audio",
+            )
+        elif result.kind == "image":
+            if result.width is None or result.height is None or result.width <= 0 or result.height <= 0:
+                items.append(ImportItem(str(resolved), "rejected", "invalid_probe", "image probe has no usable dimensions", probe=result))
+                continue
+            rate = next_project.settings.frame_rate
+            asset = MediaAsset(
+                id=make_id(), name=resolved.stem or resolved.name, path=str(resolved),
+                duration_frames=default_still, frame_rate=FrameRate(rate.num, rate.den),
+                width=result.width, height=result.height, has_audio=False, kind="image",
             )
         else:
             if result.kind != "video" or result.frame_rate is None or result.width is None or result.height is None or result.duration_frames is None or result.duration_frames <= 0:

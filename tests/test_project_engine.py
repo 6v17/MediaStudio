@@ -223,14 +223,3 @@ def test_engine_reports_compile_error_and_recovers_with_valid_project(
         _expected_rgb(rec.last_frame, "base")
     finally:
         engine.close()
-
-
-def test_canonical_engine_does_not_accept_legacy_overlay_mutation(
-    phase12_project: Project,
-) -> None:
-    engine = _new_engine()
-    try:
-        with pytest.raises(NotImplementedError, match="no editable PIP/transform"):
-            engine.update_overlay(object())
-    finally:
-        engine.close()

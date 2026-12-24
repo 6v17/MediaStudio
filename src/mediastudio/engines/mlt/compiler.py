@@ -43,12 +43,14 @@ above being the one exception.  No UI code should touch the MLT handles in
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 import gc
 import math
 import os
 from pathlib import Path
 import re
+import time
 from typing import Any
 
 from ...core.export_settings import ExportSettings
@@ -62,8 +64,10 @@ from ...core.project import (
     SubtitleOverlay,
     Track,
     TrackKind,
+    Transition,
 )
 from .runtime import RuntimeLayout, initialize_mlt
+from .still_cache import StillVideoError, ensure_still_video, still_cache_dir as default_still_cache_dir
 
 
 class ProjectCompileError(RuntimeError):
@@ -125,11 +129,64 @@ def _decoder_key(track: Track, clip: Clip) -> tuple[str, str, str]:
     return (clip.id, "", "") if own else ("", track.id, clip.asset_id)
 
 
+@dataclass(frozen=True)
+class _TrackRollPlan:
+    """A/B-roll placement for one model track that carries transitions.
+
+    Clips alternate rolls by their order on the track (A, B, A, B, ...).  A clip
+    with an incoming transition starts ``duration_frames`` early on its roll, so
+    it plays over the outgoing clip's tail; the overlap gets a "luma" transition
+    (video) or crossfade fades plus the summing mix (audio).  Every clip is
+    placed exactly once, so program duration never changes.
+    """
+
+    placements: dict[str, tuple[bool, int]]     # clip_id -> (roll_b, roll_start)
+    incoming: dict[str, int]                    # clip_id -> transition duration_frames
+    outgoing: dict[str, int]                    # clip_id -> transition duration_frames
+    ranges: tuple[tuple[int, int], ...]         # (mlt in, mlt out inclusive) per transition
+    transition_ids: tuple[str, ...]             # ids of the transitions this plan renders
+
+
+def _plan_track_rolls(track: Track, transitions: tuple[Transition, ...]) -> _TrackRollPlan | None:
+    clip_ids = {clip.id for clip in track.clips}
+    active = [
+        t for t in transitions
+        if t.duration_frames > 0 and t.from_clip_id in clip_ids and t.to_clip_id in clip_ids
+    ]
+    if not active:
+        return None
+    for transition in active:
+        if transition.kind != "dissolve":
+            raise ProjectCompileError(
+                f"transition {transition.id!r} has unsupported kind {transition.kind!r}; only 'dissolve' renders"
+            )
+    by_id = {clip.id: clip for clip in track.clips}
+    placements: dict[str, tuple[bool, int]] = {}
+    incoming: dict[str, int] = {}
+    outgoing: dict[str, int] = {}
+    ranges: list[tuple[int, int]] = []
+    for index, clip in enumerate(track.clips):
+        duration = incoming.get(clip.id, 0)
+        placements[clip.id] = (index % 2 == 1, clip.timeline_start - duration)
+    for transition in active:
+        source, target = by_id[transition.from_clip_id], by_id[transition.to_clip_id]
+        outgoing[source.id] = transition.duration_frames
+        incoming[target.id] = transition.duration_frames
+        boundary = target.timeline_start
+        ranges.append((boundary - transition.duration_frames, boundary - 1))
+        placements[target.id] = (placements[target.id][0], source.timeline_end - transition.duration_frames)
+    return _TrackRollPlan(
+        placements=placements, incoming=incoming, outgoing=outgoing,
+        ranges=tuple(ranges), transition_ids=tuple(t.id for t in active),
+    )
+
+
 def _open_decoders(
     mlt: Any,
     profile: Any,
     needs: dict[tuple[str, str, str], tuple[MediaAsset, Path]],
     threads: int,
+    cache_dir: Path,
 ) -> dict[tuple[str, str, str], Any]:
     """Open every decoder the graph needs, several at a time.
 
@@ -137,11 +194,18 @@ def _open_decoders(
     6 ms per small clip, 50 ms per long one), and the opens do not depend on each
     other, so they run side by side.  An MLT decoder is not bound to the thread that
     opened it; it only has to be used by one thread at a time, and from here on that
-    is the compiling thread.
+    is the compiling thread.  Image assets open through their cached CFR derivative
+    (see :mod:`.still_cache`), so the "file" here is an MP4 like any other.
     """
 
     def open_one(need: tuple[MediaAsset, Path]) -> Any:
         asset, path = need
+        if asset.kind == "image":
+            # Stills render through a cached video so every frame decodes alike.
+            try:
+                path = ensure_still_video(asset, cache_dir)
+            except StillVideoError as exc:
+                raise ProjectCompileError(f"asset {asset.id!r}: {exc}") from exc
         if not path.is_file():
             raise ProjectCompileError(f"asset {asset.id!r} file is missing: {path}")
         producer = mlt.Producer(profile, str(path))
@@ -169,6 +233,11 @@ def _open_decoders(
                 if failure is None:          # report the first one, in the order asked
                     failure = exc
     if failure is not None:
+        # The decoders that did open are not attached to anything yet; drop the
+        # last references deterministically instead of waiting for the GC, so a
+        # failed compile never holds asset files (Windows would keep them locked).
+        results.clear()
+        gc.collect()
         raise failure
     return results
 
@@ -180,6 +249,9 @@ class CompiledTrack:
     kind: str
     mlt_track_index: int
     clip_ids: tuple[str, ...]
+    # Second MLT track index when the track carries transitions and renders as
+    # an A/B roll pair; None for a plain single-playlist track.
+    mlt_track_index_b: int | None = None
 
 
 @dataclass(frozen=True)
@@ -204,6 +276,8 @@ class CompiledProjectInfo:
     disabled_or_empty_track_ids: tuple[str, ...]
     audio_mix_transition_count: int
     ignored_transition_ids: tuple[str, ...]
+    # Dissolve transitions actually rendered as A/B-roll overlaps.
+    rendered_transition_ids: tuple[str, ...] = ()
     # Asset decoders the graph opened. Untransformed clips of one asset on one
     # track share a decoder, so this is usually far smaller than the clip count.
     decoders_opened: int = 0
@@ -383,11 +457,18 @@ class MltProjectSession:
         self,
         output_path: str | os.PathLike[str],
         settings: ExportSettings | None = None,
+        *,
+        progress: Callable[[int, int], bool | None] | None = None,
     ) -> int:
         """Render the canonical composition to an MP4 file.
 
-        ``settings`` picks the encoder (H.264 by default), quality, picture size and
-        audio bitrate; see :class:`~mediastudio.core.export_settings.ExportSettings`.
+        ``settings`` picks the encoder (H.264 by default), quality, picture size,
+        audio bitrate and the half-open frame range to export (the default 0/0
+        is the whole sequence); see
+        :class:`~mediastudio.core.export_settings.ExportSettings`.  With
+        ``progress``, the consumer runs without blocking and the callback is
+        called as ``(frames_rendered, total_frames)`` while it advances;
+        returning ``False`` cancels the export and raises ``ProjectCompileError``.
         Audio is included only if at least one enabled audio track with clips was
         compiled.  Video-track assets' embedded audio is never exported.
         """
@@ -398,10 +479,18 @@ class MltProjectSession:
         if out.suffix.lower() != ".mp4":
             raise ProjectCompileError("Phase 1.2 canonical export supports .mp4 only")
         chosen = settings if settings is not None else ExportSettings()
+        total = self.info.total_frames
+        start = chosen.start_frame
+        end = chosen.end_frame or total
+        if start >= end or end > total:
+            raise ProjectCompileError(
+                f"export range [{start}, {end}) is outside the sequence's {total} frames"
+            )
         consumer_settings = self._consumer_video_settings(chosen)
         out.parent.mkdir(parents=True, exist_ok=True)
         partial = out.with_name(f".{out.stem}.{os.getpid()}.partial.mp4")
         consumer = None
+        source = None
         try:
             if partial.exists():
                 partial.unlink()
@@ -427,10 +516,19 @@ class MltProjectSession:
             # in which case avformat would produce an empty container. Restore
             # normal playback speed before rewinding.
             self._tractor.set_speed(1.0)
-            self._tractor.seek(0)
-            if consumer.connect(self._tractor) != 0:
+            if start or end != total:
+                # A cut of the tractor: the consumer renders exactly this range
+                # and the preview position is untouched.
+                source = self._tractor.cut(start, end - 1)
+            else:
+                source = self._tractor
+                self._tractor.seek(0)
+            if consumer.connect(source) != 0:
                 raise ProjectCompileError("avformat consumer could not connect to compiled tractor")
-            return_code = int(consumer.run())
+            if progress is None:
+                return_code = int(consumer.run())
+            else:
+                return_code = self._run_consumer_with_progress(consumer, end - start, progress)
             if return_code != 0:
                 raise ProjectCompileError(f"MLT export returned {return_code}")
             if not partial.is_file() or partial.stat().st_size <= 0:
@@ -453,11 +551,41 @@ class MltProjectSession:
                 except Exception:
                     pass
             consumer = None
+            source = None
             try:
                 if partial.exists():
                     partial.unlink()
             except OSError:
                 pass
+
+    @staticmethod
+    def _run_consumer_with_progress(
+        consumer: Any, frames: int, progress: Callable[[int, int], bool | None]
+    ) -> int:
+        """Drive a connected consumer without blocking; report progress, allow cancel.
+
+        Runs on the session's own thread, so the consumer keeps its single-owner
+        guarantee.  ``progress`` returning ``False`` stops the consumer and raises.
+        """
+        consumer.start()
+        reported = -1
+        while not consumer.is_stopped():
+            try:
+                position = int(consumer.position())
+            except Exception:
+                position = reported
+            if position != reported:
+                reported = position
+                try:
+                    keep_going = progress(position, frames)
+                except Exception:
+                    consumer.stop()
+                    raise
+                if keep_going is False:
+                    consumer.stop()
+                    raise ProjectCompileError("export cancelled by the caller")
+            time.sleep(0.05)
+        return 0
 
     def export_audio_wav(self, output_path: str | os.PathLike[str]) -> int:
         """Render the same compiled audio mix as 16-bit PCM WAV for preview monitoring."""
@@ -535,11 +663,14 @@ class MltProjectCompiler:
         preview_width: int = 960,
         layout: RuntimeLayout | None = None,
         open_threads: int | None = None,
+        still_cache_dir: str | Path | None = None,
     ) -> None:
         self._preview_width = preview_width
         self._layout = layout
         # How many asset decoders may be opened at once while compiling.
         self._open_threads = _OPEN_THREADS if open_threads is None else max(1, int(open_threads))
+        # Where still-image derivatives are cached; None derives it from base_dir.
+        self._still_cache_dir = Path(still_cache_dir) if still_cache_dir is not None else None
 
     def _select_sequence(self, project: Project, sequence_id: str | None) -> Sequence:
         if sequence_id is not None:
@@ -624,7 +755,8 @@ class MltProjectCompiler:
                 if key not in needs:
                     asset = assets_by_id[clip.asset_id]
                     needs[key] = (asset, self._asset_path(asset, base_dir))
-        opened = _open_decoders(mlt, profile, needs, self._open_threads)
+        cache_dir = self._still_cache_dir or default_still_cache_dir(base_dir)
+        opened = _open_decoders(mlt, profile, needs, self._open_threads, cache_dir)
         decoders_opened = len(opened)
         owned.extend(opened[key] for key in opened)
 
@@ -641,7 +773,7 @@ class MltProjectCompiler:
             if producer.attach(mlt_filter) != 0:
                 raise ProjectCompileError(f"could not attach {service} to clip {clip.id!r}")
 
-        def attach_clip_audio_filters(producer: Any, clip: Clip) -> None:
+        def attach_clip_audio_filters(producer: Any, clip: Clip, start: int, end: int) -> None:
             audio = clip.audio
             fade_in, fade_out = audio.fade_in_frames, audio.fade_out_frames
             if audio.volume != 1.0:
@@ -652,7 +784,7 @@ class MltProjectCompiler:
             if fade_in:
                 attach_filter(
                     producer, "avfilter.afade",
-                    {"av.type": "in", "av.start_time": _seconds(clip.timeline_start, sequence.frame_rate),
+                    {"av.type": "in", "av.start_time": _seconds(start, sequence.frame_rate),
                      "av.duration": _seconds(fade_in, sequence.frame_rate)},
                     clip, "fade in",
                 )
@@ -661,10 +793,32 @@ class MltProjectCompiler:
                     producer, "avfilter.afade",
                     {
                         "av.type": "out",
-                        "av.start_time": _seconds(clip.timeline_end - fade_out, sequence.frame_rate),
+                        "av.start_time": _seconds(end - fade_out, sequence.frame_rate),
                         "av.duration": _seconds(fade_out, sequence.frame_rate),
                     },
                     clip, "fade out",
+                )
+
+        def attach_transition_fades(producer: Any, clip: Clip, plan: _TrackRollPlan, start: int, end: int) -> None:
+            """Crossfade gains for a clip that participates in a dissolve."""
+            duration_in = plan.incoming.get(clip.id, 0)
+            if duration_in:
+                attach_filter(
+                    producer, "avfilter.afade",
+                    {"av.type": "in", "av.start_time": _seconds(start, sequence.frame_rate),
+                     "av.duration": _seconds(duration_in, sequence.frame_rate)},
+                    clip, "transition fade in",
+                )
+            duration_out = plan.outgoing.get(clip.id, 0)
+            if duration_out:
+                attach_filter(
+                    producer, "avfilter.afade",
+                    {
+                        "av.type": "out",
+                        "av.start_time": _seconds(end - duration_out, sequence.frame_rate),
+                        "av.duration": _seconds(duration_out, sequence.frame_rate),
+                    },
+                    clip, "transition fade out",
                 )
 
         def attach_clip_transform_filter(producer: Any, clip: Clip) -> None:
@@ -686,50 +840,77 @@ class MltProjectCompiler:
             if producer.attach(transform_filter) != 0:
                 raise ProjectCompileError(f"could not attach affine filter to clip {clip.id!r}")
 
-        def build_playlist(track: Track) -> Any:
+        def build_playlist(track: Track, plan: _TrackRollPlan | None, roll_b: bool) -> Any:
             playlist = mlt.Playlist(profile)
             owned.append(playlist)
             cursor = 0
             for clip in track.clips:
-                gap = clip.timeline_start - cursor
+                if plan is not None:
+                    clip_roll_b, start = plan.placements[clip.id]
+                    if clip_roll_b is not roll_b:
+                        continue
+                else:
+                    start = clip.timeline_start
+                gap = start - cursor
                 if gap > 0:
                     if playlist.blank(gap - 1) != 0:
                         raise ProjectCompileError(f"could not add {gap}-frame gap for clip {clip.id!r}")
-                    cursor = clip.timeline_start
+                    cursor = start
                 producer = opened[_decoder_key(track, clip)]     # the same decoder for every plain clip of this asset
+                end = start + (clip.timeline_end - clip.timeline_start)
                 if track.kind is TrackKind.VIDEO:
                     if not clip.transform.is_identity():
                         attach_clip_transform_filter(producer, clip)
-                elif not clip.audio.is_default():
-                    attach_clip_audio_filters(producer, clip)
+                else:
+                    if not clip.audio.is_default():
+                        attach_clip_audio_filters(producer, clip, start, end)
+                    if plan is not None:
+                        attach_transition_fades(producer, clip, plan, start, end)
                 if playlist.append(producer, clip.source_in, clip.source_out - 1) != 0:
                     raise ProjectCompileError(f"MLT could not append clip {clip.id!r}")
-                cursor = clip.timeline_end
+                cursor = end
             return playlist
 
-        def add_track(track: Track, playlist: Any, hide: int) -> None:
+        def mount_playlist(playlist: Any, hide: int, what: str) -> int:
             nonlocal mlt_index
             if playlist.set("hide", hide) != 0:
-                raise ProjectCompileError(f"could not set hide={hide} on track {track.id!r}")
+                raise ProjectCompileError(f"could not set hide={hide} on {what}")
             if tractor.set_track(playlist, mlt_index) != 0:
-                raise ProjectCompileError(f"could not add MLT track {mlt_index} for {track.id!r}")
-            compiled_tracks.append(
-                CompiledTrack(
-                    track_id=track.id,
-                    name=track.name,
-                    kind=track.kind.value,
-                    mlt_track_index=mlt_index,
-                    clip_ids=tuple(clip.id for clip in track.clips),
-                )
-            )
+                raise ProjectCompileError(f"could not add MLT track {mlt_index} for {what}")
+            index = mlt_index
             mlt_index += 1
+            return index
+
+        # Dissolve plans per track; tracks without transitions stay single-playlist.
+        sequence_transitions = tuple(sequence.transitions)
+        plans: dict[str, _TrackRollPlan] = {}
+        for track in (*enabled_audio, *enabled_video):
+            plan = _plan_track_rolls(track, sequence_transitions)
+            if plan is not None:
+                plans[track.id] = plan
+        rendered_transition_ids = tuple(
+            tid for track_plan in plans.values() for tid in track_plan.transition_ids
+        )
+
+        def compiled_entry(track: Track, indices: list[int]) -> CompiledTrack:
+            return CompiledTrack(
+                track_id=track.id,
+                name=track.name,
+                kind=track.kind.value,
+                mlt_track_index=indices[0],
+                clip_ids=tuple(clip.id for clip in track.clips),
+                mlt_track_index_b=(indices[1] if len(indices) > 1 else None),
+            )
 
         # Audio tracks come first so the first one is MLT's mix base (a_track=0).
-        audio_mlt_indices: list[int] = []
+        audio_layers: list[list[int]] = []
         for track in enabled_audio:
-            playlist = build_playlist(track)
-            audio_mlt_indices.append(mlt_index)
-            add_track(track, playlist, hide=1)  # hide video, keep audio
+            plan = plans.get(track.id)
+            indices = [mount_playlist(build_playlist(track, plan, False), hide=1, what=track.id)]
+            if plan is not None:
+                indices.append(mount_playlist(build_playlist(track, plan, True), hide=1, what=f"{track.id} (roll B)"))
+            audio_layers.append(indices)
+            compiled_tracks.append(compiled_entry(track, indices))
 
         # Always add a real black video background: MLT otherwise emits a white
         # test card at gaps where no video track is active (or when all video
@@ -750,36 +931,67 @@ class MltProjectCompiler:
         mlt_index += 1
 
         # Canonical order == bottom-to-top layer order. Higher MLT index wins.
+        video_layers: list[list[int]] = []
         for track in enabled_video:
-            playlist = build_playlist(track)
-            add_track(track, playlist, hide=2)  # keep video, hide embedded audio
+            plan = plans.get(track.id)
+            indices = [mount_playlist(build_playlist(track, plan, False), hide=2, what=track.id)]
+            if plan is not None:
+                indices.append(mount_playlist(build_playlist(track, plan, True), hide=2, what=f"{track.id} (roll B)"))
+            video_layers.append(indices)
+            compiled_tracks.append(compiled_entry(track, indices))
 
-        # Mix every extra enabled audio track into the first one.  Setting a
+        # Mix every extra audio playlist into the first one.  Setting a
         # numeric start enables the transition; sum=1 is plain additive mixing.
+        # A track split for transitions contributes both of its rolls.
         mix_count = 0
-        for b_track in audio_mlt_indices[1:]:
-            mix = mlt.Transition(profile, "mix", "1.0")
-            owned.append(mix)
-            if not mix.is_valid():
-                raise ProjectCompileError("MLT mix transition is unavailable")
-            for key, value in {
-                "always_active": 1,
-                "sum": 1,
-                "accepts_blanks": 1,
-            }.items():
-                if mix.set(key, value) != 0:
-                    raise ProjectCompileError(f"MLT mix transition rejected property {key}")
-            tractor.plant_transition(mix, audio_mlt_indices[0], b_track)
-            mix_count += 1
+        if audio_layers:
+            mix_base = audio_layers[0][0]
+            for indices in audio_layers:
+                for b_track in indices:
+                    if b_track == mix_base:
+                        continue
+                    mix = mlt.Transition(profile, "mix", "1.0")
+                    owned.append(mix)
+                    if not mix.is_valid():
+                        raise ProjectCompileError("MLT mix transition is unavailable")
+                    for key, value in {
+                        "always_active": 1,
+                        "sum": 1,
+                        "accepts_blanks": 1,
+                    }.items():
+                        if mix.set(key, value) != 0:
+                            raise ProjectCompileError(f"MLT mix transition rejected property {key}")
+                    tractor.plant_transition(mix, mix_base, b_track)
+                    mix_count += 1
+
+        # Video dissolves: a "luma" transition per overlap between the two rolls
+        # of a split track.  With no luma map it is a straight crossfade; the
+        # implicit higher-track coverage handles every non-overlap frame.
+        for track, indices in zip(enabled_video, video_layers):
+            plan = plans.get(track.id)
+            if plan is None:
+                continue
+            for start, end in plan.ranges:
+                luma = mlt.Transition(profile, "luma")
+                owned.append(luma)
+                if not luma.is_valid():
+                    raise ProjectCompileError("MLT luma transition is unavailable (needed for a dissolve)")
+                for key, value in {"always_active": 0, "in": start, "out": end}.items():
+                    if luma.set(key, value) != 0:
+                        raise ProjectCompileError(f"MLT luma transition rejected property {key}")
+                tractor.plant_transition(luma, indices[0], indices[1])
 
         # G6.4d.1 narrow-slice graph: per-Clip affine filter (attached above) plus
         # a clip-scoped identity affine transition that composites the clip's
         # track over the previous enabled video track (or the black background).
         # Transition ranges must match the canonical half-open clip interval;
-        # MLT `out` is inclusive, hence timeline_end-1.
+        # MLT `out` is inclusive, hence timeline_end-1.  A/B-roll pairs composite
+        # as one layer: both rolls go over the top of the layer below.
         if active_transform_clips:
-            mlt_index_by_track_id = {
-                track.track_id: track.mlt_track_index for track in compiled_tracks if track.kind == "video"
+            index_by_track_roll = {
+                (track.id, roll): index
+                for track, indices in zip(enabled_video, video_layers)
+                for roll, index in zip((False, True), indices)
             }
             for v_index, _c_index, clip in sorted(
                 active_transform_clips,
@@ -787,8 +999,9 @@ class MltProjectCompiler:
             ):
                 track = enabled_video[v_index]
                 a_track = (background_index if v_index == 0
-                           else mlt_index_by_track_id[enabled_video[v_index - 1].id])
-                b_track = mlt_index_by_track_id[track.id]
+                           else video_layers[v_index - 1][-1])
+                roll_b = plans[track.id].placements[clip.id][0] if track.id in plans else False
+                b_track = index_by_track_roll[(track.id, roll_b)]
                 composite = mlt.Transition(profile, "affine")
                 owned.append(composite)
                 if not composite.is_valid():
@@ -870,7 +1083,12 @@ class MltProjectCompiler:
             background_track_index=background_index,
             disabled_or_empty_track_ids=skipped,
             audio_mix_transition_count=mix_count,
-            ignored_transition_ids=tuple(transition.id for transition in sequence.transitions),
+            ignored_transition_ids=tuple(
+                transition.id
+                for transition in sequence_transitions
+                if transition.id not in set(rendered_transition_ids)
+            ),
+            rendered_transition_ids=rendered_transition_ids,
             decoders_opened=decoders_opened,
             has_subtitles=has_subtitles,
         )

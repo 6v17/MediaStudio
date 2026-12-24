@@ -81,7 +81,34 @@ def probe_media(path: str | Path, *, layout: RuntimeLayout | None = None) -> Med
             return MediaProbe(**base, supported=False, reason="audio stream has no usable duration")
         return MediaProbe(**base, supported=True)
     if kind == "image":
-        return MediaProbe(**base, supported=False, reason="Still images need future duration/kind semantics; v1 accepts CFR video assets only")
+        if width is None or height is None or width <= 0 or height <= 0:
+            return MediaProbe(**base, supported=False, reason="image stream has no usable dimensions")
+        rotation = 0
+        for side in video.get("side_data_list", []):
+            if "rotation" in side:
+                try:
+                    rotation = int(side["rotation"])
+                except (TypeError, ValueError):
+                    pass
+        if rotation in (90, 270):
+            # The still-video derivative is transcoded upright, so the asset keeps
+            # the turned size, like rotated video assets.
+            width, height = height, width
+        base.update(rotation=rotation, width=width, height=height)
+        # A still has no length or rate of its own; verify only that the pinned
+        # runtime can open it as a picture. Duration is assigned at import.
+        try:
+            mlt, _ = initialize_mlt(layout)
+            profile = mlt.Profile()
+            profile.set_width(width)
+            profile.set_height(height)
+            profile.set_frame_rate(1, 1)
+            producer = mlt.Producer(profile, str(file))
+            if not producer.is_valid():
+                raise RuntimeError("MLT producer is invalid")
+        except Exception as exc:
+            raise MediaProbeError("mlt_probe_failed", f"MLT could not open image {file}: {exc}") from exc
+        return MediaProbe(**base, supported=True)
     if kind != "video" or video is None:
         return MediaProbe(**base, supported=False, reason="no decodable video or audio stream")
     nominal = _ratio(video.get("r_frame_rate"))

@@ -40,7 +40,9 @@ class ExportSettings:
 
     ``crf`` is the encoder's quality (0 best, 51 worst; x264 and x265 agree on it).
     A zero ``width`` or ``height`` means "the sequence's"; if only one is zero the
-    other is derived from it with the sequence's shape.
+    other is derived from it with the sequence's shape.  ``start_frame`` and
+    ``end_frame`` select a half-open frame range to export; the default 0/0
+    means the whole sequence.  Frame counts are in the sequence's own grid.
     """
 
     video_codec: str = "libx264"
@@ -49,6 +51,8 @@ class ExportSettings:
     audio_bitrate_kbps: int = 192
     width: int = 0
     height: int = 0
+    start_frame: int = 0
+    end_frame: int = 0
 
     def __post_init__(self) -> None:
         for name, allowed in (("video_codec", VIDEO_CODECS), ("preset", PRESETS)):
@@ -70,6 +74,15 @@ class ExportSettings:
                 raise ExportSettingsError(f"{name} must be a non-negative even integer (got {value!r})")
             if value and value % 2:
                 raise ExportSettingsError(f"{name} must be even; odd sizes cannot be encoded (got {value})")
+        for name in ("start_frame", "end_frame"):
+            value = getattr(self, name)
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise ExportSettingsError(f"{name} must be a non-negative integer (got {value!r})")
+        if self.end_frame and self.end_frame <= self.start_frame:
+            raise ExportSettingsError(
+                f"end_frame must be greater than start_frame or 0 for the whole sequence "
+                f"(got start_frame={self.start_frame}, end_frame={self.end_frame})"
+            )
 
     def output_size(self, sequence_width: int, sequence_height: int) -> tuple[int, int]:
         """The picture size to render, in pixels."""
@@ -96,13 +109,15 @@ class ExportSettings:
             "audio_bitrate_kbps": self.audio_bitrate_kbps,
             "width": self.width,
             "height": self.height,
+            "start_frame": self.start_frame,
+            "end_frame": self.end_frame,
         }
 
     @classmethod
     def from_dict(cls, data: Any, path: str = "export_settings") -> "ExportSettings":
         if not isinstance(data, dict):
             raise ExportSettingsError(f"{path}: expected an object, got {type(data).__name__}")
-        unknown = sorted(set(data) - {"video_codec", "preset", "crf", "audio_bitrate_kbps", "width", "height"})
+        unknown = sorted(set(data) - {"video_codec", "preset", "crf", "audio_bitrate_kbps", "width", "height", "start_frame", "end_frame"})
         if unknown:
             raise ExportSettingsError(f"{path}: unknown field(s): {', '.join(unknown)}")
         values: dict[str, Any] = {}
@@ -111,7 +126,7 @@ class ExportSettings:
             if not isinstance(value, str):
                 raise ExportSettingsError(f"{path}.{name}: expected a string, got {type(value).__name__}")
             values[name] = value
-        for name, default in (("crf", 20), ("audio_bitrate_kbps", 192), ("width", 0), ("height", 0)):
+        for name, default in (("crf", 20), ("audio_bitrate_kbps", 192), ("width", 0), ("height", 0), ("start_frame", 0), ("end_frame", 0)):
             value = data.get(name, default)
             if isinstance(value, bool) or not isinstance(value, int):
                 raise ExportSettingsError(f"{path}.{name}: expected an integer, got {value!r}")
