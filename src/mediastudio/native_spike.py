@@ -18,15 +18,17 @@ import json
 import math
 from pathlib import Path
 import sys
+import uuid
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QMouseEvent, QPainter, QPainterPath, QPen, QPixmap, QWheelEvent
 from PySide6.QtWidgets import (
     QApplication, QFileDialog, QHBoxLayout, QLabel, QListWidget, QMainWindow,
-    QPushButton, QSizePolicy, QVBoxLayout, QWidget,
+    QListWidgetItem, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from .core.project import Project
+from .native_placement import plan_asset_placement
 from .ui.timeline_window import TimelineHost
 
 
@@ -51,6 +53,7 @@ class NativeTimelineWidget(QWidget):
 
     selectionChanged = Signal(object)
     moveRequested = Signal(object)
+    seekRequested = Signal(int)
     dragStarted = Signal(str)
     dragCancelled = Signal(str)
 
@@ -246,6 +249,14 @@ class NativeTimelineWidget(QWidget):
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() != Qt.MouseButton.LeftButton:
             super().mousePressEvent(event)
+            return
+        if event.position().y() < RULER_H:
+            if event.position().x() >= HEADER_W:
+                total = self.total_frames()
+                frame = int(round(self._scroll_frame + (event.position().x() - HEADER_W) / self._px_per_frame))
+                self.seekRequested.emit(max(0, min(total, frame)))
+            self._drag = None
+            event.accept()
             return
         hit = self._hit_clip(event.position())
         if hit is None:
@@ -458,7 +469,7 @@ class NativeTimelineWidget(QWidget):
 
 
 class NativeSpikeWindow(QMainWindow):
-    """Small native window: import, preview, select, ghost drag → Host moveClip."""
+    """Native window: import, asset add/append, ruler seek, ghost move, preview."""
 
     def __init__(self, project: Project, *, base_dir: str | Path | None = None,
                  project_path: str | Path | None = None, playhead_frame: int = 0,
@@ -476,7 +487,10 @@ class NativeSpikeWindow(QMainWindow):
         self._snapshot: dict = json.loads(self.host.getSnapshot())
         self._preview_image: QImage | None = None
         self._preview_payload: dict | None = None
-        self._pending_move: tuple[int, str, int] | None = None
+        self._pending_edit: dict | None = None
+        self._selected_asset_id: str | None = None
+        self._playhead_plan: dict | None = None
+        self._append_plan: dict | None = None
         self._cancel_notice: str | None = None
         self._initialized = False
         self._build_ui(preview_width)
@@ -492,6 +506,22 @@ class NativeSpikeWindow(QMainWindow):
     @property
     def preview_image(self) -> QImage | None:
         return self._preview_image
+
+    @property
+    def selected_asset_id(self) -> str | None:
+        return self._selected_asset_id
+
+    @property
+    def pending_action(self) -> str | None:
+        return self._pending_edit.get("action") if self._pending_edit else None
+
+    @property
+    def _pending_move(self) -> tuple[int, str, int] | None:
+        """Compatibility view of the pending edit for older native tests."""
+        pending = self._pending_edit
+        if pending and pending.get("action") == "moveClip":
+            return (pending["operation_id"], pending["clip_id"], pending["target"])
+        return None
 
     # ---- UI --------------------------------------------------------------
     def _build_ui(self, preview_width: int) -> None:
@@ -534,13 +564,30 @@ class NativeSpikeWindow(QMainWindow):
         self.asset_list = QListWidget()
         self.asset_list.setMaximumHeight(82)
         self.asset_list.setToolTip("Media assets in the canonical project (imported files appear here)")
+        self.asset_list.currentItemChanged.connect(self._on_asset_selection_changed)
         info_col.addWidget(self.asset_list, 1)
+        asset_actions = QHBoxLayout(); asset_actions.setSpacing(6)
+        self.add_at_playhead_button = QPushButton("Add at Playhead")
+        self.add_at_playhead_button.setToolTip("Add the selected asset at the current playhead")
+        self.add_at_playhead_button.clicked.connect(lambda: self._request_add("playhead"))
+        self.append_button = QPushButton("Append")
+        self.append_button.setToolTip("Append the selected asset at the timeline end")
+        self.append_button.clicked.connect(lambda: self._request_add("append"))
+        asset_actions.addWidget(self.add_at_playhead_button)
+        asset_actions.addWidget(self.append_button)
+        info_col.addLayout(asset_actions)
+        self.asset_placement_label = QLabel("Select an asset to add to the timeline.")
+        self.asset_placement_label.setFixedHeight(18)
+        self.asset_placement_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.asset_placement_label.setStyleSheet("color: #9bb9d8; font-size: 9pt;")
+        info_col.addWidget(self.asset_placement_label)
         top.addLayout(info_col, 1)
         root.addLayout(top)
 
         self.timeline = NativeTimelineWidget(self)
         self.timeline.selectionChanged.connect(self._on_selection_changed)
         self.timeline.moveRequested.connect(self._request_move)
+        self.timeline.seekRequested.connect(self._request_seek)
         self.timeline.dragStarted.connect(self._on_drag_started)
         self.timeline.dragCancelled.connect(self._on_drag_cancelled)
         root.addWidget(self.timeline, 1)
@@ -552,7 +599,7 @@ class NativeSpikeWindow(QMainWindow):
         self.footer_status.setStyleSheet("color: #a8c8e8;")
         footer.addWidget(self.revision_label); footer.addWidget(self.playhead_label)
         footer.addWidget(self.footer_status, 1)
-        hint = QLabel("drag clip: ghost → moveClip · wheel: vertical scroll · Shift+wheel: pan · Ctrl+wheel: zoom")
+        hint = QLabel("ruler: seek · drag clip: ghost → moveClip · wheel: vertical scroll · Shift+wheel: pan · Ctrl+wheel: zoom")
         hint.setStyleSheet("color: #6e8aa9; font-size: 9pt;")
         footer.addWidget(hint)
         self.fit_button = QPushButton("Fit")
@@ -607,9 +654,23 @@ class NativeSpikeWindow(QMainWindow):
             self.revision_label.setText(
                 f"rev {snapshot.get('revision', '?')} · undo {history.get('undo_depth', 0)} · redo {history.get('redo_depth', 0)}"
             )
-        self.asset_list.clear()
-        for asset in project.get("media_assets", []):
-            self.asset_list.addItem(f"{asset.get('name') or asset.get('id')}  ·  {asset.get('width', '?')}×{asset.get('height', '?')}")
+        selected_asset_id = self._selected_asset_id
+        self.asset_list.blockSignals(True)
+        try:
+            self.asset_list.clear()
+            selected_item: QListWidgetItem | None = None
+            for asset in project.get("media_assets", []):
+                item = QListWidgetItem(
+                    f"{asset.get('name') or asset.get('id')}  ·  {asset.get('width', '?')}×{asset.get('height', '?')}"
+                )
+                item.setData(Qt.ItemDataRole.UserRole, asset.get("id"))
+                self.asset_list.addItem(item)
+                if asset.get("id") == selected_asset_id:
+                    selected_item = item
+            self.asset_list.setCurrentItem(selected_item)
+            self._selected_asset_id = selected_asset_id if selected_item is not None else None
+        finally:
+            self.asset_list.blockSignals(False)
         self._on_selection_changed(self.timeline.selected_clip_id)
         self._update_controls()
         self.statusBar().showMessage(
@@ -617,8 +678,160 @@ class NativeSpikeWindow(QMainWindow):
         )
 
     def _update_controls(self) -> None:
-        importing = bool((getattr(self, "last_import_status", {}) or {}).get("state") == "probing")
-        self.import_button.setEnabled(self._pending_move is None and not importing)
+        importing = self._is_importing()
+        self.import_button.setEnabled(self._pending_edit is None and not importing)
+        self._refresh_asset_placements()
+
+    def _is_importing(self) -> bool:
+        return bool((getattr(self, "last_import_status", {}) or {}).get("state") == "probing")
+
+    # ---- asset placement (G7.0) ------------------------------------------
+    def _on_asset_selection_changed(self, current: QListWidgetItem | None,
+                                    previous: QListWidgetItem | None = None) -> None:
+        self._selected_asset_id = current.data(Qt.ItemDataRole.UserRole) if current is not None else None
+        self._refresh_asset_placements()
+
+    def _asset(self, asset_id: str) -> dict | None:
+        project = self._snapshot.get("project") or {}
+        return next((a for a in project.get("media_assets", []) if a.get("id") == asset_id), None)
+
+    def _asset_label(self, asset_id: str) -> str:
+        asset = self._asset(asset_id)
+        return str(asset.get("name") or asset_id) if asset else asset_id
+
+    def _new_clip_id(self) -> str:
+        existing = {c.get("id") for s in (self._snapshot.get("project") or {}).get("sequences", [])
+                    for t in s.get("tracks", []) for c in t.get("clips", [])}
+        while True:
+            candidate = f"clip_{uuid.uuid4().hex[:12]}"
+            if candidate not in existing:
+                return candidate
+
+    def _plan_for(self, asset_id: str, mode: str, new_clip_id: str) -> dict:
+        return plan_asset_placement(
+            self._snapshot.get("project") or {}, str(self._snapshot.get("sequence_id") or ""),
+            asset_id, int(self._snapshot.get("playhead_frame", 0)), mode, new_clip_id,
+        )
+
+    def _refresh_asset_placements(self) -> None:
+        asset_id = self._selected_asset_id
+        if not asset_id:
+            self._playhead_plan = None
+            self._append_plan = None
+            self.asset_placement_label.setText("Select an asset to add to the timeline.")
+            self.add_at_playhead_button.setEnabled(False)
+            self.append_button.setEnabled(False)
+            for button in (self.add_at_playhead_button, self.append_button):
+                button.setToolTip("Select an asset first")
+            return
+        candidate = self._new_clip_id()
+        self._playhead_plan = self._plan_for(asset_id, "playhead", candidate)
+        self._append_plan = self._plan_for(asset_id, "append", candidate)
+        def target(label: str, plan: dict) -> str:
+            if plan.get("ok"):
+                return f"{label} -> {plan.get('trackName', '?')} @ f{plan.get('timelineStart', '?')}"
+            return f"{label}: {plan.get('message') or plan.get('code', 'unavailable')}"
+        self.asset_placement_label.setText(
+            f"{target('Playhead', self._playhead_plan)}  ·  {target('Append', self._append_plan)}"
+        )
+        blocked = self._pending_edit is not None or self._is_importing()
+        self.add_at_playhead_button.setEnabled(not blocked and bool(self._playhead_plan.get("ok")))
+        self.append_button.setEnabled(not blocked and bool(self._append_plan.get("ok")))
+        self.add_at_playhead_button.setToolTip(
+            f"Add full asset at f{self._playhead_plan.get('timelineStart')} on "
+            f"{self._playhead_plan.get('trackName')}" if self._playhead_plan.get("ok")
+            else str(self._playhead_plan.get("message") or self._playhead_plan.get("code"))
+        )
+        self.append_button.setToolTip(
+            f"Append full asset at f{self._append_plan.get('timelineStart')} on "
+            f"{self._append_plan.get('trackName')}" if self._append_plan.get("ok")
+            else str(self._append_plan.get("message") or self._append_plan.get("code"))
+        )
+
+    def _begin_pending(self, reply: dict, action: str, **meta: object) -> None:
+        self._pending_edit = {"operation_id": int(reply.get("operation_id", 0)), "action": action, **meta}
+        self.timeline.set_busy(True)
+        self._update_controls()
+
+    def _request_seek(self, frame: int) -> None:
+        if self._pending_edit is not None or self.timeline.is_busy:
+            self._set_status("Seek ignored: edit transaction pending", "pending")
+            return
+        if self._is_importing():
+            self._set_status("Seek ignored: import probing in progress", "pending")
+            return
+        before = int(self._snapshot.get("revision", 0))
+        try:
+            self.host.set_playhead_frame(int(frame))
+        except Exception as exc:
+            self._set_status(f"Seek failed: {exc}", "error")
+            return
+        after = int(self._snapshot.get("revision", 0))
+        if after == before:
+            self._set_status("Seek not accepted (preview worker busy)", "error")
+            return
+        self._cancel_notice = None
+        self._set_status(f"Playhead -> f{self._snapshot.get('playhead_frame', frame)} · rev {after}", "info")
+
+    def _request_add(self, mode: str) -> None:
+        if mode not in ("playhead", "append"):
+            return
+        if self._pending_edit is not None:
+            self._set_status("Wait for the current edit transaction", "pending")
+            return
+        if self._is_importing():
+            self._set_status("Wait for import probing to finish", "pending")
+            return
+        asset_id = self._selected_asset_id
+        if not asset_id:
+            self._set_status("Select an asset first", "error")
+            return
+        new_clip_id = self._new_clip_id()
+        plan = self._plan_for(asset_id, mode, new_clip_id)
+        if not plan.get("ok"):
+            self._refresh_asset_placements()
+            self._set_status(f"Cannot add asset: {plan.get('code')}: {plan.get('message', '')}", "error")
+            return
+        self._cancel_notice = None
+        command = {
+            "type": "addClip", "assetId": asset_id, "trackId": plan["trackId"],
+            "timelineStart": int(plan["timelineStart"]), "newClipId": new_clip_id,
+            "base_revision": int(self._snapshot.get("revision", 0)),
+            "playhead_frame": int(self._snapshot.get("playhead_frame", 0)),
+        }
+        try:
+            reply = json.loads(self.host.applyClipEdit(json.dumps(command)))
+        except Exception as exc:
+            self._set_status(f"Add failed: {exc}", "error")
+            return
+        if not reply.get("ok"):
+            self._set_status(f"Add rejected: {reply.get('code')}: {reply.get('message', '')}", "error")
+            self._refresh_asset_placements()
+            return
+        target = int(plan["timelineStart"])
+        track_name = str(plan.get("trackName") or plan["trackId"])
+        if reply.get("pending"):
+            self._begin_pending(
+                reply, "addClip", clip_id=new_clip_id, asset_id=asset_id, target=target,
+                track_id=str(plan["trackId"]), track_name=track_name,
+            )
+            self._set_status(
+                f"Adding {self._asset_label(asset_id)} -> {track_name} @ f{target} · waiting for authoritative commit…",
+                "pending",
+            )
+            return
+        snapshot = reply.get("snapshot")
+        if snapshot is not None:
+            self._apply_snapshot(snapshot)
+        if reply.get("changed"):
+            self.timeline.select_clip(new_clip_id)
+            self._set_status(
+                f"Added {self._asset_label(asset_id)} -> {track_name} @ f{target} · rev {self._snapshot.get('revision', '?')}",
+                "ok",
+            )
+        else:
+            self._set_status("No change", "info")
+        self._update_controls()
 
     # ---- import ----------------------------------------------------------
     def choose_import_files(self) -> None:
@@ -632,7 +845,7 @@ class NativeSpikeWindow(QMainWindow):
             self.import_paths(paths)
 
     def import_paths(self, paths: list[str] | tuple[str, ...]) -> None:
-        if self._pending_move is not None:
+        if self._pending_edit is not None:
             self._set_status("Wait for the current edit transaction before importing", "pending")
             return
         self._cancel_notice = None
@@ -708,7 +921,7 @@ class NativeSpikeWindow(QMainWindow):
 
     # ---- edit transaction ------------------------------------------------
     def _request_move(self, request: object) -> None:
-        if not isinstance(request, dict) or self._pending_move is not None:
+        if not isinstance(request, dict) or self._pending_edit is not None:
             return
         self._cancel_notice = None
         clip_id = str(request.get("clipId", ""))
@@ -730,10 +943,8 @@ class NativeSpikeWindow(QMainWindow):
             self._set_status(f"Move rejected: {reply.get('code')}: {reply.get('message', '')}", "error")
             return
         if reply.get("pending"):
-            self._pending_move = (int(reply.get("operation_id", 0)), clip_id, target)
-            self.timeline.set_busy(True)
+            self._begin_pending(reply, "moveClip", clip_id=clip_id, target=target)
             self._set_status(f"Moving {clip_id} → f{target} · waiting for authoritative commit…", "pending")
-            self._update_controls()
             return
         snapshot = reply.get("snapshot")
         if snapshot is not None:
@@ -748,26 +959,38 @@ class NativeSpikeWindow(QMainWindow):
             event = json.loads(raw)
         except Exception:
             return
-        pending = self._pending_move
-        if pending is None or event.get("operation_id") != pending[0]:
+        pending = self._pending_edit
+        if pending is None or event.get("operation_id") != pending.get("operation_id"):
             return
-        _operation, clip_id, requested = pending
-        self._pending_move = None
+        action = pending.get("action")
+        self._pending_edit = None
         self.timeline.set_busy(False)
         if event.get("ok"):
             try:
                 snapshot = json.loads(self.host.getSnapshot())
                 self._apply_snapshot(snapshot)
-                rect = self.timeline.clip_rect(clip_id)
-                new_start = next(
-                    (c.get("timeline_start") for s in snapshot["project"]["sequences"]
-                     for t in s["tracks"] for c in t["clips"] if c.get("id") == clip_id), None
-                )
-                self._set_status(f"Moved {clip_id} → f{new_start} · rev {snapshot.get('revision', '?')}", "ok")
+                if action == "moveClip":
+                    clip_id = pending.get("clip_id")
+                    new_start = next(
+                        (c.get("timeline_start") for s in snapshot["project"]["sequences"]
+                         for t in s["tracks"] for c in t["clips"] if c.get("id") == clip_id), None
+                    )
+                    self._set_status(f"Moved {clip_id} → f{new_start} · rev {snapshot.get('revision', '?')}", "ok")
+                elif action == "addClip":
+                    clip_id = pending.get("clip_id")
+                    self.timeline.select_clip(str(clip_id) if clip_id else None)
+                    self._set_status(
+                        f"Added {self._asset_label(str(pending.get('asset_id', '')))} → "
+                        f"{pending.get('track_name', '?')} @ f{pending.get('target', '?')} · rev {snapshot.get('revision', '?')}",
+                        "ok",
+                    )
+                else:
+                    self._set_status(f"Edit committed · rev {snapshot.get('revision', '?')}", "ok")
             except Exception as exc:
-                self._set_status(f"Move committed but refresh failed: {exc}", "error")
+                self._set_status(f"Edit committed but refresh failed: {exc}", "error")
         else:
-            self._set_status(f"Move rejected: {event.get('code', 'transaction_failed')}: {event.get('message', '')}", "error")
+            label = "Add" if action == "addClip" else "Move" if action == "moveClip" else "Edit"
+            self._set_status(f"{label} rejected: {event.get('code', 'transaction_failed')}: {event.get('message', '')}", "error")
         self._update_controls()
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt API

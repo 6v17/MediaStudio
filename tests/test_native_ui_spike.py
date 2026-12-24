@@ -10,7 +10,7 @@ from PySide6.QtGui import QMouseEvent, QWheelEvent
 from PySide6.QtWidgets import QApplication
 
 from mediastudio.core.project import ClipTransform, Project
-from mediastudio.native_spike import NativeSpikeWindow, NativeTimelineWidget
+from mediastudio.native_spike import HEADER_W, NativeSpikeWindow, NativeTimelineWidget
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -62,6 +62,14 @@ def _wheel(widget: NativeTimelineWidget, delta: int, modifiers: Qt.KeyboardModif
 def _clip(snapshot: dict, clip_id: str) -> dict:
     return next(c for s in snapshot["project"]["sequences"] for t in s["tracks"] for c in t["clips"]
                 if c["id"] == clip_id)
+
+
+def _host_idle(window: NativeSpikeWindow) -> bool:
+    try:
+        coordinator = json.loads(window.host.getPreviewPipelineState()).get("coordinator") or {}
+        return coordinator.get("state") == "idle" and coordinator.get("activation_pending") is None
+    except Exception:
+        return False
 
 
 def test_native_spike_selection_layout_drag_move_preview_import_scroll_zoom(qapp, phase12_project: Project,
@@ -210,42 +218,53 @@ def test_native_spike_ruler_never_hits_scrolled_clip_and_clip_below_still_moves(
         window.resize(1200, 620)
         QApplication.processEvents()
         _wait(lambda: timeline.max_scroll_y() > 0, "vertical overflow after resize")
-        _wheel(timeline, -120)
+        for _ in range(8):
+            if timeline.scroll_y == timeline.max_scroll_y():
+                break
+            _wheel(timeline, -120)
         assert timeline.scroll_y == timeline.max_scroll_y() > 0
-        rect_v3 = timeline.clip_rect("clip_v3")
-        rect_v2 = timeline.clip_rect("clip_v2")
-        assert rect_v3 is not None and rect_v2 is not None
-        assert rect_v3.top() < 10 < rect_v3.bottom(), "pre-fix ruler overlap geometry"
-        assert rect_v2.top() > 34 and rect_v2.bottom() <= timeline.height()
-        _click(timeline, rect_v2.center())
-        assert timeline.selected_clip_id == "clip_v2"
+        all_clip_ids = [c["id"] for s in window._snapshot["project"]["sequences"]
+                        for t in s["tracks"] for c in t["clips"]]
+        rects = {cid: timeline.clip_rect(cid) for cid in all_clip_ids}
+        ruler_clip_id = next(cid for cid, r in rects.items() if r is not None and r.top() < 10 < r.bottom())
+        below_clip_id = next(cid for cid, r in rects.items()
+                             if r is not None and r.top() > 34 and r.bottom() <= timeline.height())
+        rect_ruler_clip = rects[ruler_clip_id]
+        rect_below = rects[below_clip_id]
+        assert rect_ruler_clip.top() < 10 < rect_ruler_clip.bottom(), "pre-fix ruler overlap geometry"
+        assert rect_below.top() > 34 and rect_below.bottom() <= timeline.height()
+        _click(timeline, rect_below.center())
+        assert timeline.selected_clip_id == below_clip_id
         size_before = window.size(); geometry_before = timeline.geometry()
 
-        # Press the ruler at the x where clip_v3 is hidden beneath it; must not select or arm a drag.
-        ruler_point = QPointF(rect_v3.center().x(), 10)
+        # Press the ruler at the x where a clip is hidden beneath it; must not select or arm a drag.
+        ruler_point = QPointF(rect_ruler_clip.center().x(), 10)
+        rev_before_seek = window.host.current_snapshot["revision"]
         _mouse(timeline, QEvent.Type.MouseButtonPress, ruler_point, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
-        assert timeline.selected_clip_id is None
+        assert timeline.selected_clip_id == below_clip_id
         assert not timeline.is_dragging and timeline.ghost is None
-        assert window.host.current_snapshot["revision"] == 1
+        assert window.host.current_snapshot["revision"] == rev_before_seek + 1
         _mouse(timeline, QEvent.Type.MouseButtonRelease, ruler_point, Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
         assert window.size() == size_before and timeline.geometry() == geometry_before
 
         # The clip clearly below the ruler is still selectable and draggable after scroll.
-        _click(timeline, rect_v2.center())
-        assert timeline.selected_clip_id == "clip_v2"
+        _click(timeline, rect_below.center())
+        assert timeline.selected_clip_id == below_clip_id
         delta_frames = 30
         dx = delta_frames * timeline.px_per_frame
-        start = rect_v2.center()
+        start = rect_below.center()
+        old_start = _clip(window._snapshot, below_clip_id)["timeline_start"]
+        expected_start = old_start + delta_frames
         _mouse(timeline, QEvent.Type.MouseButtonPress, start, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
         _mouse(timeline, QEvent.Type.MouseMove, QPointF(start.x() + dx, start.y()),
                Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
-        assert timeline.ghost is not None and timeline.ghost["target"] == 60
+        assert timeline.ghost is not None and timeline.ghost["target"] == expected_start
         _mouse(timeline, QEvent.Type.MouseButtonRelease, QPointF(start.x() + dx, start.y()),
                Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
-        _wait(lambda: window._pending_move is None and window.host.current_snapshot["revision"] == 2
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == rev_before_seek + 2
               and not timeline.is_busy, "drag below ruler committed")
-        assert _clip(window._snapshot, "clip_v2")["timeline_start"] == 60
-        assert timeline.selected_clip_id == "clip_v2"
+        assert _clip(window._snapshot, below_clip_id)["timeline_start"] == expected_start
+        assert timeline.selected_clip_id == below_clip_id
     finally:
         window.close()
         QApplication.processEvents()
@@ -291,6 +310,141 @@ def test_native_spike_async_snapshot_cancels_drag_explicitly_and_release_cannot_
         assert _clip(window._snapshot, "clip_v3")["timeline_start"] == 60
         assert timeline.ghost is None and not timeline.is_dragging
         assert window._pending_move is None and not timeline.is_busy
+    finally:
+        window.close()
+        QApplication.processEvents()
+
+
+def _asset_row(window: NativeSpikeWindow, asset_id: str) -> int:
+    for index in range(window.asset_list.count()):
+        if window.asset_list.item(index).data(Qt.ItemDataRole.UserRole) == asset_id:
+            return index
+    raise AssertionError(f"asset row missing: {asset_id}")
+
+
+def test_native_spike_asset_selection_seek_add_append_and_no_stale_revision(
+        qapp, phase12_project: Project, tmp_path: Path) -> None:
+    window = NativeSpikeWindow(deepcopy(phase12_project), base_dir=BASE, project_path=tmp_path / "native-g70-add.project.json",
+                               playhead_frame=0, preview_width=320)
+    timeline = window.timeline
+    try:
+        window.show()
+        _wait(lambda: timeline.width() > 500 and window.preview_image is not None, "native G7.0 window ready")
+        assert window.host.current_snapshot["revision"] == 1
+        assert not window.add_at_playhead_button.isEnabled()
+        assert not window.append_button.isEnabled()
+        window.asset_list.setCurrentRow(_asset_row(window, "asset_a2"))
+        QApplication.processEvents()
+        assert window.selected_asset_id == "asset_a2"
+        # At f0 all three video tracks are occupied for the full asset: only Append is available.
+        assert not window.add_at_playhead_button.isEnabled()
+        assert window.append_button.isEnabled()
+        assert "Append -> V1 @ f240" in window.asset_placement_label.text()
+
+        # Minimal ruler seek: f0 -> f150, revision 1->2, selected asset must survive snapshot refresh.
+        frame_x = HEADER_W + (150 - timeline.scroll_frame) * timeline.px_per_frame
+        _click(timeline, QPointF(frame_x, 10))
+        _wait(lambda: window._snapshot.get("playhead_frame") == 150
+              and window.host.current_snapshot["revision"] == 2 and _host_idle(window), "ruler seek to f150")
+        assert window.selected_asset_id == "asset_a2"
+        assert window.asset_list.currentItem().data(Qt.ItemDataRole.UserRole) == "asset_a2"
+        assert window.add_at_playhead_button.isEnabled() and window.append_button.isEnabled()
+        label = window.asset_placement_label.text()
+        assert "Playhead -> V2 @ f150" in label and "Append -> V1 @ f240" in label, label
+        rev_after_seek = window.host.current_snapshot["revision"]
+        old_ids = {c["id"] for s in window._snapshot["project"]["sequences"]
+                   for t in s["tracks"] for c in t["clips"]}
+
+        # Add at Playhead sends existing addClip with the NEW revision; while pending seek is ignored and buttons disabled.
+        window.add_at_playhead_button.click()
+        assert window.pending_action == "addClip"
+        assert not window.add_at_playhead_button.isEnabled() and not window.append_button.isEnabled()
+        _click(timeline, QPointF(HEADER_W + 60 * timeline.px_per_frame, 10))
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == rev_after_seek + 1
+              and not timeline.is_busy and _host_idle(window), "native addClip committed")
+        assert window._snapshot["playhead_frame"] == 150, "seek must be ignored while edit pending"
+        new_ids = {c["id"] for s in window._snapshot["project"]["sequences"]
+                   for t in s["tracks"] for c in t["clips"]}
+        added_ids = new_ids - old_ids
+        assert len(added_ids) == 1
+        new_id = next(iter(added_ids))
+        added = _clip(window._snapshot, new_id)
+        assert (added["asset_id"], added["timeline_start"]) == ("asset_a2", 150)
+        assert added["source_in"] == 0 and added["source_out"] == 240
+        containing_track = next(t["id"] for t in window._snapshot["project"]["sequences"][0]["tracks"]
+                                if any(c["id"] == new_id for c in t["clips"]))
+        assert containing_track == "track_v2"
+        assert timeline.selected_clip_id == new_id, "new clip selected after commit"
+        assert window.selected_asset_id == "asset_a2"
+        assert window.asset_list.currentItem().data(Qt.ItemDataRole.UserRole) == "asset_a2"
+        assert "Added" in window.footer_status.text()
+
+        # After the add, Append continues at the new sequence end on V2.
+        assert window.add_at_playhead_button.isEnabled() and window.append_button.isEnabled()
+        assert "Playhead -> V3 @ f150" in window.asset_placement_label.text()
+        assert "Append -> V2 @ f390" in window.asset_placement_label.text()
+        ids_before_append = {c["id"] for s in window._snapshot["project"]["sequences"]
+                             for t in s["tracks"] for c in t["clips"]}
+        rev_after_add = window.host.current_snapshot["revision"]
+        window.append_button.click()
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == rev_after_add + 1
+              and not timeline.is_busy and _host_idle(window), "native addClip append committed")
+        ids_after_append = {c["id"] for s in window._snapshot["project"]["sequences"]
+                            for t in s["tracks"] for c in t["clips"]}
+        appended_ids = ids_after_append - ids_before_append
+        assert len(appended_ids) == 1
+        appended_id = next(iter(appended_ids))
+        appended = _clip(window._snapshot, appended_id)
+        assert (appended["asset_id"], appended["timeline_start"]) == ("asset_a2", 390)
+        appended_track = next(t["id"] for t in window._snapshot["project"]["sequences"][0]["tracks"]
+                              if any(c["id"] == appended_id for c in t["clips"]))
+        assert appended_track == "track_v2" and timeline.selected_clip_id == appended_id
+        assert window.selected_asset_id == "asset_a2"
+    finally:
+        window.close()
+        QApplication.processEvents()
+
+
+def test_native_spike_addclip_host_rejection_recovers_without_pending_or_busy(
+        qapp, phase12_project: Project, tmp_path: Path) -> None:
+    window = NativeSpikeWindow(deepcopy(phase12_project), base_dir=BASE, project_path=tmp_path / "native-g70-reject.project.json",
+                               playhead_frame=150, preview_width=320)
+    timeline = window.timeline
+    try:
+        window.show()
+        _wait(lambda: timeline.width() > 500 and window.preview_image is not None, "native reject-add window ready")
+        window.asset_list.setCurrentRow(_asset_row(window, "asset_a2"))
+        QApplication.processEvents()
+        assert window.add_at_playhead_button.isEnabled()
+        assert "Playhead -> V2 @ f150" in window.asset_placement_label.text()
+        rev_before = window.host.current_snapshot["revision"]
+        ids_before = {c["id"] for s in window._snapshot["project"]["sequences"]
+                      for t in s["tracks"] for c in t["clips"]}
+        # The UI's snapshot said V2 was usable, but Host has a locked track (e.g. external state race).
+        host_track = next(t for s in window.host._project.sequences for t in s.tracks if t.id == "track_v2")
+        host_track.locked = True
+        window.add_at_playhead_button.click()
+        QApplication.processEvents()
+        assert window._pending_edit is None and not timeline.is_busy and timeline.ghost is None
+        assert window.host.current_snapshot["revision"] == rev_before
+        assert window.footer_status.text().startswith("Add rejected: track_locked")
+        with_ids = {c["id"] for s in window._snapshot["project"]["sequences"]
+                    for t in s["tracks"] for c in t["clips"]}
+        assert with_ids == ids_before and window.selected_asset_id == "asset_a2"
+
+        # Unlock the authoritative Host state and retry the same UI action successfully.
+        host_track.locked = False
+        window.add_at_playhead_button.click()
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == rev_before + 1
+              and not timeline.is_busy and _host_idle(window), "retry addClip after Host rejection")
+        new_ids = {c["id"] for s in window._snapshot["project"]["sequences"]
+                   for t in s["tracks"] for c in t["clips"]} - ids_before
+        assert len(new_ids) == 1
+        new_id = next(iter(new_ids))
+        added = _clip(window._snapshot, new_id)
+        assert (added["asset_id"], added["timeline_start"]) == ("asset_a2", 150)
+        assert timeline.selected_clip_id == new_id and window.selected_asset_id == "asset_a2"
+        assert "Added" in window.footer_status.text()
     finally:
         window.close()
         QApplication.processEvents()
