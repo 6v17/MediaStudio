@@ -33,7 +33,7 @@ TPM/内核证明。
 
 **受信任（不在G5.3防护范围）**：
 
-- 安装owner（本机为`liuye`，以实际安装者为准）、
+- 安装owner（本机为`liuwe`，以实际安装者为准）、
   Administrators、SYSTEM、具有备份/调试/取得所有权/内核权限的主体；
 - 能控制Host进程代码/内存、注入模块、monkeypatch、调试器的攻击者；
 - Windows OS组件（System32、WinSxS、系统loader及其他操作系统组件）；

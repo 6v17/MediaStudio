@@ -25,7 +25,7 @@ install root = <installer LOCALAPPDATA>\Programs\MediaStudio\HostRuntime
 ```text
 NT AUTHORITY\SYSTEM       Full (OI)(CI)
 BUILTIN\Administrators    Full (OI)(CI)
-installer liuye           Full (OI)(CI)   # install/update maintainer
+installer liuwe           Full (OI)(CI)   # install/update maintainer
 runner pcm-runner         RX only (OI)(CI)
 Mandatory Label           Medium (NW)
 ```
@@ -44,7 +44,7 @@ data root = C:\ProgramData\MediaStudio\Users\<runner SID>
 安装器只创建**空的数据根**（不创建首次运行内容），并设置：
 
 ```text
-SYSTEM / Administrators / installer liuye: Full
+SYSTEM / Administrators / installer liuwe: Full
 runner pcm-runner: Modify only
 Mandatory Label: Low (OI)(CI)(NW)
 ```
@@ -70,7 +70,7 @@ runner可写该数据区，同时安装根始终只读。
 - 重新计算installed manifest，要求等于source；
 - 创建空的ProgramData per-SID数据根并设runner Modify + Low标签。
 
-真实运行（正常liuye ScheduledTask，Medium安装者）结果：
+真实运行（正常liuwe ScheduledTask，Medium安装者）结果：
 
 ```text
 installer_account = liuv17\liuwe

@@ -68,7 +68,7 @@ packaging提交误判为源码变更。
 
 同一新构建artifact复制到
 `C:\Users\Public\Documents\MediaStudioG523Preflight\install`
-（该根没有Low Mandatory Label；owner liuye，runner pcm-runner RX；
+（该根没有Low Mandatory Label；owner liuwe，runner pcm-runner RX；
 `runner_userdata`在根外，runner Modify）。复制后重新计算manifest仍为
 `54116a...`，无pycache。
 
