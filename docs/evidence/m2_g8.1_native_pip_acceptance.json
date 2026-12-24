@@ -1,0 +1,99 @@
+{
+  "schema": "mediastudio.g8.1.native-pip.acceptance.v1",
+  "date": "2026-12-24",
+  "feature_commit": "1ef6100538521b0ff93caf8d2bd5f5a8b17a09c9",
+  "scope": "G8.1 two-layer PiP: Native PiP Quarter preset, preview-canvas ghost drag/move/corner-resize via existing Host setClipTransform, validation errors visible, save/reopen, preview/play/export position consistency",
+  "files_changed": [
+    "src/mediastudio/native_spike.py",
+    "tests/test_native_ui_spike.py"
+  ],
+  "unchanged": [
+    "React",
+    "Project schema",
+    "MLT compiler",
+    "Preview Worker",
+    "Monitor Worker",
+    "Export Worker",
+    "Host editing/save/playback contracts",
+    "G6.9.2 N3-N6"
+  ],
+  "pre_implementation_check": {
+    "command": "applyClipEdit {type:'setClipTransform', clipId, transform:{x,y,width,height}, base_revision, playhead_frame}; no new Host command",
+    "editing_core": "src/mediastudio/core/editing.py:143-152 ClipTransform.from_dict(command.transform)-> if same returns changed False else sets clip.transform on deep-copied draft and draft.validate(); track locked rejected before mutation; ProjectValidationError codes surface via Host applyClipEdit.",
+    "coordinates": "ClipTransform is normalized top-left in-canvas rectangle relative to Sequence canvas: x,y>=0, width,height>0, x+width<=1, y+height<=1 (edge epsilon1e-12), finite doubles never clamped. Compiler rect string x% / y% : width% x height% : 100%. Only video Clips can carry nonidentity transform. UI maps the displayed Preview image rect (aspect-preserving within QLabel contents) to these normalized coordinates, never timeline pixel coordinates.",
+    "validation_constraints": "one nonidentity transformed Clip per frame globally (transform_overlap); immediate lower enabled video track must cover its full interval (transform_lower_layer_not_opaque); bottom video track may transform over black; same-track overlap invalid; opacity unknown field rejected; no opacity support.",
+    "persistence": "Clip.to_dict writes transform {x,y,width,height}; Project.load/Clip.from_dict restores it (old clips default identity). No special new transform persistence path required.",
+    "preview_export": "Preview Worker and Export Worker both use MltProjectCompiler; preview session.render returns preview-sized RGBA; export uses sequence full-resolution profile (1280x720). G8.0 audit confirmed same composition semantics; no Worker/Compiler changes needed."
+  },
+  "implementation": {
+    "preset": "New native button 'PiP Quarter' applies Host setClipTransform with normalized top-right quarter: x0.5,y0.0,width0.5,height0.5. Enabled only when a video track Clip is selected and no pending/import/save/playback block; disabled for audio/no selection.",
+    "preview_canvas": "native preview_label is now PreviewCanvas(QLabel), still exposes preview_image/pixmap behavior. It maps normalized canvas rect to the actual aspect-preserving displayed pixmap inside QLabel contentsRect (not timeline pixels). Draws amber outline, four 8px corner handles, numeric tag; selected nonidentity video clip only. No coordinate translation duplicated in timeline/Host.",
+    "drag_move": "press inside PiP rectangle (not handle) starts move after QApplication.startDragDistance; normalized pointer delta moves x/y clamped [0,1-width]/[0,1-height]; cyan dashed ghost is target only; Host is not called while dragging.",
+    "drag_resize": "four corner handles; dragging a corner moves that edge with opposite corner anchored; candidates clamp x,y to canvas and min UI fraction0.05 to remain grabbable; supports independent width/height changes.",
+    "release_commit": "release without movement/change does nothing; otherwise transformRequested -> _request_transform sends existing applyClipEdit setClipTransform with authoritative snapshot revision/playhead. _pending_edit action='setClipTransform'; timeline busy and edit controls disabled; projectCommandCompleted clip_edit updates snapshot/preview/overlay. No optimistic snapshot mutation and no local duplicate business validation.",
+    "host_rejection": "immediate ok:false shows 'Transform rejected: <code>: <message>' from Host normalized whitespace; overlay remains previous authoritative rect, ghost cleared, pending/busy unchanged, retry possible. Formal completion rejection labels Transform. test observes actual transform_overlap and transform_lower_layer_not_opaque messages.",
+    "refresh": "_refresh_pip_overlay runs on selection/snapshot/control updates; overlay only for selected video clip with nonidentity transform, editable only when _edit_controls_blocked false. pip_button enabled for selected video clip under same guards. Pending/playback/playing disables interaction.",
+    "no_new_scope": "no opacity/alpha field, no multi-PiP/transform_overlap relaxation, no crossfade, no rotation/off-canvas crop, no Compiler/Worker changes, no new Host command, no React."
+  },
+  "tests": {
+    "new_tests": [
+      "test_native_spike_g81_pip_preset_drag_ghost_move_resize_and_canvas_clamp",
+      "test_native_spike_g81_pip_host_rejections_keep_authority_and_overlay",
+      "test_native_spike_g81_pip_save_reopen_play_and_real_export_position_consistency"
+    ],
+    "new_tests_result": "3 passed in 6.16s",
+    "all_native_result": "23 passed in 20.43s",
+    "preset_drag_boundary": {
+      "project": "derived phase12 two-layer V1/V2 [0,60), V3/audio empty; playhead15, preview320x180",
+      "preset": "click PiP Quarter -> immediate pending_action setClipTransform, timeline busy; commit snapshot clip_v2 transform exactly (.5,0,.5,.5); preview top-right blue (.75,.25), outside (.25,.75) BASE; overlay normalized equals default and widget rect aligns to displayed preview 16:9 edges within0.6px",
+      "ghost_move": "press interior at quarter center, delta(-.25,+.25 normalized): ghost (.25,.25,.5,.5), is_transform_dragging True; Host rev unchanged and snapshot transform still (.5,0,.5,.5); release immediately pending setClipTransform/busy, ghost None; commit new transform; preview center blue/outside base",
+      "resize": "bottom-right handle delta(+.25,+.25): ghost (.25,.25,.75,.75); release commit; preview (.9,.9) blue and (.1,.1) base",
+      "canvas_clamp": "drag far beyond left/top: ghost clamps to (0,0,.75,.75); release commit same boundary; preview (.1,.1) blue and (.9,.9) base"
+    },
+    "host_rejections": {
+      "transform_overlap": "phase12 at45, V2 preset valid rev2; select clip_v3, click PiP: pending none/busy false, rev stays2; footer starts 'Transform rejected: transform_overlap:' and contains 'at most one nonidentity transformed Clip may be active per frame'; V2 transform remains quarter, V3 identity; overlay None; preview rgba unchanged; button enabled",
+      "lower_layer_gap": "select V2 again, repair snapshot still valid but host._project V1 source_out changed30; drag interior delta(-.25,0): ghost appears while Host snapshot rev unchanged/transform old; release -> pending none/busy false, rev unchanged2; footer starts 'Transform rejected: transform_lower_layer_not_opaque:' and contains 'requires immediately lower enabled video track track_v1 to cover [30,150) completely'; ghost cleared, overlay restored to authoritative quarter, snapshot transform quarter, preview rgba unchanged, button enabled",
+      "retry": "restore valid host project; same drag releases and commits rev3 with transform(.25,0,.5,.5); preview ticket rev3"
+    },
+    "save_reopen_play_export": {
+      "project": "derived two-layer phase12 60 frames, audio empty, playhead15",
+      "edit": "PiP preset -> move to x.30,y.15 -> resize bottom-right to width.60,height.60 => final (.30,.15,.60,.60), preview inside (.60,.45) blue and outside (.10,.10) base",
+      "save": "click Save, dirty false, footer Saved; saved project snapshot captured",
+      "reopen": "Project.load check_files; new NativeSpikeWindow from disk at15: project equals saved; clip_v2 transform equals final; history cleared; preview inside/outside correct",
+      "continuous_play": "Play on reopened project (silent, no audio tracks): state playing; Host frame and preview frame reach >=18; preview at observed frame inside blue/outside base; revision unchanged; Pause; idle before export",
+      "export": "reopened.host.exportMp4At -> real export_worker status done total_frames60, output file>1000 bytes; ffmpeg decodes frames0,15,45,59 downscaled320x180; inside (.60,.45) blue and outside (.10,.10) and (.95,.05) base on all four; revision and transform still final"
+    }
+  },
+  "screenshot": "m2_g8.1_native_pip.png",
+  "screenshot_description": "Native window after PiP Quarter: preview 320x180 shows V1 BASE outside and V2 BLUE top-right quarter; amber overlay + four corner handles + label 'PiP 0.50, 0.00 · 0.50 × 0.50'; footer 'PiP clip_v2 → x0.50 y0.00 w0.50 h0.50 · rev 2'.",
+  "baseline": {
+    "head": "1ef6100538521b0ff93caf8d2bd5f5a8b17a09c9",
+    "python_baseline_pytest": "187 passed in 85.37s",
+    "frontend_vitest": "47 passed",
+    "all_checks_ok": true,
+    "frontend_build": true,
+    "frontend_build_dist_matches_tracked": true,
+    "note": "first full baseline run passed; previous184 +3 new native G8.1 tests =187; no G6.6 preview-ack flake this round",
+    "evidence": "m2_g8.1_baseline_acceptance.json",
+    "status_before_after": "ten preexisting untracked user project/autosave files untouched"
+  },
+  "limits": [
+    "Two-layer single transform only; one nonidentity transformed Clip per frame and complete coverage of immediate lower enabled video track are still model constraints.",
+    "No opacity/alpha, fades/crossfades, multiple simultaneous PiPs, rotation/skew/off-canvas crop; no Project/MLT redesign.",
+    "Interactive adjustment is mouse drag in preview with four corner handles; no numeric transform fields/keyboard fine-adjust/reset button added. PiP Quarter preset can be re-applied and Undo/Redo history works through existing Host.",
+    "While pending/playing/import/save, overlay is visible only as non-editable authoritative state; audio clips/identity selections have no overlay.",
+    "Only preview 320x180 and derived two-layer 60f test scene exported; no real desktop manual mouse drag in this environment (real Qt mouse events offscreen)."
+  ],
+  "user_untracked_files_untouched": [
+    "samples/phase12/g71-hands-on.project.json",
+    "samples/phase12/g71-hands-on.project.json.autosave.json",
+    "samples/phase12/g72-try.project.json",
+    "samples/phase12/g72-try.project.json.autosave.json",
+    "samples/phase12/g73-try.project.json",
+    "samples/phase12/g74-try.project.json",
+    "samples/phase12/my-first-edit.project.json",
+    "samples/phase12/my-first-edit.project.json.autosave.json",
+    "samples/phase12/native-spike-try.project.json",
+    "samples/phase12/native-spike-try.project.json.autosave.json"
+  ]
+}
