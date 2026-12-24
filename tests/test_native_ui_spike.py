@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 
+import numpy as np
 from PySide6.QtCore import QEvent, QPoint, QPointF, QTimer, Qt
 from PySide6.QtGui import QMouseEvent, QWheelEvent
 from PySide6.QtWidgets import QApplication
@@ -78,6 +79,41 @@ def _host_idle(window: NativeSpikeWindow) -> bool:
         return coordinator.get("state") == "idle" and coordinator.get("activation_pending") is None
     except Exception:
         return False
+
+
+def _g81_two_layer_project(phase12_project: Project) -> Project:
+    project = deepcopy(phase12_project)
+    sequence = project.active_sequence
+    tracks = {track.id: track for track in sequence.tracks}
+    v1 = tracks["track_v1"].clips[0]
+    v1.timeline_start = 0; v1.source_in = 0; v1.source_out = 60
+    v2 = tracks["track_v2"].clips[0]
+    v2.timeline_start = 0; v2.source_in = 0; v2.source_out = 60
+    tracks["track_v3"].clips = []
+    tracks["track_a1"].clips = []
+    tracks["track_a2"].clips = []
+    project.validate()
+    return project
+
+
+def _clip_transform_values(clip: dict) -> tuple[float, float, float, float]:
+    transform = clip.get("transform") or {}
+    return tuple(float(transform.get(key, default)) for key, default in
+                 (("x", 0.0), ("y", 0.0), ("width", 1.0), ("height", 1.0)))
+
+
+def _assert_clip_transform(clip: dict, expected: tuple[float, float, float, float]) -> None:
+    actual = _clip_transform_values(clip)
+    assert all(abs(a - e) < 2e-5 for a, e in zip(actual, expected)), (actual, expected)
+
+
+def _is_pip_blue_rgb(r: int, g: int, b: int) -> bool:
+    return b > 170 and g > 70 and r < 110
+
+
+def _preview_is_blue(image, nx: float, ny: float) -> bool:
+    color = image.pixelColor(int(round(nx * (image.width() - 1))), int(round(ny * (image.height() - 1))))
+    return _is_pip_blue_rgb(color.red(), color.green(), color.blue())
 
 
 def test_native_spike_selection_layout_drag_move_preview_import_scroll_zoom(qapp, phase12_project: Project,
@@ -1522,3 +1558,321 @@ def test_native_spike_g76_zoomed_resize_preserves_ppf_and_scroll_anchor(
     finally:
         window.close()
         QApplication.processEvents()
+
+
+def test_native_spike_g81_pip_preset_drag_ghost_move_resize_and_canvas_clamp(
+        qapp, phase12_project: Project, tmp_path: Path) -> None:
+    window = NativeSpikeWindow(_g81_two_layer_project(phase12_project), base_dir=BASE,
+                               project_path=tmp_path / "g81-pip-drag.project.json",
+                               playhead_frame=15, preview_width=320)
+    timeline = window.timeline
+    canvas = window.preview_label
+    try:
+        window.show()
+        _wait(lambda: timeline.width() > 500 and window.preview_image is not None, "G81 PiP drag window ready")
+        assert _preview_is_blue(window.preview_image, 0.5, 0.5)
+        _click(timeline, timeline.clip_rect("clip_v2").center())
+        assert timeline.selected_clip_id == "clip_v2" and window.pip_button.isEnabled()
+        assert canvas.overlay_rect is None
+
+        original_rev = window.host.current_snapshot["revision"]
+        window.pip_button.click()
+        assert window.pending_action == "setClipTransform" and timeline.is_busy
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == original_rev + 1
+              and not timeline.is_busy and _host_idle(window), "G81 PiP preset committed")
+        default = (0.5, 0.0, 0.5, 0.5)
+        _assert_clip_transform(_clip(window._snapshot, "clip_v2"), default)
+        assert canvas.overlay_rect is not None
+        assert all(abs(a - e) < 1e-6 for a, e in zip(canvas.overlay_rect, default))
+        _wait(lambda: int((window._preview_payload or {}).get("ticket", {}).get("revision", 0)) == original_rev + 1
+              and _preview_is_blue(window.preview_image, 0.75, 0.25)
+              and not _preview_is_blue(window.preview_image, 0.25, 0.75),
+              "G81 top-right quarter preview")
+        image_rect = canvas.image_display_rect()
+        assert abs(image_rect.width() / image_rect.height() - 16.0 / 9.0) < 0.02
+        overlay = canvas.overlay_widget_rect()
+        assert abs(overlay.left() - (image_rect.left() + 0.5 * image_rect.width())) < 0.6
+        assert abs(overlay.top() - image_rect.top()) < 0.6
+        assert abs(overlay.right() - image_rect.right()) < 0.6
+        assert abs(overlay.bottom() - (image_rect.top() + 0.5 * image_rect.height())) < 0.6
+
+        # Drag the interior: ghost only, Host authority untouched until release.
+        pressed_rev = window.host.current_snapshot["revision"]
+        press = overlay.center()
+        dx = -0.25 * image_rect.width(); dy = 0.25 * image_rect.height()
+        _mouse_send(canvas, QEvent.Type.MouseButtonPress, press, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        _mouse_send(canvas, QEvent.Type.MouseMove, QPointF(press.x() + dx, press.y() + dy),
+                    Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        assert canvas.is_transform_dragging
+        ghost = canvas.ghost_rect
+        assert ghost is not None and all(abs(a - e) < 1e-4 for a, e in zip(ghost, (0.25, 0.25, 0.5, 0.5)))
+        assert window.host.current_snapshot["revision"] == pressed_rev
+        _assert_clip_transform(_clip(window._snapshot, "clip_v2"), default)
+        _mouse_send(canvas, QEvent.Type.MouseButtonRelease, QPointF(press.x() + dx, press.y() + dy),
+                    Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        assert window.pending_action == "setClipTransform" and timeline.is_busy
+        assert canvas.ghost_rect is None and not canvas.is_transform_dragging
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == pressed_rev + 1
+              and not timeline.is_busy and _host_idle(window), "G81 PiP move committed")
+        moved = (0.25, 0.25, 0.5, 0.5)
+        _assert_clip_transform(_clip(window._snapshot, "clip_v2"), moved)
+        _wait(lambda: int((window._preview_payload or {}).get("ticket", {}).get("revision", 0)) == pressed_rev + 1
+              and _preview_is_blue(window.preview_image, 0.5, 0.5)
+              and not _preview_is_blue(window.preview_image, 0.1, 0.1),
+              "G81 moved PiP preview")
+
+        # Resize from bottom-right handle to the canvas edge: target ends at x+width=1, y+height=1.
+        resized_rev = window.host.current_snapshot["revision"]
+        image_rect = canvas.image_display_rect()
+        overlay = canvas.overlay_widget_rect()
+        br = overlay.bottomRight()
+        _mouse_send(canvas, QEvent.Type.MouseButtonPress, br, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        _mouse_send(canvas, QEvent.Type.MouseMove,
+                    QPointF(br.x() + 0.25 * image_rect.width(), br.y() + 0.25 * image_rect.height()),
+                    Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        ghost = canvas.ghost_rect
+        assert ghost is not None and all(abs(a - e) < 1e-4 for a, e in zip(ghost, (0.25, 0.25, 0.75, 0.75)))
+        _assert_clip_transform(_clip(window._snapshot, "clip_v2"), moved)
+        assert window.host.current_snapshot["revision"] == resized_rev
+        _mouse_send(canvas, QEvent.Type.MouseButtonRelease,
+                    QPointF(br.x() + 0.25 * image_rect.width(), br.y() + 0.25 * image_rect.height()),
+                    Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == resized_rev + 1
+              and not timeline.is_busy and _host_idle(window), "G81 PiP resize committed")
+        resized = (0.25, 0.25, 0.75, 0.75)
+        _assert_clip_transform(_clip(window._snapshot, "clip_v2"), resized)
+        _wait(lambda: int((window._preview_payload or {}).get("ticket", {}).get("revision", 0)) == resized_rev + 1
+              and _preview_is_blue(window.preview_image, 0.9, 0.9)
+              and not _preview_is_blue(window.preview_image, 0.1, 0.1),
+              "G81 resized PiP preview")
+
+        # Drag far beyond left/top: UI clamps candidate to canvas; Host accepts boundary x=0,y=0.
+        clamp_rev = window.host.current_snapshot["revision"]
+        image_rect = canvas.image_display_rect()
+        press = canvas.overlay_widget_rect().center()
+        _mouse_send(canvas, QEvent.Type.MouseButtonPress, press, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        _mouse_send(canvas, QEvent.Type.MouseMove,
+                    QPointF(press.x() - 1.5 * image_rect.width(), press.y() - 1.5 * image_rect.height()),
+                    Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        ghost = canvas.ghost_rect
+        assert ghost is not None and all(abs(a - e) < 1e-4 for a, e in zip(ghost, (0.0, 0.0, 0.75, 0.75)))
+        _mouse_send(canvas, QEvent.Type.MouseButtonRelease,
+                    QPointF(press.x() - 1.5 * image_rect.width(), press.y() - 1.5 * image_rect.height()),
+                    Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == clamp_rev + 1
+              and not timeline.is_busy and _host_idle(window), "G81 PiP boundary clamp committed")
+        _assert_clip_transform(_clip(window._snapshot, "clip_v2"), (0.0, 0.0, 0.75, 0.75))
+        _wait(lambda: int((window._preview_payload or {}).get("ticket", {}).get("revision", 0)) == clamp_rev + 1
+              and _preview_is_blue(window.preview_image, 0.1, 0.1)
+              and not _preview_is_blue(window.preview_image, 0.9, 0.9),
+              "G81 clamped PiP preview")
+        assert window.host.current_snapshot["revision"] == clamp_rev + 1
+    finally:
+        window.close()
+        QApplication.processEvents()
+
+
+def test_native_spike_g81_pip_host_rejections_keep_authority_and_overlay(
+        qapp, phase12_project: Project, tmp_path: Path) -> None:
+    window = NativeSpikeWindow(deepcopy(phase12_project), base_dir=BASE,
+                               project_path=tmp_path / "g81-pip-reject.project.json",
+                               playhead_frame=45, preview_width=320)
+    timeline = window.timeline
+    canvas = window.preview_label
+    try:
+        window.show()
+        _wait(lambda: timeline.width() > 500 and window.preview_image is not None, "G81 PiP rejection window ready")
+        _click(timeline, timeline.clip_rect("clip_v2").center())
+        window.pip_button.click()
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == 2
+              and _host_idle(window) and not timeline.is_busy, "G81 valid V2 PiP for rejection scene")
+        quarter = (0.5, 0.0, 0.5, 0.5)
+        _assert_clip_transform(_clip(window._snapshot, "clip_v2"), quarter)
+        assert canvas.overlay_rect is not None
+        old_rev = window.host.current_snapshot["revision"]
+        old_preview = (window._preview_payload or {}).get("rgba_sha256")
+
+        # Host validation: V3 transformation overlaps transformed V2.
+        _click(timeline, timeline.clip_rect("clip_v3").center())
+        assert timeline.selected_clip_id == "clip_v3" and window.pip_button.isEnabled()
+        window.pip_button.click()
+        QApplication.processEvents()
+        assert window._pending_edit is None and not timeline.is_busy
+        assert window.host.current_snapshot["revision"] == old_rev
+        assert window.footer_status.text().startswith("Transform rejected: transform_overlap:")
+        assert "at most one nonidentity transformed Clip may be active per frame" in window.footer_status.text()
+        _assert_clip_transform(_clip(window._snapshot, "clip_v2"), quarter)
+        _assert_clip_transform(_clip(window._snapshot, "clip_v3"), (0.0, 0.0, 1.0, 1.0))
+        assert canvas.overlay_rect is None
+        assert (window._preview_payload or {}).get("rgba_sha256") == old_preview
+        assert window.pip_button.isEnabled()
+
+        # Select V2 again. Make the Host lower layer invalid WITHOUT updating UI snapshot:
+        # the drag ghost appears, but release must be rejected by the authoritative Host.
+        _click(timeline, timeline.clip_rect("clip_v2").center())
+        assert timeline.selected_clip_id == "clip_v2" and canvas.overlay_rect is not None
+        valid_host_project = deepcopy(window.host._project)
+        host_v1 = next(c for s in window.host._project.sequences for t in s.tracks for c in t.clips
+                       if c.id == "clip_v1")
+        host_v1.source_out = 30  # V1 no longer covers V2 [30,150), but UI snapshot says it does.
+        image_rect = canvas.image_display_rect()
+        press = canvas.overlay_widget_rect().center()
+        dx = -0.25 * image_rect.width()
+        _mouse_send(canvas, QEvent.Type.MouseButtonPress, press, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        _mouse_send(canvas, QEvent.Type.MouseMove, QPointF(press.x() + dx, press.y()),
+                    Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        ghost = canvas.ghost_rect
+        assert ghost is not None and all(abs(a - e) < 1e-4 for a, e in zip(ghost, (0.25, 0.0, 0.5, 0.5)))
+        assert window.host.current_snapshot["revision"] == old_rev
+        _assert_clip_transform(_clip(window._snapshot, "clip_v2"), quarter)
+        _mouse_send(canvas, QEvent.Type.MouseButtonRelease, QPointF(press.x() + dx, press.y()),
+                    Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        QApplication.processEvents()
+        assert window._pending_edit is None and not timeline.is_busy
+        assert window.host.current_snapshot["revision"] == old_rev
+        assert window.footer_status.text().startswith("Transform rejected: transform_lower_layer_not_opaque:")
+        assert "requires immediately lower enabled video track 'track_v1' to cover [30,150) completely" \
+               in window.footer_status.text()
+        assert canvas.ghost_rect is None and not canvas.is_transform_dragging
+        assert canvas.overlay_rect is not None
+        assert all(abs(a - e) < 1e-6 for a, e in zip(canvas.overlay_rect, quarter))
+        _assert_clip_transform(_clip(window._snapshot, "clip_v2"), quarter)
+        assert (window._preview_payload or {}).get("rgba_sha256") == old_preview
+        assert window.pip_button.isEnabled()
+
+        # Restore the Host lower layer and retry the same gesture: now it commits.
+        window.host._project = deepcopy(valid_host_project)
+        press = canvas.overlay_widget_rect().center()
+        image_rect = canvas.image_display_rect()
+        dx = -0.25 * image_rect.width()
+        _mouse_send(canvas, QEvent.Type.MouseButtonPress, press, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        _mouse_send(canvas, QEvent.Type.MouseMove, QPointF(press.x() + dx, press.y()),
+                    Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        _mouse_send(canvas, QEvent.Type.MouseButtonRelease, QPointF(press.x() + dx, press.y()),
+                    Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == old_rev + 1
+              and _host_idle(window) and not timeline.is_busy, "G81 retry PiP drag committed")
+        _assert_clip_transform(_clip(window._snapshot, "clip_v2"), (0.25, 0.0, 0.5, 0.5))
+        _wait(lambda: int((window._preview_payload or {}).get("ticket", {}).get("revision", 0)) == old_rev + 1,
+              "G81 retry preview refresh")
+    finally:
+        window.close()
+        QApplication.processEvents()
+
+
+def test_native_spike_g81_pip_save_reopen_play_and_real_export_position_consistency(
+        qapp, phase12_project: Project, tmp_path: Path) -> None:
+    project_path = tmp_path / "g81-pip-roundtrip.project.json"
+    final_transform = (0.30, 0.15, 0.60, 0.60)
+    _g81_two_layer_project(phase12_project).save(project_path)
+    window = NativeSpikeWindow(_g81_two_layer_project(phase12_project), base_dir=BASE,
+                               project_path=project_path, playhead_frame=15, preview_width=320)
+    timeline = window.timeline
+    canvas = window.preview_label
+    reopened: NativeSpikeWindow | None = None
+    try:
+        window.show()
+        _wait(lambda: timeline.width() > 500 and window.preview_image is not None, "G81 roundtrip window ready")
+        _click(timeline, timeline.clip_rect("clip_v2").center())
+        window.pip_button.click()
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == 2
+              and _host_idle(window) and not timeline.is_busy, "G81 roundtrip preset")
+        # Move from top-right quarter to x=.30,y=.15 (still width/height .5).
+        img = canvas.image_display_rect()
+        press = canvas.overlay_widget_rect().center()
+        _mouse_send(canvas, QEvent.Type.MouseButtonPress, press, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        _mouse_send(canvas, QEvent.Type.MouseMove,
+                    QPointF(press.x() - 0.20 * img.width(), press.y() + 0.15 * img.height()),
+                    Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        _mouse_send(canvas, QEvent.Type.MouseButtonRelease,
+                    QPointF(press.x() - 0.20 * img.width(), press.y() + 0.15 * img.height()),
+                    Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == 3
+              and _host_idle(window) and not timeline.is_busy, "G81 roundtrip move")
+        # Resize bottom-right by +.10,.10 -> x=.30,y=.15,w=.60,h=.60.
+        img = canvas.image_display_rect()
+        br = canvas.overlay_widget_rect().bottomRight()
+        _mouse_send(canvas, QEvent.Type.MouseButtonPress, br, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        _mouse_send(canvas, QEvent.Type.MouseMove,
+                    QPointF(br.x() + 0.10 * img.width(), br.y() + 0.10 * img.height()),
+                    Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        _mouse_send(canvas, QEvent.Type.MouseButtonRelease,
+                    QPointF(br.x() + 0.10 * img.width(), br.y() + 0.10 * img.height()),
+                    Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == 4
+              and _host_idle(window) and not timeline.is_busy, "G81 roundtrip resize")
+        _assert_clip_transform(_clip(window._snapshot, "clip_v2"), final_transform)
+        _wait(lambda: int((window._preview_payload or {}).get("ticket", {}).get("revision", 0)) == 4
+              and _preview_is_blue(window.preview_image, 0.60, 0.45)
+              and not _preview_is_blue(window.preview_image, 0.10, 0.10),
+              "G81 adjusted PiP preview")
+
+        window.save_button.click()
+        _wait(lambda: window.host.current_snapshot["persistence"]["dirty"] is False, "G81 PiP Save clears dirty")
+        assert "Saved" in window.footer_status.text()
+        saved_project = deepcopy(window._snapshot["project"])
+    finally:
+        window.close()
+        QApplication.processEvents()
+
+    try:
+        reopened_project = Project.load(project_path, check_files=True)
+        assert reopened_project.to_dict() == saved_project
+        reopened = NativeSpikeWindow(reopened_project, base_dir=project_path.parent, project_path=project_path,
+                                     playhead_frame=15, preview_width=320)
+        reopened_timeline = reopened.timeline
+        reopened.show()
+        _wait(lambda: reopened_timeline.width() > 500 and reopened.preview_image is not None,
+              "G81 reopened PiP window ready")
+        _assert_clip_transform(_clip(reopened._snapshot, "clip_v2"), final_transform)
+        assert reopened._snapshot["persistence"]["dirty"] is False
+        assert not reopened.undo_button.isEnabled() and not reopened.redo_button.isEnabled()
+        _wait(lambda: _preview_is_blue(reopened.preview_image, 0.60, 0.45)
+              and not _preview_is_blue(reopened.preview_image, 0.10, 0.10),
+              "G81 reopened persisted PiP preview")
+
+        rev = reopened.host.current_snapshot["revision"]
+        reopened.play_button.click()
+        assert reopened._playback["state"] == "playing" and not reopened._playback_waiting
+        _wait(lambda: int(json.loads(reopened.host.getPlayback())["frame"]) >= 18
+              and int((reopened._preview_payload or {}).get("frame", -1)) >= 18,
+              "G81 PiP continuous playback advances", 5)
+        assert _preview_is_blue(reopened.preview_image, 0.60, 0.45)
+        assert not _preview_is_blue(reopened.preview_image, 0.10, 0.10)
+        assert reopened.host.current_snapshot["revision"] == rev
+        reopened.play_button.click()
+        assert reopened._playback["state"] == "paused" and not reopened_timeline.is_edit_locked
+        _wait(lambda: _host_idle(reopened), "G81 playback idle before export")
+
+        out = tmp_path / "g81-pip-export.mp4"
+        started = json.loads(reopened.host.exportMp4At(json.dumps({"path": str(out), "base_revision": rev})))
+        assert started.get("ok") and started.get("status", {}).get("state") == "running", started
+        _wait(lambda: json.loads(reopened.host.getExportStatus()).get("state") not in ("running", "cancelling"),
+              "G81 PiP real export finished", 120)
+        status = json.loads(reopened.host.getExportStatus())
+        assert status.get("state") == "done", status
+        assert status.get("total_frames") == 60
+        assert out.is_file() and out.stat().st_size > 1000
+        for frame in (0, 15, 45, 59):
+            raw = subprocess.run(
+                ["ffmpeg", "-v", "error", "-i", str(out),
+                 "-vf", f"select=eq(n\\,{frame}),scale=320:180:flags=bicubic",
+                 "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                capture_output=True, check=True, timeout=60,
+            ).stdout
+            assert len(raw) == 320 * 180 * 3, frame
+            image = np.frombuffer(raw, dtype=np.uint8).reshape(180, 320, 3)
+
+            def export_blue(nx: float, ny: float) -> bool:
+                rgb = image[int(round(ny * 179)), int(round(nx * 319))]
+                return _is_pip_blue_rgb(int(rgb[0]), int(rgb[1]), int(rgb[2]))
+
+            assert export_blue(0.60, 0.45), frame
+            assert not export_blue(0.10, 0.10), frame
+            assert not export_blue(0.95, 0.05), frame
+        assert reopened.host.current_snapshot["revision"] == rev
+        _assert_clip_transform(_clip(reopened._snapshot, "clip_v2"), final_transform)
+    finally:
+        if reopened is not None:
+            reopened.close()
+            QApplication.processEvents()

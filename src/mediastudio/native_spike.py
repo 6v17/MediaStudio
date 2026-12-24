@@ -49,6 +49,232 @@ def _clamp(value: float, low: float, high: float) -> float:
     return min(high, max(low, value))
 
 
+class PreviewCanvas(QLabel):
+    """Preview image plus an optional normalized PiP rectangle overlay (G8.1)."""
+
+    transformDragStarted = Signal(str)
+    transformDragCancelled = Signal(str)
+    transformRequested = Signal(object)
+
+    HANDLE_PX = 8.0
+    MIN_FRAC = 0.05
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._overlay_clip_id: str | None = None
+        self._overlay_rect: tuple[float, float, float, float] | None = None
+        self._overlay_editable = False
+        self._transform_drag: dict | None = None
+
+    @staticmethod
+    def _transform_tuple(transform: dict | None) -> tuple[float, float, float, float] | None:
+        if not transform:
+            return None
+        try:
+            return tuple(float(transform.get(k, default)) for k, default in
+                         (("x", 0.0), ("y", 0.0), ("width", 1.0), ("height", 1.0)))
+        except (TypeError, ValueError):
+            return None
+
+    @property
+    def overlay_rect(self) -> tuple[float, float, float, float] | None:
+        return self._overlay_rect
+
+    @property
+    def ghost_rect(self) -> tuple[float, float, float, float] | None:
+        drag = self._transform_drag
+        if drag is not None and drag.get("moved"):
+            return tuple(drag["target"])
+        return None
+
+    @property
+    def is_transform_dragging(self) -> bool:
+        return self._transform_drag is not None
+
+    def set_preview_image(self, image: QImage) -> None:
+        inner = self.contentsRect().size()
+        pixmap = QPixmap.fromImage(image).scaled(
+            inner, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+        )
+        self.setPixmap(pixmap)
+
+    def set_pip_overlay(self, clip_id: str | None, transform: dict | None, editable: bool) -> None:
+        rect = self._transform_tuple(transform)
+        enabled = bool(editable and rect is not None)
+        if (clip_id == self._overlay_clip_id and rect == self._overlay_rect
+                and enabled == self._overlay_editable):
+            return
+        if self._transform_drag is not None:
+            self._transform_drag = None
+            self.transformDragCancelled.emit("project or selection updated")
+        self._overlay_clip_id = clip_id
+        self._overlay_rect = rect
+        self._overlay_editable = enabled
+        self.update()
+
+    def _image_rect(self) -> QRectF:
+        pixmap = self.pixmap()
+        if pixmap is None or pixmap.isNull():
+            return QRectF()
+        contents = self.contentsRect()
+        x = contents.x() + (contents.width() - pixmap.width()) / 2.0
+        y = contents.y() + (contents.height() - pixmap.height()) / 2.0
+        return QRectF(x, y, pixmap.width(), pixmap.height())
+
+    def image_display_rect(self) -> QRectF:
+        return QRectF(self._image_rect())
+
+    def _rect_to_widget(self, rect: tuple[float, float, float, float]) -> QRectF:
+        image = self._image_rect()
+        x, y, width, height = rect
+        return QRectF(image.x() + x * image.width(), image.y() + y * image.height(),
+                      width * image.width(), height * image.height())
+
+    def overlay_widget_rect(self) -> QRectF | None:
+        if self._overlay_rect is None:
+            return None
+        image = self._image_rect()
+        if image.width() <= 0 or image.height() <= 0:
+            return None
+        return self._rect_to_widget(self._overlay_rect)
+
+    def _pointer_normalized(self, pos: QPointF) -> tuple[float, float]:
+        image = self._image_rect()
+        return ((pos.x() - image.x()) / image.width(), (pos.y() - image.y()) / image.height())
+
+    @staticmethod
+    def _corner(rect: QRectF, corner: str) -> QPointF:
+        if corner == "top-left":
+            return rect.topLeft()
+        if corner == "top-right":
+            return rect.topRight()
+        if corner == "bottom-left":
+            return rect.bottomLeft()
+        return rect.bottomRight()
+
+    def _target_transform(self, drag: dict, pointer: tuple[float, float]) -> tuple[float, float, float, float]:
+        x, y, width, height = drag["original"]
+        px, py = drag["press_norm"]
+        dx, dy = pointer[0] - px, pointer[1] - py
+        minimum = self.MIN_FRAC
+        if drag["mode"] == "move":
+            return (round(_clamp(x + dx, 0.0, 1.0 - width), 6),
+                    round(_clamp(y + dy, 0.0, 1.0 - height), 6), width, height)
+        corner = drag["corner"]
+        left, right = x, x + width
+        top, bottom = y, y + height
+        if "left" in corner:
+            left = _clamp(left + dx, 0.0, right - minimum)
+        else:
+            right = _clamp(right + dx, left + minimum, 1.0)
+        if "top" in corner:
+            top = _clamp(top + dy, 0.0, bottom - minimum)
+        else:
+            bottom = _clamp(bottom + dy, top + minimum, 1.0)
+        return (round(left, 6), round(top, 6), round(right - left, 6), round(bottom - top, 6))
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if (event.button() != Qt.MouseButton.LeftButton or self._overlay_rect is None
+                or not self._overlay_editable):
+            super().mousePressEvent(event)
+            return
+        rect = self.overlay_widget_rect()
+        if rect is None or rect.width() <= 0 or rect.height() <= 0:
+            super().mousePressEvent(event)
+            return
+        pos = event.position()
+        corner = None
+        for name in ("top-left", "top-right", "bottom-left", "bottom-right"):
+            point = self._corner(rect, name)
+            if abs(pos.x() - point.x()) <= self.HANDLE_PX and abs(pos.y() - point.y()) <= self.HANDLE_PX:
+                corner = name
+                break
+        if corner is None:
+            if not rect.contains(pos):
+                super().mousePressEvent(event)
+                return
+            mode = "move"
+        else:
+            mode = "resize"
+        self._transform_drag = {
+            "clip_id": self._overlay_clip_id, "original": self._overlay_rect,
+            "target": self._overlay_rect, "mode": mode, "corner": corner,
+            "press_widget": QPointF(pos), "press_norm": self._pointer_normalized(pos), "moved": False,
+        }
+        event.accept()
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        drag = self._transform_drag
+        if drag is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            if not drag["moved"]:
+                pos = event.position()
+                if math.hypot(pos.x() - drag["press_widget"].x(),
+                              pos.y() - drag["press_widget"].y()) < QApplication.startDragDistance():
+                    event.accept()
+                    return
+                drag["moved"] = True
+                self.transformDragStarted.emit(str(drag["clip_id"]))
+            drag["target"] = self._target_transform(drag, self._pointer_normalized(event.position()))
+            self.update()
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        drag = self._transform_drag
+        if event.button() == Qt.MouseButton.LeftButton and drag is not None:
+            self._transform_drag = None
+            self.update()
+            if drag["moved"] and drag["target"] != drag["original"]:
+                x, y, width, height = drag["target"]
+                self.transformRequested.emit({
+                    "clipId": drag["clip_id"],
+                    "transform": {"x": x, "y": y, "width": width, "height": height},
+                })
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def paintEvent(self, event) -> None:  # noqa: N802 - Qt API
+        super().paintEvent(event)
+        if self._overlay_rect is None:
+            return
+        image = self._image_rect()
+        if image.width() <= 0 or image.height() <= 0:
+            return
+        drag = self._transform_drag
+        target = drag["target"] if drag is not None and drag.get("moved") else self._overlay_rect
+        rect = self._rect_to_widget(tuple(target))
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        color = QColor("#6ee7ff") if drag is not None and drag.get("moved") else (
+            QColor("#ffd36e") if self._overlay_editable else QColor("#8fb0d1")
+        )
+        pen = QPen(color, 2.0)
+        if drag is not None and drag.get("moved"):
+            pen.setStyle(Qt.PenStyle.DashLine)
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRect(rect)
+        if self._overlay_editable and not (drag is not None and drag.get("moved")):
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(color)
+            for name in ("top-left", "top-right", "bottom-left", "bottom-right"):
+                point = self._corner(rect, name)
+                painter.drawRect(QRectF(point.x() - 4.0, point.y() - 4.0, 8.0, 8.0))
+        x, y, width, height = target
+        tag = f"PiP  {x:.2f}, {y:.2f}  ·  {width:.2f} × {height:.2f}"
+        painter.setFont(QFont("Segoe UI", 8))
+        metrics = QFontMetricsF(painter.font())
+        tag_width = metrics.horizontalAdvance(tag) + 10.0
+        tag_rect = QRectF(rect.x() + 4.0, rect.y() + 4.0, min(tag_width, max(0.0, rect.width() - 8.0)), 17.0)
+        painter.fillRect(tag_rect, QColor(7, 24, 36, 220))
+        painter.setPen(color)
+        painter.drawText(tag_rect.adjusted(4.0, 0.0, -3.0, 0.0),
+                         Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, tag)
+        painter.end()
+
+
 class NativeTimelineWidget(QWidget):
     """Self-painted timeline with local selection and a ghost drag preview."""
 
@@ -641,7 +867,11 @@ class NativeSpikeWindow(QMainWindow):
         root = QVBoxLayout(central); root.setContentsMargins(12, 10, 12, 10); root.setSpacing(8)
 
         top = QHBoxLayout(); top.setSpacing(12)
-        self.preview_label = QLabel("Preview worker starting…")
+        self.preview_label = PreviewCanvas()
+        self.preview_label.setText("Preview worker starting…")
+        self.preview_label.transformDragStarted.connect(self._on_pip_drag_started)
+        self.preview_label.transformDragCancelled.connect(self._on_pip_drag_cancelled)
+        self.preview_label.transformRequested.connect(self._on_pip_transform_requested)
         self.preview_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview_label.setFixedSize(preview_width, max(1, round(preview_width * 9 / 16)))
         self.preview_label.setStyleSheet("background: #030913; border: 1px solid #223d58; border-radius: 7px; color: #7d99b9;")
@@ -674,10 +904,14 @@ class NativeSpikeWindow(QMainWindow):
         self.play_button = QPushButton("Play")
         self.play_button.setToolTip("Play/pause with the existing Host playback and preview")
         self.play_button.clicked.connect(self._request_playback_toggle)
+        self.pip_button = QPushButton("PiP Quarter")
+        self.pip_button.setToolTip("Set the selected video clip to the top-right quarter PiP layout")
+        self.pip_button.clicked.connect(self._request_pip_preset)
         project_actions = QHBoxLayout(); project_actions.setSpacing(6)
         project_actions.addWidget(self.import_button)
         project_actions.addWidget(self.save_button)
         project_actions.addWidget(self.play_button)
+        project_actions.addWidget(self.pip_button)
         project_actions.addStretch()
         info_col.addLayout(project_actions)
         self.asset_list = QListWidget()
@@ -755,6 +989,7 @@ class NativeSpikeWindow(QMainWindow):
         else:
             self.selection_label.setText("Selected: —")
         self._update_clip_actions()
+        self._refresh_pip_overlay()
 
     def _on_drag_started(self, clip_id: str) -> None:
         self._cancel_notice = None
@@ -838,6 +1073,7 @@ class NativeSpikeWindow(QMainWindow):
             self.play_button.setToolTip("Play from the current playhead using Host playback and preview")
         self._refresh_asset_placements()
         self._update_clip_actions()
+        self._refresh_pip_overlay()
 
     def _update_clip_actions(self) -> None:
         history = self._snapshot.get("history") or {}
@@ -856,6 +1092,146 @@ class NativeSpikeWindow(QMainWindow):
     def _edit_controls_blocked(self) -> bool:
         return (self._pending_edit is not None or self._is_importing()
                 or self._save_in_flight or self._is_playback_active())
+
+    # ---- PiP transform (G8.1) -------------------------------------------
+    def _clip_track_in_snapshot(self, snapshot: dict, clip_id: str | None) -> tuple[dict, dict] | None:
+        if not clip_id:
+            return None
+        for sequence in (snapshot.get("project") or {}).get("sequences", []):
+            for track in sequence.get("tracks", []):
+                for clip in track.get("clips", []):
+                    if clip.get("id") == clip_id:
+                        return clip, track
+        return None
+
+    @staticmethod
+    def _transform_text(transform: dict | None) -> str:
+        t = transform or {}
+        return (f"x{float(t.get('x', 0.0)):.2f} y{float(t.get('y', 0.0)):.2f} "
+                f"w{float(t.get('width', 1.0)):.2f} h{float(t.get('height', 1.0)):.2f}")
+
+    def _refresh_pip_overlay(self) -> None:
+        clip_id = self.timeline.selected_clip_id
+        found = self._clip_track_in_snapshot(self._snapshot, clip_id)
+        clip = found[0] if found is not None else None
+        track = found[1] if found is not None else None
+        is_video = bool(clip is not None and track is not None and track.get("kind") == "video")
+        blocked = self._edit_controls_blocked()
+        trial = None
+        if is_video and clip is not None:
+            transform = clip.get("transform") or {}
+            try:
+                identity = (float(transform.get("x", 0.0)) == 0.0
+                            and float(transform.get("y", 0.0)) == 0.0
+                            and float(transform.get("width", 1.0)) == 1.0
+                            and float(transform.get("height", 1.0)) == 1.0)
+            except (TypeError, ValueError):
+                identity = True
+            if not identity:
+                trial = transform
+        if trial is not None:
+            self.preview_label.set_pip_overlay(str(clip_id), trial, not blocked)
+        else:
+            self.preview_label.set_pip_overlay(None, None, False)
+        self.pip_button.setEnabled(is_video and not blocked)
+        self.pip_button.setToolTip(
+            "Set the selected video clip to the top-right quarter PiP layout" if is_video
+            else "Select a video clip to apply the PiP preset"
+        )
+
+    def _on_pip_drag_started(self, clip_id: str) -> None:
+        self._cancel_notice = None
+        self._set_status(f"Dragging PiP {clip_id}… release to apply", "info")
+
+    def _on_pip_drag_cancelled(self, reason: str) -> None:
+        self._cancel_notice = f"PiP drag cancelled: {reason}"
+        self._set_status(self._cancel_notice, "pending")
+
+    def _on_pip_transform_requested(self, request: object) -> None:
+        if not isinstance(request, dict):
+            return
+        transform = request.get("transform")
+        clip_id = request.get("clipId")
+        if not isinstance(transform, dict) or not isinstance(clip_id, str) or not clip_id:
+            return
+        self._request_transform(clip_id, transform, origin="drag")
+
+    def _request_pip_preset(self) -> None:
+        if self._pending_edit is not None:
+            self._set_status("Wait for the current edit transaction", "pending")
+            return
+        if self._is_importing():
+            self._set_status("Wait for import probing to finish", "pending")
+            return
+        if self._save_in_flight:
+            self._set_status("Wait for the current save transaction", "pending")
+            return
+        if self._is_playback_active():
+            self._set_status("Pause playback before editing", "pending")
+            return
+        clip_id = self.timeline.selected_clip_id
+        found = self._clip_track_in_snapshot(self._snapshot, clip_id)
+        if found is None or found[1].get("kind") != "video":
+            self._set_status("Select a video clip first", "error")
+            return
+        self._request_transform(str(clip_id), {"x": 0.5, "y": 0.0, "width": 0.5, "height": 0.5}, origin="pip")
+
+    def _request_transform(self, clip_id: str, transform: dict, origin: str = "drag") -> None:
+        if self._pending_edit is not None:
+            self._set_status("Wait for the current edit transaction", "pending")
+            return
+        if self._is_importing():
+            self._set_status("Wait for import probing to finish", "pending")
+            return
+        if self._save_in_flight:
+            self._set_status("Wait for the current save transaction", "pending")
+            return
+        if self._is_playback_active():
+            self._set_status("Pause playback before editing", "pending")
+            return
+        if not clip_id:
+            return
+        try:
+            clean = {key: float(transform.get(key, default)) for key, default in
+                     (("x", 0.0), ("y", 0.0), ("width", 1.0), ("height", 1.0))}
+        except (AttributeError, TypeError, ValueError):
+            return
+        self._cancel_notice = None
+        command = {
+            "type": "setClipTransform", "clipId": clip_id, "transform": clean,
+            "base_revision": int(self._snapshot.get("revision", 0)),
+            "playhead_frame": int(self._snapshot.get("playhead_frame", 0)),
+        }
+        try:
+            reply = json.loads(self.host.applyClipEdit(json.dumps(command)))
+        except Exception as exc:
+            self._set_status(f"Transform failed: {exc}", "error")
+            return
+        if not reply.get("ok"):
+            message = " ".join(str(reply.get("message") or "").split())
+            self._set_status(
+                f"Transform rejected: {reply.get('code', 'transform_rejected')}: {message}", "error"
+            )
+            self._update_controls()
+            return
+        if reply.get("pending"):
+            self._begin_pending(reply, "setClipTransform", clip_id=clip_id, transform=clean, origin=origin)
+            verb = "Applying PiP layout to" if origin == "pip" else "Updating PiP"
+            self._set_status(f"{verb} {clip_id} · waiting for authoritative commit…", "pending")
+            return
+        snapshot = reply.get("snapshot")
+        if snapshot is not None:
+            self._apply_snapshot(snapshot)
+        if reply.get("changed"):
+            clip = self._clip_in_snapshot(self._snapshot, clip_id)
+            if clip is not None:
+                self._set_status(
+                    f"PiP {clip_id} → {self._transform_text(clip.get('transform'))} "
+                    f"· rev {self._snapshot.get('revision', '?')}", "ok"
+                )
+        else:
+            self._set_status("Transform no change (same PiP layout)", "info")
+        self._update_controls()
 
     def _apply_playback_view(self, playback: dict) -> None:
         try:
@@ -1235,10 +1611,7 @@ class NativeSpikeWindow(QMainWindow):
                 raise ValueError("empty PNG")
             self._preview_image = image
             self._preview_payload = payload
-            pixmap = QPixmap.fromImage(image).scaled(
-                self.preview_label.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
-            )
-            self.preview_label.setPixmap(pixmap)
+            self.preview_label.set_preview_image(image)
         except Exception as exc:
             self._set_status(f"Cannot decode Preview PNG: {exc}", "error")
 
@@ -1527,6 +1900,15 @@ class NativeSpikeWindow(QMainWindow):
                     self._set_status(
                         f"Trimmed {clip_id} {edge} → f{boundary} · rev {snapshot.get('revision', '?')}", "ok"
                     )
+                elif action == "setClipTransform":
+                    clip_id = str(pending.get("clip_id", ""))
+                    clip = self._clip_in_snapshot(snapshot, clip_id)
+                    if clip is None:
+                        raise ValueError(f"transformed clip {clip_id} missing from snapshot")
+                    self._set_status(
+                        f"PiP {clip_id} → {self._transform_text(clip.get('transform'))} "
+                        f"· rev {snapshot.get('revision', '?')}", "ok"
+                    )
                 elif action == "deleteClip":
                     self._set_status(
                         f"Deleted {pending.get('clip_id', '')} → rev {snapshot.get('revision', '?')}", "ok"
@@ -1541,7 +1923,7 @@ class NativeSpikeWindow(QMainWindow):
             except Exception as exc:
                 self._set_status(f"Edit committed but refresh failed: {exc}", "error")
         else:
-            label = ("Delete" if action == "deleteClip" else "Undo" if action == "undo"
+            label = ("Transform" if action == "setClipTransform" else "Delete" if action == "deleteClip" else "Undo" if action == "undo"
                      else "Redo" if action == "redo" else "Trim" if action in ("trimClipStart", "trimClipEnd")
                      else "Add" if action == "addClip" else "Move" if action == "moveClip" else "Edit")
             self._set_status(f"{label} rejected: {event.get('code', 'transaction_failed')}: {event.get('message', '')}", "error")
