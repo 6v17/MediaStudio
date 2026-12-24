@@ -14,6 +14,11 @@ to MLT.  It intentionally supports only the canonical CFR MVP:
   mix bus;
 * canonical ``Transition`` descriptors are still reserved and ignored by
   rendering.  Cut-only Phase 1.2 does not claim transition effects.
+* G6.4d.1 adds the narrow-slice ClipTransform graph behind a private test
+  opt-in: per-Clip producer ``filter affine`` plus clip-scoped identity
+  ``transition affine`` over the previous enabled video track (or background).
+  The default public compile path keeps the G6.4d fail-closed gate until the
+  production Preview/Export acceptance in G6.4d.2 is complete.
 
 Every object is owned by one caller/worker thread.  No UI code should touch the
 MLT handles in :class:`MltProjectSession`; it is intentionally a backend API.
@@ -42,6 +47,13 @@ from .runtime import RuntimeLayout, initialize_mlt
 
 class ProjectCompileError(RuntimeError):
     """The canonical project cannot be compiled to a usable MLT graph."""
+
+
+def _clip_transform_rect_string(transform: Any) -> str:
+    return (
+        f"{transform.x * 100:.6f}%/{transform.y * 100:.6f}%:"
+        f"{transform.width * 100:.6f}%x{transform.height * 100:.6f}%:100.000000%"
+    )
 
 
 @dataclass(frozen=True)
@@ -294,9 +306,13 @@ class MltProjectCompiler:
         *,
         preview_width: int = 960,
         layout: RuntimeLayout | None = None,
+        _enable_clip_transform_graph: bool = False,
     ) -> None:
         self._preview_width = preview_width
         self._layout = layout
+        # Internal graph tests for G6.4d.1 only. Production callers keep the
+        # default fail-closed gate until the G6.4d.1/.2 acceptance is complete.
+        self._enable_clip_transform_graph = _enable_clip_transform_graph
 
     def _select_sequence(self, project: Project, sequence_id: str | None) -> Sequence:
         if sequence_id is not None:
@@ -331,16 +347,6 @@ class MltProjectCompiler:
         # Compilation reads asset files; this is stricter than pure data validation.
         project.validate(check_files=True, base_dir=base_dir)
         sequence = self._select_sequence(project, sequence_id)
-        if any(
-            not clip.transform.is_identity()
-            for track in sequence.tracks
-            if track.kind is TrackKind.VIDEO and track.enabled
-            for clip in track.clips
-        ):
-            raise ProjectCompileError(
-                "clip_transform_not_implemented: schema/validator accepts this narrow transform plan, "
-                "but canonical compiler rendering is reserved for G6.4d"
-            )
         total_frames = sequence.duration_frames
         if total_frames <= 0:
             raise ProjectCompileError(
@@ -364,6 +370,17 @@ class MltProjectCompiler:
             for track in sequence.tracks
             if track not in enabled_audio and track not in enabled_video
         )
+        active_transform_clips = [
+            (v_index, c_index, clip)
+            for v_index, track in enumerate(enabled_video)
+            for c_index, clip in enumerate(track.clips)
+            if not clip.transform.is_identity()
+        ]
+        if active_transform_clips and not self._enable_clip_transform_graph:
+            raise ProjectCompileError(
+                "clip_transform_not_implemented: schema/validator accepts this narrow transform plan, "
+                "but canonical compiler rendering is reserved for G6.4d"
+            )
 
         owned: list[Any] = []
         tractor = mlt.Tractor(profile)
@@ -372,6 +389,7 @@ class MltProjectCompiler:
         mlt_index = 0
         assets_by_id = {asset.id: asset for asset in project.media_assets}
         checked_assets: dict[str, int] = {}
+        producers_by_clip: dict[str, Any] = {}
 
         def build_clip_producer(clip: Clip) -> Any:
             asset = assets_by_id[clip.asset_id]
@@ -390,7 +408,27 @@ class MltProjectCompiler:
                         f"MLT reports {actual_length} frames for {path}"
                     )
                 checked_assets[asset.id] = actual_length
+            producers_by_clip[clip.id] = producer
             return producer
+
+        def attach_clip_transform_filter(producer: Any, clip: Clip) -> None:
+            transform_filter = mlt.Filter(profile, "affine")
+            owned.append(transform_filter)
+            if not transform_filter.is_valid():
+                raise ProjectCompileError(
+                    f"MLT clip affine filter is unavailable for clip {clip.id!r} "
+                    "(plus/filter_affine.yml is required)")
+            for key, value in {
+                "transition.rect": _clip_transform_rect_string(clip.transform),
+                "transition.distort": 1,
+                "transition.fill": 1,
+                "transition.threads": 2,
+            }.items():
+                if transform_filter.set(key, value) != 0:
+                    raise ProjectCompileError(
+                        f"MLT clip affine filter rejected property {key} for clip {clip.id!r}")
+            if producer.attach(transform_filter) != 0:
+                raise ProjectCompileError(f"could not attach affine filter to clip {clip.id!r}")
 
         def build_playlist(track: Track) -> Any:
             playlist = mlt.Playlist(profile)
@@ -403,6 +441,10 @@ class MltProjectCompiler:
                         raise ProjectCompileError(f"could not add {gap}-frame gap for clip {clip.id!r}")
                     cursor = clip.timeline_start
                 producer = build_clip_producer(clip)
+                if track.kind is TrackKind.VIDEO and not clip.transform.is_identity():
+                    if not self._enable_clip_transform_graph:
+                        raise ProjectCompileError("clip_transform_not_implemented")
+                    attach_clip_transform_filter(producer, clip)
                 if playlist.append(producer, clip.source_in, clip.source_out - 1) != 0:
                     raise ProjectCompileError(f"MLT could not append clip {clip.id!r}")
                 cursor = clip.timeline_end
@@ -472,6 +514,41 @@ class MltProjectCompiler:
                     raise ProjectCompileError(f"MLT mix transition rejected property {key}")
             tractor.plant_transition(mix, audio_mlt_indices[0], b_track)
             mix_count += 1
+
+        # G6.4d.1 narrow-slice graph: per-Clip affine filter (attached above) plus
+        # a clip-scoped identity affine transition that composites the clip's
+        # track over the previous enabled video track (or the black background).
+        # Transition ranges must match the canonical half-open clip interval;
+        # MLT `out` is inclusive, hence timeline_end-1.
+        if active_transform_clips:
+            mlt_index_by_track_id = {
+                track.track_id: track.mlt_track_index for track in compiled_tracks if track.kind == "video"
+            }
+            for v_index, _c_index, clip in sorted(
+                active_transform_clips,
+                key=lambda item: (item[2].timeline_start, item[2].timeline_end, item[0], item[1]),
+            ):
+                track = enabled_video[v_index]
+                a_track = (background_index if v_index == 0
+                           else mlt_index_by_track_id[enabled_video[v_index - 1].id])
+                b_track = mlt_index_by_track_id[track.id]
+                composite = mlt.Transition(profile, "affine")
+                owned.append(composite)
+                if not composite.is_valid():
+                    raise ProjectCompileError("MLT clip affine transition is unavailable")
+                for key, value in {
+                    "rect": "0%/0%:100%x100%:100%",
+                    "distort": 1,
+                    "fill": 1,
+                    "always_active": 0,
+                    "threads": 2,
+                    "in": clip.timeline_start,
+                    "out": clip.timeline_end - 1,
+                }.items():
+                    if composite.set(key, value) != 0:
+                        raise ProjectCompileError(
+                            f"MLT clip affine transition rejected property {key} for clip {clip.id!r}")
+                tractor.plant_transition(composite, a_track, b_track)
 
         tractor.refresh()
         actual_frames = int(tractor.get_playtime())
