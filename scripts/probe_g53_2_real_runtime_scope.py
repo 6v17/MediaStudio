@@ -452,10 +452,18 @@ def main() -> int:
                     event("worker_lease_sentinel_error", error=repr(exc))
             env_arg = kwargs.get("env")
             env_map = env_arg if env_arg is not None else os.environ
-            env_subset = {k: env_map.get(k) for k in (
+            env_keys_wanted = (
                 "PATH", "TEMP", "TMP", "TMPDIR", "PATHEXT", "COMSPEC", "PYTHONPATH",
                 "PYTHONHOME", "MEDIASTUDIO_RUNTIME_DIR", "USERNAME", "USERDOMAIN",
-                "USERPROFILE", "LOCALAPPDATA", "APPDATA", "QT_QPA_PLATFORM")}
+                "USERPROFILE", "LOCALAPPDATA", "APPDATA", "QT_QPA_PLATFORM",
+                "SYSTEMROOT", "WINDIR", "SYSTEMDRIVE")
+            env_subset = {}
+            for wanted in env_keys_wanted:
+                value = env_map.get(wanted)
+                if value is None:
+                    value = next((v for key, v in env_map.items()
+                                  if str(key).lower() == wanted.lower()), None)
+                env_subset[wanted] = value
             cwd = kwargs.get("cwd") or os.getcwd()
             event("popen_begin", kind=kind, executable=exe, command=command,
                   cwd=str(cwd), inherits_env=env_arg is None, inherits_cwd=kwargs.get("cwd") is None)
@@ -696,6 +704,10 @@ def main() -> int:
             "ffprobe_inherits_env": [p["inherits_env"] for p in kinds["ffprobe"]],
             "ffprobe_inherits_cwd": [p["inherits_cwd"] for p in kinds["ffprobe"]],
             "ffprobe_cwds": [p["cwd"] for p in kinds["ffprobe"]],
+            "ffprobe_env_keys": [
+                sorted(k for k, v in p["env_subset"].items() if v is not None)
+                for p in kinds["ffprobe"]],
+            "ffprobe_path_env": [p["env_subset"].get("PATH") for p in kinds["ffprobe"]],
             "ffprobe_writable_modules": ffprobe_writable,
             "ffprobe_module_counts": [p.get("modules", {}).get("module_count", 0) for p in kinds["ffprobe"]],
         }
@@ -754,6 +766,17 @@ def main() -> int:
             "worker_ffplay_invocations_observed_and_modules": len(kinds["worker"]) == 1 and len(kinds["ffplay"]) == 1
                 and all(p.get("modules", {}).get("module_count", 0) > 0 for p in kinds["worker"] + kinds["ffplay"]),
             "ffprobe_no_runner_writable_modules": not ffprobe_writable,
+            "ffprobe_explicit_minimal_contract": (
+                len(kinds["ffprobe"]) >= 1
+                and all(p["inherits_env"] is False for p in kinds["ffprobe"])
+                and all(p["inherits_cwd"] is False for p in kinds["ffprobe"])
+                and all(Path(p["cwd"]).resolve() == (install / "bin").resolve() for p in kinds["ffprobe"])
+                and all(
+                    {k for k, v in p["env_subset"].items() if v is not None}
+                    == {"SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "PATH"}
+                    and Path(p["env_subset"]["PATH"]).resolve() == (windows_root / "System32").resolve()
+                    for p in kinds["ffprobe"])
+            ),
             "worker_ffplay_no_runner_writable_modules": not worker_writable and not ffplay_writable,
             "no_runner_writable_or_other_modules": not writable_modules and not other_modules,
             "worker_verbose_captured_and_nonempty": verbose_copy["bytes"] > 0 and len(worker_verbose["import_paths"]) > 0,
