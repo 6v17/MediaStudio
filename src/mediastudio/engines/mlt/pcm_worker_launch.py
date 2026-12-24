@@ -267,9 +267,21 @@ class PCMWorkerLaunch:
 
 def capture_standalone_runtime_closure(deployment_root: str | os.PathLike[str]) -> RuntimeClosure:
     """Capture the complete standalone runtime closure under one deployment root."""
-    from mediastudio.engines.mlt.pcm_runtime_identity import _manifest
+    from mediastudio.engines.mlt.pcm_runtime_identity import RuntimeClosure, RuntimeRootSpec, _manifest
+    from mediastudio.engines.mlt.pcm_runtime_eligibility import (
+        RuntimeEligibilityError, assess_deployment_eligibility,
+        assess_runtime_closure_eligibility, lexical_windows_absolute,
+    )
 
-    root = Path(deployment_root).resolve()
+    try:
+        lexical = lexical_windows_absolute(deployment_root)
+    except RuntimeEligibilityError as exc:
+        raise PCMWorkerLaunchError(exc.code, str(exc)) from exc
+    root_decision = assess_deployment_eligibility(deployment_root)
+    if not root_decision.ok:
+        raise PCMWorkerLaunchError(root_decision.code or "runtime_deployment_path_not_supported",
+                                   root_decision.message)
+    root = Path(lexical.absolute)
     python_dir = root / "python"
     python_exe = python_dir / "python.exe"
     runtime = root / "runtime"
@@ -291,11 +303,22 @@ def capture_standalone_runtime_closure(deployment_root: str | os.PathLike[str]) 
         RuntimeRootSpec("ffprobe", str(ffprobe), "file"),
         RuntimeRootSpec("ffplay", str(ffplay), "file"),
     )
+    provisional = RuntimeClosure(
+        manifest_sha256="", file_count=0, total_bytes=0, roots=roots,
+        runtime_root=str(runtime), python_executable=str(python_exe),
+        ffprobe_path=str(ffprobe), ffplay_path=str(ffplay),
+        deployment_root=lexical.absolute,
+    )
+    closure_decision = assess_runtime_closure_eligibility(provisional)
+    if not closure_decision.ok:
+        raise PCMWorkerLaunchError(closure_decision.code or "runtime_deployment_path_not_supported",
+                                   closure_decision.message)
     digest, count, total = _manifest(roots)
     closure = RuntimeClosure(
         manifest_sha256=digest, file_count=count, total_bytes=total, roots=roots,
         runtime_root=str(runtime), python_executable=str(python_exe),
         ffprobe_path=str(ffprobe), ffplay_path=str(ffplay),
+        deployment_root=lexical.absolute,
     )
     # Validate the derived contract before returning a closure that callers
     # may treat as a production pin.

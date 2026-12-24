@@ -30,6 +30,11 @@ from mediastudio.engines.mlt.audio_export_plan import (
 from mediastudio.engines.mlt.audio_export_session import expected_pcm_sample_frames
 from mediastudio.engines.mlt.audio_export_s2 import S2PlaceholderRejected, _validate_placeholder
 from mediastudio.engines.mlt.pcm_ffprobe_contract import FFProbeLaunch, FFProbeLaunchError
+from mediastudio.engines.mlt.pcm_runtime_eligibility import (
+    RUNTIME_DEPLOYMENT_PATH_NOT_SUPPORTED as ELIGIBILITY_PATH_CODE,
+    RUNTIME_DEPLOYMENT_VOLUME_NOT_SUPPORTED as ELIGIBILITY_VOLUME_CODE,
+    assess_runtime_closure_eligibility,
+)
 from mediastudio.engines.mlt.pcm_runtime_identity import (
     RuntimeClosure, RuntimeClosureError, RuntimeDeploymentCheck,
     bound_ffplay_path, bound_ffprobe_path, check_runtime_deployment_readonly_for_current_user,
@@ -62,6 +67,8 @@ class PCMDenialCode(str, Enum):
     RUNTIME_IDENTITY_INVALID = "runtime_identity_invalid"
     RUNTIME_FFPLAY_NOT_BOUND = "runtime_ffplay_not_bound"
     RUNTIME_DEPLOYMENT_NOT_READONLY = "runtime_deployment_not_readonly"
+    RUNTIME_DEPLOYMENT_VOLUME_NOT_SUPPORTED = "runtime_deployment_volume_not_supported"
+    RUNTIME_DEPLOYMENT_PATH_NOT_SUPPORTED = "runtime_deployment_path_not_supported"
     MEDIA_MISSING = "media_missing"
     FILE_LOCK_FAILED = "file_lock_failed"
     MEDIA_HASH_FAILED = "media_hash_failed"
@@ -414,6 +421,19 @@ def _resolve_asset_path(path: str, base_dir: str | os.PathLike[str] | None) -> P
 
 
 def _validate_environment(closure: RuntimeClosure) -> None:
+    try:
+        eligibility = assess_runtime_closure_eligibility(closure)
+    except Exception as exc:
+        raise _Deny(
+            PCMDenialCode.RUNTIME_DEPLOYMENT_PATH_NOT_SUPPORTED,
+            f"runtime deployment eligibility check could not confirm supported volume/path: "
+            f"{type(exc).__name__}: {exc}",
+        ) from exc
+    if not eligibility.ok:
+        code = (PCMDenialCode.RUNTIME_DEPLOYMENT_VOLUME_NOT_SUPPORTED
+                if eligibility.code == ELIGIBILITY_VOLUME_CODE
+                else PCMDenialCode.RUNTIME_DEPLOYMENT_PATH_NOT_SUPPORTED)
+        raise _Deny(code, eligibility.message, eligibility.path)
     if os.environ.get("PYTHONPATH"):
         raise _Deny(PCMDenialCode.AMBIENT_PYTHON_ENV_NOT_ALLOWED, "ambient PYTHONPATH is not part of the sealed worker closure")
     if os.environ.get("PYTHONHOME"):

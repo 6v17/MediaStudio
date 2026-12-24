@@ -86,9 +86,9 @@
     "source_git_commit": "9c24216d88b5d6e11459e9231cf67d93b2a42d1d",
     "source_tree": {
       "selection": "pyproject.toml, README.md if present, and all regular files under src/mediastudio excluding __pycache__, *.pyc, *.pyo",
-      "file_count": 55,
-      "total_bytes": 875070,
-      "tree_sha256": "9bf18c856fd1bef80715fe02fe1f44100e0a6df4dbb7be4101b2f1b043fa8d71"
+      "file_count": 56,
+      "total_bytes": 899310,
+      "tree_sha256": "4773c5a57a93669f2353e4428e5dba45bb0f6d7a23288bb2d9db257db4aae0bf"
     }
   }
 }

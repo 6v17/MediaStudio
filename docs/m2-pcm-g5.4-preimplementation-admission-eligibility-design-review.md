@@ -37,6 +37,32 @@ E05 evidence (`m2_g53_exp_E05_2026-12-24.json`); E10 evidence
   Worker/ffprobe/ffplay binding, explicit env/cwd, ffprobe contract, UI,
   legacy WAV default, or PCM enablement.
 
+### Implementation constraints locked before coding
+
+1. `RuntimeClosure` carries an explicit `deployment_root` field. The value is
+   the original lexical absolute path supplied to
+   `capture_standalone_runtime_closure`; it is not re-derived from
+   `Path.resolve()`. `runtime_root` and every closure root must be lexically
+   contained in it. `_validate_environment` fails closed when the field is
+   missing/empty or an unsupported path is presented. Generic synthetic test
+   closures must explicitly opt in with a test volume root rather than
+   silently bypassing the gate.
+2. The non-following walk checks every directory entry itself with the
+   reparse-open handle; it must not rely on `os.walk(followlinks=False)` to
+   prove a junction was excluded. Direct attribute open denied/unknown on a
+   closure root/entry is a denial.
+3. Real installed roots live under a user-profile path where the restricted
+   runner has traverse/execute but not `FILE_READ_ATTRIBUTES` on all five
+   profile ancestors (G5.4 real runner probe; also E05 observation). For such
+   an **ancestor-only ACL-denied** observation the gate may not simply
+   ignore it: it must open the accessible deployment root normally and
+   require `GetFinalPathNameByHandleW` (normalized, stripping `\\?\`) to equal
+   the original lexical deployment path exactly. If the root cannot be
+   opened, the query fails, or final path differs (including any junction in
+   an unreadable ancestor), the path code is returned. This is a narrower
+   fail-closed confirmation, not a replacement of the deployment root with
+   its resolved path.
+
 ## 2. Proposed module and public contract
 
 Add one pure/Windows-probe module, e.g.
@@ -121,7 +147,7 @@ RUNTIME_DEPLOYMENT_PATH_NOT_SUPPORTED   = "runtime_deployment_path_not_supported
   alias/subst or any inconclusive volume query. Message names the failed
   query and path.
 - **Path not supported** (`RUNTIME_DEPLOYMENT_PATH_NOT_SUPPORTED`): relative,
-  UNC/device namespace, `.`/`..`, any root/ancestor/tree-root/entry reparse,
+  device namespace, `.`/`..`, any root/ancestor/tree-root/entry reparse,
   missing/denied/unknown component, or closure root escaping the lexical
   deployment root.
 - Both are fail-closed authorization denials. Do not reuse

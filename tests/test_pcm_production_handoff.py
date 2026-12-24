@@ -36,6 +36,7 @@ def _make_closure(directory: Path):
         runtime_root=runtime, python_executable=python_home / "python.exe",
         python_home=python_home, site_packages=site, source_root=source,
         ffprobe_path=shutil.which("ffprobe"), ffplay_path=shutil.which("ffplay"),
+        deployment_root=Path(runtime).anchor,
     )
 
 

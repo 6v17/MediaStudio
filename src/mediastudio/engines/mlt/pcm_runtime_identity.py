@@ -59,6 +59,7 @@ class RuntimeClosure:
     python_executable: str
     ffprobe_path: str
     ffplay_path: str
+    deployment_root: str = ""
 
     def verify(self) -> None:
         """Rehash the complete closure or raise RuntimeClosureError."""
@@ -75,7 +76,7 @@ class RuntimeClosure:
             "file_count": self.file_count, "total_bytes": self.total_bytes,
             "roots": [r.to_dict() for r in self.roots], "runtime_root": self.runtime_root,
             "python_executable": self.python_executable, "ffprobe_path": self.ffprobe_path,
-            "ffplay_path": self.ffplay_path,
+            "ffplay_path": self.ffplay_path, "deployment_root": self.deployment_root,
         }
 
 
@@ -373,6 +374,7 @@ def capture_runtime_closure(
     source_root: str | os.PathLike[str] | None = None,
     ffprobe_path: str | os.PathLike[str] | None = None,
     ffplay_path: str | os.PathLike[str] | None = None,
+    deployment_root: str | os.PathLike[str] | None = None,
 ) -> RuntimeClosure:
     """Capture the complete actual execution-file closure for a production pin.
 
@@ -408,6 +410,7 @@ def capture_runtime_closure(
         manifest_sha256=digest, file_count=count, total_bytes=total, roots=roots,
         runtime_root=str(runtime_path.resolve()), python_executable=str(python_path.resolve()),
         ffprobe_path=str(probe_path.resolve()), ffplay_path=str(play_path.resolve()),
+        deployment_root=str(deployment_root) if deployment_root is not None else "",
     )
 
 
