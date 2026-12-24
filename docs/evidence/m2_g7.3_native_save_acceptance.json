@@ -1,0 +1,80 @@
+{
+  "schema": "mediastudio.g7.3.native-save-project.acceptance.v1",
+  "date": "2026-12-24",
+  "feature_commit": "3917fa69cbbc5c656885c937f22cfa959fd8f97b",
+  "scope": "G7.3 native Save Project button using existing Host saveProject; success/failure status; immediate and formal deferred save; no Save As/autosave/recovery UI",
+  "files_changed": [
+    "src/mediastudio/native_spike.py",
+    "tests/test_native_ui_spike.py"
+  ],
+  "unchanged": [
+    "React UI/frontend dist",
+    "Project schema/editing core",
+    "MLT compiler",
+    "Preview/Export/Monitor Worker"
+  ],
+  "implementation": {
+    "button": "Save Project next to Import media; enabled when snapshot.persistence.save_available and no pending/importing/save_in_flight; tooltip shows target file_name",
+    "request": "_request_save calls existing host.saveProject('') only; refuses while pending/importing/save_in_flight or missing path; never serializes UI state itself",
+    "immediate_success": "reply ok/snapshot -> apply snapshot; footer 'Saved <file_name> · rev N' with ok tone; host persistence dirty false; save button usable again",
+    "immediate_failure": "reply !ok -> apply reply snapshot if any; footer 'Save failed: <code>: <message>' error tone; pending/save_in_flight cleared; button re-enabled per availability; disk untouched",
+    "deferred": "when Host formal busy reply accepted/deferred: _save_in_flight=True, timeline busy, save/import/add/append/undo/redo/delete disabled, seek blocked; wait projectCommandCompleted(kind=save,deferred=true,operation_id=None) -> _finish_deferred_save; success applies snapshot and Saved status, failure reports Save failed; busy/in-flight cleared",
+    "completion_order": "projectCommandCompleted handler checks deferred kind=save before normal operation_id pending matching",
+    "authority": "save writes host._project current authoritative snapshot only; UI does not hold a second saved copy"
+  },
+  "tests": {
+    "native_ui": "14 passed in 6.62s (11 prior + 3 new)",
+    "new_tests": [
+      "test_native_spike_save_after_delete_undo_move_roundtrips_to_reopened_window",
+      "test_native_spike_save_deferred_until_preview_transaction_finishes",
+      "test_native_spike_save_failure_reports_error_and_retry_saves"
+    ],
+    "roundtrip_flow": {
+      "setup": "phase12_project saved to tmp project_path; native window opened on copy; save_button enabled; rev1",
+      "delete": "click clip_v3 -> Delete Clip -> rev2 clip_v3 absent, selection cleared",
+      "undo": "click Undo -> rev3 clip_v3 restored start60 source_in0 source_out60",
+      "move": "drag clip_v2 +30 frames -> rev4 start60; persistence dirty true",
+      "disk_before_save": "Project.load: clip_v2 start30 and clip_v3 exists (old saved content not yet updated)",
+      "save": "click Save Project immediate success: footer contains Saved; persistence.dirty false; _save_in_flight false; timeline not busy; rev stays4",
+      "disk_after_save": "Project.load: clip_v2 start60, clip_v3 start60; reloaded.to_json()==window.host._project.to_json()",
+      "reopen": "close window; Project.load check_files; new NativeSpikeWindow shows snapshot project==reloaded; clip_v2/clip_v3 start60; persistence dirty false; undo/redo disabled; selecting clip_v3 works"
+    },
+    "deferred_flow": "host projectCommandCompleted callback after move commit calls _request_save while formal still busy -> deferred: _save_in_flight true, timeline busy, save/import/undo/redo disabled, header Saving; disk still clip_v2=30; after projectCommandCompleted kind=save deferred -> in_flight false, busy false, dirty false, footer 'Saved g73-deferred.project.json', disk clip_v2=60, rev unchanged",
+    "failure_flow": "set host._project_path to an existing directory -> Save button -> footer starts Save failed and contains save_failed; no pending/save_in_flight, not busy; disk original untouched; save button still enabled; restore original path -> Save succeeds, footer Saved..., dirty false, persistence file_name original"
+  },
+  "baseline": {
+    "success_run": {
+      "git_head": "3917fa69cbbc5c656885c937f22cfa959fd8f97b",
+      "python_baseline_pytest": "178 passed in 77.07s",
+      "frontend_vitest": "47 passed",
+      "all_checks_ok": true,
+      "frontend_build": true,
+      "frontend_build_dist_matches_tracked": true
+    },
+    "transient_runs": [
+      "first full baseline after implementation: 1 failed, 177 passed in 105.57s; old test_edit_workflow_acceptance timeout waiting for preview after workflow transform edits",
+      "isolated rerun: 3 passed in 6.55s",
+      "second full baseline: 178 passed in 77.07s"
+    ],
+    "note": "same previously-recorded old G6.6 preview-ack timeout recurred on first full run; isolated passes, second full passes. No React change; not root-caused/fixed. New G7.3 native tests passed in both runs.",
+    "evidence": "m2_g7.3_baseline_acceptance.json",
+    "status_before_after": "only eight preexisting untracked user project/autosave files; no acceptance docs in status arrays because screenshot copied afterward"
+  },
+  "screenshot": "m2_g7.3_native_save_ui.png",
+  "known_limits": [
+    "no Save As, autosave UI, recovery UI, or save-as-new-path flow",
+    "no Delete/Backspace or Ctrl+Z/S shortcuts; buttons only from G7.2",
+    "N3 zoom anchor, N4 resize fit, N5 large clip performance, N6 palette scroll remain unaddressed",
+    "no real desktop manual mouse check in this environment; tests use real Qt window offscreen synthetic events"
+  ],
+  "user_untracked_files_untouched": [
+    "samples/phase12/my-first-edit.project.json",
+    "samples/phase12/my-first-edit.project.json.autosave.json",
+    "samples/phase12/native-spike-try.project.json",
+    "samples/phase12/native-spike-try.project.json.autosave.json",
+    "samples/phase12/g71-hands-on.project.json",
+    "samples/phase12/g71-hands-on.project.json.autosave.json",
+    "samples/phase12/g72-try.project.json",
+    "samples/phase12/g72-try.project.json.autosave.json"
+  ]
+}
