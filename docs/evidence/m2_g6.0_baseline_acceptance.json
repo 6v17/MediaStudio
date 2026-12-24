@@ -1,0 +1,68 @@
+{
+  "schema": "mediastudio.g6.0.baseline-acceptance.v1",
+  "date": "2026-12-24",
+  "baseline_commit": "b167bde5d3c27340b299625952e25194e1614fa9",
+  "baseline_description": "G6 pre-implementation read-only audit (before G6.1 UI changes)",
+  "environment": {
+    "node": "v24.21.0",
+    "npm": "11.19.0",
+    "frontend_node_modules_present": true
+  },
+  "frontend_build": {
+    "command": "cd frontend && npm run build",
+    "script": "tsc --noEmit && vite build",
+    "returncode": 0,
+    "modules_transformed": 24,
+    "git_diff_frontend_dist_after_build": [],
+    "dist_matches_tracked": true,
+    "dist_sha256": {
+      "assets/index-D9Y0Zcty.js": "096e7eba122ec9a21d694200c8c501352bc26553ea70b7207470c657941a5208",
+      "assets/index-pDIWfUMh.css": "f6a0b4f8093296e093f05443c2ee1d270af6193205bb7a7ac8220395f68fd9a6",
+      "index.html": "e5262d198df6553678cf660ba55e717dc8d5c393945a43c45365d64798aa4699",
+      "qwebchannel.js": "4e167c32a5751f6ed59a981c8fffec47909db2a9ffa504b14f03ad15a122a11a"
+    }
+  },
+  "frontend_vitest": {
+    "returncode": 0,
+    "test_files": 2,
+    "tests_passed": 25,
+    "files": {
+      "src/timeline.test.ts": 11,
+      "src/editor.test.ts": 14
+    }
+  },
+  "python_baseline_pytest": {
+    "returncode": 0,
+    "passed": 74,
+    "elapsed_s": 37.22,
+    "targets": [
+      "tests/test_timeline_editing.py",
+      "tests/test_timeline_snapshot.py",
+      "tests/test_project_persistence.py",
+      "tests/test_formal_timeline_window.py",
+      "tests/test_preview_host_transactions.py",
+      "tests/test_desktop_export.py",
+      "tests/test_desktop_import.py",
+      "tests/test_media_library.py",
+      "tests/test_media_relink.py",
+      "tests/test_media_import.py",
+      "tests/test_project_compiler.py",
+      "tests/test_audio_monitor.py",
+      "tests/test_preview_worker_foundation.py"
+    ]
+  },
+  "coverage": {
+    "import_library_relink": "test_desktop_import, test_media_import, test_media_library, test_media_relink",
+    "add_clip": "editor.test.ts, test_timeline_editing",
+    "move_trim_split_delete_undo": "editor.test.ts, test_timeline_editing",
+    "formal_preview": "test_formal_timeline_window, test_preview_host_transactions, test_preview_worker_foundation",
+    "save_reopen_recovery": "test_project_persistence, test_preview_host_transactions",
+    "mp4_export": "test_desktop_export, test_project_compiler"
+  },
+  "repeatable_script": "scripts/verify_g6_0_baseline.py",
+  "limits": {
+    "full_suite_run": false,
+    "ci_workflow_claimed": false,
+    "visual_ui_smoke": "not completed; Computer Use approval for Python app timed out and was not retried"
+  }
+}
