@@ -23,7 +23,8 @@ def test_runtime_evidence_is_complete() -> None:
     assert info.ok, info.missing_requirements
     assert info.platform == "Windows"
     assert info.machine.lower() in {"amd64", "x86_64"}
-    assert info.python_version.startswith("3.11")
+    # 3.11 is the platform the runtime lock was taken on; the binding is also built for 3.12.
+    assert info.python_version.startswith(("3.11", "3.12"))
     assert info.runtime_version == "7.42.0"
     assert info.binding_header_version == "7.42.0"
     assert info.declared_mlt_version == "7.42.0"

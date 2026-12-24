@@ -142,6 +142,11 @@ $env:PYTHONUTF8 = "1"
 .\.venv\Scripts\python.exe scripts\verify_phase0.py --native
 ```
 
+**用 3.12 也可以**（`pyproject` 放宽到 `<3.13`，绑定按当前解释器重新编译；2026-12-24 在 CPython 3.12.16 上构建并通过门禁）。两处与 3.11 不同：
+
+1. 3.12 的 `venv` 不再自带 `setuptools`，上面 `--no-build-isolation` 的 editable 安装和 `scripts/g51_standalone_prototype.py` 都需要它，创建环境时一并装：`.\.venv\Scripts\python.exe -m pip install "setuptools>=64"`。
+2. 首次解压的 MSYS2 base 没有密钥环，`pacman -Sy` 会报 `Public keyring not found`；先开一次 MSYS2 登录 shell 让它完成初始化（`pacman-key --init` / `--populate`）再运行 `build_mlt7.py`。
+
 `build_mlt7.py` 的输入 pin / 哈希：
 
 | 输入 | 来源 | SHA-256 |

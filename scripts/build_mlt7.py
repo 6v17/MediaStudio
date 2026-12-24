@@ -19,7 +19,7 @@ we take the native MLT runtime from MSYS2's binary package
    release the Python GIL) and links ``_mlt7.pyd`` + ``mlt7.py``;
 6. writes a SHA-256 runtime manifest checked by the environment gate.
 
-Requirements: Windows x64, CPython 3.11 x64 in the active venv, Visual Studio
+Requirements: Windows x64, CPython 3.11 or 3.12 x64 in the active venv, Visual Studio
 Build Tools with the MSVC x64 toolchain, curl.exe and tar.exe.  Run it with the
 project virtualenv's Python from the repository root:
 
@@ -560,8 +560,10 @@ def main(argv: list[str] | None = None) -> int:
     if os.name != "nt" or sys.platform != "win32":
         print("This Phase 0 bootstrap is Windows-only.", file=sys.stderr)
         return 2
-    if sys.version_info[:2] != (3, 11) or sys.maxsize <= 2**32:
-        print(f"Expected CPython 3.11 x64 in the active venv, got {sys.version} ({sys.executable})", file=sys.stderr)
+    # The binding is compiled for the interpreter that runs this script.  3.11 is the
+    # platform the runtime lock was taken on; 3.12 builds the same sources the same way.
+    if sys.version_info[:2] not in ((3, 11), (3, 12)) or sys.maxsize <= 2**32:
+        print(f"Expected CPython 3.11 or 3.12 x64 in the active venv, got {sys.version} ({sys.executable})", file=sys.stderr)
         return 2
 
     pyd = runtime_paths()["python_dir"] / "_mlt7.pyd"

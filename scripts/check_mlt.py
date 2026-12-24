@@ -2,7 +2,7 @@
 """Phase 0.1 environment gate: require one aligned, hash-sealed MLT 7.42.0 stack.
 
 Exit status is 0 only when:
-  * Windows x64 + CPython 3.11 + PySide6 are importable;
+  * Windows x64 + CPython 3.11 or 3.12 + PySide6 are importable;
   * mlt7 imports, Factory.init succeeds, and the required services exist;
   * the binding's compile-time version, runtime API version, manifest version
     and melt.exe version are all the pinned 7.42.0;

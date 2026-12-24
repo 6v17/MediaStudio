@@ -298,7 +298,9 @@ def test_deep_nesting_within_decoder_capacity_roundtrips_and_validates_iterative
 
 
 def test_nesting_beyond_python_decoder_capacity_raises_declared_error_not_recursionerror():
-    depth = sys.getrecursionlimit() + 200
+    # 3.11's C decoder overflows just past sys.getrecursionlimit(); 3.12 tracks C recursion
+    # separately with a larger capacity (2000 deep still parses), so go beyond both.
+    depth = sys.getrecursionlimit() * 4
     raw = b"[" * depth + b"0" + b"]" * depth
     with pytest.raises(SSC1JSONError) as caught:
         parse_json_bytes(raw)

@@ -2,7 +2,7 @@
 
 MLT is deliberately kept out of the default Python environment.  A seeded
 MSYS2 UCRT64 package stages the native MLT 7.42.0 runtime under
-``.runtime/mlt-7.42.0``; a locally built SWIG extension for CPython 3.11 lives
+``.runtime/mlt-7.42.0``; a locally built SWIG extension for CPython 3.11 or 3.12 lives
 under ``.runtime/python``.  ``.runtime/runtime-manifest.json`` seals their
 versions and SHA-256 hashes.  This module is the only place that knows how to
 put those pieces together and verify they belong to the same version.
