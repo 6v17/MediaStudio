@@ -710,3 +710,164 @@ def test_native_spike_delete_host_rejection_keeps_clip_and_retry_works(
     finally:
         window.close()
         QApplication.processEvents()
+
+
+def _disk_clip(project: Project, clip_id: str):
+    return next(c for s in project.sequences for t in s.tracks for c in t.clips if c.id == clip_id)
+
+
+def test_native_spike_save_after_delete_undo_move_roundtrips_to_reopened_window(
+        qapp, phase12_project: Project, tmp_path: Path) -> None:
+    project_path = tmp_path / "g73-roundtrip.project.json"
+    phase12_project.save(project_path)
+    window = NativeSpikeWindow(deepcopy(phase12_project), base_dir=BASE, project_path=project_path,
+                               playhead_frame=75, preview_width=320)
+    timeline = window.timeline
+    window2: NativeSpikeWindow | None = None
+    try:
+        window.show()
+        _wait(lambda: timeline.width() > 500 and window.preview_image is not None, "native save roundtrip ready")
+        assert window.save_button.isEnabled()
+        rev0 = window.host.current_snapshot["revision"]
+
+        # Delete clip_v3 -> Undo -> Move clip_v2 +30. Disk is still the original until Save.
+        _click(timeline, timeline.clip_rect("clip_v3").center())
+        window.delete_button.click()
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == rev0 + 1
+              and not timeline.is_busy and _host_idle(window), "roundtrip delete committed")
+        window.undo_button.click()
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == rev0 + 2
+              and not timeline.is_busy and _host_idle(window), "roundtrip undo committed")
+        _wait(lambda: _clip(window._snapshot, "clip_v3")["timeline_start"] == 60, "clip_v3 restored")
+        _click(timeline, timeline.clip_rect("clip_v2").center())
+        assert timeline.selected_clip_id == "clip_v2"
+        rect = timeline.clip_rect("clip_v2")
+        start = rect.center(); dx = 30 * timeline.px_per_frame
+        _mouse(timeline, QEvent.Type.MouseButtonPress, start, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        _mouse(timeline, QEvent.Type.MouseMove, QPointF(start.x() + dx, start.y()),
+               Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        assert timeline.ghost is not None and timeline.ghost["target"] == 60
+        _mouse(timeline, QEvent.Type.MouseButtonRelease, QPointF(start.x() + dx, start.y()),
+               Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == rev0 + 3
+              and not timeline.is_busy and _host_idle(window), "roundtrip move committed")
+        assert _clip(window._snapshot, "clip_v2")["timeline_start"] == 60
+        assert window._snapshot["persistence"]["dirty"] is True
+        on_disk_before = Project.load(project_path, check_files=True)
+        assert _disk_clip(on_disk_before, "clip_v2").timeline_start == 30
+        assert _disk_clip(on_disk_before, "clip_v3").timeline_start == 60
+        assert window.save_button.isEnabled()
+
+        window.save_button.click()
+        QApplication.processEvents()
+        assert "Saved" in window.footer_status.text()
+        assert window.host.current_snapshot["persistence"]["dirty"] is False
+        assert window._save_in_flight is False and not timeline.is_busy
+        reloaded = Project.load(project_path, check_files=True)
+        assert _disk_clip(reloaded, "clip_v2").timeline_start == 60
+        assert _disk_clip(reloaded, "clip_v3").timeline_start == 60
+        assert reloaded.to_json() == window.host._project.to_json()
+        assert window.host.current_snapshot["revision"] == rev0 + 3
+    finally:
+        window.close()
+        QApplication.processEvents()
+    try:
+        reopened = Project.load(project_path, check_files=True)
+        window2 = NativeSpikeWindow(reopened, base_dir=project_path.parent, project_path=project_path,
+                                    playhead_frame=75, preview_width=320)
+        window2.show()
+        _wait(lambda: window2.timeline.width() > 500 and window2.preview_image is not None, "reopened saved project ready")
+        assert _clip(window2._snapshot, "clip_v2")["timeline_start"] == 60
+        assert _clip(window2._snapshot, "clip_v3")["timeline_start"] == 60
+        assert window2._snapshot["project"] == reloaded.to_dict()
+        assert window2._snapshot["persistence"]["dirty"] is False
+        assert not window2.undo_button.isEnabled() and not window2.redo_button.isEnabled()
+        _click(window2.timeline, window2.timeline.clip_rect("clip_v3").center())
+        assert window2.timeline.selected_clip_id == "clip_v3"
+    finally:
+        if window2 is not None:
+            window2.close()
+            QApplication.processEvents()
+
+
+def test_native_spike_save_deferred_until_preview_transaction_finishes(
+        qapp, phase12_project: Project, tmp_path: Path) -> None:
+    project_path = tmp_path / "g73-deferred.project.json"
+    phase12_project.save(project_path)
+    window = NativeSpikeWindow(deepcopy(phase12_project), base_dir=BASE, project_path=project_path,
+                               playhead_frame=75, preview_width=320)
+    timeline = window.timeline
+    try:
+        window.show()
+        _wait(lambda: timeline.width() > 500 and window.preview_image is not None, "native deferred-save window ready")
+        rev0 = window.host.current_snapshot["revision"]
+        triggered = {"done": False}
+
+        def save_on_completion(raw: str) -> None:
+            event = json.loads(raw)
+            if not triggered["done"] and event.get("kind") == "clip_edit" and event.get("status") == "committed" \
+                    and event.get("revision") == rev0 + 1:
+                triggered["done"] = True
+                window._request_save()
+
+        window.host.projectCommandCompleted.connect(save_on_completion)
+        rect = timeline.clip_rect("clip_v2")
+        start = rect.center(); dx = 30 * timeline.px_per_frame
+        _mouse(timeline, QEvent.Type.MouseButtonPress, start, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        _mouse(timeline, QEvent.Type.MouseMove, QPointF(start.x() + dx, start.y()),
+               Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        _mouse(timeline, QEvent.Type.MouseButtonRelease, QPointF(start.x() + dx, start.y()),
+               Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        _wait(lambda: triggered["done"] and window._save_in_flight, "save request accepted deferred during commit")
+        assert timeline.is_busy
+        assert not window.save_button.isEnabled() and not window.import_button.isEnabled()
+        assert not window.undo_button.isEnabled() and not window.redo_button.isEnabled()
+        assert "Saving" in window.footer_status.text()
+        # Disk still has the pre-move project while deferred save is waiting.
+        assert _disk_clip(Project.load(project_path, check_files=True), "clip_v2").timeline_start == 30
+        _wait(lambda: not window._save_in_flight and not timeline.is_busy
+              and window.host.current_snapshot["persistence"]["dirty"] is False
+              and _host_idle(window), "deferred save completed after preview transaction")
+        assert "Saved g73-deferred.project.json" in window.footer_status.text()
+        assert window.save_button.isEnabled()
+        assert _disk_clip(Project.load(project_path, check_files=True), "clip_v2").timeline_start == 60
+        assert window.host.current_snapshot["revision"] == rev0 + 1
+    finally:
+        try:
+            window.host.projectCommandCompleted.disconnect(save_on_completion)
+        except Exception:
+            pass
+        window.close()
+        QApplication.processEvents()
+
+
+def test_native_spike_save_failure_reports_error_and_retry_saves(
+        qapp, phase12_project: Project, tmp_path: Path) -> None:
+    project_path = tmp_path / "g73-save-failure.project.json"
+    phase12_project.save(project_path)
+    window = NativeSpikeWindow(deepcopy(phase12_project), base_dir=BASE, project_path=project_path,
+                               playhead_frame=75, preview_width=320)
+    try:
+        window.show()
+        _wait(lambda: window.timeline.width() > 500 and window.preview_image is not None, "native save failure window ready")
+        original_path = window.host._project_path
+        window.host._project_path = tmp_path  # valid existing directory: writing project file must fail
+        window.save_button.click()
+        QApplication.processEvents()
+        assert window._save_in_flight is False and window._pending_edit is None and not window.timeline.is_busy
+        assert window.footer_status.text().startswith("Save failed:")
+        assert "save_failed" in window.footer_status.text()
+        assert window.host.current_snapshot["persistence"]["dirty"] is False
+        # The real target on disk was not modified by the failed save.
+        assert _disk_clip(Project.load(project_path, check_files=True), "clip_v2").timeline_start == 30
+        assert window.save_button.isEnabled()
+
+        window.host._project_path = original_path
+        window.save_button.click()
+        QApplication.processEvents()
+        assert "Saved g73-save-failure.project.json" in window.footer_status.text()
+        assert window.host.current_snapshot["persistence"]["dirty"] is False
+        assert window.host.current_snapshot["persistence"]["file_name"] == "g73-save-failure.project.json"
+    finally:
+        window.close()
+        QApplication.processEvents()

@@ -530,6 +530,7 @@ class NativeSpikeWindow(QMainWindow):
         self._preview_image: QImage | None = None
         self._preview_payload: dict | None = None
         self._pending_edit: dict | None = None
+        self._save_in_flight = False
         self._selected_asset_id: str | None = None
         self._playhead_plan: dict | None = None
         self._append_plan: dict | None = None
@@ -602,7 +603,14 @@ class NativeSpikeWindow(QMainWindow):
         self.import_button = QPushButton("Import media…")
         self.import_button.setToolTip("Choose media files; probing and import use the existing Host worker")
         self.import_button.clicked.connect(self.choose_import_files)
-        info_col.addWidget(self.import_button, 0, Qt.AlignmentFlag.AlignLeft)
+        self.save_button = QPushButton("Save Project")
+        self.save_button.setToolTip("Save the authoritative Host Project to its current file")
+        self.save_button.clicked.connect(self._request_save)
+        project_actions = QHBoxLayout(); project_actions.setSpacing(6)
+        project_actions.addWidget(self.import_button)
+        project_actions.addWidget(self.save_button)
+        project_actions.addStretch()
+        info_col.addLayout(project_actions)
         self.asset_list = QListWidget()
         self.asset_list.setMaximumHeight(82)
         self.asset_list.setToolTip("Media assets in the canonical project (imported files appear here)")
@@ -736,13 +744,21 @@ class NativeSpikeWindow(QMainWindow):
 
     def _update_controls(self) -> None:
         importing = self._is_importing()
-        self.import_button.setEnabled(self._pending_edit is None and not importing)
+        blocked = self._pending_edit is not None or importing or self._save_in_flight
+        self.import_button.setEnabled(not blocked)
+        persistence = self._snapshot.get("persistence") or {}
+        save_available = bool(persistence.get("save_available"))
+        self.save_button.setEnabled(save_available and not blocked)
+        self.save_button.setToolTip(
+            f"Save the authoritative Host Project to {persistence.get('file_name')}" if save_available
+            else "No project path; Save As is not part of G7.3"
+        )
         self._refresh_asset_placements()
         self._update_clip_actions()
 
     def _update_clip_actions(self) -> None:
         history = self._snapshot.get("history") or {}
-        blocked = self._pending_edit is not None or self._is_importing()
+        blocked = self._pending_edit is not None or self._is_importing() or self._save_in_flight
         self.undo_button.setEnabled(not blocked and bool(history.get("can_undo")))
         self.redo_button.setEnabled(not blocked and bool(history.get("can_redo")))
         self.delete_button.setEnabled(not blocked and self.timeline.selected_clip_id is not None)
@@ -799,7 +815,7 @@ class NativeSpikeWindow(QMainWindow):
         self.asset_placement_label.setText(
             f"{target('Playhead', self._playhead_plan)}  ·  {target('Append', self._append_plan)}"
         )
-        blocked = self._pending_edit is not None or self._is_importing()
+        blocked = self._pending_edit is not None or self._is_importing() or self._save_in_flight
         self.add_at_playhead_button.setEnabled(not blocked and bool(self._playhead_plan.get("ok")))
         self.append_button.setEnabled(not blocked and bool(self._append_plan.get("ok")))
         self.add_at_playhead_button.setToolTip(
@@ -985,6 +1001,62 @@ class NativeSpikeWindow(QMainWindow):
             pass
 
     # ---- edit transaction ------------------------------------------------
+    def _request_save(self) -> None:
+        if self._save_in_flight:
+            return
+        if self._pending_edit is not None:
+            self._set_status("Wait for the current edit transaction before saving", "pending")
+            return
+        if self._is_importing():
+            self._set_status("Wait for import probing to finish before saving", "pending")
+            return
+        persistence = self._snapshot.get("persistence") or {}
+        if not persistence.get("save_available"):
+            self._set_status("Save failed: no_project_path (Save As is not part of G7.3)", "error")
+            return
+        self._cancel_notice = None
+        try:
+            reply = json.loads(self.host.saveProject(""))
+        except Exception as exc:
+            self._set_status(f"Save failed: {exc}", "error")
+            return
+        if not reply.get("ok"):
+            snapshot = reply.get("snapshot")
+            if snapshot is not None:
+                self._apply_snapshot(snapshot)
+            self._set_status(
+                f"Save failed: {reply.get('code', 'save_failed')}: {reply.get('message', '')}", "error"
+            )
+            self._update_controls()
+            return
+        if reply.get("deferred"):
+            self._save_in_flight = True
+            self.timeline.set_busy(True)
+            self._update_controls()
+            self._set_status("Saving… waiting for active transaction to finish", "pending")
+            return
+        snapshot = reply.get("snapshot")
+        if snapshot is not None:
+            self._apply_snapshot(snapshot)
+        file_name = (self._snapshot.get("persistence") or {}).get("file_name") or "project"
+        self._set_status(f"Saved {file_name} · rev {self._snapshot.get('revision', '?')}", "ok")
+        self._update_controls()
+
+    def _finish_deferred_save(self, event: dict) -> None:
+        self._save_in_flight = False
+        if self._pending_edit is None:
+            self.timeline.set_busy(False)
+        if event.get("ok"):
+            snapshot = event.get("snapshot") or json.loads(self.host.getSnapshot())
+            self._apply_snapshot(snapshot)
+            file_name = (snapshot.get("persistence") or {}).get("file_name") or "project"
+            self._set_status(f"Saved {file_name} · rev {snapshot.get('revision', '?')}", "ok")
+        else:
+            self._set_status(
+                f"Save failed: {event.get('code') or 'save_failed'}: {event.get('message') or ''}", "error"
+            )
+        self._update_controls()
+
     def _request_move(self, request: object) -> None:
         if not isinstance(request, dict) or self._pending_edit is not None:
             return
@@ -1155,6 +1227,9 @@ class NativeSpikeWindow(QMainWindow):
         try:
             event = json.loads(raw)
         except Exception:
+            return
+        if event.get("kind") == "save" and event.get("deferred"):
+            self._finish_deferred_save(event)
             return
         pending = self._pending_edit
         if pending is None or event.get("operation_id") != pending.get("operation_id"):
