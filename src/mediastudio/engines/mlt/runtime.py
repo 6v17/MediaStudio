@@ -72,6 +72,7 @@ class RuntimeLayout:
             self.bin_dir / "libmlt-7.dll",
             self.bin_dir / "melt.exe",
             self.data_dir / "plus" / "transition_affine.yml",
+            self.data_dir / "plus" / "filter_affine.yml",
             self.modules_dir / "libmltcore.dll",
             self.modules_dir / "libmltavformat.dll",
             self.modules_dir / "libmltplus.dll",

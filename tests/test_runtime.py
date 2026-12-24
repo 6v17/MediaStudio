@@ -4,10 +4,15 @@ import hashlib
 import json
 from pathlib import Path
 
+import pytest
+
 from mediastudio.engines.mlt.runtime import (
+    MltRuntimeUnavailable,
+    RuntimeLayout,
     RUNTIME_VERSION,
     REQUIRED_SERVICES,
     initialize_mlt,
+    prepare_environment,
     runtime_info,
     service_names,
 )
@@ -100,3 +105,35 @@ def test_gate_fails_closed_on_version_mismatch_or_hash_mismatch(tmp_path: Path) 
     assert info.verified_artifact_hashes == {
         "tampered.dll": hashlib.sha256(b"not the sealed bytes").hexdigest()
     }
+
+
+def test_default_deployment_has_required_filter_affine_data_file() -> None:
+    layout = RuntimeLayout.default()
+    filter_path = layout.data_dir / "plus" / "filter_affine.yml"
+    assert filter_path.is_file()
+    assert str(filter_path) not in layout.missing_paths()
+    assert layout.missing_paths() == []
+
+
+def test_missing_filter_affine_is_reported_and_blocks_prepare_environment(tmp_path: Path) -> None:
+    layout = RuntimeLayout(tmp_path)
+    for required in [
+        layout.bin_dir / "libmlt-7.dll",
+        layout.bin_dir / "melt.exe",
+        layout.data_dir / "plus" / "transition_affine.yml",
+        layout.modules_dir / "libmltcore.dll",
+        layout.modules_dir / "libmltavformat.dll",
+        layout.modules_dir / "libmltplus.dll",
+        layout.python_dir / "mlt7.py",
+        layout.python_dir / "_mlt7.pyd",
+        layout.manifest_path,
+    ]:
+        required.parent.mkdir(parents=True, exist_ok=True)
+        required.write_bytes(b"placeholder")
+    filter_path = layout.data_dir / "plus" / "filter_affine.yml"
+    assert layout.missing_paths() == [str(filter_path)]
+    with pytest.raises(MltRuntimeUnavailable) as raised:
+        prepare_environment(layout)
+    assert str(filter_path) in str(raised.value)
+    filter_path.write_text("placeholder filter descriptor\n", encoding="utf-8")
+    assert layout.missing_paths() == []
