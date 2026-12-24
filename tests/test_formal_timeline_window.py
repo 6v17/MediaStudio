@@ -36,6 +36,46 @@ def _dom(window: TimelineWindow) -> dict:
     return json.loads(out.get("value") or "{}")
 
 
+def _js(window: TimelineWindow, code: str) -> object:
+    loop = QEventLoop(); out: dict = {}; timer = QTimer()
+    timer.setSingleShot(True); timer.timeout.connect(loop.quit)
+    def done(value):
+        out["value"] = value; loop.quit()
+    window.view.page().runJavaScript(code, done)
+    timer.start(8000); loop.exec(); timer.stop()
+    if "value" not in out:
+        raise AssertionError("timeout waiting for QWebEngine JavaScript")
+    return out["value"]
+
+
+_STAGE_STATE = """JSON.stringify((()=>{const s=document.querySelector('.timeline-stage');const d=s?.dataset||{};return {ready:d.ready||'',selected:d.selectedClip||'',pending:d.pending||'',px:Number(d.pxPerFrame||0),scrollFrame:Number(d.scrollFrame||0)};})())"""
+_INSPECTOR_STATE = """JSON.stringify((()=>{const e=document.querySelector('[data-testid="clip-inspector"]');if(!e)return null;const v=n=>e.querySelector('[data-testid="clip-property-'+n+'"]')?.value??null;return {timelineStart:v('timeline-start'),sourceIn:v('source-in'),sourceOut:v('source-out'),alert:e.querySelector('[role="alert"]')?.textContent||''};})())"""
+
+
+def _stage(window: TimelineWindow) -> dict:
+    return json.loads(_js(window, _STAGE_STATE) or "{}")
+
+
+def _inspector(window: TimelineWindow) -> dict | None:
+    return json.loads(_js(window, _INSPECTOR_STATE) or "null")
+
+
+def _set_inspector(window: TimelineWindow, field: str, value: str) -> None:
+    selector = f'[data-testid="clip-property-{field}"]'
+    code = (
+        "(()=>{const e=document.querySelector(" + json.dumps(selector) + ");"
+        "if(!e)return false;const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;"
+        "set.call(e," + json.dumps(value) + ");e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()"
+    )
+    assert _js(window, code) is True
+    _pump(80)
+    focus_code = (
+        "(()=>{const e=document.querySelector(" + json.dumps(selector) + ");"
+        "if(!e)return false;e.focus();e.blur();return true;})()"
+    )
+    assert _js(window, focus_code) is True
+
+
 def test_production_window_defaults_to_formal_react_ticket_and_completed_command(qapp, phase12_project: Project) -> None:
     window = TimelineWindow(deepcopy(phase12_project), base_dir=BASE, playhead_frame=75, preview_width=320, width=1240, height=820)
     host = window.host
@@ -75,6 +115,62 @@ def test_production_window_defaults_to_formal_react_ticket_and_completed_command
         window.close(); _pump(250)
     info = host._formal_closed_info
     assert info is not None and info["thread_finished"] is True and info["live_sessions"] == 0 and info["sessions_created"] == info["sessions_closed"] and info["same_thread_as_create"] is True
+
+
+def test_react_clip_inspector_numeric_edits_are_authoritative_and_undoable(qapp, phase12_project: Project) -> None:
+    window = TimelineWindow(deepcopy(phase12_project), base_dir=BASE, playhead_frame=75, preview_width=320)
+    host = window.host
+    def clip() -> object:
+        return next(c for s in host._project.sequences for t in s.tracks for c in t.clips if c.id == "clip_v2")
+    def host_values() -> list[int]:
+        current = clip()
+        return [current.timeline_start, current.source_in, current.source_out]
+    try:
+        window.show()
+        _wait(lambda: _dom(window).get("connection") == "connected" and _stage(window).get("ready") == "true",
+              "React timeline ready for inspector")
+        # Reuse the real canvas pointer path to select V2 Blue at frame 90.
+        _js(window, """(()=>{const s=document.querySelector('.timeline-stage'),r=s.getBoundingClientRect(),d=s.dataset;const x=232+(90-Number(d.scrollFrame))*Number(d.pxPerFrame),y=138;const fire=t=>s.dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,clientX:r.left+x,clientY:r.top+y,pointerId:63,pointerType:'mouse',isPrimary:true,button:0,buttons:t==='pointerup'?0:1}));fire('pointerdown');fire('pointerup');return true;})()""")
+        _wait(lambda: _stage(window).get("selected") == "clip_v2" and _inspector(window) is not None,
+              "ClipInspector appears after real clip selection")
+        assert _inspector(window) == {"timelineStart": "30", "sourceIn": "0", "sourceOut": "120", "alert": ""}
+        assert host_values() == [30, 0, 120]
+
+        _set_inspector(window, "timeline-start", "40")
+        _wait(lambda: host.current_snapshot["revision"] == 2 and _stage(window).get("pending") == "false"
+              and host_values() == [40, 0, 120], "timeline_start numeric move commit")
+        _wait(lambda: (_inspector(window) or {}).get("timelineStart") == "40",
+              "ClipInspector displays committed timeline_start")
+
+        _set_inspector(window, "source-in", "10")
+        _wait(lambda: host.current_snapshot["revision"] == 3 and _stage(window).get("pending") == "false"
+              and host_values() == [50, 10, 120], "source_in left trim commit preserves timeline end")
+        _wait(lambda: (_inspector(window) or {}).get("timelineStart") == "50"
+              and (_inspector(window) or {}).get("sourceIn") == "10",
+              "ClipInspector displays committed source_in and derived timeline_start")
+
+        _set_inspector(window, "source-out", "100")
+        _wait(lambda: host.current_snapshot["revision"] == 4 and _stage(window).get("pending") == "false"
+              and host_values() == [50, 10, 100], "source_out right trim commit")
+        _wait(lambda: (_inspector(window) or {}).get("sourceOut") == "100",
+              "ClipInspector displays committed source_out")
+        _wait(lambda: _dom(window).get("previewGeneration") == "4"
+              and int(_dom(window).get("previewAccepted", "0") or 0) >= 4
+              and host._formal_displayed_count >= 4,
+              "formal preview caught up after inspector edits")
+
+        _wait(lambda: json.loads(_js(window, """JSON.stringify((()=>{const b=document.querySelector('button[aria-label^="Undo"]');return b?{disabled:b.disabled}:null;})())""") or "null") == {"disabled": False},
+              "Undo button enabled after inspector edits")
+        click_undo = """document.querySelector('button[aria-label^="Undo"]')?.click();true"""
+        _js(window, click_undo)
+        _pump(700)
+        _wait(lambda: host.current_snapshot["revision"] == 5 and _stage(window).get("pending") == "false"
+              and host_values() == [50, 10, 120], "Undo restores the inspector's source_out edit")
+        _wait(lambda: (_inspector(window) or {}).get("sourceOut") == "120",
+              "ClipInspector displays Undo restored source_out")
+        assert host.current_snapshot["history"]["undo_depth"] == 2
+    finally:
+        window.close(); _pump(250)
 
 
 def test_http_server_retirement_is_off_gui_thread_and_reports_its_join() -> None:
