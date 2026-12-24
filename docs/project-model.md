@@ -302,3 +302,7 @@ blocked预览不提交、不部分移动。selection仍是前端临时状态，�
 **G6.6 验收更新**：已通过真实素材导入→排列→组移动→Transform→保存→重开→
 Preview→MP4导出的端到端验收；工作流摩擦（素材库无一键添加等）见
 [m2-g6.6-real-editing-workflow-acceptance.md](m2-g6.6-real-editing-workflow-acceptance.md)。
+
+**G6.7 更新**：选中素材后可使用 `ADD AT PLAYHEAD`（首个可容纳的未锁兼容轨）与
+`APPEND`（最长未锁兼容轨的sequence末端）一键添加，目标/拒绝原因在素材库显示；
+仍复用既有 `addClip`/validator/Undo/Preview，无schema/MLT改动。
