@@ -298,3 +298,7 @@ schema/MLT 图未变。
 不group snapping）；后端 `moveClips` 一个命令一个候选/一次revision/一次Undo。
 多选时显示数量/轨道数/总时长/时间范围摘要并隐藏单Clip Inspector；碰撞等
 blocked预览不提交、不部分移动。selection仍是前端临时状态，不在Project schema。
+
+**G6.6 验收更新**：已通过真实素材导入→排列→组移动→Transform→保存→重开→
+Preview→MP4导出的端到端验收；工作流摩擦（素材库无一键添加等）见
+[m2-g6.6-real-editing-workflow-acceptance.md](m2-g6.6-real-editing-workflow-acceptance.md)。
