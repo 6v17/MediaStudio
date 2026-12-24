@@ -17,9 +17,7 @@ def _clip(project, clip_id):
 
 
 def _compile(project):
-    return MltProjectCompiler(
-        preview_width=320, _enable_clip_transform_graph=True
-    ).compile(project)
+    return MltProjectCompiler(preview_width=320).compile(project)
 
 
 def _rgba(session, frame, width=160, height=90):
@@ -181,13 +179,3 @@ def test_sequential_v2_then_v3_clip_scoped_transitions(phase12_project) -> None:
         _assert_same(session, baseline, [0, 29, 150, 180, 239])
     finally:
         session.close()
-
-
-def test_compiler_default_gate_still_blocks_transform_rendering(phase12_project) -> None:
-    from mediastudio.engines.mlt.compiler import ProjectCompileError
-    import pytest
-    project = deepcopy(phase12_project)
-    _clip(project, "clip_v2").transform = QUARTER
-    project.validate()
-    with pytest.raises(ProjectCompileError, match="clip_transform_not_implemented"):
-        MltProjectCompiler(preview_width=320).compile(project)

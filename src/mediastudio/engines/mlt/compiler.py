@@ -14,11 +14,11 @@ to MLT.  It intentionally supports only the canonical CFR MVP:
   mix bus;
 * canonical ``Transition`` descriptors are still reserved and ignored by
   rendering.  Cut-only Phase 1.2 does not claim transition effects.
-* G6.4d.1 adds the narrow-slice ClipTransform graph behind a private test
-  opt-in: per-Clip producer ``filter affine`` plus clip-scoped identity
-  ``transition affine`` over the previous enabled video track (or background).
-  The default public compile path keeps the G6.4d fail-closed gate until the
-  production Preview/Export acceptance in G6.4d.2 is complete.
+* G6.4d adds the narrow-slice ClipTransform graph: per-Clip producer
+  ``filter affine`` plus clip-scoped identity ``transition affine`` over the
+  previous enabled video track (or background).  The graph is enabled by the
+  default compiler path after G6.4d.1/d.2 acceptance; the validator remains
+  authoritative for transform plans.
 
 Every object is owned by one caller/worker thread.  No UI code should touch the
 MLT handles in :class:`MltProjectSession`; it is intentionally a backend API.
@@ -306,13 +306,9 @@ class MltProjectCompiler:
         *,
         preview_width: int = 960,
         layout: RuntimeLayout | None = None,
-        _enable_clip_transform_graph: bool = False,
     ) -> None:
         self._preview_width = preview_width
         self._layout = layout
-        # Internal graph tests for G6.4d.1 only. Production callers keep the
-        # default fail-closed gate until the G6.4d.1/.2 acceptance is complete.
-        self._enable_clip_transform_graph = _enable_clip_transform_graph
 
     def _select_sequence(self, project: Project, sequence_id: str | None) -> Sequence:
         if sequence_id is not None:
@@ -376,11 +372,6 @@ class MltProjectCompiler:
             for c_index, clip in enumerate(track.clips)
             if not clip.transform.is_identity()
         ]
-        if active_transform_clips and not self._enable_clip_transform_graph:
-            raise ProjectCompileError(
-                "clip_transform_not_implemented: schema/validator accepts this narrow transform plan, "
-                "but canonical compiler rendering is reserved for G6.4d"
-            )
 
         owned: list[Any] = []
         tractor = mlt.Tractor(profile)
@@ -442,8 +433,6 @@ class MltProjectCompiler:
                     cursor = clip.timeline_start
                 producer = build_clip_producer(clip)
                 if track.kind is TrackKind.VIDEO and not clip.transform.is_identity():
-                    if not self._enable_clip_transform_graph:
-                        raise ProjectCompileError("clip_transform_not_implemented")
                     attach_clip_transform_filter(producer, clip)
                 if playlist.append(producer, clip.source_in, clip.source_out - 1) != 0:
                     raise ProjectCompileError(f"MLT could not append clip {clip.id!r}")

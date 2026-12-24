@@ -31,6 +31,7 @@ PYTEST_TARGETS = [
     "tests/test_clip_transform_schema.py",
     "tests/test_clip_transform_validation.py",
     "tests/test_clip_transform_compiler.py",
+    "tests/test_clip_transform_worker_acceptance.py",
     "tests/test_timeline_snapshot.py",
     "tests/test_project_persistence.py",
     "tests/test_formal_timeline_window.py",
@@ -56,6 +57,7 @@ FEATURE_COVERAGE = {
     "track_enabled_media_presentation": "test_track_enabled_authority.py, test_track_enabled_media_semantics.py, editor.test.ts, test_formal_timeline_window.py",
     "clip_transform_schema_and_validator": "test_clip_transform_schema.py, test_clip_transform_validation.py, editor.test.ts",
     "clip_transform_compiler_graph": "test_clip_transform_compiler.py",
+    "clip_transform_worker_acceptance": "test_clip_transform_worker_acceptance.py",
 }
 
 

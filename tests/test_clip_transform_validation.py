@@ -10,7 +10,6 @@ import pytest
 from mediastudio.core.editing import EditCommandError, apply_clip_edit
 from mediastudio.core.project import ClipTransform, Project, ProjectValidationError
 from mediastudio.core.project_lifecycle import set_track_enabled, set_track_locked
-from mediastudio.engines.mlt.compiler import MltProjectCompiler, ProjectCompileError
 from mediastudio.ui.timeline_window import TimelineHost
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -150,7 +149,7 @@ def test_set_clip_transform_is_authoritative_and_preserves_input(phase12_project
     assert gap_project.to_json() == before
 
 
-def test_host_transform_rejections_are_atomic_and_compiler_gate_is_fail_closed(
+def test_host_invalid_and_locked_transform_commands_remain_atomic(
         qapp, phase12_project: Project) -> None:
     host = TimelineHost(deepcopy(phase12_project), base_dir=BASE, playhead_frame=75, preview_width=320)
     try:
@@ -167,10 +166,6 @@ def test_host_transform_rejections_are_atomic_and_compiler_gate_is_fail_closed(
         assert invalid["ok"] is False and invalid["code"] == "transform_invalid" and invalid["revision"] == 1
         assert json.loads(host.getSnapshot()) == baseline and host.getPreview() == baseline_preview
 
-        valid_until_g64d = command(QUARTER.to_dict(), 1)
-        assert valid_until_g64d["ok"] is False and valid_until_g64d["code"] == "preview_failed"
-        assert "clip_transform_not_implemented" in valid_until_g64d["message"]
-        assert json.loads(host.getSnapshot()) == baseline and host.getPreview() == baseline_preview
         assert host.current_snapshot["history"] == {"undo_depth": 0, "redo_depth": 0, "can_undo": False, "can_redo": False}
 
         locked = json.loads(host.setTrackLocked(json.dumps(
@@ -183,17 +178,3 @@ def test_host_transform_rejections_are_atomic_and_compiler_gate_is_fail_closed(
         assert json.loads(host.getSnapshot()) == locked_snapshot and host.getPreview() == locked_preview
     finally:
         host.close()
-
-
-def test_compiler_fails_closed_for_enabled_transform_until_g64d(phase12_project: Project) -> None:
-    project = deepcopy(phase12_project)
-    _clip(project, "clip_v2").transform = QUARTER
-    project.validate()
-    with pytest.raises(ProjectCompileError, match="clip_transform_not_implemented"):
-        MltProjectCompiler(preview_width=320).compile(project, base_dir=BASE)
-
-    # Transform data on a disabled track is preserved but does not enter the current graph.
-    _track(project, "track_v2").enabled = False
-    project.validate()
-    session = MltProjectCompiler(preview_width=320).compile(project, base_dir=BASE)
-    session.close()
