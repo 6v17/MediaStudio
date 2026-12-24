@@ -24,7 +24,7 @@ from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QMouseEvent, QPainter, QPainterPath, QPen, QPixmap, QWheelEvent
 from PySide6.QtWidgets import (
     QApplication, QFileDialog, QHBoxLayout, QLabel, QListWidget, QMainWindow,
-    QListWidgetItem, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
+    QListWidgetItem, QProgressBar, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from .core.project import Project
@@ -815,6 +815,7 @@ class NativeSpikeWindow(QMainWindow):
         self._save_in_flight = False
         self._playback: dict = json.loads(self.host.getPlayback())
         self._audio_monitor: dict = json.loads(self.host.getAudioMonitorStatus())
+        self._export_status: dict = json.loads(self.host.getExportStatus())
         self._playback_waiting = False
         self._selected_asset_id: str | None = None
         self._playhead_plan: dict | None = None
@@ -828,6 +829,7 @@ class NativeSpikeWindow(QMainWindow):
         self.host.mediaImportChanged.connect(self._on_media_import_changed)
         self.host.playbackChanged.connect(self._on_playback_changed)
         self.host.audioMonitorChanged.connect(self._on_audio_monitor_changed)
+        self.host.exportChanged.connect(self._on_export_changed)
         self._apply_snapshot(self._snapshot)
         self._refresh_import_status()
         self._refresh_audio_monitor_status()
@@ -914,6 +916,29 @@ class NativeSpikeWindow(QMainWindow):
         project_actions.addWidget(self.pip_button)
         project_actions.addStretch()
         info_col.addLayout(project_actions)
+        self.export_button = QPushButton("Export MP4…")
+        self.export_button.setMinimumWidth(112)
+        self.export_button.setToolTip("Export the current timeline to an MP4 using the existing Host export worker")
+        self.export_button.clicked.connect(self.choose_export_path)
+        self.cancel_export_button = QPushButton("Cancel Export")
+        self.cancel_export_button.setMinimumWidth(104)
+        self.cancel_export_button.setToolTip("No export is running")
+        self.cancel_export_button.clicked.connect(self._request_cancel_export)
+        self.export_status_label = QLabel("Export: idle")
+        self.export_status_label.setStyleSheet("color: #8fb0d1; font-size: 9pt;")
+        self.export_status_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.export_progress = QProgressBar()
+        self.export_progress.setRange(0, 100)
+        self.export_progress.setValue(0)
+        self.export_progress.setTextVisible(False)
+        self.export_progress.setFixedWidth(110)
+        self.export_progress.setFixedHeight(18)
+        export_actions = QHBoxLayout(); export_actions.setSpacing(6)
+        export_actions.addWidget(self.export_button)
+        export_actions.addWidget(self.cancel_export_button)
+        export_actions.addWidget(self.export_status_label, 1)
+        export_actions.addWidget(self.export_progress)
+        info_col.addLayout(export_actions)
         self.asset_list = QListWidget()
         self.asset_list.setMaximumHeight(82)
         self.asset_list.setToolTip("Media assets in the canonical project (imported files appear here)")
@@ -1059,6 +1084,7 @@ class NativeSpikeWindow(QMainWindow):
 
     def _update_controls(self) -> None:
         importing = self._is_importing()
+        exporting = self._is_export_active()
         blocked = self._edit_controls_blocked()
         self.import_button.setEnabled(not blocked)
         persistence = self._snapshot.get("persistence") or {}
@@ -1068,8 +1094,8 @@ class NativeSpikeWindow(QMainWindow):
             f"Save the authoritative Host Project to {persistence.get('file_name')}" if save_available
             else "No project path; Save As is not part of G7.3"
         )
-        self.timeline.set_edit_locked(self._is_playback_active())
-        play_blocked = self._pending_edit is not None or importing or self._save_in_flight
+        self.timeline.set_edit_locked(self._is_playback_active() or exporting)
+        play_blocked = self._pending_edit is not None or importing or self._save_in_flight or exporting
         if self._playback_waiting:
             self.play_button.setText("Preparing…")
             self.play_button.setEnabled(False)
@@ -1085,6 +1111,16 @@ class NativeSpikeWindow(QMainWindow):
         self._refresh_asset_placements()
         self._update_clip_actions()
         self._refresh_pip_overlay()
+        self.export_button.setEnabled(not blocked)
+        self.export_button.setText("Exporting…" if exporting else "Export MP4…")
+        export_state = self._export_status.get("state")
+        self.cancel_export_button.setEnabled(export_state == "running")
+        self.cancel_export_button.setToolTip(
+            "Cancel the running export; existing target files are not replaced" if export_state == "running"
+            else "Cancellation already requested" if export_state == "cancelling"
+            else "No export is running"
+        )
+        self._refresh_export_ui()
 
     def _update_clip_actions(self) -> None:
         history = self._snapshot.get("history") or {}
@@ -1102,7 +1138,170 @@ class NativeSpikeWindow(QMainWindow):
 
     def _edit_controls_blocked(self) -> bool:
         return (self._pending_edit is not None or self._is_importing()
-                or self._save_in_flight or self._is_playback_active())
+                or self._save_in_flight or self._is_playback_active() or self._is_export_active())
+
+    # ---- Native export (G8.3) -------------------------------------------
+    def _is_export_active(self) -> bool:
+        return self._export_status.get("state") in ("running", "cancelling") \
+            or getattr(self.host, "_export_proc", None) is not None
+
+    def _refresh_export_ui(self) -> None:
+        status = self._export_status
+        state = status.get("state", "idle")
+        name = str(status.get("output_name") or Path(str(status.get("output_path") or "")).name or "export")
+        elapsed = float(status.get("elapsed_seconds") or 0.0)
+        progress = status.get("progress")
+        colour = "#8fb0d1"
+        if state == "running":
+            stage = str(status.get("stage") or "preparing")
+            if isinstance(progress, (int, float)) and not isinstance(progress, bool):
+                pct = max(0, min(100, int(progress)))
+                self.export_progress.setRange(0, 100)
+                self.export_progress.setValue(pct)
+                progress_text = f"{pct}%"
+            else:
+                self.export_progress.setRange(0, 0)
+                progress_text = "…"
+            text = f"Exporting {name} · {stage} {progress_text} · {elapsed:.1f}s"
+            colour = "#ffd36e"
+        elif state == "cancelling":
+            self.export_progress.setRange(0, 0)
+            text = f"Export cancelling {name}… · {elapsed:.1f}s"
+            colour = "#ffd36e"
+        elif state == "done":
+            self.export_progress.setRange(0, 100)
+            self.export_progress.setValue(100)
+            size = int(status.get("size_bytes") or 0)
+            text = f"Export complete · {name} · {size / (1024 * 1024):.2f} MB · {elapsed:.1f}s"
+            colour = "#9fe0bd"
+        elif state == "failed":
+            self.export_progress.setRange(0, 100)
+            self.export_progress.setValue(0)
+            text = f"Export failed · {status.get('code') or 'export_failed'}: {status.get('message') or ''}".strip()
+            colour = "#ff9ba5"
+        elif state == "cancelled":
+            self.export_progress.setRange(0, 100)
+            self.export_progress.setValue(0)
+            text = "Export cancelled · existing target preserved"
+            colour = "#ffd36e"
+        else:
+            self.export_progress.setRange(0, 100)
+            self.export_progress.setValue(0)
+            text = "Export: idle"
+        self.export_status_label.setText(text)
+        self.export_status_label.setStyleSheet(f"color: {colour}; font-size: 9pt;")
+        path_tip = str(status.get("output_path") or "")
+        self.export_status_label.setToolTip(f"{text}\n{path_tip}".strip())
+        self.export_progress.setToolTip(text)
+
+    def _set_export_status(self, status: dict, *, announce: bool = True) -> None:
+        previous = str(self._export_status.get("state") or "idle")
+        self._export_status = dict(status)
+        current = str(self._export_status.get("state") or "idle")
+        self._refresh_export_ui()
+        if announce and current != previous:
+            name = str(self._export_status.get("output_name") or Path(str(self._export_status.get("output_path") or "")).name or "export")
+            if current == "running":
+                self._set_status(f"Exporting {name}…", "pending")
+            elif current == "cancelling":
+                self._set_status(f"Cancelling export {name}…", "pending")
+            elif current == "done":
+                size = int(self._export_status.get("size_bytes") or 0)
+                elapsed = float(self._export_status.get("elapsed_seconds") or 0.0)
+                self._set_status(f"Export complete → {name} · {size / (1024 * 1024):.2f} MB · {elapsed:.1f}s", "ok")
+            elif current == "failed":
+                message = self._export_status.get("message") or self._export_status.get("code") or "export failed"
+                self._set_status(f"Export failed: {message}", "error")
+            elif current == "cancelled":
+                self._set_status(str(self._export_status.get("message") or "Export cancelled. Existing target files were not replaced."), "pending")
+        self._update_controls()
+
+    def _refresh_export_status(self, *, announce: bool = False) -> None:
+        try:
+            self._set_export_status(json.loads(self.host.getExportStatus()), announce=announce)
+        except Exception:
+            pass
+
+    def _on_export_changed(self, raw: str) -> None:
+        try:
+            status = json.loads(raw)
+        except Exception:
+            return
+        self._set_export_status(status)
+
+    def choose_export_path(self) -> None:
+        if self._is_export_active():
+            self._set_status("An export is already in progress", "pending")
+            return
+        if self._edit_controls_blocked():
+            self._set_status("Finish the current operation before exporting", "pending")
+            return
+        project_path = getattr(self.host, "_project_path", None)
+        project_name = str((self._snapshot.get("project") or {}).get("name") or "export")
+        safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in project_name).strip("_") or "export"
+        start = (project_path.parent / "exports" if project_path else Path.cwd() / "exports") / f"{safe}.mp4"
+        path, _ = QFileDialog.getSaveFileName(self, "Export MP4", str(start), "MPEG-4 video (*.mp4)")
+        if not path:
+            self._set_status("Export cancelled before start", "info")
+            return
+        self.export_to_path(path)
+
+    def export_to_path(self, path: str | Path) -> dict:
+        target = str(Path(path).expanduser().resolve())
+        if self._is_export_active():
+            self._set_status("An export is already in progress", "pending")
+            return {"ok": False, "code": "export_in_progress", "message": "An export is already in progress"}
+        if self._edit_controls_blocked():
+            message = "Finish or cancel the current operation before exporting"
+            self._set_status(message, "pending")
+            return {"ok": False, "code": "export_blocked", "message": message}
+        payload = {"path": target, "base_revision": int(self._snapshot.get("revision", 0))}
+        try:
+            reply = json.loads(self.host.exportMp4At(json.dumps(payload)))
+        except Exception as exc:
+            reply = {"ok": False, "code": "export_failed", "message": str(exc)}
+        if reply.get("ok"):
+            # exportChanged was emitted synchronously by Host.install export status above.
+            self._refresh_export_status(announce=False)
+            return reply
+        if reply.get("code") == "export_in_progress":
+            self._refresh_export_status(announce=False)
+            self._set_status("An export is already in progress", "pending")
+        elif isinstance(reply.get("status"), dict):
+            self._set_export_status(reply["status"], announce=True)
+        else:
+            message = str(reply.get("message") or reply.get("code") or "export could not start")
+            self._set_export_status({
+                **self._export_status, "state": "failed", "stage": "failed",
+                "code": reply.get("code", "export_failed"), "message": message,
+                "output_name": Path(target).name, "output_path": target, "progress": None,
+            }, announce=True)
+        return reply
+
+    def _request_cancel_export(self) -> None:
+        state = self._export_status.get("state")
+        if state == "cancelling":
+            self._set_status("Cancellation already requested…", "pending")
+            return
+        if state != "running":
+            self._set_status("No active export to cancel", "info")
+            self._refresh_export_status(announce=False)
+            return
+        try:
+            reply = json.loads(self.host.cancelExport())
+        except Exception as exc:
+            self._set_status(f"Cancel failed: {exc}", "error")
+            return
+        if not reply.get("ok"):
+            self._refresh_export_status(announce=True)
+            if reply.get("code") == "no_active_export":
+                if self._export_status.get("state") not in ("done", "failed", "cancelled"):
+                    self._set_status("Export already finished or cancelled", "info")
+            else:
+                self._set_status(f"Cancel not accepted: {reply.get('code')}: {reply.get('message', '')}", "error")
+            return
+        self._set_status("Cancelling export…", "pending")
+        self._refresh_export_status(announce=False)
 
     # ---- PiP transform (G8.1) -------------------------------------------
     def _clip_track_in_snapshot(self, snapshot: dict, clip_id: str | None) -> tuple[dict, dict] | None:
@@ -1171,6 +1370,9 @@ class NativeSpikeWindow(QMainWindow):
         if self._pending_edit is not None:
             self._set_status("Wait for the current edit transaction", "pending")
             return
+        if self._is_export_active():
+            self._set_status("Wait for export to finish or cancel it", "pending")
+            return
         if self._is_importing():
             self._set_status("Wait for import probing to finish", "pending")
             return
@@ -1190,6 +1392,9 @@ class NativeSpikeWindow(QMainWindow):
     def _request_transform(self, clip_id: str, transform: dict, origin: str = "drag") -> None:
         if self._pending_edit is not None:
             self._set_status("Wait for the current edit transaction", "pending")
+            return
+        if self._is_export_active():
+            self._set_status("Wait for export to finish or cancel it", "pending")
             return
         if self._is_importing():
             self._set_status("Wait for import probing to finish", "pending")
@@ -1326,6 +1531,9 @@ class NativeSpikeWindow(QMainWindow):
             self._set_status(f"Audio error: {short or 'mixdown failed'} — video continues silently", "error")
 
     def _request_playback_toggle(self) -> None:
+        if self._is_export_active():
+            self._set_status("Wait for export to finish or cancel it", "pending")
+            return
         if self._pending_edit is not None or self._save_in_flight or self._is_importing():
             self._set_status("Wait for the current operation before playback", "pending")
             return
@@ -1489,6 +1697,9 @@ class NativeSpikeWindow(QMainWindow):
         if self._pending_edit is not None:
             self._set_status("Wait for the current edit transaction", "pending")
             return
+        if self._is_export_active():
+            self._set_status("Wait for export to finish or cancel it", "pending")
+            return
         if self._is_importing():
             self._set_status("Wait for import probing to finish", "pending")
             return
@@ -1548,6 +1759,9 @@ class NativeSpikeWindow(QMainWindow):
 
     # ---- import ----------------------------------------------------------
     def choose_import_files(self) -> None:
+        if self._is_export_active():
+            self._set_status("Wait for export to finish or cancel it", "pending")
+            return
         project_path = getattr(self.host, "_project_path", None)
         start_dir = str(project_path.parent) if project_path else str(Path.cwd())
         paths, _ = QFileDialog.getOpenFileNames(
@@ -1560,6 +1774,9 @@ class NativeSpikeWindow(QMainWindow):
     def import_paths(self, paths: list[str] | tuple[str, ...]) -> None:
         if self._pending_edit is not None:
             self._set_status("Wait for the current edit transaction before importing", "pending")
+            return
+        if self._is_export_active():
+            self._set_status("Wait for export to finish or cancel it", "pending")
             return
         if self._is_playback_active():
             self._set_status("Pause playback before importing", "pending")
@@ -1636,6 +1853,9 @@ class NativeSpikeWindow(QMainWindow):
     def _request_save(self) -> None:
         if self._save_in_flight:
             return
+        if self._is_export_active():
+            self._set_status("Wait for export to finish or cancel it", "pending")
+            return
         if self._pending_edit is not None:
             self._set_status("Wait for the current edit transaction before saving", "pending")
             return
@@ -1695,6 +1915,9 @@ class NativeSpikeWindow(QMainWindow):
     def _request_move(self, request: object) -> None:
         if not isinstance(request, dict) or self._pending_edit is not None:
             return
+        if self._is_export_active():
+            self._set_status("Wait for export to finish or cancel it", "pending")
+            return
         if self._is_playback_active():
             return
         self._cancel_notice = None
@@ -1740,6 +1963,9 @@ class NativeSpikeWindow(QMainWindow):
 
     def _request_trim(self, request: object) -> None:
         if not isinstance(request, dict) or self._pending_edit is not None:
+            return
+        if self._is_export_active():
+            self._set_status("Wait for export to finish or cancel it", "pending")
             return
         if self._is_playback_active():
             return
@@ -1788,6 +2014,9 @@ class NativeSpikeWindow(QMainWindow):
         if self._pending_edit is not None:
             self._set_status("Wait for the current edit transaction", "pending")
             return
+        if self._is_export_active():
+            self._set_status("Wait for export to finish or cancel it", "pending")
+            return
         if self._is_importing():
             self._set_status("Wait for import probing to finish", "pending")
             return
@@ -1829,6 +2058,9 @@ class NativeSpikeWindow(QMainWindow):
         label = "Redo" if redo else "Undo"
         if self._pending_edit is not None:
             self._set_status("Wait for the current edit transaction", "pending")
+            return
+        if self._is_export_active():
+            self._set_status("Wait for export to finish or cancel it", "pending")
             return
         if self._is_importing():
             self._set_status("Wait for import probing to finish", "pending")
