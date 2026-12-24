@@ -15,7 +15,7 @@ engines/mlt/     runtime.py（唯一 import mlt7 的地方）→ compiler.py →
                  media_probe.py（ffprobe + MLT）、media_thumbnails.py（ffmpeg）
 ```
 
-规则只有一条：**MLT 对象只在创建它的那个线程里使用**。`MltProjectSession` 的所有方法都必须在同一个线程调用；跨线程交给 `MltProjectEngine`，它自己起线程并通过回调通知。
+规则只有一条：**一个 MLT 对象同一时刻只能被一个线程使用**。`MltProjectSession` 的所有方法都必须在同一个线程调用；跨线程交给 `MltProjectEngine`，它自己起线程并通过回调通知。唯一的例外在编译期间：素材的解码器是几个一起打开的（见第 5 节），打开完都交给编译线程，之后不再有别的线程碰它们。
 
 ## 2. 模型
 
@@ -70,7 +70,7 @@ session = MltProjectCompiler(preview_width=960).compile(project, sequence_id=Non
 2. **黑色背景轨**：长度等于序列，保证空隙处是黑的。
 3. **视频轨按列表顺序自下而上**，`hide=2`（只出画面）。**视频片段自带的声音永远不会被用到**；要一个素材的原声，就把它另外放到一条音频轨上。
 4. 空隙用空片段补；`transform` 不是默认值时，给片段挂 `affine` 滤镜，并在它的时间范围内叠一层 `affine` 合成。没有 `transform` 时，上层轨会整幅盖住下层。
-5. **解码器按“素材 × 轨道”共用**：同一轨道上既没有 `transform` 也没有声音设置的片段共用一个解码器，播放列表为每个片段切片；带 `transform` 或带 `ClipAudio` 的片段单独打开一个。共用不跨轨道，所以同一个文件在一条轨上当画面、另一条轨上当声音时各有各的解码器，不会互相抢位置。
+5. **解码器按“素材 × 轨道”共用**：同一轨道上既没有 `transform` 也没有声音设置的片段共用一个解码器，播放列表为每个片段切片；带 `transform` 或带 `ClipAudio` 的片段单独打开一个。共用不跨轨道，所以同一个文件在一条轨上当画面、另一条轨上当声音时各有各的解码器，不会互相抢位置。搭图之前先算出一共需要哪些解码器，然后几个一起打开（`MltProjectCompiler(open_threads=…)`，默认 8；给 1 就是一个一个开）。
 6. **片段的声音**：音频轨上带 `ClipAudio` 的片段挂 ffmpeg 的 `volume` 和 `afade`（MLT 的 `avfilter.*`）。淡变的时间按片段在轨道上的位置换算，所以直接跳到淡变中间读到的电平和顺序播到那里一样。
 7. **字幕**：`Sequence.subtitles` 启用时，在 tractor 上挂 `avfilter.subtitles`（SRT）或 `avfilter.ass`（ASS）。tractor 在所有轨道和转场之上，所以预览、`read_next` 和导出读到的画面都带字幕；没有台词的时间段画面逐字节不变。`font_size` 按字幕脚本的行数换算成 libass 的字号（SRT 和没写 `PlayResY` 的 ASS 按 288 行），同一个工程导出成多大自然而然是同一个比例。字体取自系统，运行时不带字体，找不到指定的字体时用默认字体。
 8. `Transition` 被忽略。
@@ -89,7 +89,7 @@ session = MltProjectCompiler(preview_width=960).compile(project, sequence_id=Non
 | `samples_for_frame(position) -> int` | 这一帧带多少个采样点（有理数帧率下各帧不完全相同，取声音前要按它来要） |
 | `export(path, settings=None) -> int` | 导出 MP4，编码、画质、尺寸、音频码率由 `settings` 决定（见下面“导出参数”），默认 H.264（veryfast，crf 20）+ 有声音时 AAC 192k；先写 `.partial.mp4` 再改名 |
 | `export_audio_wav(path) -> int` | 把整条序列的混音写成一个 16 位立体声 WAV；只解码声音，不解码画面 |
-| `close()` | 按依赖的逆序释放 MLT 对象 |
+| `close()` | 按依赖的逆序释放 MLT 对象。取过帧以后，素材文件一直被这个会话占着（Windows 上不能移动、删除、覆盖），`close()` 之后才放开；只打开还没取过帧的不占文件 |
 
 `read_next` 返回的 `FramePacket` 里，`pcm` 是 16 位小端、双声道交织的采样，`sample_rate`、`channels`、`samples` 说明它的格式；只要画面或只要声音时，另一项是 `None`。没有音轨的序列读出来是静音，不报错。播放到最后一帧后 MLT 会自己停住，一直返回那一帧，要继续读得先 `seek`。节奏由调用方掌握。
 
@@ -149,6 +149,7 @@ python -m mediastudio.monitor_worker  --snapshot P --base-dir D --sequence-id S 
 | 项 | 结果 |
 |---|---|
 | 编译耗时 | 400 个片段（视频、音频各 200）0.045 秒，打开 2 个解码器。此前每个片段各开一次文件时是 2.0 秒 |
+| 编译耗时，60 个片段各用一个文件 | 0.20 秒，打开 120 个解码器；解码器一个一个开时是 0.73 秒。30 个片段 0.11 秒（此前 0.40 秒） |
 | 随机跳转后 `render` 一帧（960×540） | 中位 46 毫秒，最差 83 毫秒（30 次） |
 | 连续 `render`（每帧都跳转） | 480×270：81 帧/秒；960×540：73 帧/秒 |
 | 连续 `read_next`，画面和声音一起 | 480×270：81 帧/秒；960×540：73 帧/秒 |
@@ -188,4 +189,4 @@ python -m mediastudio.monitor_worker  --snapshot P --base-dir D --sequence-id S 
 
 `monitor_worker`（整条混音写成 WAV）还留着，给只要一个声音文件的场合用；实时播放不需要它了。
 
-计划中：硬件编码的安全探测；多轨字幕与字幕轨道的启停；转场。
+计划中：硬件编码的安全探测；多轨字幕与字幕轨道的启停；转场；解码器在不同次编译之间复用（现在每重新编译一次都会把文件重新打开一遍）。

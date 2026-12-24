@@ -1,16 +1,20 @@
-"""Compiler cost: untransformed clips share one decoder per asset and track, and the
-monitor WAV does not decode pictures.  The shared graph must produce what the older
-one-decoder-per-clip graph produced."""
+"""Compiler cost: untransformed clips share one decoder per asset and track, decoders
+are opened side by side, and the monitor WAV does not decode pictures.  The shared
+graph must produce what the older one-decoder-per-clip graph produced."""
 from __future__ import annotations
 
+import copy
 from dataclasses import replace
+import os
 from pathlib import Path
+import shutil
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 from mediastudio.core.project import Clip, ClipTransform, Project, Track, TrackKind
-from mediastudio.engines.mlt.compiler import MltProjectCompiler, MltProjectSession
+from mediastudio.engines.mlt.compiler import MltProjectCompiler, MltProjectSession, ProjectCompileError
 
 # (timeline_start, source_in, source_out): sequential on the timeline, but a source
 # range is reused, so a decoder that mixed up entries would be visible.
@@ -120,6 +124,62 @@ class _Consumer:
 
     def stop(self) -> int:
         return 0
+
+
+def test_decoders_opened_side_by_side_render_what_one_at_a_time_renders(phase12_project: Project, tmp_path: Path) -> None:
+    project = _timeline(phase12_project, per_clip_assets=True)      # eight clips, each with a file of its own
+    together = MltProjectCompiler(preview_width=320).compile(project)
+    one_by_one = MltProjectCompiler(preview_width=320, open_threads=1).compile(project)
+    try:
+        assert together.info.decoders_opened == one_by_one.info.decoders_opened == 8
+        for position in SAMPLED_FRAMES:
+            assert together.render(position, 320, 180).rgba == one_by_one.render(position, 320, 180).rgba, position
+        together.export_audio_wav(tmp_path / "together.wav")
+        one_by_one.export_audio_wav(tmp_path / "one_by_one.wav")
+    finally:
+        together.close()
+        one_by_one.close()
+    assert (tmp_path / "together.wav").read_bytes() == (tmp_path / "one_by_one.wav").read_bytes()
+
+
+def test_a_bad_asset_among_many_is_still_reported(phase12_project: Project) -> None:
+    project = copy.deepcopy(_timeline(phase12_project, per_clip_assets=True))
+    # The model is consistent and says 120 frames, the file has 240: reported from the
+    # middle of a parallel batch, with both numbers.
+    asset = project.media_assets[9]
+    project.media_assets[9] = replace(asset, duration_frames=120)
+    for track in project.sequences[0].tracks:
+        for index, clip in enumerate(track.clips):
+            if clip.asset_id == asset.id:
+                track.clips[index] = replace(clip, source_out=min(clip.source_out, 120))
+    project.validate()
+    with pytest.raises(ProjectCompileError, match="metadata mismatch.*duration_frames=120.*240"):
+        MltProjectCompiler(preview_width=320).compile(project)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows keeps an open file from being moved")
+def test_files_are_held_from_the_first_frame_read_until_close(phase12_project: Project, tmp_path: Path) -> None:
+    project = _timeline(phase12_project, per_clip_assets=True)      # eight assets, each with a file of its own
+    copies: list[Path] = []
+    for number, asset in enumerate(project.media_assets[3:]):
+        copies.append(tmp_path / f"clip_{number}.mp4")
+        shutil.copyfile(asset.path, copies[-1])
+        project.media_assets[3 + number] = replace(asset, path=str(copies[-1]))
+
+    def move_back_and_forth(copy: Path) -> None:
+        moved = copy.with_suffix(".moved")
+        os.replace(copy, moved)
+        os.replace(moved, copy)
+
+    session = MltProjectCompiler(preview_width=320).compile(project)
+    for copy in copies:                    # opened for their length, nothing decoded yet: no file is held
+        move_back_and_forth(copy)
+    session.render(0)
+    with pytest.raises(PermissionError):   # held from the first frame read on
+        os.replace(copies[0], copies[0].with_suffix(".moved"))
+    session.close()
+    for copy in copies:
+        move_back_and_forth(copy)
 
 
 def test_monitor_wav_skips_picture_decoding(tmp_path: Path) -> None:

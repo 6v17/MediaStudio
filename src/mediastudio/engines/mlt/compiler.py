@@ -17,7 +17,9 @@ to MLT.  It intentionally supports only the canonical CFR MVP:
   affine filter applies to that clip only.  Sharing never crosses a track, so
   one file used as picture on one track and as sound on another keeps two
   decoders that cannot disturb each other's position.  A clip with its own
-  volume or fades opens its own decoder for the same reason;
+  volume or fades opens its own decoder for the same reason.  The decoders a
+  graph needs are opened side by side before anything is built (``open_threads``),
+  then handed over to the compiling thread;
 * a clip's ``ClipAudio`` (volume, fade in, fade out; audio tracks only) is
   rendered with MLT's ``avfilter`` wrapper around ffmpeg's ``volume`` and
   ``afade``.  Those filters read the frame's position, so a seek into the
@@ -33,12 +35,14 @@ to MLT.  It intentionally supports only the canonical CFR MVP:
   default compiler path after G6.4d.1/d.2 acceptance; the validator remains
   authoritative for transform plans.
 
-Every object is owned by one caller/worker thread.  No UI code should touch the
-MLT handles in :class:`MltProjectSession`; it is intentionally a backend API.
+Every object is owned by one caller/worker thread, the side-by-side opening
+above being the one exception.  No UI code should touch the MLT handles in
+:class:`MltProjectSession`; it is intentionally a backend API.
 """
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 import gc
 import math
@@ -104,6 +108,69 @@ def _subtitle_force_style(overlay: SubtitleOverlay, path: Path) -> str:
     if overlay.font_size > 0:
         fields.append(f"FontSize={overlay.font_size * _subtitle_rows(path) / 100:.2f}")
     return ",".join(fields)
+
+
+# How many asset decoders are opened at once while compiling.
+_OPEN_THREADS = 8
+
+
+def _decoder_key(track: Track, clip: Clip) -> tuple[str, str, str]:
+    """Name the decoder a clip will use.
+
+    A clip that carries its own filters needs a decoder of its own; plain clips of
+    one asset on one track share one.  Clips that come out under the same key share
+    a decoder.
+    """
+    own = not clip.transform.is_identity() if track.kind is TrackKind.VIDEO else not clip.audio.is_default()
+    return (clip.id, "", "") if own else ("", track.id, clip.asset_id)
+
+
+def _open_decoders(
+    mlt: Any,
+    profile: Any,
+    needs: dict[tuple[str, str, str], tuple[MediaAsset, Path]],
+    threads: int,
+) -> dict[tuple[str, str, str], Any]:
+    """Open every decoder the graph needs, several at a time.
+
+    Opening files is where compiling a long timeline spends its time (measured: about
+    6 ms per small clip, 50 ms per long one), and the opens do not depend on each
+    other, so they run side by side.  An MLT decoder is not bound to the thread that
+    opened it; it only has to be used by one thread at a time, and from here on that
+    is the compiling thread.
+    """
+
+    def open_one(need: tuple[MediaAsset, Path]) -> Any:
+        asset, path = need
+        if not path.is_file():
+            raise ProjectCompileError(f"asset {asset.id!r} file is missing: {path}")
+        producer = mlt.Producer(profile, str(path))
+        if not producer.is_valid():
+            raise ProjectCompileError(f"MLT cannot open asset {asset.id!r}: {path}")
+        actual_length = int(producer.get_length())
+        if actual_length != asset.duration_frames:
+            raise ProjectCompileError(
+                f"asset {asset.id!r} metadata mismatch: model duration_frames={asset.duration_frames}, "
+                f"MLT reports {actual_length} frames for {path}"
+            )
+        return producer
+
+    items = list(needs.items())
+    if threads <= 1 or len(items) < 4:
+        return {key: open_one(need) for key, need in items}
+    results: dict[tuple[str, str, str], Any] = {}
+    failure: BaseException | None = None
+    with ThreadPoolExecutor(max_workers=min(threads, len(items))) as pool:
+        futures = [(key, pool.submit(open_one, need)) for key, need in items]
+        for key, future in futures:
+            try:
+                results[key] = future.result()
+            except Exception as exc:
+                if failure is None:          # report the first one, in the order asked
+                    failure = exc
+    if failure is not None:
+        raise failure
+    return results
 
 
 @dataclass(frozen=True)
@@ -467,9 +534,12 @@ class MltProjectCompiler:
         *,
         preview_width: int = 960,
         layout: RuntimeLayout | None = None,
+        open_threads: int | None = None,
     ) -> None:
         self._preview_width = preview_width
         self._layout = layout
+        # How many asset decoders may be opened at once while compiling.
+        self._open_threads = _OPEN_THREADS if open_threads is None else max(1, int(open_threads))
 
     def _select_sequence(self, project: Project, sequence_id: str | None) -> Sequence:
         if sequence_id is not None:
@@ -540,46 +610,23 @@ class MltProjectCompiler:
         compiled_tracks: list[CompiledTrack] = []
         mlt_index = 0
         assets_by_id = {asset.id: asset for asset in project.media_assets}
-        checked_assets: dict[str, int] = {}
-        producers_by_clip: dict[str, Any] = {}
-        decoders_opened = 0
 
-        def open_producer(asset: MediaAsset) -> Any:
-            nonlocal decoders_opened
-            path = self._asset_path(asset, base_dir)
-            if not path.is_file():
-                raise ProjectCompileError(f"asset {asset.id!r} file is missing: {path}")
-            producer = mlt.Producer(profile, str(path))
-            owned.append(producer)
-            decoders_opened += 1
-            if not producer.is_valid():
-                raise ProjectCompileError(f"MLT cannot open asset {asset.id!r}: {path}")
-            actual_length = int(producer.get_length())
-            if asset.id not in checked_assets:
-                if actual_length != asset.duration_frames:
-                    raise ProjectCompileError(
-                        f"asset {asset.id!r} metadata mismatch: model duration_frames={asset.duration_frames}, "
-                        f"MLT reports {actual_length} frames for {path}"
-                    )
-                checked_assets[asset.id] = actual_length
-            return producer
-
-        def build_clip_producer(clip: Clip, shared: dict[str, Any]) -> Any:
-            asset = assets_by_id[clip.asset_id]
-            if not clip.transform.is_identity() or not clip.audio.is_default():
-                # A clip with its own transform or sound gets a decoder of its own so
-                # that the filter attached afterwards applies to this clip only.
-                producer = open_producer(asset)
-            else:
-                # Plain clips of one asset on one track share a decoder; the
-                # playlist cuts each entry out of it.  Sharing stops at the track:
-                # one file on two tracks keeps two decoders, so they never seek
-                # each other's position.
-                producer = shared.get(asset.id)
-                if producer is None:
-                    producer = shared[asset.id] = open_producer(asset)
-            producers_by_clip[clip.id] = producer
-            return producer
+        # Decide which decoders the graph needs, then open them all before anything
+        # is built.  A clip that carries its own filters gets a decoder of its own so
+        # that the filter attached afterwards applies to this clip only.  Plain clips
+        # of one asset on one track share a decoder; the playlist cuts each entry out
+        # of it.  Sharing stops at the track: one file on two tracks keeps two
+        # decoders, so they never seek each other's position.
+        needs: dict[tuple[str, str, str], tuple[MediaAsset, Path]] = {}
+        for track in (*enabled_audio, *enabled_video):
+            for clip in track.clips:
+                key = _decoder_key(track, clip)
+                if key not in needs:
+                    asset = assets_by_id[clip.asset_id]
+                    needs[key] = (asset, self._asset_path(asset, base_dir))
+        opened = _open_decoders(mlt, profile, needs, self._open_threads)
+        decoders_opened = len(opened)
+        owned.extend(opened[key] for key in opened)
 
         def attach_filter(producer: Any, service: str, properties: dict[str, Any], clip: Clip, what: str) -> None:
             mlt_filter = mlt.Filter(profile, service)
@@ -642,7 +689,6 @@ class MltProjectCompiler:
         def build_playlist(track: Track) -> Any:
             playlist = mlt.Playlist(profile)
             owned.append(playlist)
-            shared: dict[str, Any] = {}
             cursor = 0
             for clip in track.clips:
                 gap = clip.timeline_start - cursor
@@ -650,7 +696,7 @@ class MltProjectCompiler:
                     if playlist.blank(gap - 1) != 0:
                         raise ProjectCompileError(f"could not add {gap}-frame gap for clip {clip.id!r}")
                     cursor = clip.timeline_start
-                producer = build_clip_producer(clip, shared)
+                producer = opened[_decoder_key(track, clip)]     # the same decoder for every plain clip of this asset
                 if track.kind is TrackKind.VIDEO:
                     if not clip.transform.is_identity():
                         attach_clip_transform_filter(producer, clip)
