@@ -1,0 +1,115 @@
+{
+  "schema": "mediastudio.g6.0.baseline-acceptance.v1",
+  "started_utc": "2026-12-24T03:38:34.627802+00:00",
+  "git_head": "e99d245e4a1a2d041bf244baad0b5ebb4e45c4c1",
+  "status_before": [],
+  "feature_coverage": {
+    "import_and_library": "test_desktop_import.py, test_media_import.py, test_media_library.py, test_media_relink.py",
+    "drop_add_clip": "editor.test.ts, test_timeline_editing.py",
+    "move_trim_split_delete_undo": "editor.test.ts, test_timeline_editing.py",
+    "formal_preview": "test_formal_timeline_window.py, test_preview_host_transactions.py, test_preview_worker_foundation.py",
+    "audio_monitor": "test_audio_monitor.py, test_project_compiler.py",
+    "save_reopen_recovery": "test_project_persistence.py, test_preview_host_transactions.py",
+    "mp4_export": "test_desktop_export.py, test_project_compiler.py",
+    "track_lock_edit_permission": "test_track_lock.py, editor.test.ts, test_formal_timeline_window.py",
+    "track_enabled_media_presentation": "test_track_enabled_authority.py, test_track_enabled_media_semantics.py, editor.test.ts, test_formal_timeline_window.py"
+  },
+  "pytest_targets": [
+    "tests/test_timeline_editing.py",
+    "tests/test_track_lock.py",
+    "tests/test_track_enabled_authority.py",
+    "tests/test_track_enabled_media_semantics.py",
+    "tests/test_timeline_snapshot.py",
+    "tests/test_project_persistence.py",
+    "tests/test_formal_timeline_window.py",
+    "tests/test_preview_host_transactions.py",
+    "tests/test_desktop_export.py",
+    "tests/test_desktop_import.py",
+    "tests/test_media_library.py",
+    "tests/test_media_relink.py",
+    "tests/test_media_import.py",
+    "tests/test_project_compiler.py",
+    "tests/test_audio_monitor.py",
+    "tests/test_preview_worker_foundation.py"
+  ],
+  "commands": [
+    {
+      "name": "frontend-build",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "build"
+      ],
+      "cwd": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\frontend",
+      "returncode": 0,
+      "elapsed_s": 0.95
+    },
+    {
+      "name": "frontend-vitest",
+      "argv": [
+        "npm.cmd",
+        "test"
+      ],
+      "cwd": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\frontend",
+      "returncode": 0,
+      "elapsed_s": 0.965
+    },
+    {
+      "name": "python-baseline-pytest",
+      "argv": [
+        "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/test_timeline_editing.py",
+        "tests/test_track_lock.py",
+        "tests/test_track_enabled_authority.py",
+        "tests/test_track_enabled_media_semantics.py",
+        "tests/test_timeline_snapshot.py",
+        "tests/test_project_persistence.py",
+        "tests/test_formal_timeline_window.py",
+        "tests/test_preview_host_transactions.py",
+        "tests/test_desktop_export.py",
+        "tests/test_desktop_import.py",
+        "tests/test_media_library.py",
+        "tests/test_media_relink.py",
+        "tests/test_media_import.py",
+        "tests/test_project_compiler.py",
+        "tests/test_audio_monitor.py",
+        "tests/test_preview_worker_foundation.py",
+        "-q"
+      ],
+      "cwd": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio",
+      "returncode": 0,
+      "elapsed_s": 44.396
+    }
+  ],
+  "checks": {
+    "frontend_build": true,
+    "frontend_build_dist_matches_tracked": true,
+    "frontend_vitest": true,
+    "python_baseline_pytest": true
+  },
+  "frontend_dist_after_build": {
+    "assets/index-8fM3qiUz.css": {
+      "sha256": "3a6ee8dab5f872dac9d017cd68de092c9f5f25639cd3951ffe6e557aee0145bf",
+      "bytes": 32452
+    },
+    "assets/index-BvWE9axZ.js": {
+      "sha256": "569692c6b0e7a0402eb08f5851170ffda61fa0eec7be4fbe54697ef5e298b6e5",
+      "bytes": 299287
+    },
+    "index.html": {
+      "sha256": "fc97b4e33ed700b665d8861b6f82207f246846bd86704ab58bdad9e48f306d35",
+      "bytes": 507
+    },
+    "qwebchannel.js": {
+      "sha256": "4e167c32a5751f6ed59a981c8fffec47909db2a9ffa504b14f03ad15a122a11a",
+      "bytes": 16005
+    }
+  },
+  "status_after_build": [],
+  "all_checks_ok": true,
+  "ended_utc": "2026-12-24T03:39:21.126659+00:00",
+  "git_status_after": []
+}
