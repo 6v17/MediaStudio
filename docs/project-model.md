@@ -277,5 +277,12 @@ Phase 1.1 提供的是**可表示、可校验的数据字段**；上面的移动
 Export Worker（真实 MP4）与 Audio Monitor worker 验收已通过；默认
 `MltProjectCompiler` 不再需要内部 opt-in，G6.4d.1 的
 `clip_transform_not_implemented` gate 已在 d2 验收后移除。
-`runtime.py::missing_paths` 的 `plus/filter_affine.yml` required 检查仍留待
-G6.4d.3；UI 仍尚未暴露 transform。
+**G6.4d.3 更新**：`runtime.py::missing_paths` 现已要求
+`plus/filter_affine.yml`；默认部署 `missing_paths()==[]`，缺失时
+`prepare_environment` 在启动前抛 `MltRuntimeUnavailable` 并明确列出路径。
+UI 仍尚未暴露 transform。
+
+**独立 flake 记录**：G6.4d.3 验收过程中发现既有 `monitor_worker` 在
+`export_audio_wav` 阶段偶发原生崩溃；identity 与 transformed 紧凑项目均能复现
+同等频率，故与 transform/d3 无关，详见
+[m2-g6.4d3-runtime-affine-dependency.md](m2-g6.4d3-runtime-affine-dependency.md)。
