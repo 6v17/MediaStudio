@@ -5,24 +5,16 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "mediastudio"
 version = "0.33.0a0"
-description = "MediaStudio — canonical editing model, MLT multi-track compiler and media workbench"
+description = "MediaStudio engine base — canonical editing model, MLT multi-track compiler and headless workers"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
-dependencies = [
-    "PySide6-Essentials==6.12.1",
-    "PySide6-Addons==6.12.1",
-    "PySide6-WebEngine==6.12.1.140",
-]
+dependencies = []
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8",
     "numpy>=2.0",
 ]
-
-[project.scripts]
-mediastudio = "mediastudio.app:main"
-mediastudio-timeline = "mediastudio.timeline_app:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

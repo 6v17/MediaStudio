@@ -278,9 +278,7 @@ def test_model_import_does_not_load_mlt_or_qt() -> None:
     code = (
         "import sys; import mediastudio.core.project as p; "
         "assert p.PROJECT_SCHEMA == 'mediastudio.project'; "
-        "assert 'mlt7' not in sys.modules and 'PySide6' not in sys.modules; "
-        "from mediastudio.core.phase0_scenario import ProjectModel; "
-        "assert p.ProjectModel is ProjectModel; print('independent')"
+        "assert 'mlt7' not in sys.modules and 'PySide6' not in sys.modules; print('independent')"
     )
     result = subprocess.run(
         [sys.executable, "-c", code],

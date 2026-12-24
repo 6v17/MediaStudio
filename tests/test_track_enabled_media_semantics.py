@@ -14,10 +14,6 @@ import pytest
 
 from mediastudio.core.project import ProjectValidationError
 from mediastudio.engines.mlt.compiler import MltProjectCompiler, ProjectCompileError
-from mediastudio.ui.timeline_window import TimelineHost
-
-ROOT = Path(__file__).resolve().parents[1]
-BASE = ROOT / "samples/phase12"
 
 
 def _track(project, track_id):
@@ -180,28 +176,3 @@ def test_disabled_track_missing_media_still_fails_closed(phase12_project, tmp_pa
         _compile(project)
     assert "media_missing" in str(raised.value)
     assert not missing.exists()
-
-
-def test_host_all_audio_disabled_is_silent_and_video_still_plays(qapp, phase12_project) -> None:
-    host = TimelineHost(deepcopy(phase12_project), base_dir=BASE, playhead_frame=75, preview_width=240)
-    try:
-        assert host._monitor_has_audio() is True
-        original_key = host._monitor_key()
-        for track_id in ("track_a1", "track_a2"):
-            response = json.loads(host.setTrackEnabled(json.dumps(
-                {"track_id": track_id, "enabled": False,
-                 "base_revision": host.current_snapshot["revision"]})))
-            assert response["ok"] and response["changed"]
-            assert json.loads(host.getAudioMonitorStatus())["state"] == "idle"
-        assert host._monitor_has_audio() is False
-        assert host._monitor_key() != original_key
-        assert host._monitor_proc is None and host._monitor_gen_proc is None
-        started = json.loads(host.playbackCommand(json.dumps({"action": "play"})))
-        assert started["ok"]
-        assert json.loads(host.getPlayback())["state"] == "playing"
-        status = json.loads(host.getAudioMonitorStatus())
-        assert status["state"] == "silent"
-        assert host._monitor_proc is None and host._monitor_gen_proc is None
-        host.playbackCommand(json.dumps({"action": "pause"}))
-    finally:
-        host.close()

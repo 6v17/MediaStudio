@@ -19,10 +19,6 @@ Time rules (v1 / CFR MVP)
   Only under that invariant does one source frame equal one timeline frame;
   the two coordinate axes are nevertheless distinct fields with distinct
   meanings.  VFR, mixed-rate conform and retiming are future schema work.
-
-The Phase 0 two-layer workbench input lives in ``core.phase0_scenario``.  Its
-names are re-exported at the end of this module only for compatibility with
-already-published Phase 0 entry points.
 """
 
 from __future__ import annotations
@@ -1036,9 +1032,6 @@ def _check_keys(obj: Mapping[str, Any], required: set[str], optional: set[str], 
         raise ProjectFormatError(f"{path}: unknown field(s): {', '.join(unknown)}")
 
 
-# Phase 0 compatibility re-exports for the two-layer workbench.
-from .phase0_scenario import OverlaySettings, ProjectModel  # noqa: E402,F401
-
 __all__ = [
     "PROJECT_SCHEMA",
     "CURRENT_SCHEMA_VERSION",
@@ -1056,6 +1049,4 @@ __all__ = [
     "ProjectFormatError",
     "ProjectValidationError",
     "new_id",
-    "ProjectModel",
-    "OverlaySettings",
 ]

@@ -1,7 +1,13 @@
-"""Isolated process for Phase 1.7.6 desktop MP4 export.
+"""Headless process that exports one saved project to MP4.
 
-The main GUI stays responsive and can terminate this process for cancel.
-Status is written atomically so the Qt host can poll without blocking.
+Run it from any working directory:
+
+    python -m mediastudio.export_worker --snapshot project.json --base-dir DIR \
+        --sequence-id ID --output out.mp4 --status status.json
+
+``status.json`` is replaced atomically and goes through the stages
+``compiling`` → ``rendering`` → ``done`` (or ``failed``), so a caller can poll
+it without blocking and can cancel by terminating this process.
 """
 from __future__ import annotations
 import argparse

@@ -1,21 +1,12 @@
-"""G6.5.1: authoritative rigid-delta moveClips command and atomic Host transactions."""
+"""Authoritative rigid-delta moveClips command."""
 from __future__ import annotations
 
 from copy import deepcopy
-import json
-import time
-from pathlib import Path
 
-from PySide6.QtCore import QEventLoop, QTimer
 import pytest
 
 from mediastudio.core.editing import EditCommandError, apply_clip_edit
 from mediastudio.core.project import Clip, ClipTransform, Project, ProjectValidationError
-from mediastudio.preview import TransactionState
-from mediastudio.ui.timeline_window import TimelineHost
-
-ROOT = Path(__file__).resolve().parents[1]
-BASE = ROOT / "samples/phase12"
 
 
 def _clip(project: Project, clip_id: str):
@@ -146,122 +137,13 @@ def test_move_clips_cannot_bypass_transform_validator(phase12_project: Project) 
     assert _starts(project, ["clip_v1", "clip_a1"]) == [0, 0]
 
 
-def _legacy_host(phase12_project: Project) -> TimelineHost:
-    return TimelineHost(deepcopy(phase12_project), base_dir=BASE, playhead_frame=75, preview_width=320)
-
-
-def test_legacy_host_move_clips_is_one_revision_one_undo_entry(qapp, phase12_project: Project) -> None:
-    host = _legacy_host(phase12_project)
-    ids = ["clip_v2", "clip_v3"]
-    try:
-        result = json.loads(host.applyClipEdit(json.dumps({
-            "type": "moveClips", "clipIds": ids, "deltaFrames": 10, "base_revision": 1, "playhead_frame": 75,
-        })))
-        assert result["ok"] and result["changed"] and result["revision"] == 2
-        assert _starts(host._project, ids) == [40, 70]
-        assert host.current_snapshot["history"] == {
-            "undo_depth": 1, "redo_depth": 0, "can_undo": True, "can_redo": False,
-        }
-        undo = json.loads(host.undo(json.dumps({"base_revision": 2, "playhead_frame": 75})))
-        assert undo["ok"] and undo["revision"] == 3 and _starts(host._project, ids) == [30, 60]
-        assert host.current_snapshot["history"]["undo_depth"] == 0
-        assert host.current_snapshot["history"]["redo_depth"] == 1
-        redo = json.loads(host.redo(json.dumps({"base_revision": 3, "playhead_frame": 75})))
-        assert redo["ok"] and redo["revision"] == 4 and _starts(host._project, ids) == [40, 70]
-        assert host.current_snapshot["history"]["undo_depth"] == 1
-        assert host.current_snapshot["history"]["redo_depth"] == 0
-    finally:
-        host.close()
-
-    locked_project = deepcopy(phase12_project)
-    _track(locked_project, "track_v3").locked = True
-    locked_host = TimelineHost(locked_project, base_dir=BASE, playhead_frame=75, preview_width=320)
-    try:
-        before = locked_host.current_snapshot
-        blocked = json.loads(locked_host.applyClipEdit(json.dumps({
-            "type": "moveClips", "clipIds": ids, "deltaFrames": 5, "base_revision": 1, "playhead_frame": 75,
-        })))
-        assert blocked["ok"] is False and blocked["code"] == "track_locked" and blocked["revision"] == 1
-        assert locked_host.current_snapshot == before
-        assert _starts(locked_host._project, ids) == [30, 60]
-    finally:
-        locked_host.close()
-
-
-def test_legacy_host_move_clips_collision_is_authoritative_and_atomic(qapp, phase12_project: Project) -> None:
-    host = TimelineHost(_later_clips(phase12_project), base_dir=BASE, playhead_frame=75, preview_width=320)
-    try:
-        baseline = json.loads(host.getSnapshot())
-        before_json = host._project.to_json()
-        result = json.loads(host.applyClipEdit(json.dumps({
-            "type": "moveClips", "clipIds": ["clip_v2", "late_a"], "deltaFrames": 15,
-            "base_revision": 1, "playhead_frame": 75,
-        })))
-        assert result["ok"] is False and result["code"] == "clip_overlap" and result["revision"] == 1
-        assert json.loads(host.getSnapshot()) == baseline
-        assert host._project.to_json() == before_json
-    finally:
-        host.close()
-
-
-def _pump(ms: int) -> None:
-    loop = QEventLoop(); QTimer.singleShot(ms, loop.quit); loop.exec()
-
-
-def _wait(predicate, label: str, timeout: float = 20.0) -> None:
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        if predicate():
-            return
-        _pump(10)
-    raise AssertionError(f"timeout waiting for {label}")
-
-
-def _wait_formal_idle(host: TimelineHost, revision: int) -> None:
-    _wait(lambda: host._preview_coordinator.state == TransactionState.IDLE
-          and host._preview_coordinator.activation_pending is None and host._revision == revision,
-          f"formal coordinator idle at revision {revision}")
-
-
-def test_formal_host_move_clips_is_one_operation_revision_and_undo_redo(qapp, phase12_project: Project) -> None:
-    ids = ["clip_v2", "clip_v3"]
-    done: list[dict] = []
-    host = TimelineHost(deepcopy(phase12_project), base_dir=BASE, playhead_frame=75, preview_width=320,
-                        preview_pipeline="formal")
-    host.projectCommandCompleted.connect(lambda raw: done.append(json.loads(raw)))
-    try:
-        _wait(lambda: host._preview_coordinator is not None and host._preview_coordinator.worker_available,
-              "formal worker ready")
-        _wait(lambda: bool(json.loads(host.getPreview()).get("ticket")), "initial formal preview")
-        result = json.loads(host.applyClipEdit(json.dumps({
-            "type": "moveClips", "clipIds": ids, "deltaFrames": 10, "base_revision": 1, "playhead_frame": 75,
-        })))
-        assert result["ok"] and result["accepted"] and result["pending"]
-        assert result["operation_id"] == 1 and result["candidate_revision"] == 2
-        _wait(lambda: len(done) >= 1 and host._revision == 2, "formal moveClips commit")
-        assert done[0]["kind"] == "clip_edit" and done[0]["status"] == "committed" and done[0]["revision"] == 2
-        assert _starts(host._project, ids) == [40, 70]
-        assert host.current_snapshot["history"] == {
-            "undo_depth": 1, "redo_depth": 0, "can_undo": True, "can_redo": False,
-        }
-        _wait_formal_idle(host, 2)
-
-        undo = json.loads(host.undo(json.dumps({"base_revision": 2, "playhead_frame": 75})))
-        assert undo["ok"] and undo["accepted"] and undo["operation_id"] == 2 and undo["candidate_revision"] == 3
-        _wait(lambda: len(done) >= 2 and host._revision == 3, "formal moveClips undo")
-        assert done[1]["kind"] == "undo" and done[1]["status"] == "committed"
-        assert _starts(host._project, ids) == [30, 60]
-        assert host.current_snapshot["history"]["undo_depth"] == 0
-        assert host.current_snapshot["history"]["redo_depth"] == 1
-        _wait_formal_idle(host, 3)
-
-        redo = json.loads(host.redo(json.dumps({"base_revision": 3, "playhead_frame": 75})))
-        assert redo["ok"] and redo["accepted"] and redo["operation_id"] == 3 and redo["candidate_revision"] == 4
-        _wait(lambda: len(done) >= 3 and host._revision == 4, "formal moveClips redo")
-        assert done[2]["kind"] == "redo" and done[2]["status"] == "committed"
-        assert _starts(host._project, ids) == [40, 70]
-        assert host.current_snapshot["history"]["undo_depth"] == 1
-        assert host.current_snapshot["history"]["redo_depth"] == 0
-        _wait_formal_idle(host, 4)
-    finally:
-        host.close()
+def test_move_clips_delta0_locked_requires_permission_and_unlocked_is_noop(phase12_project: Project) -> None:
+    command = {"type": "moveClips", "clipIds": ["clip_v2", "clip_v3"], "deltaFrames": 0}
+    same, changed = apply_clip_edit(phase12_project, "seq_p12", command)
+    assert changed is False and same is phase12_project
+    locked = deepcopy(phase12_project)
+    _track(locked, "track_v3").locked = True
+    before = locked.to_json()
+    with pytest.raises(EditCommandError) as raised:
+        apply_clip_edit(locked, "seq_p12", command)
+    assert raised.value.code == "track_locked" and locked.to_json() == before

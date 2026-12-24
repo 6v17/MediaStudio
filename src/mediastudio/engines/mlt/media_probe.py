@@ -1,5 +1,5 @@
-"""Real metadata probe for Phase 1.7.1: ffprobe classifies streams, MLT verifies
-the native frame grid used by the canonical compiler."""
+"""Real metadata probe: ffprobe classifies streams, MLT verifies the native frame
+grid used by the canonical compiler."""
 from __future__ import annotations
 from fractions import Fraction
 import json
@@ -10,7 +10,6 @@ import subprocess
 from typing import Any
 from ...core.media_import import MediaProbe, MediaProbeError
 from ...core.project import FrameRate
-from .pcm_ffprobe_contract import FFProbeLaunch
 from .runtime import RuntimeLayout, initialize_mlt
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".tif", ".tiff", ".avif"}
@@ -34,24 +33,18 @@ def _number(value: Any) -> int | None:
         return None
 
 
-def probe_media(path: str | Path, *, layout: RuntimeLayout | None = None,
-                ffprobe_launch: FFProbeLaunch | None = None) -> MediaProbe:
+def probe_media(path: str | Path, *, layout: RuntimeLayout | None = None) -> MediaProbe:
     file = Path(path).expanduser().resolve()
     if not file.is_file():
         raise MediaProbeError("missing_file", f"{file} does not exist")
-    if ffprobe_launch is not None and not isinstance(ffprobe_launch, FFProbeLaunch):
-        raise TypeError("ffprobe_launch must be an explicit FFProbeLaunch")
     try:
-        if ffprobe_launch is None:
-            ffprobe = shutil.which("ffprobe")
-            if ffprobe is None:
-                raise MediaProbeError("ffprobe_unavailable", "ffprobe is required for Phase 1.7.1 metadata probing")
-            completed = subprocess.run(
-                [ffprobe, "-v", "error", "-show_streams", "-show_format", "-of", "json", str(file)],
-                capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, timeout=30,
-            )
-        else:
-            completed = ffprobe_launch.run(file, timeout=30, check=True)
+        ffprobe = shutil.which("ffprobe")
+        if ffprobe is None:
+            raise MediaProbeError("ffprobe_unavailable", "ffprobe is required for metadata probing")
+        completed = subprocess.run(
+            [ffprobe, "-v", "error", "-show_streams", "-show_format", "-of", "json", str(file)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, timeout=30,
+        )
         data = json.loads(completed.stdout)
     except MediaProbeError:
         raise

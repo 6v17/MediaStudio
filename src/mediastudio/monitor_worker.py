@@ -1,4 +1,12 @@
-"""Isolated real PCM mixdown for live preview monitoring (Phase 1.7.9)."""
+"""Headless process that renders a whole sequence's audio mix to one WAV file.
+
+    python -m mediastudio.monitor_worker --snapshot project.json --base-dir DIR \
+        --sequence-id ID --output monitor.wav --status status.json
+
+``status.json`` stages: ``preparing`` → ``rendering`` → ``done`` (or ``silent``
+when nothing is audible, or ``failed``).  The whole sequence is rendered before
+the file appears, so the wait grows with the timeline length.
+"""
 from __future__ import annotations
 import argparse
 import json

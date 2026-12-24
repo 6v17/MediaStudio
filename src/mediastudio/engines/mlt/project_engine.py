@@ -1,13 +1,11 @@
 """Thread-owning playback/export engine for the canonical Phase 1.2 Project.
 
-This is deliberately separate from the Phase 0 ``MltMediaEngine`` legacy
-workbench adapter: the old V1/V2-PIP path remains untouched for regression,
-while this engine compiles canonical ``Project/Sequence`` through
+The engine compiles canonical ``Project/Sequence`` through
 ``MltProjectCompiler`` and renders its multi-track graph.
 
-Preview playback is video-frame pulling (the same RGBA path as Phase 0).
-Audio tracks are decoded and mixed by MLT for export; real-time audio monitoring
-through a sound device is not part of this phase.
+Preview playback is video-frame pulling (RGBA).  Audio tracks are decoded and
+mixed by MLT for export; real-time audio monitoring through a sound device is
+not part of this phase.
 """
 
 from __future__ import annotations
