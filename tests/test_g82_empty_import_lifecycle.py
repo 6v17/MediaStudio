@@ -417,3 +417,103 @@ def test_g82_empty_project_two_consecutive_imports_leave_no_old_probing_or_apply
         assert window.add_at_playhead_button.isEnabled() and not window._edit_controls_blocked()
     finally:
         _close(window)
+
+
+def test_g82_committed_import_activation_worker_failure_keeps_commit_reports_error_and_recovers(
+        qapp, tmp_path: Path) -> None:
+    project, path = _blank_project(tmp_path, "g82-activation-worker-failure")
+    window = NativeSpikeWindow(project, base_dir=path.parent, project_path=path, playhead_frame=0, preview_width=320)
+    host = window.host
+    transitions: list[dict] = []
+    injected: list[str] = []
+    try:
+        window.show()
+        _wait(lambda: window.timeline.width() > 500 and _host_idle(window), "G82 activation failure ready")
+        host.mediaImportChanged.connect(lambda raw: transitions.append(json.loads(raw)))
+
+        def fail_worker_during_activation(raw: str) -> None:
+            event = json.loads(raw)
+            if event.get("kind") == "import" and event.get("ok") and not injected:
+                injected.append("activation-worker-failed")
+                # Fault injection through the real Worker->Coordinator->Host signal
+                # path, after the transaction has committed but while activation is
+                # still pending. No production hook or architecture change.
+                host._preview_coordinator._worker.workerFailed.emit({
+                    "stage": "activate_candidate", "code": "worker_protocol_error",
+                    "message": "synthetic preview activation failure",
+                })
+
+        host.projectCommandCompleted.connect(fail_worker_during_activation)
+        window.import_paths([str(VIDEO_A)])
+        _wait_terminal(window, "G82 activation failure terminal")
+        assert injected == ["activation-worker-failed"]
+        final = dict(window.last_import_status)
+        coord = host._preview_coordinator
+        assert final["state"] == "done" and final["adopted"] is True
+        assert final["counts"] == {"imported": 1, "duplicate": 0, "rejected": 0}
+        assert "applying" not in final and final["revision"] == 2
+        assert len(host._project.media_assets) == 1 and len(window._snapshot["project"]["media_assets"]) == 1
+        assert host._project.media_assets[0].kind == "video"
+        assert host.current_snapshot["revision"] == 2 and window._snapshot["revision"] == 2
+        # Import is no longer busy/pending even though the preview pipeline failed.
+        assert host._import_busy is False and host._import_thread is None and host._formal_pending == {}
+        assert window._is_importing() is False and window.import_button.isEnabled() is True
+        # The failure is reported, preview is not falsely presented as usable.
+        assert coord.state.value == "worker_error" and coord.worker_available is False
+        assert coord.activation_pending is None
+        assert host.preview_error and "PreviewWorker:" in host.preview_error
+        assert "synthetic preview activation failure" in host.preview_error
+        assert "synthetic preview activation failure" in (window._snapshot["persistence"].get("error") or "")
+        preview_context = json.loads(host.getPreviewPipelineState())["coordinator"]
+        assert preview_context["state"] == "worker_error" and preview_context["worker_available"] is False
+        assert window.preview_image is None and window._preview_payload is None
+        assert window.preview_label.text() == "Preview unavailable"
+        assert window.footer_status.text().startswith("Preview error:")
+        assert "synthetic preview activation failure" in window.footer_status.text()
+        print("G82_SCENARIO_RECORD " + json.dumps({
+            "scenario": "committed_import_activation_worker_failure",
+            "terminal": _trim_transition(final),
+            "assets": [{"id": a.id, "name": a.name, "kind": a.kind} for a in host._project.media_assets],
+            "revision": host.current_snapshot["revision"],
+            "preview": {"coordinator_state": coord.state.value, "worker_available": coord.worker_available,
+                        "host_preview_error": host.preview_error,
+                        "snapshot_persistence_error": window._snapshot["persistence"].get("error"),
+                        "native_preview_image": window.preview_image is not None,
+                        "native_preview_label": window.preview_label.text(),
+                        "footer": window.footer_status.text()},
+            "ui": {"is_importing": window._is_importing(),
+                   "import_button_enabled": window.import_button.isEnabled()},
+        }, ensure_ascii=False), flush=True)
+
+        # Explicit recovery path: persist the already committed project, reopen it
+        # to rebuild the formal preview Worker, then open a valid renderable project.
+        saved = json.loads(host.saveProject(""))
+        assert saved["ok"] and saved["snapshot"]["revision"] == 2
+        assert len(host._project.media_assets) == 1
+        reopened = json.loads(host.openProjectAt(json.dumps({"path": str(path)})))
+        assert reopened["ok"] and reopened["snapshot"]["revision"] == 1
+        assert len(host._project.media_assets) == 1
+        old_coordinator = coord
+        _wait(lambda: host._preview_coordinator is not old_coordinator
+              and host._preview_coordinator is not None
+              and host._preview_coordinator.worker_available
+              and host._preview_coordinator.state.value == "idle"
+              and host.preview_error is None,
+              "G82 reopened committed project rebuilds preview pipeline")
+        assert window.footer_status.text() == "Preview worker ready"
+        assert "Preview error" not in (window._snapshot["persistence"].get("error") or "")
+        assert host.current_snapshot["revision"] == 1 and len(host._project.media_assets) == 1
+        valid = ROOT / "samples" / "phase12" / "phase12_demo.project.json"
+        recovered = json.loads(host.openProjectAt(json.dumps({"path": str(valid)})))
+        assert recovered["ok"]
+        _wait(lambda: host.preview_error is None and host._preview_coordinator is not None
+              and host._preview_coordinator.worker_available and window.preview_image is not None
+              and (window._preview_payload or {}).get("data_url"),
+              "G82 valid project restores real preview frame")
+        assert "Preview error" not in window.footer_status.text()
+        print("G82_RECOVERY " + json.dumps({
+            "same_committed_project_reopened": "assets1 retained; new coordinator available/idle; preview_error None",
+            "valid_project_open": "new preview frame available; footer no error",
+        }, ensure_ascii=False), flush=True)
+    finally:
+        _close(window)

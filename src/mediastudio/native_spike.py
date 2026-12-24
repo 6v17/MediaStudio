@@ -1042,6 +1042,17 @@ class NativeSpikeWindow(QMainWindow):
             self.asset_list.blockSignals(False)
         self._on_selection_changed(self.timeline.selected_clip_id)
         self._update_controls()
+        preview_error = getattr(self.host, "preview_error", None)
+        if preview_error:
+            # Host retains the authoritative committed project but the preview
+            # pipeline is unavailable. Do not leave the last frame looking valid.
+            self._preview_image = None
+            self._preview_payload = None
+            self.preview_label.clear()
+            self.preview_label.setText("Preview unavailable")
+            self._set_status(f"Preview error: {preview_error}", "error")
+        elif self.footer_status.text().startswith("Preview error:"):
+            self._set_status("Preview worker ready", "info")
         self.statusBar().showMessage(
             f"{self.footer_status.text()} · {project.get('name', 'MediaStudio')} / rev {snapshot.get('revision', '?')}"
         )
