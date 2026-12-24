@@ -272,6 +272,60 @@ class ClipTransform:
         )
 
 
+CLIP_VOLUME_MAX = 2.0
+
+
+@dataclass(frozen=True)
+class ClipAudio:
+    """How one Clip sounds on an audio track.
+
+    ``volume`` is a linear gain: 1.0 leaves the clip as it is, 0 is mute, 2 is
+    twice as loud.  The fades are lengths in Sequence frames, measured from the
+    clip's own ends, and together never longer than the clip.  The default is
+    "as it is", which is what every clip had before this type existed.
+    """
+
+    volume: float = 1.0
+    fade_in_frames: int = 0
+    fade_out_frames: int = 0
+
+    def is_default(self) -> bool:
+        return self.volume == 1.0 and self.fade_in_frames == 0 and self.fade_out_frames == 0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "volume": self.volume,
+            "fade_in_frames": self.fade_in_frames,
+            "fade_out_frames": self.fade_out_frames,
+        }
+
+    def issues(self, path: str) -> list[str]:
+        result: list[str] = []
+        if isinstance(self.volume, bool) or not isinstance(self.volume, (int, float)):
+            result.append(f"{path}.volume: must be a finite number")
+        else:
+            volume = float(self.volume)
+            if not math.isfinite(volume):
+                result.append(f"{path}.volume: must be a finite number")
+            elif not 0.0 <= volume <= CLIP_VOLUME_MAX:
+                result.append(f"{path}.volume: must be between 0 and {CLIP_VOLUME_MAX} (got {self.volume!r})")
+        for name in ("fade_in_frames", "fade_out_frames"):
+            value = getattr(self, name)
+            if not _is_int(value) or value < 0:
+                result.append(f"{path}.{name}: must be an integer >= 0 (got {value!r})")
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Any, path: str = "clip.audio") -> "ClipAudio":
+        obj = _expect_mapping(data, path)
+        _check_keys(obj, set(), {"volume", "fade_in_frames", "fade_out_frames"}, path)
+        return cls(
+            volume=_expect_number(obj.get("volume", 1.0), f"{path}.volume"),
+            fade_in_frames=_expect_int(obj.get("fade_in_frames", 0), f"{path}.fade_in_frames"),
+            fade_out_frames=_expect_int(obj.get("fade_out_frames", 0), f"{path}.fade_out_frames"),
+        )
+
+
 @dataclass
 class Clip:
     """A source range placed on one Track.
@@ -288,6 +342,7 @@ class Clip:
     name: str = ""
     id: str = field(default_factory=lambda: new_id("clip"))
     transform: ClipTransform = field(default_factory=ClipTransform)
+    audio: ClipAudio = field(default_factory=ClipAudio)
 
     @property
     def source_duration_frames(self) -> int:
@@ -300,7 +355,7 @@ class Clip:
         return self.timeline_start + self.source_duration_frames
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        result = {
             "id": self.id,
             "name": self.name,
             "asset_id": self.asset_id,
@@ -309,6 +364,11 @@ class Clip:
             "source_out": self.source_out,
             "transform": self.transform.to_dict(),
         }
+        # Written only when it says something, so documents saved before ClipAudio
+        # existed read back and write out unchanged.
+        if not self.audio.is_default():
+            result["audio"] = self.audio.to_dict()
+        return result
 
     @classmethod
     def from_dict(cls, data: Any, path: str = "clip") -> "Clip":
@@ -316,7 +376,7 @@ class Clip:
         _check_keys(
             obj,
             {"id", "name", "asset_id", "timeline_start", "source_in", "source_out"},
-            {"transform"},
+            {"transform", "audio"},
             path,
         )
         return cls(
@@ -328,6 +388,7 @@ class Clip:
             source_out=_expect_int(obj["source_out"], f"{path}.source_out"),
             transform=ClipTransform.from_dict(obj["transform"], f"{path}.transform")
             if "transform" in obj else ClipTransform(),
+            audio=ClipAudio.from_dict(obj["audio"], f"{path}.audio") if "audio" in obj else ClipAudio(),
         )
 
 
@@ -424,6 +485,75 @@ class Track:
         )
 
 
+SUBTITLE_SUFFIXES = (".srt", ".ass")
+
+
+@dataclass(frozen=True)
+class SubtitleOverlay:
+    """One subtitle file burned into the picture of a Sequence.
+
+    ``path`` is an SRT or ASS file, absolute or relative to the project.  The two
+    style fields override what the file says: an empty ``font_family`` keeps the
+    renderer's font, a zero ``font_size`` keeps the file's sizes.  ``font_size``
+    is the letter height as a percentage of the picture height, so the same
+    project looks the same at any export size.
+    """
+
+    path: str
+    font_family: str = ""
+    font_size: float = 0.0
+    enabled: bool = True
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "path": self.path,
+            "font_family": self.font_family,
+            "font_size": self.font_size,
+            "enabled": self.enabled,
+        }
+
+    def issues(self, path: str, *, check_files: bool = False, base_dir: str | Path | None = None) -> list[str]:
+        result: list[str] = []
+        if not isinstance(self.path, str) or not self.path.strip():
+            result.append(f"{path}.path: must be a non-empty string")
+        else:
+            if Path(self.path).suffix.lower() not in SUBTITLE_SUFFIXES:
+                result.append(f"{path}.path: must be a {' or '.join(SUBTITLE_SUFFIXES)} file (got {self.path!r})")
+            if check_files:
+                subtitle_path = Path(self.path).expanduser()
+                if not subtitle_path.is_absolute() and base_dir is not None:
+                    subtitle_path = Path(base_dir) / subtitle_path
+                if not subtitle_path.is_file():
+                    result.append(f"{path}.path does not exist or is not a file: {subtitle_path}")
+        if not isinstance(self.font_family, str):
+            result.append(f"{path}.font_family: must be a string")
+        elif "," in self.font_family or "=" in self.font_family:
+            # The style is passed to libass as "Name=value,Name=value".
+            result.append(f"{path}.font_family: must not contain ',' or '=' (got {self.font_family!r})")
+        if isinstance(self.font_size, bool) or not isinstance(self.font_size, (int, float)):
+            result.append(f"{path}.font_size: must be a finite number")
+        else:
+            size = float(self.font_size)
+            if not math.isfinite(size):
+                result.append(f"{path}.font_size: must be a finite number")
+            elif not 0.0 <= size < 100.0:
+                result.append(f"{path}.font_size: must be >= 0 and < 100 (got {self.font_size!r})")
+        if not isinstance(self.enabled, bool):
+            result.append(f"{path}.enabled: must be a boolean")
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Any, path: str = "sequence.subtitles") -> "SubtitleOverlay":
+        obj = _expect_mapping(data, path)
+        _check_keys(obj, {"path"}, {"font_family", "font_size", "enabled"}, path)
+        return cls(
+            path=_expect_str(obj["path"], f"{path}.path"),
+            font_family=_expect_str(obj.get("font_family", ""), f"{path}.font_family", allow_empty=True),
+            font_size=_expect_number(obj.get("font_size", 0.0), f"{path}.font_size"),
+            enabled=_expect_bool(obj.get("enabled", True), f"{path}.enabled"),
+        )
+
+
 @dataclass
 class Sequence:
     """One independent editing timeline with its own rational CFR timebase."""
@@ -435,6 +565,7 @@ class Sequence:
     audio_sample_rate: int = 48_000
     tracks: list[Track] = field(default_factory=list)
     transitions: list[Transition] = field(default_factory=list)
+    subtitles: SubtitleOverlay | None = None
     id: str = field(default_factory=lambda: new_id("sequence"))
 
     def get_track(self, track_id: str) -> Track:
@@ -464,7 +595,7 @@ class Sequence:
         return self.frame_rate.seconds_for_frames(frame)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        result = {
             "id": self.id,
             "name": self.name,
             "frame_rate": self.frame_rate.to_dict(),
@@ -474,6 +605,9 @@ class Sequence:
             "tracks": [track.to_dict() for track in self.tracks],
             "transitions": [transition.to_dict() for transition in self.transitions],
         }
+        if self.subtitles is not None:
+            result["subtitles"] = self.subtitles.to_dict()
+        return result
 
     @classmethod
     def from_dict(cls, data: Any, path: str = "sequence") -> "Sequence":
@@ -481,7 +615,7 @@ class Sequence:
         _check_keys(
             obj,
             {"id", "name", "frame_rate", "width", "height", "audio_sample_rate", "tracks", "transitions"},
-            set(),
+            {"subtitles"},
             path,
         )
         tracks = _expect_list(obj["tracks"], f"{path}.tracks")
@@ -498,6 +632,8 @@ class Sequence:
                 Transition.from_dict(item, f"{path}.transitions[{i}]")
                 for i, item in enumerate(transitions)
             ],
+            subtitles=SubtitleOverlay.from_dict(obj["subtitles"], f"{path}.subtitles")
+            if "subtitles" in obj else None,
         )
 
 
@@ -669,6 +805,17 @@ class Project:
                         else:
                             for message in clip.transform.issues(f"{c_path}.transform"):
                                 add("transform_invalid", message)
+                        if not isinstance(clip.audio, ClipAudio):
+                            add("audio_invalid", f"{c_path}.audio must be a ClipAudio")
+                        else:
+                            for message in clip.audio.issues(f"{c_path}.audio"):
+                                add("audio_invalid", message)
+                            if not clip.audio.is_default() and track.kind is TrackKind.VIDEO:
+                                add(
+                                    "audio_video_only",
+                                    f"{c_path}.audio: only clips on an audio track can carry volume or fades; "
+                                    "a video clip's own sound is never played",
+                                )
                         if not isinstance(clip.asset_id, str) or clip.asset_id not in assets:
                             add(f"{c_path}.asset_id", f"references unknown asset {clip.asset_id!r}")
                             asset = None
@@ -709,8 +856,18 @@ class Project:
                             if clip.source_out > asset.duration_frames:
                                 add(
                                     f"{c_path}.source_out",
-                                    f"{clip.source_out} exceeds asset.duration_frames={asset.duration_frames}",
+                                    f"exceeds asset.duration_frames={asset.duration_frames}",
                                 )
+                        if (
+                            isinstance(clip.audio, ClipAudio)
+                            and clip.source_out > clip.source_in
+                            and clip.audio.fade_in_frames + clip.audio.fade_out_frames > clip.source_duration_frames
+                        ):
+                            add(
+                                "audio_fade_too_long",
+                                f"{c_path}.audio: fades of {clip.audio.fade_in_frames} + {clip.audio.fade_out_frames} frames "
+                                f"do not fit in a clip of {clip.source_duration_frames} frames",
+                            )
                         if previous is not None and all(
                             _is_int(getattr(previous, n)) for n in ("timeline_start", "source_in", "source_out")
                         ):
@@ -780,6 +937,14 @@ class Project:
                                 f"{transition.duration_frames} exceeds shorter adjacent clip length {available}",
                             )
                 _add_clip_transform_layout_issues(sequence, s_path, add)
+                if sequence.subtitles is not None:
+                    if not isinstance(sequence.subtitles, SubtitleOverlay):
+                        add("subtitles_invalid", f"{s_path}.subtitles must be a SubtitleOverlay")
+                    else:
+                        for message in sequence.subtitles.issues(
+                            f"{s_path}.subtitles", check_files=check_files, base_dir=base_dir
+                        ):
+                            add("subtitles_invalid", message)
 
         if self.active_sequence_id is not None:
             if not isinstance(self.active_sequence_id, str) or self.active_sequence_id not in sequences:
@@ -1041,6 +1206,8 @@ __all__ = [
     "MediaAsset",
     "Clip",
     "ClipTransform",
+    "ClipAudio",
+    "SubtitleOverlay",
     "Transition",
     "Track",
     "Sequence",

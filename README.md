@@ -10,7 +10,7 @@ MediaStudio 是一个不带界面的视频剪辑引擎：整数帧的剪辑工�
 
 ```text
 src/mediastudio/
-  core/              工程模型（project.py）、编辑命令、生命周期、媒体库、导入
+  core/              工程模型（project.py）、编辑命令、生命周期、媒体库、导入、导出参数（export_settings.py）
   engines/mlt/       runtime.py         运行时的发现、隔离与校验
                      compiler.py        工程编译成 MLT 图；会话上取帧、导出
                      project_engine.py  自带线程的播放/导出引擎，用回调通知
@@ -47,22 +47,23 @@ $env:PYTHONUTF8 = "1"
   --output out.mp4 --status status.json
 ```
 
-`status.json` 依次写入 `compiling`、`rendering`、`done`（或 `failed`）。
+`status.json` 依次写入 `compiling`、`rendering`、`done`（或 `failed`）。编码、画质、尺寸、音频码率用 `--export-settings` 给一个 JSON 文件，例如 `{"video_codec": "libx265", "height": 1080}`；不给就是 H.264（crf 20）+ AAC 192k。
 
 ## 现在能做与不能做
 
 能做：
 
 - 多视频轨叠放（列表里靠后的轨在上）、画中画式的位置与缩放（`ClipTransform`）、多条音频轨加法混音、纯音频素材。
+- 音频轨上每个片段自己的音量、淡入淡出、静音（`ClipAudio`），直接跳到淡变中间也是对的电平。
+- 烧录一份字幕（SRT / ASS，`Sequence.subtitles`），可以指定字体和字号，预览和导出同一幅画面。
 - 按播放顺序逐帧取画面和声音：两者出自同一帧，定位后几十毫秒就能接着读，首次出声不再等整条时间轴。
-- 任意帧单独取画面（RGBA）、整条混音写成 WAV、H.264 + AAC 的 MP4 导出。
-- 纯 Python 的编辑命令：加、删、移、裁切片段，改位置缩放，轨道增删、锁定、启用；媒体库的引用保护与重连。
+- 任意帧单独取画面（RGBA）、整条混音写成 WAV、MP4 导出，编码（H.264 / H.265）、画质、尺寸、音频码率可给（`ExportSettings`）。
+- 纯 Python 的编辑命令：加、删、移、裁切、拆分片段，改位置缩放，改音量与淡变，轨道增删、锁定、启用；媒体库的引用保护与重连。
 
 暂不支持（详见 [docs/engine.md](docs/engine.md) 的“限制”）：
 
 - 可变帧率、或帧率与序列不同的素材（会被明确拒绝，不会静默处理）；带旋转元数据的视频；静帧图片。
-- 片段级的音量、淡入淡出、静音；字幕；转场（模型里保留字段，渲染时忽略）。
-- 导出参数固定：libx264（veryfast，crf 20）+ AAC 192k，只出 `.mp4`。
+- 硬件编码（机器上没有的编码器会让进程崩溃，所以不开放）；多轨字幕；转场（模型里保留字段，渲染时忽略）。
 
 ## 历史
 

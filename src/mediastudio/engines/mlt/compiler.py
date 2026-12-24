@@ -16,7 +16,15 @@ to MLT.  It intentionally supports only the canonical CFR MVP:
   cuts each entry out of it); a transformed clip opens its own so that its
   affine filter applies to that clip only.  Sharing never crosses a track, so
   one file used as picture on one track and as sound on another keeps two
-  decoders that cannot disturb each other's position;
+  decoders that cannot disturb each other's position.  A clip with its own
+  volume or fades opens its own decoder for the same reason;
+* a clip's ``ClipAudio`` (volume, fade in, fade out; audio tracks only) is
+  rendered with MLT's ``avfilter`` wrapper around ffmpeg's ``volume`` and
+  ``afade``.  Those filters read the frame's position, so a seek into the
+  middle of a fade lands on the right level;
+* a Sequence's ``SubtitleOverlay`` burns one SRT or ASS file into the picture
+  with ``avfilter.subtitles`` / ``avfilter.ass``, attached to the tractor so
+  it sits above every track, in preview and in export alike;
 * canonical ``Transition`` descriptors are still reserved and ignored by
   rendering.  Cut-only Phase 1.2 does not claim transition effects.
 * G6.4d adds the narrow-slice ClipTransform graph: per-Clip producer
@@ -36,14 +44,18 @@ import gc
 import math
 import os
 from pathlib import Path
+import re
 from typing import Any
 
+from ...core.export_settings import ExportSettings
 from ...core.media_engine import FramePacket
 from ...core.project import (
     Clip,
+    FrameRate,
     MediaAsset,
     Project,
     Sequence,
+    SubtitleOverlay,
     Track,
     TrackKind,
 )
@@ -59,6 +71,39 @@ def _clip_transform_rect_string(transform: Any) -> str:
         f"{transform.x * 100:.6f}%/{transform.y * 100:.6f}%:"
         f"{transform.width * 100:.6f}%x{transform.height * 100:.6f}%:100.000000%"
     )
+
+
+def _seconds(frames: int, frame_rate: FrameRate) -> str:
+    return f"{frames * frame_rate.den / frame_rate.num:.6f}"
+
+
+# libass measures font sizes in rows of the subtitle script, and falls back to
+# this many when the file does not say.
+_SUBTITLE_DEFAULT_ROWS = 288
+
+
+def _subtitle_rows(path: Path) -> int:
+    """Rows of the subtitle script: what ASS files call ``PlayResY``.
+
+    SRT files have no such header and always use the default.  Only the ASCII
+    digits matter, so the file is read as Latin-1 whatever its real encoding.
+    """
+    try:
+        text = path.read_bytes().decode("latin-1")
+    except OSError:
+        return _SUBTITLE_DEFAULT_ROWS
+    match = re.search(r"^\s*PlayResY:\s*(\d+)", text, re.MULTILINE)
+    return int(match.group(1)) if match else _SUBTITLE_DEFAULT_ROWS
+
+
+def _subtitle_force_style(overlay: SubtitleOverlay, path: Path) -> str:
+    """The ``force_style`` string that applies what the overlay overrides."""
+    fields = []
+    if overlay.font_family:
+        fields.append(f"FontName={overlay.font_family}")
+    if overlay.font_size > 0:
+        fields.append(f"FontSize={overlay.font_size * _subtitle_rows(path) / 100:.2f}")
+    return ",".join(fields)
 
 
 @dataclass(frozen=True)
@@ -95,6 +140,8 @@ class CompiledProjectInfo:
     # Asset decoders the graph opened. Untransformed clips of one asset on one
     # track share a decoder, so this is usually far smaller than the clip count.
     decoders_opened: int = 0
+    # Whether a subtitle file is burned into the picture.
+    has_subtitles: bool = False
 
     @property
     def fps(self) -> float:
@@ -249,11 +296,33 @@ class MltProjectSession:
             channels=2 if pcm is not None else 0,
         )
 
-    def export(self, output_path: str | os.PathLike[str]) -> int:
-        """Render the canonical composition to H.264/AAC MP4 when audio exists.
+    def _consumer_video_settings(self, settings: ExportSettings | None) -> dict[str, str]:
+        """Encoder properties for an export; the picture size is only set when it differs."""
+        chosen = settings if settings is not None else ExportSettings()
+        properties = {
+            "vcodec": chosen.video_codec,
+            "preset": chosen.preset,
+            "crf": str(chosen.crf),
+            "pix_fmt": "yuv420p",
+            "real_time": "-1",
+            "movflags": "+faststart",
+        }
+        width, height = chosen.output_size(self.info.width, self.info.height)
+        if (width, height) != (self.info.width, self.info.height):
+            properties.update({"width": str(width), "height": str(height)})
+        return properties
 
-        Audio is included only if at least one enabled audio track with clips
-        was compiled.  Video-track assets' embedded audio is never exported.
+    def export(
+        self,
+        output_path: str | os.PathLike[str],
+        settings: ExportSettings | None = None,
+    ) -> int:
+        """Render the canonical composition to an MP4 file.
+
+        ``settings`` picks the encoder (H.264 by default), quality, picture size and
+        audio bitrate; see :class:`~mediastudio.core.export_settings.ExportSettings`.
+        Audio is included only if at least one enabled audio track with clips was
+        compiled.  Video-track assets' embedded audio is never exported.
         """
 
         if self.closed:
@@ -261,6 +330,8 @@ class MltProjectSession:
         out = Path(output_path).expanduser().resolve()
         if out.suffix.lower() != ".mp4":
             raise ProjectCompileError("Phase 1.2 canonical export supports .mp4 only")
+        chosen = settings if settings is not None else ExportSettings()
+        consumer_settings = self._consumer_video_settings(chosen)
         out.parent.mkdir(parents=True, exist_ok=True)
         partial = out.with_name(f".{out.stem}.{os.getpid()}.partial.mp4")
         consumer = None
@@ -270,27 +341,18 @@ class MltProjectSession:
             consumer = self._mlt.Consumer(self._profile, "avformat")
             if not consumer.is_valid():
                 raise ProjectCompileError("MLT avformat consumer is unavailable")
-            settings: dict[str, str] = {
-                "target": str(partial),
-                "format": "mp4",
-                "vcodec": "libx264",
-                "preset": "veryfast",
-                "crf": "20",
-                "pix_fmt": "yuv420p",
-                "real_time": "-1",
-                "movflags": "+faststart",
-            }
+            consumer_settings.update({"target": str(partial), "format": "mp4"})
             if self.info.has_audio:
-                settings.update(
+                consumer_settings.update(
                     {
                         "acodec": "aac",
-                        "ab": "192k",
+                        "ab": f"{chosen.audio_bitrate_kbps}k",
                         "ar": str(self.audio_sample_rate),
                     }
                 )
             else:
-                settings["an"] = "1"
-            for key, value in settings.items():
+                consumer_settings["an"] = "1"
+            for key, value in consumer_settings.items():
                 if consumer.set(key, value) != 0:
                     raise ProjectCompileError(f"MLT consumer rejected property {key}={value!r}")
             # Consumers drive the tractor at its current speed. A preview that
@@ -504,12 +566,12 @@ class MltProjectCompiler:
 
         def build_clip_producer(clip: Clip, shared: dict[str, Any]) -> Any:
             asset = assets_by_id[clip.asset_id]
-            if not clip.transform.is_identity():
-                # A transformed clip gets a decoder of its own so that the affine
-                # filter attached afterwards applies to this clip only.
+            if not clip.transform.is_identity() or not clip.audio.is_default():
+                # A clip with its own transform or sound gets a decoder of its own so
+                # that the filter attached afterwards applies to this clip only.
                 producer = open_producer(asset)
             else:
-                # Untransformed clips of one asset on one track share a decoder; the
+                # Plain clips of one asset on one track share a decoder; the
                 # playlist cuts each entry out of it.  Sharing stops at the track:
                 # one file on two tracks keeps two decoders, so they never seek
                 # each other's position.
@@ -518,6 +580,45 @@ class MltProjectCompiler:
                     producer = shared[asset.id] = open_producer(asset)
             producers_by_clip[clip.id] = producer
             return producer
+
+        def attach_filter(producer: Any, service: str, properties: dict[str, Any], clip: Clip, what: str) -> None:
+            mlt_filter = mlt.Filter(profile, service)
+            owned.append(mlt_filter)
+            if not mlt_filter.is_valid():
+                raise ProjectCompileError(
+                    f"MLT filter {service} is unavailable (needed for the {what} of clip {clip.id!r})"
+                )
+            for key, value in properties.items():
+                if mlt_filter.set(key, value) != 0:
+                    raise ProjectCompileError(f"MLT filter {service} rejected property {key} for clip {clip.id!r}")
+            if producer.attach(mlt_filter) != 0:
+                raise ProjectCompileError(f"could not attach {service} to clip {clip.id!r}")
+
+        def attach_clip_audio_filters(producer: Any, clip: Clip) -> None:
+            audio = clip.audio
+            fade_in, fade_out = audio.fade_in_frames, audio.fade_out_frames
+            if audio.volume != 1.0:
+                attach_filter(producer, "avfilter.volume", {"av.volume": repr(float(audio.volume))}, clip, "volume")
+            # The playlist stamps each frame with its position on the track, and that
+            # is the time the fade filters count from, so fades are placed in track
+            # time.  Each ends where the clip's own ends are.
+            if fade_in:
+                attach_filter(
+                    producer, "avfilter.afade",
+                    {"av.type": "in", "av.start_time": _seconds(clip.timeline_start, sequence.frame_rate),
+                     "av.duration": _seconds(fade_in, sequence.frame_rate)},
+                    clip, "fade in",
+                )
+            if fade_out:
+                attach_filter(
+                    producer, "avfilter.afade",
+                    {
+                        "av.type": "out",
+                        "av.start_time": _seconds(clip.timeline_end - fade_out, sequence.frame_rate),
+                        "av.duration": _seconds(fade_out, sequence.frame_rate),
+                    },
+                    clip, "fade out",
+                )
 
         def attach_clip_transform_filter(producer: Any, clip: Clip) -> None:
             transform_filter = mlt.Filter(profile, "affine")
@@ -550,8 +651,11 @@ class MltProjectCompiler:
                         raise ProjectCompileError(f"could not add {gap}-frame gap for clip {clip.id!r}")
                     cursor = clip.timeline_start
                 producer = build_clip_producer(clip, shared)
-                if track.kind is TrackKind.VIDEO and not clip.transform.is_identity():
-                    attach_clip_transform_filter(producer, clip)
+                if track.kind is TrackKind.VIDEO:
+                    if not clip.transform.is_identity():
+                        attach_clip_transform_filter(producer, clip)
+                elif not clip.audio.is_default():
+                    attach_clip_audio_filters(producer, clip)
                 if playlist.append(producer, clip.source_in, clip.source_out - 1) != 0:
                     raise ProjectCompileError(f"MLT could not append clip {clip.id!r}")
                 cursor = clip.timeline_end
@@ -657,6 +761,34 @@ class MltProjectCompiler:
                             f"MLT clip affine transition rejected property {key} for clip {clip.id!r}")
                 tractor.plant_transition(composite, a_track, b_track)
 
+        # Subtitles go on the tractor itself, above every track and transition, so
+        # preview and export read the same picture.
+        subtitles = sequence.subtitles
+        has_subtitles = subtitles is not None and subtitles.enabled
+        if subtitles is not None and subtitles.enabled:
+            subtitle_path = Path(subtitles.path).expanduser()
+            if not subtitle_path.is_absolute():
+                subtitle_path = (Path(base_dir) if base_dir is not None else Path.cwd()) / subtitle_path
+            subtitle_path = subtitle_path.resolve()
+            service = "avfilter.ass" if subtitle_path.suffix.lower() == ".ass" else "avfilter.subtitles"
+            subtitle_filter = mlt.Filter(profile, service)
+            owned.append(subtitle_filter)
+            if not subtitle_filter.is_valid():
+                raise ProjectCompileError(
+                    f"MLT filter {service} is unavailable (needed for the subtitles {subtitles.path!r})"
+                )
+            properties = {"av.filename": str(subtitle_path)}
+            force_style = _subtitle_force_style(subtitles, subtitle_path)
+            if force_style:
+                properties["av.force_style"] = force_style
+            for key, value in properties.items():
+                if subtitle_filter.set(key, value) != 0:
+                    raise ProjectCompileError(
+                        f"MLT filter {service} rejected property {key} for the subtitles {subtitles.path!r}"
+                    )
+            if tractor.attach(subtitle_filter) != 0:
+                raise ProjectCompileError("could not attach the subtitle filter to the composition")
+
         tractor.refresh()
         actual_frames = int(tractor.get_playtime())
         if actual_frames != total_frames:
@@ -694,6 +826,7 @@ class MltProjectCompiler:
             audio_mix_transition_count=mix_count,
             ignored_transition_ids=tuple(transition.id for transition in sequence.transitions),
             decoders_opened=decoders_opened,
+            has_subtitles=has_subtitles,
         )
         return MltProjectSession(
             mlt=mlt,

@@ -83,7 +83,9 @@ mingw-w64-ucrt-x86_64-libebur128   1.2.6-2
 
 `engines/mlt/runtime.py` 是唯一知道这些文件在哪的模块。`initialize_mlt()` 的顺序：检查必需文件（含清单）→ `os.add_dll_directory(bin)` 并保留句柄 → 把 `bin` 放到 PATH 最前 → 设置 `MLT_DATA`、`MLT_PROFILES_PATH`、`MLT_PRESETS_PATH`、`MLT_REPOSITORY` → 把 `.runtime/python` 插入 `sys.path` → `import mlt7` → `Factory.init(modules)`。任何一步不满足都抛 `MltRuntimeUnavailable`，不会退回到 PATH 上别的 MLT。
 
-`runtime_info()` 每次调用都重新核验：绑定编译时的版本、`libmlt` 运行时的版本、清单里的版本、`melt.exe -version` 四者都等于 7.42.0，清单里 8 个文件的哈希逐一吻合，必需的服务（`producers:avformat`、`transitions:affine`、`filters:brightness`、`consumers:avformat`）都已注册，绑定里带着取音频的辅助函数（旧绑定没有，门禁会要求重建）。`scripts/check_mlt.py` 把这份证据打印出来，退出码 0 才算环境可用。
+`runtime_info()` 每次调用都重新核验：绑定编译时的版本、`libmlt` 运行时的版本、清单里的版本、`melt.exe -version` 四者都等于 7.42.0，清单里 8 个文件的哈希逐一吻合，必需的服务（`producers:avformat`、`transitions:affine`、`filters:brightness`，以及 avformat 模块里的 `avfilter.volume`、`avfilter.afade`、`avfilter.subtitles`、`avfilter.ass`——片段的音量、淡变和烧录字幕用的就是它们）都已注册，绑定里带着取音频的辅助函数（旧绑定没有，门禁会要求重建）。`scripts/check_mlt.py` 把这份证据打印出来，退出码 0 才算环境可用。
+
+烧录字幕的字体不随运行时带：libass 通过 fontconfig 找系统的字体目录（Windows 上就是 `C:\Windows\Fonts`），不需要额外的配置文件或环境变量。工程里指定的字体在这台机器上没有时，回落到默认字体，不报错。
 
 ## 5. 仍然存在的限制
 

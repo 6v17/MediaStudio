@@ -65,7 +65,7 @@ class _FakeTractor:
 def _session(events: list[str], run_code: int = 0) -> MltProjectSession:
     return MltProjectSession(
         mlt=_FakeMlt(events, run_code), profile=object(), tractor=_FakeTractor(events),
-        info=SimpleNamespace(has_audio=True), audio_sample_rate=48000, owned=[],
+        info=SimpleNamespace(has_audio=True, width=1280, height=720), audio_sample_rate=48000, owned=[],
     )
 
 

@@ -126,7 +126,9 @@ _CONFIGURED_DLL_DIRS: set[str] = set()
 REQUIRED_SERVICES: dict[str, tuple[str, ...]] = {
     "producers": ("avformat",),
     "transitions": ("affine",),
-    "filters": ("brightness",),
+    # avfilter.* are ffmpeg's own filters inside the avformat module: clip volume
+    # and fades, burned subtitles.
+    "filters": ("brightness", "avfilter.volume", "avfilter.afade", "avfilter.subtitles", "avfilter.ass"),
     "consumers": ("avformat",),
 }
 

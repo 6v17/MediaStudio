@@ -198,6 +198,9 @@ def test_compiler_handles_example_transition_as_reserved_noop(repo_root: Path) -
         assert session.info.ignored_transition_ids == ("transition_intro_outro",)
         assert session.info.audio_track_count == 1
         assert session.info.audio_mix_transition_count == 0
+        # The example carries burned subtitles and a dialogue clip with its own volume.
+        assert session.info.has_subtitles is True
+        assert session.info.decoders_opened == 4
         # The reserved transition does not shorten duration or hide the V1 outro.
         assert session.render(0).rgba != session.render(180).rgba
     finally:

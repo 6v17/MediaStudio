@@ -1,8 +1,9 @@
 """Phase 1.3.3 authoritative edit commands for a canonical Project."""
 from __future__ import annotations
 from copy import deepcopy
+from dataclasses import replace
 from typing import Any, Mapping
-from .project import Clip, ClipTransform, Project, ProjectFormatError, Track
+from .project import Clip, ClipAudio, ClipTransform, Project, ProjectFormatError, Track
 
 
 class EditCommandError(ValueError):
@@ -19,6 +20,45 @@ def _int(value: Any, name: str) -> int:
 
 def _end(clip: Clip) -> int:
     return clip.timeline_start + clip.source_out - clip.source_in
+
+
+def _fit_fades(clip: Clip) -> None:
+    """Cut both fades back to what fits in the clip, the fade-in first."""
+    audio = clip.audio
+    length = clip.source_duration_frames
+    fade_in = min(audio.fade_in_frames, length)
+    fade_out = min(audio.fade_out_frames, length - fade_in)
+    if (fade_in, fade_out) != (audio.fade_in_frames, audio.fade_out_frames):
+        clip.audio = replace(audio, fade_in_frames=fade_in, fade_out_frames=fade_out)
+
+
+def _retract_fade(clip: Clip, end: str, cut: int) -> None:
+    """Shorten the fade at ``end`` by the ``cut`` frames just removed there.
+
+    The other fade stays, unless the two no longer fit in the clip; then it gives
+    up what is left over.  Call it after the clip's new length is set.
+    """
+    audio = clip.audio
+    if audio.is_default():
+        return
+    if end == "start":
+        clip.audio = replace(audio, fade_in_frames=max(0, audio.fade_in_frames - cut))
+    else:
+        clip.audio = replace(audio, fade_out_frames=max(0, audio.fade_out_frames - cut))
+    _fit_fades(clip)
+
+
+def _check_clip_audio(audio: ClipAudio, clip: Clip, track: Track) -> None:
+    if not audio.is_default() and track.kind.value == "video":
+        raise EditCommandError(
+            "audio_video_only", f"clip {clip.id!r} is on video track {track.name or track.id!r}; its sound is never played"
+        )
+    if audio.fade_in_frames + audio.fade_out_frames > clip.source_duration_frames:
+        raise EditCommandError(
+            "audio_fade_too_long",
+            f"fades of {audio.fade_in_frames} + {audio.fade_out_frames} frames do not fit in clip {clip.id!r} "
+            f"of {clip.source_duration_frames} frames",
+        )
 
 
 def _apply_move_clips(project: Project, sequence_id: str, command: Mapping[str, Any]) -> tuple[Project, bool]:
@@ -71,7 +111,10 @@ def _apply_move_clips(project: Project, sequence_id: str, command: Mapping[str, 
 def apply_clip_edit(project: Project, sequence_id: str, command: Mapping[str, Any]) -> tuple[Project, bool]:
     """Return (new_project, changed). Invalid shapes raise; clamped no-ops return input."""
     kind = command.get("type")
-    if kind not in ("moveClip", "moveClips", "trimClipStart", "trimClipEnd", "deleteClip", "splitClip", "addClip", "setClipTransform"):
+    if kind not in (
+        "moveClip", "moveClips", "trimClipStart", "trimClipEnd", "deleteClip", "splitClip",
+        "addClip", "setClipTransform", "setClipAudio",
+    ):
         raise EditCommandError("invalid_command", "unknown edit type")
     if kind == "moveClips":
         return _apply_move_clips(project, sequence_id, command)
@@ -150,6 +193,17 @@ def apply_clip_edit(project: Project, sequence_id: str, command: Mapping[str, An
         clip.transform = transform
         draft.validate()
         return draft, True
+    if kind == "setClipAudio":
+        try:
+            audio = ClipAudio.from_dict(command.get("audio"), "audio")
+        except ProjectFormatError as exc:
+            raise EditCommandError("audio_invalid", str(exc)) from exc
+        if clip.audio == audio:
+            return project, False
+        _check_clip_audio(audio, clip, track)
+        clip.audio = audio
+        draft.validate()
+        return draft, True
     asset = next((a for a in draft.media_assets if a.id == clip.asset_id), None)
     if asset is None:
         raise EditCommandError("unknown_asset", f"clip {clip_id!r} references unknown asset")
@@ -181,11 +235,17 @@ def apply_clip_edit(project: Project, sequence_id: str, command: Mapping[str, An
         if at <= old_start or at >= old_end:
             return project, False
         offset = at - old_start
+        kept = clip.audio
         clip.source_out = clip.source_in + offset
-        track.clips.insert(ci + 1, Clip(
+        _retract_fade(clip, "end", old_end - at)
+        right = Clip(
             id=new_id, name=clip.name, asset_id=clip.asset_id, timeline_start=at,
             source_in=clip.source_in + offset, source_out=old_out, transform=clip.transform,
-        ))
+            # The right piece starts where the fade-in was cut short, so it keeps what is left of it.
+            audio=replace(kept, fade_in_frames=max(0, kept.fade_in_frames - offset)),
+        )
+        _fit_fades(right)
+        track.clips.insert(ci + 1, right)
         draft.validate()
         return draft, True
     if kind == "moveClip":
@@ -217,6 +277,7 @@ def apply_clip_edit(project: Project, sequence_id: str, command: Mapping[str, An
             return project, False
         clip.timeline_start = start
         clip.source_in += delta
+        _retract_fade(clip, "start", delta)
     else:
         requested = _int(command.get("timelineEnd"), "timelineEnd")
         low = old_start + 1
@@ -225,6 +286,7 @@ def apply_clip_edit(project: Project, sequence_id: str, command: Mapping[str, An
         if end == old_end:
             return project, False
         clip.source_out = clip.source_in + (end - old_start)
+        _retract_fade(clip, "end", old_end - end)
     # Re-run full canonical invariants; a failed apply never leaves this function.
     draft.validate()
     return draft, True

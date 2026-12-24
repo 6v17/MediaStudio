@@ -24,9 +24,11 @@ engines/mlt/     runtime.py（唯一 import mlt7 的地方）→ compiler.py →
 | 对象 | 要点 |
 |---|---|
 | `Project` | `settings`、`media_assets`、`sequences`、`active_sequence_id`；`to_json()` / `from_dict()` / `load()` / `save()`（原子写） |
-| `Sequence` | 有理数帧率、宽高、采样率、`tracks`；`duration_frames` 由轨道上最靠后的片段推出 |
+| `Sequence` | 有理数帧率、宽高、采样率、`tracks`，可选的 `subtitles`；`duration_frames` 由轨道上最靠后的片段推出 |
 | `Track` | `kind` 取 `video` 或 `audio`；`enabled`、`locked`；`clips` 按 `timeline_start` 升序且互不重叠 |
-| `Clip` | `asset_id`、`timeline_start`（序列帧坐标）、`source_in` / `source_out`（素材自己的帧坐标，左闭右开）、`transform` |
+| `Clip` | `asset_id`、`timeline_start`（序列帧坐标）、`source_in` / `source_out`（素材自己的帧坐标，左闭右开）、`transform`、`audio` |
+| `ClipAudio` | 片段在音频轨上的声音：`volume` 是线性增益（1 原样，0 静音，最大 2），`fade_in_frames` / `fade_out_frames` 是从片段两端量起的帧数，两者之和不超过片段长度。默认值不写进 JSON，所以旧文档读进来再写出去一个字节不变。只有音频轨上的片段可以带 |
+| `SubtitleOverlay` | 整条序列烧录的一份字幕：`path`（SRT 或 ASS 文件，UTF-8）、`font_family`、`font_size`（字高占画面高度的百分比，0 表示用文件自己的）、`enabled`。放在 `Sequence.subtitles`，没有字幕时没有这个键 |
 | `MediaAsset` | 稳定 id、路径、原生帧数、原生帧率、宽高、`has_audio`、`kind`（`video` / `audio`） |
 | `ClipTransform` | 归一化的位置与缩放；默认是铺满 |
 | `Transition` | 保留字段，**渲染时忽略** |
@@ -38,7 +40,9 @@ engines/mlt/     runtime.py（唯一 import mlt7 的地方）→ compiler.py →
 这些函数都在原对象的深拷贝上工作并返回新对象，失败时抛异常且不改动输入。
 
 - `core.editing.apply_clip_edit(project, sequence_id, command) -> (project, changed)`，`command["type"]` 取：
-  `moveClips`（整组平移）、`addClip`、`setClipTransform`、`deleteClip`（`lift` 或 `ripple`）、`moveClip`、`trimClipStart`、`trimClipEnd`。字段名见 `core/editing.py`。
+  `moveClips`（整组平移）、`addClip`、`setClipTransform`、`setClipAudio`、`deleteClip`（`lift` 或 `ripple`）、`moveClip`、`trimClipStart`、`trimClipEnd`、`splitClip`。字段名见 `core/editing.py`。
+  - `setClipAudio` 整体替换片段的声音设置，`audio` 里可以只写要改的字段（例如 `{"volume": 0}` 静音）。片段在视频轨上、或两个淡变之和大过片段长度时，命令被拒绝（`audio_video_only`、`audio_fade_too_long`）。
+  - 裁切会让淡变让位：被裁的那一端的淡变缩短被裁掉的帧数；缩短后两个淡变还是放不下时，另一个让出剩下的部分。拆分后每一半在自己的两端淡变。
 - `core.project_lifecycle`：`create_blank_project`、`create_sequence`、`activate_sequence`、`add_track`、`remove_track`、`set_track_locked`、`set_track_enabled`。
 - `core.media_library`：`asset_references`、`remove_media_asset`、`resolve_asset_path`、`missing_media_assets`、`relink_media_asset`。
 - `core.media_import.import_media(project, paths, probe, *, base_dir=None, id_factory=None)`：逐个探测并加入支持的素材；不支持的逐个报告，不影响其它文件。它只加素材，不放片段。
@@ -60,14 +64,16 @@ session = MltProjectCompiler(preview_width=960).compile(project, sequence_id=Non
 
 编译前先做带文件检查的校验；素材缺失、MLT 报告的帧数与模型不一致，都会抛 `ProjectCompileError`。生成的图：
 
-1. **音频轨在最前**，每条用一个 `hide=1` 的播放列表（只出声）。第一条是混音总线，其余各用一个原生 `mix` 叠加上去（`sum=1`，加法混音，没有音量、没有限幅）。
+1. **音频轨在最前**，每条用一个 `hide=1` 的播放列表（只出声）。第一条是混音总线，其余各用一个原生 `mix` 叠加上去（`sum=1`，加法混音；混音这一级没有音量也没有限幅，音量和淡变在各个片段上）。
 2. **黑色背景轨**：长度等于序列，保证空隙处是黑的。
 3. **视频轨按列表顺序自下而上**，`hide=2`（只出画面）。**视频片段自带的声音永远不会被用到**；要一个素材的原声，就把它另外放到一条音频轨上。
 4. 空隙用空片段补；`transform` 不是默认值时，给片段挂 `affine` 滤镜，并在它的时间范围内叠一层 `affine` 合成。没有 `transform` 时，上层轨会整幅盖住下层。
-5. **解码器按“素材 × 轨道”共用**：同一轨道上没有 `transform` 的片段共用一个解码器，播放列表为每个片段切片；带 `transform` 的片段单独打开一个。共用不跨轨道，所以同一个文件在一条轨上当画面、另一条轨上当声音时各有各的解码器，不会互相抢位置。
-6. `Transition` 被忽略。
+5. **解码器按“素材 × 轨道”共用**：同一轨道上既没有 `transform` 也没有声音设置的片段共用一个解码器，播放列表为每个片段切片；带 `transform` 或带 `ClipAudio` 的片段单独打开一个。共用不跨轨道，所以同一个文件在一条轨上当画面、另一条轨上当声音时各有各的解码器，不会互相抢位置。
+6. **片段的声音**：音频轨上带 `ClipAudio` 的片段挂 ffmpeg 的 `volume` 和 `afade`（MLT 的 `avfilter.*`）。淡变的时间按片段在轨道上的位置换算，所以直接跳到淡变中间读到的电平和顺序播到那里一样。
+7. **字幕**：`Sequence.subtitles` 启用时，在 tractor 上挂 `avfilter.subtitles`（SRT）或 `avfilter.ass`（ASS）。tractor 在所有轨道和转场之上，所以预览、`read_next` 和导出读到的画面都带字幕；没有台词的时间段画面逐字节不变。`font_size` 按字幕脚本的行数换算成 libass 的字号（SRT 和没写 `PlayResY` 的 ASS 按 288 行），同一个工程导出成多大自然而然是同一个比例。字体取自系统，运行时不带字体，找不到指定的字体时用默认字体。
+8. `Transition` 被忽略。
 
-`session.info` 是一份可序列化的图说明（`CompiledProjectInfo`）：宽高、帧率、总帧数、每条轨对应的 MLT 下标、是否有声音、实际打开了多少个解码器（`decoders_opened`）。
+`session.info` 是一份可序列化的图说明（`CompiledProjectInfo`）：宽高、帧率、总帧数、每条轨对应的 MLT 下标、是否有声音、是否烧了字幕（`has_subtitles`）、实际打开了多少个解码器（`decoders_opened`）。
 
 ## 6. 会话：取帧、出声、出片
 
@@ -79,7 +85,7 @@ session = MltProjectCompiler(preview_width=960).compile(project, sequence_id=Non
 | `seek(position)` | 把流定位到这一帧，接着 `read_next()` 从这里读 |
 | `read_next(width=None, height=None, image=True, audio=True) -> FramePacket` | 按播放顺序取下一帧，不跳转。画面和这一刻的混音出自同一个 MLT 帧，所以是同一瞬间 |
 | `samples_for_frame(position) -> int` | 这一帧带多少个采样点（有理数帧率下各帧不完全相同，取声音前要按它来要） |
-| `export(path) -> int` | 导出 MP4：libx264（veryfast，crf 20）+ 有声音时 AAC 192k；先写 `.partial.mp4` 再改名 |
+| `export(path, settings=None) -> int` | 导出 MP4，编码、画质、尺寸、音频码率由 `settings` 决定（见下面“导出参数”），默认 H.264（veryfast，crf 20）+ 有声音时 AAC 192k；先写 `.partial.mp4` 再改名 |
 | `export_audio_wav(path) -> int` | 把整条序列的混音写成一个 16 位立体声 WAV；只解码声音，不解码画面 |
 | `close()` | 按依赖的逆序释放 MLT 对象 |
 
@@ -87,9 +93,32 @@ session = MltProjectCompiler(preview_width=960).compile(project, sequence_id=Non
 
 实时播放因此可以这样搭：调用方在自己的线程里循环 `read_next()`，把 `pcm` 交给音频设备，同时显示这一帧的画面，用音频设备的时钟决定什么时候读下一帧。首次出声的延迟只是定位后取一帧的时间，不再和片长有关。
 
+### 导出参数
+
+`ExportSettings`（`core/export_settings.py`）不属于工程文档，是导出时随请求交给引擎的：
+
+| 字段 | 默认 | 含义 |
+|---|---|---|
+| `video_codec` | `libx264` | `libx264`（H.264）或 `libx265`（H.265），只这两个 |
+| `preset` | `veryfast` | x264 / x265 的预设名，从 ultrafast 到 placebo |
+| `crf` | `20` | 画质，0 最好，51 最差 |
+| `audio_bitrate_kbps` | `192` | AAC 码率，16–1024；没有音轨时不用 |
+| `width` / `height` | `0` | 输出尺寸，0 表示跟序列相同。只给一边时另一边按序列的宽高比推出；两边都给时必须和序列同一个比例。都是偶数 |
+
+```python
+from mediastudio.core.export_settings import ExportSettings
+
+session.export("out.mp4", ExportSettings(video_codec="libx265", height=1080))
+engine.export_video("out.mp4", settings=ExportSettings(crf=18))
+```
+
+参数在建对象时就校验，不合法抛 `ExportSettingsError`，MLT 根本不会见到它。这不是为了整洁：实测这版 MLT 的编码器遇到奇数的输出尺寸、不认识的预设名、或机器上没有的编码器（qsv、amf）会**让整个进程崩溃**，编码器名写错时更是返回成功却不产出文件。所以编码器和预设名都是白名单，尺寸在这里就凑成偶数。
+
+用法：`ExportSettings.from_dict(dict)` / `.load(path)` 读 JSON（字段都可以省略），`to_dict()` 写回去。
+
 ## 7. 自带线程的播放引擎
 
-`MltProjectEngine(preview_width=960, sequence_id=None, with_audio=False)` 实现了 `core.media_engine.MediaEngine`。所有方法立即返回，工作在它自己的线程里做，结果通过 `EngineListener` 回调：`on_frame(FramePacket)`、`on_state_changed(state, position)`、`on_export_finished(ExportResult)`、`on_engine_error(message)`。接口有 `start(project, base_dir=...)`、`play()`、`pause()`、`stop()`、`seek(frame)`、`export_video(path)`、`close()`。
+`MltProjectEngine(preview_width=960, sequence_id=None, with_audio=False)` 实现了 `core.media_engine.MediaEngine`。所有方法立即返回，工作在它自己的线程里做，结果通过 `EngineListener` 回调：`on_frame(FramePacket)`、`on_state_changed(state, position)`、`on_export_finished(ExportResult)`、`on_engine_error(message)`。接口有 `start(project, base_dir=...)`、`play()`、`pause()`、`stop()`、`seek(frame)`、`export_video(path, settings=None)`、`close()`。
 
 它按墙上的时钟每帧发一个画面包，来不及时会跳帧。`with_audio=True` 时每个包还带着同一帧的混音；怎么把声音送到设备是调用方的事。回调可能在非调用线程上执行，实现方要自己保证线程安全。
 
@@ -99,11 +128,15 @@ session = MltProjectCompiler(preview_width=960).compile(project, sequence_id=Non
 
 ```text
 python -m mediastudio.export_worker   --snapshot P --base-dir D --sequence-id S --output out.mp4 --status st.json
+                                      [--export-settings settings.json]
     st.json: compiling → rendering → done | failed
+             failed 的 code 是 export_settings_invalid（参数文件有问题，还没开始渲染）或 export_failed
 
 python -m mediastudio.monitor_worker  --snapshot P --base-dir D --sequence-id S --output out.wav --status st.json
     st.json: preparing → rendering → done | silent | failed
 ```
+
+`--export-settings` 是一个 JSON 文件，字段同 `ExportSettings`，都可以省略，例如 `{"video_codec": "libx265", "height": 1080}`；不给就是默认值。
 
 这是给另一个进程（比如别的应用）出片的最稳办法：不共享内存，调用方用哪个 Python、带不带界面都无所谓，只要它起得了这个虚拟环境里的解释器。
 
@@ -120,6 +153,8 @@ python -m mediastudio.monitor_worker  --snapshot P --base-dir D --sequence-id S 
 | `seek` 后到出第一帧（带声音） | 中位 30 毫秒，最差 81 毫秒（30 次，480×270） |
 | `seek` 后到出第一段声音（不取画面） | 4–30 毫秒（示例工程，5 次） |
 | 导出 720p 单层 | 约 6 倍速 |
+| 导出 H.265（libx265，crf 20） | 8 秒的示例工程 2.13 秒，文件 350 KB；同一工程 H.264 是 1.67 秒、634 KB。合成素材画面平坦，真实片源的比例会不同 |
+| 带字幕的预览帧（960×540，全程有台词） | `render` 85 帧/秒，`read_next` 83 帧/秒；不带字幕是 88 和 91。慢 4–8% |
 | 整条混音 `export_audio_wav` | 200 秒音频 6.3–6.5 秒（三次）。此前会顺带解码画面，是 24.9 秒。整条写完才出文件 |
 
 真实片源（长 GOP、高码率）上的数字没有测。
@@ -129,11 +164,12 @@ python -m mediastudio.monitor_worker  --snapshot P --base-dir D --sequence-id S 
 现在的限制：
 
 - **视频片段的原声不会自动带上**，需要在音频轨上再放一份。
-- **没有片段级的音量、淡入淡出、静音，没有字幕。**
 - **只接受与序列帧率相同的恒定帧率素材。**
-- **导出参数写死。**
+- **导出只有 H.264 / H.265 + AAC 的 MP4。** H.265 在 MP4 里的标签是 `hev1`（这版 MLT 不接受改标签的设置），Apple 自带的播放器要的是 `hvc1`。硬件编码器没有开放：这台机器上 NVENC 能用，但机器上没有的编码器（实测 qsv、amf）会让进程崩溃，没法在基座里判断有没有。
+- **字幕只有整条序列的一份文件**，不随轨道启停，也不分轨。只认 UTF-8 的 SRT / ASS；GBK 编码的字幕不会自动转码。样式只开放字体和字号，颜色、描边、位置写在 ASS 文件里。字体取自系统，换一台机器没有这个字体就回落到默认字体。
+- **淡变是线性的**，按帧数给；两个淡变之和不能超过片段长度，裁切时它们会让位（见第 3 节）。
 - **`MltProjectEngine` 按墙上的时钟发帧**，不按音频设备的时钟；长时间播放时两边会慢慢漂移，要精确同步的调用方应该自己用 `seek` + `read_next` 搭。
 
 `monitor_worker`（整条混音写成 WAV）还留着，给只要一个声音文件的场合用；实时播放不需要它了。
 
-计划中：片段级的音量、淡入淡出、静音；字幕烧录；开放导出参数。
+计划中：硬件编码的安全探测；多轨字幕与字幕轨道的启停；转场。

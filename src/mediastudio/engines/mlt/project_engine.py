@@ -18,6 +18,7 @@ import threading
 import time
 from typing import Any
 
+from ...core.export_settings import ExportSettings
 from ...core.media_engine import (
     EngineListener,
     ExportResult,
@@ -71,8 +72,8 @@ class MltProjectEngine:
     def update_overlay(self, settings: Any) -> None:
         raise NotImplementedError("Phase 1.2 canonical renderer has no editable PIP/transform parameters")
 
-    def export_video(self, output_path: str) -> None:
-        self._submit("export", str(output_path))
+    def export_video(self, output_path: str, *, settings: ExportSettings | None = None) -> None:
+        self._submit("export", str(output_path), settings)
 
     @property
     def worker_alive(self) -> bool:
@@ -250,10 +251,10 @@ class MltProjectEngine:
                     if playing:
                         playing = False
                         emit_state(PlaybackState.PAUSED)
-                    out_path = str(args[0])
+                    out_path, settings = args
                     started = time.perf_counter()
                     try:
-                        code = session.export(out_path)
+                        code = session.export(out_path, settings)
                         result = ExportResult(
                             path=out_path,
                             ok=True,

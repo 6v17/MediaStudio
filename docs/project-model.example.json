@@ -121,7 +121,12 @@
               "asset_id": "asset_tone440",
               "timeline_start": 0,
               "source_in": 0,
-              "source_out": 100
+              "source_out": 100,
+              "audio": {
+                "volume": 0.8,
+                "fade_in_frames": 10,
+                "fade_out_frames": 15
+              }
             }
           ]
         }
@@ -134,7 +139,12 @@
           "to_clip_id": "clip_outro",
           "duration_frames": 12
         }
-      ]
+      ],
+      "subtitles": {
+        "path": "titles.zh.srt",
+        "font_family": "Microsoft YaHei",
+        "font_size": 5.0
+      }
     }
   ]
 }
