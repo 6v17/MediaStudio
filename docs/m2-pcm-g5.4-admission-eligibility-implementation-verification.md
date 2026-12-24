@@ -169,6 +169,40 @@ runner-created root junction -> real HostRuntime
 The runner-created junction was removed after the probe. Full raw result:
 `docs/evidence/m2_g54_admission_eligibility_real_windows.json`.
 
+## 4.1 Targeted negative: ACL-denied ancestor junction fallback
+
+Added regression `test_acl_denied_ancestor_junction_fallback_rejects_final_path_mismatch`
+in `tests/test_pcm_runtime_eligibility.py` (suite now **15 passed**):
+real ancestor junction is created on disk, the direct probe for that
+ancestor is forced to `access_denied` in the test (simulating runner ACL
+denial), and the fallback must still return
+`runtime_deployment_path_not_supported` because the kernel final path differs
+from the original lexical path.
+
+Real Windows ACL-runner confirmation (not only a mock):
+
+```text
+runner whoami = liuv17\pcm-runner
+lexical path  = ...\G54Fallback\links\ancestor_link\deployment
+  ...\G54Fallback\links                  direct probe: access_denied
+  ...\G54Fallback\links\ancestor_link    direct probe: access_denied
+  ...\...\ancestor_link\deployment       direct probe: clean (runner RX)
+
+assess_deployment_eligibility:
+  ok=false
+  code=runtime_deployment_path_not_supported
+  message=final path differs from lexical path:
+          ...\G54Fallback\real_parent\deployment
+  ancestor_final_path_fallback includes links and ancestor_link
+```
+
+The owner-created junction pointed to `...\G54Fallback\real_parent`; the
+runner had no attribute-read ACE on `links`/the junction link object but had
+explicit RX on the descendant deployment directory. Thus this exercised the
+fallback branch with a real ACL denial and proved it cannot be used as a
+reparse bypass. Evidence:
+`docs/evidence/m2_g54_fallback_acl_ancestor_junction.json`.
+
 ## 5. Scope boundary
 
 - Hardlink/File ID/nlink policy intentionally unchanged; content hash is still

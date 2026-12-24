@@ -203,3 +203,31 @@ def test_authorizer_environment_gate_runs_before_hash_and_maps_stable_codes(tmp_
         assert raised.value.code is PCMDenialCode.RUNTIME_DEPLOYMENT_PATH_NOT_SUPPORTED
     finally:
         _remove_junction(link)
+
+
+def test_acl_denied_ancestor_junction_fallback_rejects_final_path_mismatch(tmp_path: Path, monkeypatch):
+    """The ACL-denied ancestor fallback must not become a reparse bypass."""
+    from mediastudio.engines.mlt import pcm_runtime_eligibility as eligibility
+    base = tmp_path / "base"
+    root = base / "deployment"
+    _mini_closure(root)
+    links = tmp_path / "links"
+    links.mkdir()
+    ancestor = links / "ancestor_link"
+    _junction(ancestor, base)
+    original_probe = eligibility.probe_reparse_component
+    def denied_for_ancestor(path: str, *, expect_directory: bool | None):
+        if os.path.normcase(os.path.normpath(path)) == os.path.normcase(str(ancestor)):
+            return ReparseObservation(str(ancestor), False, "access_denied",
+                                      "simulated ACL-denied ancestor attribute read")
+        return original_probe(path, expect_directory=expect_directory)
+    monkeypatch.setattr(eligibility, "probe_reparse_component", denied_for_ancestor)
+    try:
+        via_junction = ancestor / "deployment"
+        decision = eligibility.assess_deployment_eligibility(via_junction)
+        assert decision.ok is False
+        assert decision.code == RUNTIME_DEPLOYMENT_PATH_NOT_SUPPORTED
+        assert decision.ancestor_final_path_fallback == (str(ancestor),)
+        assert "final path differs from lexical path" in decision.message or "not eligible" in decision.message
+    finally:
+        _remove_junction(ancestor)
