@@ -1,0 +1,120 @@
+{
+  "schema": "mediastudio.g54.experiment-context.v1",
+  "code_commit": "c84115190d12c6f81c500c4849e7771e8d5ee467",
+  "artifact_manifest_sha256": "4a35dad70ed733713b6c422bab21c61d9dfb551494ff84ed8ff58eb0ea7768e2",
+  "build_report": {
+    "schema": "mediastudio.g52.2.host-build-report.v1",
+    "started_epoch": 1798079709.0306935,
+    "out": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g54_work\\stage",
+    "lock": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\packaging\\host-build-lock.json",
+    "lock_sha256": "6c905128fd2acf6171f9eae513bcc2e8d3500f3950ccec57881f382fe6169b74",
+    "checks": {
+      "python_input_locked": true,
+      "mediastudio_source_tree_locked": true,
+      "build_toolchain_locked": true,
+      "source_inputs_clean_at_build": true,
+      "mlt_runtime_input_locked": true,
+      "ffplay_ffprobe_inputs_locked": true,
+      "pyside_wheels_locked_and_installed": true,
+      "versions_consistent": true,
+      "no_pycache_pyc_pyo": true,
+      "no_editable_install": true,
+      "manifest_generated": true
+    },
+    "source_identity": {
+      "file_count": 56,
+      "total_bytes": 899310,
+      "tree_sha256": "4773c5a57a93669f2353e4428e5dba45bb0f6d7a23288bb2d9db257db4aae0bf",
+      "locked_git_commit": "c84115190d12c6f81c500c4849e7771e8d5ee467",
+      "git_head_at_build": "c84115190d12c6f81c500c4849e7771e8d5ee467",
+      "source_inputs_dirty": false,
+      "build_toolchain": {
+        "pip": "24.0",
+        "setuptools": "65.5.0",
+        "wheel": "0.48.0"
+      },
+      "build_backend": "setuptools.build_meta"
+    },
+    "build_toolchain": {
+      "pip": "24.0",
+      "setuptools": "65.5.0",
+      "wheel": "0.48.0"
+    },
+    "artifact": {
+      "out": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g54_work\\stage",
+      "file_count": 5383,
+      "total_bytes": 1493544471,
+      "manifest_sha256": "4a35dad70ed733713b6c422bab21c61d9dfb551494ff84ed8ff58eb0ea7768e2",
+      "manifest_file": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g54_work\\build_manifest.json",
+      "manifest_file_sha256": "e0b1a08c5eaf847738a8eaf8ca694cdfebd7968f6663fd92b43e76d15f9b4827",
+      "closure_manifest_sha256": "bb19339478c6aeaf749a02a118418b25addbee87fc710e613a0f71ea62d34b24",
+      "closure_file_count": 5383,
+      "closure_total_bytes": 1493544471,
+      "closure_runtime_root": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g54_work\\stage\\runtime",
+      "closure_python_executable": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g54_work\\stage\\python\\python.exe",
+      "source_media_wheel_sha256": "69da4b27ed9a996246812275aac0019f48225b41e1e1fe78de01b1ad7bc48176",
+      "source_media_wheel_size": 236513
+    },
+    "versions": {
+      "PySide6-Addons": "6.12.1",
+      "PySide6-Essentials": "6.12.1",
+      "PySide6-WebEngine": "6.12.1.140",
+      "mediastudio": "0.33.0a0",
+      "python": "3.11.9",
+      "shiboken6": "6.12.1",
+      "source_version": "0.33.0a0"
+    },
+    "inputs": {
+      "python_home": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\Python\\Python311",
+      "mlt_runtime": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.runtime",
+      "ffmpeg_bin": "C:\\Users\\liuwe\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-9.0.1-full_build\\bin",
+      "wheel_dir": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\wheels"
+    },
+    "hygiene": {
+      "pycache_dirs": 0,
+      "pyc_files": 0,
+      "editable_artifacts": 0
+    },
+    "elapsed_s": 60.608,
+    "all_checks_ok": true
+  },
+  "install_result": {
+    "schema": "mediastudio.g52.4.host-install.v1",
+    "artifact": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g54_work\\stage",
+    "install_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+    "runner_account": "LIUV17\\pcm-runner",
+    "data_root": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004",
+    "checks": {
+      "source_manifest_expected": true,
+      "install_manifest_expected": true,
+      "install_no_low_mandatory_label": true,
+      "data_root_low_mandatory_label": true,
+      "data_root_empty_at_install": true,
+      "install_root_not_inside_data_root": true
+    },
+    "failure": null,
+    "all_checks_ok": true,
+    "installer_account": "liuv17\\liuwe",
+    "installer_sid": "S-1-5-21-2768993284-2615026990-3935475725-1002",
+    "runner_sid": "S-1-5-21-2768993284-2615026990-3935475725-1004",
+    "install_root_under_installer_localappdata": true,
+    "data_root_inside_install_root": false,
+    "source_manifest": {
+      "manifest_sha256": "4a35dad70ed733713b6c422bab21c61d9dfb551494ff84ed8ff58eb0ea7768e2",
+      "file_count": 5383,
+      "total_bytes": 1493544471
+    },
+    "install_low_mandatory_label_absent": true,
+    "installed_manifest": {
+      "manifest_sha256": "4a35dad70ed733713b6c422bab21c61d9dfb551494ff84ed8ff58eb0ea7768e2",
+      "file_count": 5383,
+      "total_bytes": 1493544471
+    },
+    "data_root_label_command_rc": 0,
+    "data_root_acl": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004 liuv17\\pcm-runner:(OI)(CI)(M)\n                                                                                LIUV17\\liuwe:(OI)(CI)(F)\n                                                                                BUILTIN\\Administrators:(OI)(CI)(F)\n                                                                                NT AUTHORITY\\SYSTEM:(OI)(CI)(F)\n                                                                                Mandatory Label\\Low Mandatory Level:(OI)(CI)(NW)\n\n已成功处理 1 个文件; 处理 0 个文件时失败\n",
+    "data_root_label_low": true,
+    "data_root_empty_at_install": true,
+    "install_root_acl": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime liuv17\\pcm-runner:(OI)(CI)(RX)\n                                                              LIUV17\\liuwe:(OI)(CI)(F)\n                                                              BUILTIN\\Administrators:(OI)(CI)(F)\n                                                              NT AUTHORITY\\SYSTEM:(OI)(CI)(F)\n                                                              Mandatory Label\\Medium Mandatory Level:(NW)\n\n已成功处理 1 个文件; 处理 0 个文件时失败\n",
+    "install_root_acl_has_low_label": false
+  }
+}

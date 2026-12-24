@@ -1,0 +1,78 @@
+{
+  "schema": "mediastudio.g54.admission-eligibility-real-verification.v1",
+  "artifact_manifest_sha256": "4a35dad70ed733713b6c422bab21c61d9dfb551494ff84ed8ff58eb0ea7768e2",
+  "started_utc": "2026-12-24T02:38:04.337439+00:00",
+  "environment": {
+    "install_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+    "data_root": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004",
+    "work_dir": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g54_work",
+    "probe_pid": 13836,
+    "runner_account": "LIUV17\\pcm-runner",
+    "whoami": "liuv17\\pcm-runner",
+    "probe_token": {
+      "integrity_sid": "S-1-16-8192"
+    }
+  },
+  "checks": {
+    "real_root_volume_path_eligible": true,
+    "real_root_capture_accepts_original_lexical_root": true,
+    "real_root_authorizer_allowed": true,
+    "unc_rejected_with_stable_volume_code": true,
+    "root_junction_rejected_with_stable_path_code": true
+  },
+  "failure": null,
+  "real_root_eligibility": {
+    "ok": true,
+    "code": null,
+    "message": "deployment is local fixed NTFS with a clean original lexical path",
+    "path": null,
+    "checked_components": 8,
+    "checked_entries": 0,
+    "ancestor_final_path_fallback": [
+      "C:\\Users\\liuwe",
+      "C:\\Users\\liuwe\\AppData",
+      "C:\\Users\\liuwe\\AppData\\Local",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio"
+    ],
+    "volume": {
+      "supported": true,
+      "reason": "local fixed NTFS volume",
+      "drive_type": 3,
+      "filesystem": "NTFS",
+      "dos_device": "\\Device\\HarddiskVolume3"
+    }
+  },
+  "real_root_capture": {
+    "accepted": true,
+    "manifest_sha256": "06a1b28f49c6c98c14ee3b543a4f56e391ac4e09dc36614bb9166d43a4ec5a6b",
+    "file_count": 5383,
+    "total_bytes": 1493544471,
+    "deployment_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+    "deployment_root_matches_input": true,
+    "elapsed_s": 19.866
+  },
+  "authorize": {
+    "allowed": true,
+    "denial": null
+  },
+  "unc_negative": {
+    "input": "\\\\localhost\\C$\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+    "ok": false,
+    "code": "runtime_deployment_volume_not_supported",
+    "message": "UNC/device namespace deployment paths are not supported",
+    "capture_rejected": true,
+    "capture_code": "runtime_deployment_volume_not_supported"
+  },
+  "root_junction_negative": {
+    "junction_created": true,
+    "ok": false,
+    "code": "runtime_deployment_path_not_supported",
+    "message": "deployment path is not eligible at C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g54_work\\junction_sandbox\\root_link: reparse point tag=0xa0000003",
+    "fallback": [],
+    "capture_rejected": true,
+    "capture_code": "runtime_deployment_path_not_supported"
+  },
+  "all_checks_ok": true,
+  "ended_utc": "2026-12-24T02:38:37.296614+00:00"
+}
