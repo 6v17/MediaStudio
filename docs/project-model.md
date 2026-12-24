@@ -262,7 +262,8 @@ Phase 1.1 提供的是**可表示、可校验的数据字段**；上面的移动
 
 - 只有 **enabled video track** 上的非 identity transform 参与当前合成计划；
   disabled video track 上的 transform 数据保留但当前忽略，重新启用时重新校验；
-  audio clip 带非 identity transform 始终 `transform_video_only` 拒绝；
+  enabled audio track 上的非 identity transform 为 `transform_video_only`；
+  disabled audio track 的数据保留但当前忽略；
 - 同一帧最多一个活动的非 identity transform Clip；活动区间
   `[timeline_start,timeline_end)` 重叠 → `transform_overlap`；
 - 变换 Clip 的直接下层（compiler 使用的 enabled/非空 video track 列表的前一轨）
@@ -272,6 +273,9 @@ Phase 1.1 提供的是**可表示、可校验的数据字段**；上面的移动
 锁定轨的 transform 编辑由 `apply_clip_edit` 的统一 lock 检查拒绝为
 `track_locked`；`setClipTransform` 非法命令不会改 revision/Undo/Preview。
 
-**G6.4b/c 的边界**：生产 MLT compiler 尚未实现 transform 渲染；在 G6.4d 之前，
-含 enabled 非 identity transform 的项目会被 `MltProjectCompiler` 显式拒绝为
-`clip_transform_not_implemented`，不会静默按 identity 渲染。UI 尚未暴露 transform。
+**G6.4d.2 更新**：生产 MLT compiler 已实现 transform 图，真实 Preview Worker、
+Export Worker（真实 MP4）与 Audio Monitor worker 验收已通过；默认
+`MltProjectCompiler` 不再需要内部 opt-in，G6.4d.1 的
+`clip_transform_not_implemented` gate 已在 d2 验收后移除。
+`runtime.py::missing_paths` 的 `plus/filter_affine.yml` required 检查仍留待
+G6.4d.3；UI 仍尚未暴露 transform。
