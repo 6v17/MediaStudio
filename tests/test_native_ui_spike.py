@@ -27,6 +27,13 @@ def _wait(predicate, label: str, timeout: float = 90.0) -> None:
     raise AssertionError(f"timeout waiting for {label}")
 
 
+def _pump(ms: int) -> None:
+    end = time.monotonic() + ms / 1000.0
+    while time.monotonic() < end:
+        QApplication.processEvents()
+        time.sleep(0.005)
+
+
 def _mouse(widget: NativeTimelineWidget, event_type: QEvent.Type, pos: QPointF,
            button: Qt.MouseButton, buttons: Qt.MouseButton) -> None:
     local = QPointF(pos)
@@ -187,6 +194,103 @@ def test_native_spike_formal_rejection_clears_pending_and_keeps_authoritative_po
         assert window.timeline.selected_clip_id == "clip_v1"
         assert "Move rejected" in window.footer_status.text()
         assert "transform_lower_layer_not_opaque" in window.footer_status.text()
+    finally:
+        window.close()
+        QApplication.processEvents()
+
+
+def test_native_spike_ruler_never_hits_scrolled_clip_and_clip_below_still_moves(
+        qapp, phase12_project: Project, tmp_path: Path) -> None:
+    window = NativeSpikeWindow(deepcopy(phase12_project), base_dir=BASE, project_path=tmp_path / "native-ruler.project.json",
+                               playhead_frame=75, preview_width=320)
+    timeline = window.timeline
+    try:
+        window.show()
+        _wait(lambda: timeline.width() > 500 and window.preview_image is not None, "native ruler window ready")
+        window.resize(1200, 620)
+        QApplication.processEvents()
+        _wait(lambda: timeline.max_scroll_y() > 0, "vertical overflow after resize")
+        _wheel(timeline, -120)
+        assert timeline.scroll_y == timeline.max_scroll_y() > 0
+        rect_v3 = timeline.clip_rect("clip_v3")
+        rect_v2 = timeline.clip_rect("clip_v2")
+        assert rect_v3 is not None and rect_v2 is not None
+        assert rect_v3.top() < 10 < rect_v3.bottom(), "pre-fix ruler overlap geometry"
+        assert rect_v2.top() > 34 and rect_v2.bottom() <= timeline.height()
+        _click(timeline, rect_v2.center())
+        assert timeline.selected_clip_id == "clip_v2"
+        size_before = window.size(); geometry_before = timeline.geometry()
+
+        # Press the ruler at the x where clip_v3 is hidden beneath it; must not select or arm a drag.
+        ruler_point = QPointF(rect_v3.center().x(), 10)
+        _mouse(timeline, QEvent.Type.MouseButtonPress, ruler_point, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        assert timeline.selected_clip_id is None
+        assert not timeline.is_dragging and timeline.ghost is None
+        assert window.host.current_snapshot["revision"] == 1
+        _mouse(timeline, QEvent.Type.MouseButtonRelease, ruler_point, Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        assert window.size() == size_before and timeline.geometry() == geometry_before
+
+        # The clip clearly below the ruler is still selectable and draggable after scroll.
+        _click(timeline, rect_v2.center())
+        assert timeline.selected_clip_id == "clip_v2"
+        delta_frames = 30
+        dx = delta_frames * timeline.px_per_frame
+        start = rect_v2.center()
+        _mouse(timeline, QEvent.Type.MouseButtonPress, start, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        _mouse(timeline, QEvent.Type.MouseMove, QPointF(start.x() + dx, start.y()),
+               Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        assert timeline.ghost is not None and timeline.ghost["target"] == 60
+        _mouse(timeline, QEvent.Type.MouseButtonRelease, QPointF(start.x() + dx, start.y()),
+               Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        _wait(lambda: window._pending_move is None and window.host.current_snapshot["revision"] == 2
+              and not timeline.is_busy, "drag below ruler committed")
+        assert _clip(window._snapshot, "clip_v2")["timeline_start"] == 60
+        assert timeline.selected_clip_id == "clip_v2"
+    finally:
+        window.close()
+        QApplication.processEvents()
+
+
+def test_native_spike_async_snapshot_cancels_drag_explicitly_and_release_cannot_commit(
+        qapp, phase12_project: Project, tmp_path: Path) -> None:
+    window = NativeSpikeWindow(deepcopy(phase12_project), base_dir=BASE, project_path=tmp_path / "native-async-cancel.project.json",
+                               playhead_frame=75, preview_width=320)
+    timeline = window.timeline
+    try:
+        window.show()
+        _wait(lambda: timeline.width() > 500 and window.preview_image is not None, "native async window ready")
+        size_before = window.size(); geometry_before = timeline.geometry()
+        rect = timeline.clip_rect("clip_v3")
+        assert rect is not None
+        start = rect.center()
+        dx = 60 * timeline.px_per_frame
+        _mouse(timeline, QEvent.Type.MouseButtonPress, start, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        _mouse(timeline, QEvent.Type.MouseMove, QPointF(start.x() + dx, start.y()),
+               Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        assert timeline.ghost is not None and timeline.ghost["target"] == 120
+        assert window.host.current_snapshot["revision"] == 1
+        # Real Host import runs asynchronously while the drag is still held.
+        window.import_paths([str((ROOT / "samples" / "v2_pip.mp4").resolve())])
+        _wait(lambda: window.host.current_snapshot["revision"] == 2
+              and (getattr(window, "last_import_status", {}) or {}).get("state") == "done"
+              and "Drag cancelled" in window.footer_status.text(),
+              "async snapshot cancels drag with explicit notice")
+        assert timeline.ghost is None and not timeline.is_dragging
+        assert window._pending_move is None and not timeline.is_busy
+        assert "Drag cancelled" in window.footer_status.text()
+        assert "rev 2" in window.footer_status.text()
+        assert "Import complete" in window.import_status_label.text()
+        assert _clip(window._snapshot, "clip_v3")["timeline_start"] == 60
+        assert window.host.current_snapshot["revision"] == 2
+        assert window.size() == size_before and timeline.geometry() == geometry_before
+        # Old gesture release after cancellation must not submit, leave pending/busy or ghost.
+        _mouse(timeline, QEvent.Type.MouseButtonRelease, QPointF(start.x() + dx, start.y()),
+               Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        _pump(120)
+        assert window.host.current_snapshot["revision"] == 2
+        assert _clip(window._snapshot, "clip_v3")["timeline_start"] == 60
+        assert timeline.ghost is None and not timeline.is_dragging
+        assert window._pending_move is None and not timeline.is_busy
     finally:
         window.close()
         QApplication.processEvents()

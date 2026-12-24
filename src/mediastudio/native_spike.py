@@ -51,6 +51,8 @@ class NativeTimelineWidget(QWidget):
 
     selectionChanged = Signal(object)
     moveRequested = Signal(object)
+    dragStarted = Signal(str)
+    dragCancelled = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -93,6 +95,10 @@ class NativeTimelineWidget(QWidget):
     @property
     def is_busy(self) -> bool:
         return self._busy
+
+    @property
+    def is_dragging(self) -> bool:
+        return self._drag is not None
 
     @property
     def ghost(self) -> dict | None:
@@ -165,7 +171,7 @@ class NativeTimelineWidget(QWidget):
         return None
 
     def _hit_clip(self, pos: QPointF) -> tuple[dict, dict] | None:
-        if pos.x() < HEADER_W:
+        if pos.y() < RULER_H or pos.x() < HEADER_W:
             return None
         for row in self._rows():
             if pos.y() < row["y"] or pos.y() >= row["y"] + row["height"]:
@@ -178,6 +184,7 @@ class NativeTimelineWidget(QWidget):
 
     # ---- state -----------------------------------------------------------
     def set_snapshot(self, snapshot: dict) -> None:
+        was_dragging = self._drag is not None
         self._snapshot = snapshot
         self._drag = None
         if self._selected_clip_id and self.clip_rect(self._selected_clip_id) is None:
@@ -186,6 +193,8 @@ class NativeTimelineWidget(QWidget):
         self._scroll_y = _clamp(self._scroll_y, 0.0, self.max_scroll_y())
         self._scroll_frame = _clamp(self._scroll_frame, 0.0, self.max_scroll_frame())
         self.update()
+        if was_dragging:
+            self.dragCancelled.emit(f"project content updated (rev {snapshot.get('revision', '?')})")
 
     def set_busy(self, busy: bool) -> None:
         self._busy = bool(busy)
@@ -264,6 +273,7 @@ class NativeTimelineWidget(QWidget):
             dx = event.position().x() - self._drag["press_x"]
             if not self._drag["moved"] and abs(dx) >= QApplication.startDragDistance():
                 self._drag["moved"] = True
+                self.dragStarted.emit(str(self._drag.get("clip_id") or ""))
             if self._drag["moved"]:
                 self._drag["target"] = max(0, self._drag["start"] + int(round(dx / self._px_per_frame)))
             self.update()
@@ -467,6 +477,7 @@ class NativeSpikeWindow(QMainWindow):
         self._preview_image: QImage | None = None
         self._preview_payload: dict | None = None
         self._pending_move: tuple[int, str, int] | None = None
+        self._cancel_notice: str | None = None
         self._initialized = False
         self._build_ui(preview_width)
         self.host.snapshotChanged.connect(self._on_snapshot_changed)
@@ -530,6 +541,8 @@ class NativeSpikeWindow(QMainWindow):
         self.timeline = NativeTimelineWidget(self)
         self.timeline.selectionChanged.connect(self._on_selection_changed)
         self.timeline.moveRequested.connect(self._request_move)
+        self.timeline.dragStarted.connect(self._on_drag_started)
+        self.timeline.dragCancelled.connect(self._on_drag_cancelled)
         root.addWidget(self.timeline, 1)
 
         footer = QHBoxLayout(); footer.setSpacing(12)
@@ -562,6 +575,14 @@ class NativeSpikeWindow(QMainWindow):
             self.selection_label.setText(f"Selected: {clip_id}")
         else:
             self.selection_label.setText("Selected: —")
+
+    def _on_drag_started(self, clip_id: str) -> None:
+        self._cancel_notice = None
+        self._set_status(f"Dragging {clip_id}…", "info")
+
+    def _on_drag_cancelled(self, reason: str) -> None:
+        self._cancel_notice = f"Drag cancelled: {reason}"
+        self._set_status(self._cancel_notice, "pending")
 
     def _set_status(self, text: str, tone: str = "info") -> None:
         colours = {"info": "#a8c8e8", "ok": "#9fe0bd", "error": "#ff9ba5", "pending": "#ffd36e"}
@@ -614,6 +635,7 @@ class NativeSpikeWindow(QMainWindow):
         if self._pending_move is not None:
             self._set_status("Wait for the current edit transaction before importing", "pending")
             return
+        self._cancel_notice = None
         payload = json.dumps({"paths": [str(Path(p).expanduser().resolve()) for p in paths]})
         try:
             result = json.loads(self.host.importFiles(payload))
@@ -645,7 +667,7 @@ class NativeSpikeWindow(QMainWindow):
         self.import_status_label.setText(text)
         if state == "failed":
             self._set_status(text, "error")
-        elif state == "done":
+        elif state == "done" and self._cancel_notice is None:
             self._set_status(text, "ok")
         self._update_controls()
 
@@ -688,6 +710,7 @@ class NativeSpikeWindow(QMainWindow):
     def _request_move(self, request: object) -> None:
         if not isinstance(request, dict) or self._pending_move is not None:
             return
+        self._cancel_notice = None
         clip_id = str(request.get("clipId", ""))
         try:
             target = int(request.get("timelineStart"))
