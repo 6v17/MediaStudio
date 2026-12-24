@@ -1,0 +1,67 @@
+{
+  "schema": "mediastudio.g6.8.native-ui-spike.acceptance.v1",
+  "date": "2026-12-24",
+  "feature_commit": "2c406ad4010470fc081c862feb586736815dc305",
+  "scope": "native Qt interaction spike only; existing TimelineHost/Project/MLT/Preview/Export/Monitor Worker unchanged; React UI kept",
+  "files": {
+    "window": "src/mediastudio/native_spike.py",
+    "launcher": "scripts/run_native_spike.cmd",
+    "tests": "tests/test_native_ui_spike.py"
+  },
+  "implementation": {
+    "timeline_widget": "custom QWidget + QPainter: track rows (video layers high-to-low then audio), ruler, clips, playhead, selection border, ghost preview, wheel vertical scroll/Shift pan/Ctrl zoom, Fit",
+    "window": "QMainWindow: preview QLabel from Host PNG data_url, media asset list, Import button+file dialog, footer status, Fit",
+    "host": "existing TimelineHost(preview_pipeline=\"formal\") only; no QWebEngineView/QWebChannel/React page created",
+    "selection": "local selected_clip_id only; no Host call/revision on click",
+    "drag": "press on clip -> ghost target; release line/row body -> existing applyClipEdit moveClip with base_revision/playhead; formal accepted pending; projectCommandCompleted commits/rejects; no optimistic project clone",
+    "rejection": "keeps last authoritative snapshot; clears pending/busy/ghost and shows error",
+    "import": "existing host.importFiles via QFileDialog or import_paths; mediaImportChanged status + snapshotChanged asset list",
+    "preview": "previewChanged/getPreview PNG decoded with QImage/QPixmap"
+  },
+  "tests_run": {
+    "command": "python -B -m pytest tests/test_native_ui_spike.py -q",
+    "result": "2 passed in 1.08s",
+    "cases": [
+      {
+        "name": "test_native_spike_selection_layout_drag_move_preview_import_scroll_zoom",
+        "verified": [
+          "initial preview 320x180 center #2fa043",
+          "track order V3,V2,V1,A1,A2",
+          "click clip bottom/top selects clip_v3/clip_v2/clip_a1 with no stage/window geometry change, Host revision stays1",
+          "drag clip_v3 ghost target120, Host rev stays1 while ghost visible",
+          "release commits formal moveClip rev2, clip_v3 start60->120, history updated, selection retained",
+          "new canonical preview ticket revision2 center #1f6fea",
+          "Host import v2_pip: imported1 duplicate0 rejected0 adopted true rev3, asset list 3->4",
+          "window resized 1200x620 gives max_scroll_y>0; 3 wheel-up at top no paint change; down scrolls+repaints; bottom clamp extra wheels no paint; Ctrl wheel increases px_per_frame; fit resets scroll"
+        ]
+      },
+      {
+        "name": "test_native_spike_formal_rejection_clears_pending_and_keeps_authoritative_position",
+        "verified": [
+          "phase12 with clip_v2 quarter transform",
+          "drag clip_v1 to target180 passes ghost; worker rejects transform_lower_layer_not_opaque",
+          "footer shows Move rejected + transform_lower_layer_not_opaque",
+          "pending_move None, timeline.is_busy false, ghost None; host rev stays1; clip_v1 start0; selected clip_v1 retained"
+        ]
+      }
+    ],
+    "baseline": {
+      "python_baseline_pytest": "164 passed in 65.44s",
+      "frontend_vitest": "47 passed",
+      "all_checks_ok": true,
+      "frontend_build": true,
+      "frontend_build_dist_matches_tracked": true,
+      "status_before_and_after": "only preexisting untracked samples/phase12/my-first-edit.project.json and .autosave.json (untouched)"
+    }
+  },
+  "screenshot": "m2_g6.8_native_spike_window.png",
+  "baseline_evidence": "m2_g6.8_native_ui_spike_baseline_acceptance.json",
+  "known_limits_not_verified": [
+    "spike only: no asset-to-timeline add UI, trim, multi-select, delete, undo/redo buttons, save/export UI, playback/audio monitor",
+    "no large track/clip count benchmark, no long soak; only two deterministic offscreen Qt tests plus screenshot",
+    "drag is horizontal single-clip; ghost shows raw requested frame; Host may snap and UI refreshes authoritative result after commit",
+    "actual desktop window look/feel and manual mouse feel still need user validation; automation used synthetic Qt events offscreen",
+    "TimelineHost still co-located with timeline_window.py which imports QtWebEngineWidgets; no QWebEngineView is instantiated by this spike, optional extraction not done",
+    "no persistence saving in spike UI; Host autosave may write next to project path, so use a project copy when trying"
+  ]
+}
