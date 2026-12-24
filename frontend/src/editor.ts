@@ -93,6 +93,69 @@ export function validateAddClip(project: CanonicalProject, sequenceId: string, a
   return { ok: true };
 }
 
+export type AssetPlacementMode = "playhead" | "append";
+export type AssetPlacement =
+  | { ok: true; trackId: string; trackName: string; timelineStart: number; durationFrames: number }
+  | { ok: false; code: string; message: string };
+
+/** Choose a deterministic destination for one-click library placement.
+ * Playhead uses the first compatible unlocked canonical track that can fit the
+ * full asset at that frame. Append uses the compatible unlocked track with the
+ * latest current end (ties use canonical order). Disabled tracks are eligible;
+ * locked tracks are never selected. */
+export function planAssetPlacement(
+  project: CanonicalProject, sequenceId: string, assetId: string,
+  playheadFrame: number, mode: AssetPlacementMode, newClipId = "preview",
+): AssetPlacement {
+  const sequence = project.sequences.find((candidate) => candidate.id === sequenceId);
+  if (!sequence) return { ok: false, code: "unknown_sequence", message: "sequence does not exist" };
+  const asset = project.media_assets.find((candidate) => candidate.id === assetId);
+  if (!asset) return { ok: false, code: "unknown_asset", message: "asset is no longer in the library" };
+  let timelineStart: number;
+  if (mode === "playhead") {
+    if (!Number.isInteger(playheadFrame) || playheadFrame < 0) {
+      return { ok: false, code: "invalid_frame", message: "playhead must be a non-negative integer frame" };
+    }
+    timelineStart = playheadFrame;
+  } else {
+    timelineStart = sequenceDuration(project, sequenceId);
+  }
+  const wantedKind = asset.kind === "audio" ? "audio" : "video";
+  const candidates = sequence.tracks
+    .map((track, index) => ({ track, index }))
+    .filter(({ track }) => track.kind === wantedKind);
+  if (!candidates.length) {
+    return { ok: false, code: "no_compatible_track", message: `No ${wantedKind} track is available for this asset.` };
+  }
+  const unlocked = candidates.filter(({ track }) => !track.locked);
+  if (!unlocked.length) {
+    return { ok: false, code: "track_locked", message: `All compatible ${wantedKind} tracks are locked.` };
+  }
+  const ordered = mode === "append"
+    ? [...unlocked].sort((a, b) => {
+        const aEnd = Math.max(0, ...a.track.clips.map(endOf));
+        const bEnd = Math.max(0, ...b.track.clips.map(endOf));
+        return bEnd - aEnd || a.index - b.index;
+      })
+    : unlocked;
+  for (const { track } of ordered) {
+    const check = validateAddClip(project, sequenceId, assetId, track.id, timelineStart, newClipId);
+    if (check.ok) {
+      return {
+        ok: true, trackId: track.id, trackName: track.name || track.id, timelineStart,
+        durationFrames: asset.duration_frames,
+      };
+    }
+    if (check.code !== "clip_overlap") {
+      return { ok: false, code: check.code ?? "invalid_placement", message: check.message ?? "cannot place asset" };
+    }
+  }
+  return {
+    ok: false, code: "clip_overlap",
+    message: `No unlocked compatible ${wantedKind} track has room for the full asset at frame ${timelineStart}.`,
+  };
+}
+
 export type NumericClipField = "timelineStart" | "sourceIn" | "sourceOut" | "x" | "y" | "width" | "height";
 
 export const TRANSFORM_EDGE_EPSILON = 1e-12;

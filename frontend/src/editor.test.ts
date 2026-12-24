@@ -3,7 +3,7 @@ import raw from "./fixtures/demoSnapshot.json";
 import { parseTimelineSnapshot } from "./model";
 import {
   applyClipEdit, createEditorState, editorReducer, editorSnapshot, locateClip,
-  numericClipEdit, validateAddClip, validateClipTransform,
+  numericClipEdit, planAssetPlacement, validateAddClip, validateClipTransform,
   type EditorState,
 } from "./editor";
 
@@ -178,6 +178,46 @@ describe("G6.5.2 multi-select and rigid batch move", () => {
     expect(applyClipEdit(locked, state.sequenceId, {
       type: "moveClips", clipIds: ["clip_v2", "clip_v3"], deltaFrames: 10,
     })).toBe(locked);
+  });
+});
+
+describe("G6.7 asset-library placement planning", () => {
+  it("adds at playhead to the first compatible unlocked track with room for the full asset", () => {
+    const state = fresh();
+    expect(planAssetPlacement(state.project, state.sequenceId, "asset_a2", 150, "playhead", "__plan__"))
+      .toEqual({ ok: true, trackId: "track_v2", trackName: "V2", timelineStart: 150, durationFrames: 240 });
+    const full = planAssetPlacement(state.project, state.sequenceId, "asset_a2", 75, "playhead", "__plan__");
+    expect(full.ok).toBe(false);
+    if (!full.ok) expect(full.code).toBe("clip_overlap");
+  });
+
+  it("appends at sequence end on the compatible unlocked track with the latest end", () => {
+    const state = fresh();
+    expect(planAssetPlacement(state.project, state.sequenceId, "asset_a2", 0, "append", "__plan__"))
+      .toEqual({ ok: true, trackId: "track_v1", trackName: "V1", timelineStart: 240, durationFrames: 240 });
+    const lockedV1 = structuredClone(state.project);
+    lockedV1.sequences[0].tracks.find((t) => t.id === "track_v1")!.locked = true;
+    expect(planAssetPlacement(lockedV1, state.sequenceId, "asset_a2", 0, "append", "__plan__"))
+      .toMatchObject({ ok: true, trackId: "track_v2", timelineStart: 240 });
+    for (const trackId of ["track_v2", "track_v3"]) {
+      lockedV1.sequences[0].tracks.find((t) => t.id === trackId)!.locked = true;
+    }
+    const allLocked = planAssetPlacement(lockedV1, state.sequenceId, "asset_a2", 0, "append", "__plan__");
+    expect(allLocked.ok).toBe(false);
+    if (!allLocked.ok) expect(allLocked.code).toBe("track_locked");
+  });
+
+  it("keeps disabled tracks eligible but audio-only assets choose audio tracks", () => {
+    const state = fresh();
+    const disabled = structuredClone(state.project);
+    disabled.sequences[0].tracks.find((t) => t.id === "track_v1")!.enabled = false;
+    expect(planAssetPlacement(disabled, state.sequenceId, "asset_a2", 0, "append", "__plan__"))
+      .toMatchObject({ ok: true, trackId: "track_v1", timelineStart: 240 });
+    const audioProject = structuredClone(state.project);
+    const base = audioProject.media_assets.find((a) => a.id === "asset_a1")!;
+    audioProject.media_assets.push({ ...base, id: "asset_audio_only", name: "Audio only", kind: "audio", width: 0, height: 0 });
+    expect(planAssetPlacement(audioProject, state.sequenceId, "asset_audio_only", 0, "append", "__plan__"))
+      .toMatchObject({ ok: true, trackId: "track_a1", timelineStart: 240 });
   });
 });
 

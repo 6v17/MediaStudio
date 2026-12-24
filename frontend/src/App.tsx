@@ -16,8 +16,8 @@ import {
 import { TimelinePanel } from "./TimelinePanel";
 import { formatFrameTimecode, formatSeconds } from "./timelineMath";
 import {
-  createEditorState, editorReducer, editorSnapshot, numericClipEdit,
-  type ClipEdit, type NumericClipField,
+  createEditorState, editorReducer, editorSnapshot, numericClipEdit, planAssetPlacement,
+  type AssetPlacementMode, type ClipEdit, type NumericClipField,
 } from "./editor";
 
 const FALLBACK_SNAPSHOT = parseTimelineSnapshot(demoRaw);
@@ -366,6 +366,13 @@ export function App() {
   const multiTotalFrames = selectedClipEntries.reduce((sum, entry) => sum + entry.clip.durationFrames, 0);
   const multiMinStart = selectedClipEntries.length ? Math.min(...selectedClipEntries.map((entry) => entry.clip.timeline_start)) : 0;
   const multiMaxEnd = selectedClipEntries.length ? Math.max(...selectedClipEntries.map((entry) => entry.clip.timelineEnd)) : 0;
+  const assetPlacementId = "__asset_placement_preview__";
+  const atPlayheadPlacement = selectedAssetId
+    ? planAssetPlacement(editor.project, timeline.sequence.id, selectedAssetId, editor.playheadFrame, "playhead", assetPlacementId)
+    : null;
+  const appendPlacement = selectedAssetId
+    ? planAssetPlacement(editor.project, timeline.sequence.id, selectedAssetId, editor.playheadFrame, "append", assetPlacementId)
+    : null;
   const authoritative = HAS_QT && status === "connected" && Boolean(snapshot?.history);
 
   const executeAuthority = async (kind: "edit" | "undo" | "redo", promise: Promise<CommandResponse>) => {
@@ -404,6 +411,18 @@ export function App() {
       return;
     }
     void executeAuthority("edit", sendClipEdit(edit, snapshot.revision, editor.playheadFrame));
+  };
+  const nextClipId = () => `clip_${typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `${Date.now()}-${Math.floor(Math.random() * 1e8)}`}`;
+  const addSelectedAsset = (assetId: string, mode: AssetPlacementMode) => {
+    if (!snapshot) return;
+    const newClipId = nextClipId();
+    const placement = planAssetPlacement(editor.project, timeline.sequence.id, assetId, editor.playheadFrame, mode, newClipId);
+    if (!placement.ok) {
+      setLibraryError(placement.message);
+      return;
+    }
+    setLibraryError("");
+    onCommitEdit({ type: "addClip", assetId, trackId: placement.trackId, timelineStart: placement.timelineStart, newClipId });
   };
   const onUndo = () => {
     if (!authoritative || !snapshot) { dispatchEditor({ type: "undo" }); return; }
@@ -803,6 +822,10 @@ export function App() {
           onDragEnd={() => setDraggedAssetId(null)}
           missingIds={missingIds}
           onRelink={(id) => void onRelinkAsset(id)}
+          atPlayheadPlacement={atPlayheadPlacement}
+          appendPlacement={appendPlacement}
+          onAddAtPlayhead={(id) => addSelectedAsset(id, "playhead")}
+          onAppend={(id) => addSelectedAsset(id, "append")}
         />
       )}
 

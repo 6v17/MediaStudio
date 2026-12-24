@@ -107,6 +107,11 @@ def _multi_inspector(window: TimelineWindow) -> dict | None:
     return json.loads(_js(window, code) or "null")
 
 
+def _asset_placement(window: TimelineWindow) -> dict:
+    code = """JSON.stringify((()=>{const a=document.querySelector('[data-testid="asset-add-at-playhead"]'),p=document.querySelector('[data-testid="asset-append"]'),n=document.querySelector('[data-testid="asset-placement-note"]');return {hasAdd:!!a,addDisabled:a?.disabled??null,addTitle:a?.title||'',appendDisabled:p?.disabled??null,appendTitle:p?.title||'',note:n?.textContent||''};})())"""
+    return json.loads(_js(window, code) or "{}")
+
+
 def test_production_window_defaults_to_formal_react_ticket_and_completed_command(qapp, phase12_project: Project) -> None:
     window = TimelineWindow(deepcopy(phase12_project), base_dir=BASE, playhead_frame=75, preview_width=320, width=1240, height=820)
     host = window.host
@@ -514,6 +519,66 @@ def test_react_group_drag_collision_blocked_preview_does_not_commit_or_move(qapp
 
 def clip_timeline_start(host, clip_id: str) -> int:
     return next(c.timeline_start for s in host._project.sequences for t in s.tracks for c in t.clips if c.id == clip_id)
+
+
+def test_react_asset_library_add_at_playhead_and_append(qapp, phase12_project: Project) -> None:
+    window = TimelineWindow(deepcopy(phase12_project), base_dir=BASE, playhead_frame=150, preview_width=320)
+    host = window.host
+
+    def all_clips() -> list[tuple[str, str, str, int, str]]:
+        result = []
+        for sequence in host._project.sequences:
+            for track in sequence.tracks:
+                for clip in track.clips:
+                    result.append((clip.id, track.id, clip.asset_id, clip.timeline_start, clip.name))
+        return result
+
+    try:
+        window.show()
+        _wait(lambda: _dom(window).get("connection") == "connected" and _stage(window).get("ready") == "true",
+              "React timeline ready for asset placement")
+        _js(window, """document.querySelector('button[aria-label="Toggle media library"]')?.click();true""")
+        _wait(lambda: _js(window, """document.querySelector('[data-testid="asset-library"]') !== null""") is True,
+              "asset library opened")
+        assert _asset_placement(window)["hasAdd"] is False
+        _js(window, """document.querySelector('button[aria-label="Select asset Green 660"]')?.click();true""")
+        _wait(lambda: _asset_placement(window).get("hasAdd") is True, "selected asset shows placement controls")
+        place = _asset_placement(window)
+        assert place["addDisabled"] is False and place["appendDisabled"] is False, place
+        assert "Playhead -> V2 @ f150" in place["note"] and "Append -> V1 @ f240" in place["note"], place
+        assert "frame 150 on V2" in place["addTitle"] and "end frame 240 on V1" in place["appendTitle"], place
+        before_ids = {clip_id for clip_id, *_ in all_clips()}
+        assert host.current_snapshot["revision"] == 1
+        _js(window, """document.querySelector('[data-testid="asset-add-at-playhead"]')?.click();true""")
+        _wait(lambda: host.current_snapshot["revision"] == 2 and _stage(window).get("pending") == "false"
+              and len(all_clips()) == len(before_ids) + 1, "Add at Playhead commit")
+        after_add = [entry for entry in all_clips() if entry[0] not in before_ids]
+        assert len(after_add) == 1
+        clip_id, track_id, asset_id, timeline_start, _name = after_add[0]
+        assert (track_id, asset_id, timeline_start) == ("track_v2", "asset_a2", 150)
+        assert host.current_snapshot["history"] == {
+            "undo_depth": 1, "redo_depth": 0, "can_undo": True, "can_redo": False,
+        }
+        # After the add, V2 is occupied at playhead150; placement recalculates to V3,
+        # and Append continues at the new sequence end (390) on the longest track V2.
+        _wait(lambda: "Playhead -> V3 @ f150" in _asset_placement(window).get("note", "")
+              and "Append -> V2 @ f390" in _asset_placement(window).get("note", ""),
+              "placement targets updated after Add at Playhead")
+        place = _asset_placement(window)
+        assert place["addDisabled"] is False and place["appendDisabled"] is False
+        ids_after_add = {entry[0] for entry in all_clips()}
+        _js(window, """document.querySelector('[data-testid="asset-append"]')?.click();true""")
+        _wait(lambda: host.current_snapshot["revision"] == 3 and _stage(window).get("pending") == "false"
+              and len(all_clips()) == len(ids_after_add) + 1, "Append commit")
+        appended = [entry for entry in all_clips() if entry[0] not in ids_after_add]
+        assert len(appended) == 1
+        assert appended[0][1:4] == ("track_v2", "asset_a2", 390), appended
+        assert host.current_snapshot["history"] == {
+            "undo_depth": 2, "redo_depth": 0, "can_undo": True, "can_redo": False,
+        }
+        assert host._project.active_sequence.duration_frames == 630
+    finally:
+        window.close(); _pump(250)
 
 
 def test_react_track_lock_button_blocks_editing_and_unlock_restores_inspector(

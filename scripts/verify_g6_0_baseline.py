@@ -65,6 +65,7 @@ FEATURE_COVERAGE = {
     "move_clips_authoritative_command": "test_move_clips_command.py",
     "clip_multiselect_group_move": "editor.test.ts, test_move_clips_command.py, test_formal_timeline_window.py",
     "real_edit_workflow_acceptance": "test_edit_workflow_acceptance.py, test_desktop_import.py, test_desktop_export.py",
+    "asset_library_add_at_playhead_append": "editor.test.ts, test_formal_timeline_window.py",
     "runtime_affine_dependency": "test_runtime.py",
     "mlt_consumer_stop_before_swig_delete": "test_mlt_consumer_lifecycle.py",
 }

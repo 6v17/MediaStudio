@@ -1,5 +1,6 @@
 import type { MediaAsset } from "./model";
 import type { ThumbnailResponse } from "./bridge";
+import type { AssetPlacement } from "./editor";
 
 interface Props {
   assets: MediaAsset[];
@@ -18,6 +19,10 @@ interface Props {
   onDragEnd: () => void;
   missingIds: Set<string>;
   onRelink: (id: string) => void;
+  atPlayheadPlacement: AssetPlacement | null;
+  appendPlacement: AssetPlacement | null;
+  onAddAtPlayhead: (id: string) => void;
+  onAppend: (id: string) => void;
 }
 
 function duration(asset: MediaAsset): string {
@@ -34,7 +39,7 @@ function Thumb({ asset, state }: { asset: MediaAsset; state?: ThumbnailResponse 
   return <div className="asset-thumb-placeholder"><span>{state?.status === "failed" ? "!" : "▶"}</span><small>{state?.status === "failed" ? "no thumbnail" : "generating…"}</small></div>;
 }
 
-export function AssetLibrary({ assets, thumbnails, usage, selectedId, view, busy, error, onSelect, onView, onClose, onReveal, onRemove, onDragStart, onDragEnd, missingIds, onRelink }: Props) {
+export function AssetLibrary({ assets, thumbnails, usage, selectedId, view, busy, error, onSelect, onView, onClose, onReveal, onRemove, onDragStart, onDragEnd, missingIds, onRelink, atPlayheadPlacement, appendPlacement, onAddAtPlayhead, onAppend }: Props) {
   const selected = assets.find((asset) => asset.id === selectedId) ?? null;
   const selectedMissing = selected ? missingIds.has(selected.id) : false;
   const beginDrag = (event: React.DragEvent<HTMLButtonElement>, asset: MediaAsset) => {
@@ -93,7 +98,36 @@ export function AssetLibrary({ assets, thumbnails, usage, selectedId, view, busy
           </div>
           {selectedMissing ? <div className="asset-protection-note">Source file is missing on disk. Relink a compatible file to restore preview and export; the project remains open with its media references intact.</div> : usage[selected.id] ? <div className="asset-protection-note">Referenced by {usage[selected.id]} timeline clip(s). Remove or reassign those clips before removing from the library.</div> : <div className="asset-protection-note ok">Not referenced by any Clip. Removing affects project library only — disk file is never deleted.</div>}
           {error && <div className="asset-error" role="alert">{error}</div>}
+          {atPlayheadPlacement && appendPlacement && (
+            <div className="asset-placement-note" data-testid="asset-placement-note">
+              {atPlayheadPlacement.ok
+                ? `Playhead -> ${atPlayheadPlacement.trackName} @ f${atPlayheadPlacement.timelineStart}`
+                : atPlayheadPlacement.message}
+              {" · "}
+              {appendPlacement.ok
+                ? `Append -> ${appendPlacement.trackName} @ f${appendPlacement.timelineStart}`
+                : appendPlacement.message}
+            </div>
+          )}
           <div className="asset-detail-actions">
+            {atPlayheadPlacement && appendPlacement && (
+              <>
+                <button type="button" className="asset-add" data-testid="asset-add-at-playhead"
+                  disabled={busy || selectedMissing || !atPlayheadPlacement.ok}
+                  title={selectedMissing ? "Relink the missing source before adding clips"
+                    : atPlayheadPlacement.ok ? `Add full asset at frame ${atPlayheadPlacement.timelineStart} on ${atPlayheadPlacement.trackName}`
+                    : atPlayheadPlacement.message}
+                  aria-label="Add selected asset at playhead"
+                  onClick={() => onAddAtPlayhead(selected.id)}>+ ADD AT PLAYHEAD</button>
+                <button type="button" className="asset-add" data-testid="asset-append"
+                  disabled={busy || selectedMissing || !appendPlacement.ok}
+                  title={selectedMissing ? "Relink the missing source before adding clips"
+                    : appendPlacement.ok ? `Append full asset at end frame ${appendPlacement.timelineStart} on ${appendPlacement.trackName}`
+                    : appendPlacement.message}
+                  aria-label="Append selected asset to timeline end"
+                  onClick={() => onAppend(selected.id)}>APPEND</button>
+              </>
+            )}
             {selectedMissing && <button type="button" className="relink" onClick={() => onRelink(selected.id)} disabled={busy} aria-label="Relink missing asset">Relink file…</button>}
             <button type="button" onClick={() => onReveal(selected.id)} disabled={busy || selectedMissing} aria-label="Reveal asset in file manager">Reveal file</button>
             <button type="button" className="danger" onClick={() => onRemove(selected.id)} disabled={busy || Boolean(usage[selected.id])} aria-label="Remove asset from project" title={usage[selected.id] ? "Asset is in use by timeline clips" : "Remove from project library only; disk file stays untouched"}>Remove from project</button>
