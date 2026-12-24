@@ -1,0 +1,1 @@
+{"stage": "failed", "code": "export_failed", "message": "PermissionError: [WinError 5] 拒绝访问。: 'C:\\\\Users\\\\liuwe\\\\Desktop\\\\python_work_place\\\\MediaStudio\\\\mediastudio-export-j0v7o8fl\\\\status.tmp' -> 'C:\\\\Users\\\\liuwe\\\\Desktop\\\\python_work_place\\\\MediaStudio\\\\mediastudio-export-j0v7o8fl\\\\status.json'", "elapsed_seconds": 0.16064650000771508}
