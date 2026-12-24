@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import subprocess
+from types import MappingProxyType
 from typing import Mapping
 
 from mediastudio.engines.mlt.pcm_runtime_identity import (
@@ -46,10 +47,10 @@ class FFProbeLaunch:
         drive = os.path.splitdrive(str(system_root))[0] or "C:"
         return cls(
             executable=str(path), cwd=str(path.parent),
-            env={
+            env=MappingProxyType({
                 "SystemRoot": str(system_root), "WINDIR": str(system_root),
                 "SystemDrive": drive, "Path": str(system32),
-            },
+            }),
         )
 
     @classmethod

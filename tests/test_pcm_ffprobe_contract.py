@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+from dataclasses import FrozenInstanceError
 
 import pytest
 
@@ -49,6 +50,25 @@ def test_ffprobe_contract_is_bound_explicit_and_ignores_host_environment(tmp_pat
     assert launch.env == expected_env
     assert set(launch.env) == {"SystemRoot", "WINDIR", "SystemDrive", "Path"}
     assert str(tmp_path / "runner_writable") not in launch.env["Path"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows ffprobe contract")
+def test_ffprobe_contract_environment_is_read_only(tmp_path: Path, monkeypatch):
+    exe = tmp_path / "bin" / "ffprobe.exe"; exe.parent.mkdir(parents=True); exe.write_bytes(b"x")
+    launch = FFProbeLaunch.from_executable(exe)
+    with pytest.raises(TypeError):
+        launch.env["Path"] = str(tmp_path / "runner_writable")
+    with pytest.raises(FrozenInstanceError):
+        launch.env = {}
+    mutated_copy = dict(launch.env)
+    mutated_copy["Path"] = str(tmp_path / "runner_writable")
+    assert launch.env["Path"] == str(Path(os.environ["SystemRoot"]).resolve() / "System32")
+    assert launch.env == {
+        "SystemRoot": str(Path(os.environ["SystemRoot"]).resolve()),
+        "WINDIR": str(Path(os.environ["SystemRoot"]).resolve()),
+        "SystemDrive": os.path.splitdrive(str(Path(os.environ["SystemRoot"]).resolve()))[0] or "C:",
+        "Path": str(Path(os.environ["SystemRoot"]).resolve() / "System32"),
+    }
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows ffprobe contract")
