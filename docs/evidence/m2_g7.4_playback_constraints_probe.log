@@ -1,0 +1,21 @@
+PLAY1_REPLY {'ok': True, 'playback': {'state': 'paused', 'frame': 75, 'total_frames': 240, 'fps_num': 30, 'fps_den': 1, 'revision': 1}, 'audio_pending': True, 'audio': {'state': 'preparing', 'backend': 'ffplay', 'message': 'building mixed PCM audio for monitor'}}
+
+BEFORE_SET_PLAYHEAD_WHILE_PLAYING {"state": "playing", "frame": 83, "revision": 1, "host_snapshot_frame": 83, "window_snapshot_frame": 75, "window_revision": 1, "audio_state": "playing", "monitor_proc_frame": 75, "preview_frame": 83}
+
+AFTER_SET_PLAYHEAD_WHILE_PLAYING {"state": "playing", "frame": 158, "revision": 2, "host_snapshot_frame": 158, "window_snapshot_frame": 150, "window_revision": 2, "audio_state": "playing", "monitor_proc_frame": 75, "preview_frame": 157, "jumped_from": 83, "set_to": 150, "monitor_frame_was": 75, "advanced_after": true}
+
+PLAYBACK_SEEK_WHILE_PLAYING {"ok": true, "deferred": null, "playback": {"state": "playing", "frame": 40, "total_frames": 240, "fps_num": 30, "fps_den": 1, "revision": 2}, "monitor_proc_frame": 40}
+
+AFTER_PLAYBACK_SEEK_WHILE_PLAYING {"state": "playing", "frame": 47, "revision": 2, "host_snapshot_frame": 47, "window_snapshot_frame": 150, "window_revision": 2, "audio_state": "playing", "monitor_proc_frame": 40, "preview_frame": 47}
+
+AFTER_PAUSE {"state": "paused", "frame": 47, "revision": 2, "host_snapshot_frame": 47, "window_snapshot_frame": 150, "window_revision": 2, "audio_state": "ready", "monitor_proc_frame": null, "preview_frame": 47}
+
+PLAY2_REPLY_CACHED {"ok": true, "audio_pending": null, "playback_state": "playing", "audio_state": "playing"}
+
+BEFORE_EDIT_WHILE_PLAYING {"state": "playing", "frame": 53, "revision": 2, "host_snapshot_frame": 53, "window_snapshot_frame": 150, "window_revision": 2, "audio_state": "playing", "monitor_proc_frame": 47, "preview_frame": 53}
+
+EDIT_WHILE_PLAYING_REPLY {"ok": true, "pending": true, "code": null, "playback_now": {"state": "paused", "frame": 53, "total_frames": 240, "fps_num": 30, "fps_den": 1, "revision": 2}, "last_pb": {"state": "paused", "frame": 53, "total_frames": 240, "fps_num": 30, "fps_den": 1, "revision": 2}}
+
+EDIT_COMPLETED {"status": "committed", "ok": true, "revision": 3, "playback": {"state": "paused", "frame": 53, "total_frames": 240, "fps_num": 30, "fps_den": 1, "revision": 3}, "clip_v3_start": 180}
+
+AFTER_EDIT_WHILE_PLAYING_SETTLE {"state": "paused", "frame": 53, "revision": 3, "host_snapshot_frame": 53, "window_snapshot_frame": 53, "window_revision": 3, "audio_state": "idle", "monitor_proc_frame": null, "preview_frame": 53}

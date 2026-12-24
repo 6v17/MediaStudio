@@ -1,0 +1,147 @@
+{
+  "schema": "mediastudio.g7.4.native-playback.read-only-audit.v1",
+  "date": "2026-12-24",
+  "audit_base_commit": "ec1494577a7bba6aaf2a0528b84eedbc554c94bd",
+  "kind": "READ-ONLY audit before implementation; no source/test changes; not a G7.4 implementation",
+  "scope": "Native Qt / TimelineHost / Preview Worker / Monitor Worker playback capability and shortest safe integration path for G7.4 Play/Pause",
+  "changed_for_audit": [
+    "docs only: G7.4 audit report, evidence JSON and two probe logs"
+  ],
+  "not_modified": [
+    "src/",
+    "tests/",
+    "frontend/",
+    "Project schema",
+    "Preview/Monitor Worker",
+    "timeline authority"
+  ],
+  "sources": {
+    "host": "src/mediastudio/ui/timeline_window.py",
+    "native": "src/mediastudio/native_spike.py",
+    "react": "frontend/src/App.tsx",
+    "formal_tests": "tests/test_preview_host_transactions.py",
+    "monitor_tests": "tests/test_audio_monitor.py"
+  },
+  "contracts_found": {
+    "signals_methods": {
+      "playbackChanged": "timeline_window.py:75; JSON {state,frame,total_frames,fps_num,fps_den,revision} from _playback_payload():2122",
+      "getPlayback": "timeline_window.py:2129-2131 (Slot result=str)",
+      "playbackCommand": "timeline_window.py:2195; in native formal host dispatches _formal_playback_command:958",
+      "actions": "toggle | pause | play | seek only; no stop action",
+      "audioMonitorChanged_and_getAudioMonitorStatus": "Host existing legacy Monitor status; states observed preparing, ready, playing, idle; code also silent/unavailable/error",
+      "formal_host_constructor": "native_spike.py:524-528 constructs TimelineHost(preview_pipeline='formal') without PCM adapter/controller => legacy Monitor/ffplay path"
+    },
+    "frame_clock": {
+      "begin": "_begin_video_playback():2047 sets state playing, advances preview epoch('play'), starts _playback_timer, emits playbackChanged",
+      "tick": "_formal_playback_tick():1047 advances by elapsed 30fps steps, updates _playhead_frame and _snapshot['playhead_frame'], calls c.request_frame(frame), emits playbackChanged; does not emit snapshotChanged or increment revision",
+      "natural_end": "tick at total-1 stops timer, sets state paused, emits playback, advances epoch('playback_end'), requests final frame; existing formal test covers this; play at tail auto-rewinds to0 in play command",
+      "revision": "playback does not change project revision; edit/seek(set_playhead_frame) do"
+    },
+    "react_reference": {
+      "state": "App.tsx:202 useState PlaybackStateInfo",
+      "subscription": "App.tsx:279-284 onPlayback parses JSON, setPlayback(info), dispatchEditor setPlayhead frame",
+      "toggle": "App.tsx:448-457 onTogglePlayback sends playbackCommand action='toggle', updates playback from response and local editor playhead",
+      "seek": "App.tsx:544-550 onSeekPlayback sends playbackCommand action='seek', sets local playhead immediately; wired TimelinePanel onSeek at799"
+    },
+    "native_current_gaps": {
+      "no_playback_signals": "native_spike.py:540-543 connects snapshotChanged, previewChanged, projectCommandCompleted, mediaImportChanged only; no playbackChanged/audioMonitorChanged",
+      "no_play_control": "Native window has no Play/Pause button and no playback state field connected",
+      "preview_handler": "native_spike.py:975 _on_preview_changed already decodes/updates QLabel from previewChanged; probe proved it displays playback frames without new renderer",
+      "seek_current": "native_spike.py:837-855 _request_seek uses host.set_playhead_frame(frame) and waits for revision change; not safe for native playing because no PCM controller means no playing guard and audio monitor is not resynced",
+      "stale_view": "playbackChanged is not connected, so window._snapshot and timeline never update during play; host getSnapshot follows ticks"
+    }
+  },
+  "probe_environment": {
+    "mode": "real NativeSpikeWindow + real TimelineHost/preview formal + real legacy Monitor worker in offscreen Qt; temporary project copy under .cache; window closed and temp removed after; no save or repo source modification",
+    "project": "phase12_demo project with absolute assets, preview_width=320, initial playhead=75",
+    "ffplay_available": true,
+    "logs": [
+      "m2_g7.4_playback_probe.log",
+      "m2_g7.4_playback_constraints_probe.log"
+    ]
+  },
+  "probe_results": {
+    "basic_play_pause_preview": {
+      "initial": "getPlayback paused frame75 total240 fps30/1 revision1; window snapshot playhead75",
+      "play_reply": "elapsed0.087s after call: ok true, audio_pending true, playback {state:paused,frame75}, audio.state preparing; video clock did not start yet",
+      "audio_timeline": "preparing status emitted repeatedly (~0.1s cadence); ready at probe t1.831; first playing playbackChanged at t1.850 (~1.76s after play call); audio state playing; ready event later at2.859 after pause",
+      "after_pump_1000ms": "host playback playing frame104; playbackChanged 30 events; previewChanged 31 events, last preview frame104, frames 95..104 consecutive; preview image non-null; window snapshot playhead stayed75 while host getSnapshot playhead=104",
+      "pause": "reply ok playback paused frame104; after400ms state paused frame104, same frame, 0 new playbackChanged, 1 final previewChanged; window snapshot still75",
+      "paused_playback_seek": "playbackCommand action=seek frame150 -> ok, playback paused frame150 revision1; after500ms host snapshot150, window snapshot75, preview frame150",
+      "paused_set_playhead_frame": "after above, set_playhead_frame(120): host playback paused frame120, revision1->2, host/window snapshot120 (existing paused seek contract)"
+    },
+    "constraints": {
+      "playing_set_playhead_frame_unsafe": "before: playing frame83 revision1, host_snapshot83, window_snapshot75, preview83, audio playing, monitor_proc_frame75. Called host.set_playhead_frame(150); after260ms: still state playing frame158 revision2, host_snapshot158, window_snapshot150, preview157, monitor_proc_frame still75. So native current seek path increments revision and causes audio ffplay position to remain at old segment while video jumps (drift); playback keeps ticking.",
+      "playback_command_seek_while_playing": "playbackCommand seek frame40 while playing -> ok/deferred null, playback playing frame40 revision2, monitor_proc_frame40 (resynced); after220ms frame47 preview47 window snapshot stale150. This is the React/reference path.",
+      "pause_after_seek": "pause -> paused frame47, audio_state ready, monitor_proc_frame null; window snapshot remains150 until next snapshot/commit (gap to fix with playbackChanged handling).",
+      "cached_play": "after Monitor WAV cache ready, second play reply ok, audio_pending absent, playback state playing immediately, audio_state playing (no cold mix wait)",
+      "edit_while_playing": "before: playing frame53 revision2 host_snapshot53 window_snapshot150 preview53 audio playing monitor_proc_frame47. applyClipEdit(moveClip clip_v3 -> timelineStart180 with current revision) returned ok/pending; Host immediately emitted playbackChanged paused frame53 before proposing. projectCommandCompleted committed revision3 clip_v3_start180. After300ms: playback paused frame53, window snapshot53 revision3, audio idle, monitor_proc_frame null, preview53. Host applyClipEdit:1213 (and history:1243) internally calls _pause_playback."
+    }
+  },
+  "existing_host_tests": {
+    "formal_playback_clock": "tests/test_preview_host_transactions.py:463-502 asserts formal playback tick/pause/natural end uses Preview scheduler; playing frame tickets strictly increasing/unique; revision stays1; natural end pauses at total-1 and settles preview; no main-thread render",
+    "pending_constraints": "tests/test_preview_host_transactions.py:252-270 asserts play in transaction_busy rejected (code transaction_busy), pause allowed, seek returns ok/deferred with playback.frame coalesced, applied after idle",
+    "legacy_monitor": "tests/test_audio_monitor.py exercises play/preparing->playing, pause stops ffplay, play at end pauses, and silent path; existing Host Monitor behavior already covered"
+  },
+  "shortest_integration_path": [
+    "Reuse TimelineHost.playbackCommand/getPlayback/playbackChanged; do not build a timer/renderer/player in Qt.",
+    "Add one native Play/Pause button (e.g. next to Save Project) plus minimal status. Connect playbackChanged. On each payload update window._playback, lightweight timeline playhead + playhead_label; do not call _apply_snapshot at 30Hz (it rebuilds asset list) if a lighter widget playhead setter can be added.",
+    "Call playbackCommand('{\"action\":\"toggle\"}') (or explicit play/pause) on click. On !ok show Playback failed code/message and keep old state. On ok with audio_pending keep intent=preparing; playback.state is still paused and this is not playing. Wait for playbackChanged state=playing; cold legacy monitor took ~1.8s in probe.",
+    "Connect audioMonitorChanged for a small status line only: preparing -> Preparing audio, ready/playing, silent/unavailable -> video may be silent, error -> show error / do not claim playing. No mixing/EQ/volume controls in G7.4.",
+    "During playing: Pause always allowed. Disable structural edit controls/drag/trim (Add/Append/Delete/Undo/Redo/Import/Save) for explicit simple constraints; Host applyClipEdit/history already auto-pause as fallback. At minimum never issue structural edits with stale window snapshot/playhead.",
+    "Ruler seek: while playing/audio-pending route to playbackCommand {'action':'seek','frame':frame}; Host resyncs monitor ffplay to the new frame and keeps revision. While paused keep existing set_playhead_frame path (revision bump) to preserve G7.0/G7.1 tests. Do not call set_playhead_frame while playing: probe showed video jump/audio drift and revision bump.",
+    "On playbackChanged paused update button/status; natural end stays paused at total-1; next Play at tail auto-rewinds to0 via Host. Pause must settle final preview frame (Host already does).",
+    "Host has no stop action. G7.4 minimal should be Play/Pause only; do not mislabel pause as stop. If a Stop-to-start feature is later required, implement as existing pause + seek(0) composite after approval, not as new Host player.",
+    "Use existing previewChanged for images; existing handler works. Do not add React/WebEngine; do not change Preview/Monitor Worker. Optionally add monotonic ticket guard only if tests show out-of-order; formal existing test says frames sorted/unique."
+  ],
+  "proposed_state_constraints": [
+    "pending edit / save_in_flight / import probing: Play disabled (Host would return transaction_busy or similar); do not start playback",
+    "playing: Pause allowed; structural edit/save/import disabled in native UI; timer frames -> playbackChanged -> playhead/preview; ruler seek uses playbackCommand seek; natural end becomes paused at total-1",
+    "audio pending after play reply: UI shows Preparing audio; playback remains Host paused until audio ready; do not display Paused at target as failure or playing falsely; explicit pause can clear pending playback",
+    "paused: normal edit/undo/delete/save/seek enabled; existing set_playhead_frame seek; Play from paused resumes at current frame; Play at last frame Host rewinds0",
+    "audio silent/no audio: Host may begin video silently; show audio unavailable/silent, still Play/Pause video",
+    "audio monitor async error/stage=silent: Host currently may leave playback paused; surface audio error/status and allow retry; do not spin or claim playing (code-path risk, not observed on phase12 done path)"
+  ],
+  "risks_and_limits": [
+    "Native Host has no PCM adapter/controller, so playbackCommand play uses legacy Monitor mixdown/ffplay. First cold phase12 play took ~1.76s before playing; G7.4 must model preparing separately from playing.",
+    "Monitor async code branch for worker stage='silent' sets _monitor_pending_play=False before checking it (lines2093-2097), so it appears not to auto-begin video; error branch also stops pending without begin. Do not claim all failures are handled by Host; UI should expose error and remain paused. This was code-read, not induced in probe.",
+    "set_playhead_frame while playing is unsafe with native legacy host: revision bump + video jump + audio ffplay drift observed. Use playbackCommand seek or disallow playing seek; this is a required G7.4 change.",
+    "No explicit stop action exists; probe/source confirm only toggle/pause/play/seek.",
+    "During playing playbackChanged does not emit snapshotChanged; if UI doesn't connect playbackChanged, self._snapshot/timeline remain stale and future edit commands use stale playhead. Must connect and lightly sync.",
+    "Do not call _apply_snapshot per tick if it rebuilds asset_list (current implementation does); add lightweight timeline playhead update or accept only if measured safe.",
+    "Existing G6.6 preview-ack flake remains unrelated and unfixed; G7.4 baseline must record any recurrence honestly."
+  ],
+  "recommended_g7_4_scope": {
+    "include": [
+      "Play/Pause button",
+      "playbackChanged subscription and playhead/preview sync",
+      "minimal audio preparing/error status",
+      "state constraints with pending/playing",
+      "safe seek while playing or explicitly disable playing seek",
+      "tests for play/pause/frame progression/preview refresh/natural end/constraints"
+    ],
+    "defer": [
+      "audio mixing/volume/EQ controls",
+      "effects/transitions/waveform",
+      "complex monitoring panel",
+      "Stop-to-start if not wanted",
+      "N3-N6"
+    ],
+    "must_not": [
+      "new Qt playback clock/renderer",
+      "new Host player or parallel state authority",
+      "React/WebEngine dependency for native playback"
+    ]
+  },
+  "pre-existing_user_untracked_files_not_touched": [
+    "samples/phase12/g71-hands-on.project.json",
+    "samples/phase12/g71-hands-on.project.json.autosave.json",
+    "samples/phase12/g72-try.project.json",
+    "samples/phase12/g72-try.project.json.autosave.json",
+    "samples/phase12/g73-try.project.json",
+    "samples/phase12/my-first-edit.project.json",
+    "samples/phase12/my-first-edit.project.json.autosave.json",
+    "samples/phase12/native-spike-try.project.json",
+    "samples/phase12/native-spike-try.project.json.autosave.json"
+  ]
+}
