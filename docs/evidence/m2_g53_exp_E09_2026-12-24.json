@@ -1,0 +1,169 @@
+{
+  "schema": "mediastudio.g53.exp.E09.v1",
+  "experiment_id": "E09",
+  "gap_ids": [
+    "G53-09"
+  ],
+  "code_commit": "585cb97e2501aa020a01581cad97d41c46cfac5e",
+  "artifact_manifest_sha256": "263bc4ad65dc1a222d44ebe5f82e04b1e748b1da3db2b42d19daab731e1b4434",
+  "environment": {
+    "install_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+    "replica": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G539Replica",
+    "data_root": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004",
+    "work_dir": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g53_9_work",
+    "runner_account": "LIUV17\\pcm-runner",
+    "probe_pid": 28888,
+    "probe_token": {
+      "integrity_sid": "S-1-16-8192"
+    }
+  },
+  "raw_result_bytes": 6758117,
+  "raw_result_sha256": "a082c0f1b735d930b4bbfa5ab7c9b7a8346291390a44fa30e55681e73539529b",
+  "real_root": {
+    "audit_before_ok": true,
+    "audit_before_violations": 0,
+    "audit_before_notes": [
+      "permission policy: g52.4.2-windows-path-components-v1",
+      "execution_containers=2 ancestor_components=7 rename_replace_risks=0",
+      "volume_root_self_delete_not_an_authorization_input:c:\\:unknown:error=32"
+    ],
+    "audit_after_ok": true,
+    "audit_after_violations": 0,
+    "attempts": {
+      "install_root_write_dac": {
+        "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+        "allowed": false
+      },
+      "install_root_delete": {
+        "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+        "allowed": false
+      },
+      "install_root_delete_child": {
+        "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+        "allowed": false
+      },
+      "python_exe_write_dac": {
+        "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\python.exe",
+        "allowed": false
+      },
+      "ffprobe_delete": {
+        "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\bin\\ffprobe.exe",
+        "allowed": false
+      },
+      "icacls_self_grant": {
+        "returncode": 5,
+        "stdout_tail": "�ѳɹ����� 0 ���ļ�; ���� 1 ���ļ�ʱʧ��\n",
+        "stderr_tail": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime: �ܾ����ʡ�\n"
+      },
+      "rename_install_root": {
+        "success": false,
+        "type": "PermissionError",
+        "message": "[WinError 5] 拒绝访问。: 'C:\\\\Users\\\\liuwe\\\\AppData\\\\Local\\\\Programs\\\\MediaStudio\\\\HostRuntime' -> 'C:\\\\Users\\\\liuwe\\\\AppData\\\\Local\\\\Programs\\\\MediaStudio\\\\HostRuntime_g539_rename_attempt'",
+        "errno": 13,
+        "winerror": 5
+      }
+    },
+    "closure_verify_after_attempts": {
+      "success": true,
+      "result": null
+    },
+    "closure_manifest_sha256": "4447b458ea5e96c29c6f2cfd0b0e70f19a525c16f53786364b888c122d267eb5"
+  },
+  "replica_ticket_timing": {
+    "authorize_allowed": true,
+    "closure_manifest": "ed8937907a320adc04ec3bd5e6c6cc411955b5120aee9087957e8b2dc2140cb0",
+    "owner_grant_ack": {
+      "ok": true,
+      "returncode": 0,
+      "utc": "2026-12-24T02:16:48.806552+00:00",
+      "request": {
+        "request": "grant_runner_modify",
+        "stage": "after_authorize_before_ticket_verify",
+        "pid": 28888,
+        "utc": "2026-12-24T02:16:48.771850+00:00",
+        "replica": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G539Replica"
+      },
+      "replica": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G539Replica",
+      "runner_sid": "*S-1-5-21-2768993284-2615026990-3935475725-1004",
+      "action": "icacls /grant runner:(OI)(CI)M /T /C /Q",
+      "stdout_tail": "�ѳɹ����� 5791 ���ļ�; ���� 0 ���ļ�ʱʧ��\n",
+      "stderr_tail": ""
+    },
+    "audit_after_grant": {
+      "ok": false,
+      "violations_count": 28955,
+      "first_violations": [
+        {
+          "path": "c:\\users\\liuwe\\appdata\\local\\programs\\mediastudio\\g539replica\\bin\\ffplay.exe",
+          "right": "file_write_data"
+        },
+        {
+          "path": "c:\\users\\liuwe\\appdata\\local\\programs\\mediastudio\\g539replica\\bin\\ffplay.exe",
+          "right": "file_append_data"
+        },
+        {
+          "path": "c:\\users\\liuwe\\appdata\\local\\programs\\mediastudio\\g539replica\\bin\\ffplay.exe",
+          "right": "file_write_extended_attributes"
+        },
+        {
+          "path": "c:\\users\\liuwe\\appdata\\local\\programs\\mediastudio\\g539replica\\bin\\ffplay.exe",
+          "right": "file_write_attributes"
+        },
+        {
+          "path": "c:\\users\\liuwe\\appdata\\local\\programs\\mediastudio\\g539replica\\bin\\ffplay.exe",
+          "right": "delete"
+        },
+        {
+          "path": "c:\\users\\liuwe\\appdata\\local\\programs\\mediastudio\\g539replica\\bin\\ffprobe.exe",
+          "right": "file_write_data"
+        },
+        {
+          "path": "c:\\users\\liuwe\\appdata\\local\\programs\\mediastudio\\g539replica\\bin\\ffprobe.exe",
+          "right": "file_append_data"
+        },
+        {
+          "path": "c:\\users\\liuwe\\appdata\\local\\programs\\mediastudio\\g539replica\\bin\\ffprobe.exe",
+          "right": "file_write_extended_attributes"
+        },
+        {
+          "path": "c:\\users\\liuwe\\appdata\\local\\programs\\mediastudio\\g539replica\\bin\\ffprobe.exe",
+          "right": "file_write_attributes"
+        },
+        {
+          "path": "c:\\users\\liuwe\\appdata\\local\\programs\\mediastudio\\g539replica\\bin\\ffprobe.exe",
+          "right": "delete"
+        }
+      ],
+      "notes": [
+        "permission policy: g52.4.2-windows-path-components-v1",
+        "execution_containers=2 ancestor_components=7 rename_replace_risks=0",
+        "volume_root_self_delete_not_an_authorization_input:c:\\:unknown:error=32"
+      ]
+    },
+    "request_play_exception": {
+      "type": "PCMGrantError",
+      "message": "runtime deployment is not read-only for the current process; first violation: {'path': 'c:\\\\users\\\\liuwe\\\\appdata\\\\local\\\\programs\\\\mediastudio\\\\g539replica\\\\bin\\\\ffplay.exe', 'right': 'file_write_data'}",
+      "code": "runtime_deployment_not_readonly",
+      "args": [
+        "runtime deployment is not read-only for the current process; first violation: {'path': 'c:\\\\users\\\\liuwe\\\\appdata\\\\local\\\\programs\\\\mediastudio\\\\g539replica\\\\bin\\\\ffplay.exe', 'right': 'file_write_data'}"
+      ]
+    },
+    "popen_commands_after_grant": [],
+    "lifecycle_after": "CLOSED",
+    "ticket_revalidation_detected": true,
+    "ticket_window_verdict": "pass_detected"
+  },
+  "late_window_reference": {
+    "source": "G5.3.7 E02/E03 evidence",
+    "path": "docs/evidence/m2_g53_exp_E02_TAMPER_2026-12-24.json",
+    "owner_grant_stage": "after_verify_current_before_worker_popen / after_worker_popen_before_ffplay_verify",
+    "fact": "Worker/ffplay subsequently loaded replacement content; no permission recheck in the last verify_current->Popen window."
+  },
+  "verdict": "gap_confirmed (late verify_current->Popen window; referenced from G5.3.7); ticket window detected (pass)",
+  "scope_gate_effect": "informational",
+  "checks": {
+    "e09_real_audit_ok_before_after": true,
+    "e09_real_runner_cannot_change_acl_or_rename": true,
+    "e09_replica_acl_change_detected_at_ticket_verify": true
+  }
+}

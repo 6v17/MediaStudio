@@ -1,0 +1,105 @@
+{
+  "schema": "mediastudio.g53.exp.E11.v1",
+  "experiment_id": "E11",
+  "gap_ids": [
+    "G53-11"
+  ],
+  "code_commit": "585cb97e2501aa020a01581cad97d41c46cfac5e",
+  "artifact_manifest_sha256": "263bc4ad65dc1a222d44ebe5f82e04b1e748b1da3db2b42d19daab731e1b4434",
+  "environment": {
+    "install_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+    "replica": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G539Replica",
+    "data_root": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004",
+    "work_dir": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g53_9_work",
+    "runner_account": "LIUV17\\pcm-runner",
+    "probe_pid": 28888,
+    "probe_token": {
+      "integrity_sid": "S-1-16-8192"
+    }
+  },
+  "actual_outcomes": {
+    "add_file": {
+      "create_file": true,
+      "create_directory": false,
+      "rename_directory_child": false,
+      "delete_directory_child": true
+    },
+    "add_subdirectory": {
+      "create_file": false,
+      "create_directory": true,
+      "rename_directory_child": true,
+      "delete_directory_child": true
+    }
+  },
+  "pure_model": {
+    "add_file": {
+      "ok": false,
+      "violations": [
+        {
+          "path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g53_9_work\\e11_cases\\add_file",
+          "right": "delete_child"
+        }
+      ],
+      "rename_replace_risks": [
+        {
+          "path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g53_9_work\\e11_cases\\add_file\\victim_rename",
+          "right": "rename_or_replace"
+        }
+      ]
+    },
+    "add_subdirectory": {
+      "ok": false,
+      "violations": [
+        {
+          "path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g53_9_work\\e11_cases\\add_subdirectory",
+          "right": "delete_child"
+        }
+      ],
+      "rename_replace_risks": [
+        {
+          "path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g53_9_work\\e11_cases\\add_subdirectory\\victim_rename",
+          "right": "rename_or_replace"
+        }
+      ]
+    }
+  },
+  "case_errors": {
+    "add_file": {
+      "create_directory": {
+        "success": false,
+        "type": "PermissionError",
+        "message": "[WinError 5] 拒绝访问。: 'C:\\\\Users\\\\liuwe\\\\Desktop\\\\python_work_place\\\\MediaStudio\\\\.cache\\\\g53_9_work\\\\e11_cases\\\\add_file\\\\g539_new_dir'",
+        "errno": 13,
+        "winerror": 5
+      },
+      "rename_directory_child": {
+        "success": false,
+        "type": "PermissionError",
+        "message": "[WinError 5] 拒绝访问。: 'C:\\\\Users\\\\liuwe\\\\Desktop\\\\python_work_place\\\\MediaStudio\\\\.cache\\\\g53_9_work\\\\e11_cases\\\\add_file\\\\victim_rename' -> 'C:\\\\Users\\\\liuwe\\\\Desktop\\\\python_work_place\\\\MediaStudio\\\\.cache\\\\g53_9_work\\\\e11_cases\\\\add_file\\\\victim_renamed'",
+        "errno": 13,
+        "winerror": 5
+      }
+    },
+    "add_subdirectory": {
+      "create_file": {
+        "success": false,
+        "type": "PermissionError",
+        "message": "[Errno 13] Permission denied: 'C:\\\\Users\\\\liuwe\\\\Desktop\\\\python_work_place\\\\MediaStudio\\\\.cache\\\\g53_9_work\\\\e11_cases\\\\add_subdirectory\\\\g539_new_file.txt'",
+        "errno": 13,
+        "winerror": null
+      }
+    }
+  },
+  "acl_evidence": {
+    "add_file": ".cache\\g53_9_work\\e11_cases\\add_file liuv17\\pcm-runner:(DE,WD,DC)\n                                     liuv17\\pcm-runner:(OI)(CI)(RX)\n                                     LIUV17\\liuwe:(OI)(CI)(F)\n                                     BUILTIN\\Administrators:(OI)(CI)(F)\n                                     NT AUTHORITY\\SYSTEM:(OI)(CI)(F)\n                                     Mandatory Label\\Medium Mandatory Level:(NW)\n\nSuccessfully processed 1 files; Failed processing 0 files\n",
+    "add_subdirectory": ".cache\\g53_9_work\\e11_cases\\add_subdirectory liuv17\\pcm-runner:(DE,AD,DC)\n                                             liuv17\\pcm-runner:(OI)(CI)(RX)\n                                             LIUV17\\liuwe:(OI)(CI)(F)\n                                             BUILTIN\\Administrators:(OI)(CI)(F)\n                                             NT AUTHORITY\\SYSTEM:(OI)(CI)(F)\n                                             Mandatory Label\\Medium Mandatory Level:(NW)\n\nSuccessfully processed 1 files; Failed processing 0 files\n"
+  },
+  "verdict": "pass",
+  "finding": "rename_or_replace risk record is overbroad for add_file-only parent with a directory child: actual directory rename denied but pure model still records rename_or_replace; delete_child violation already makes ok=false.",
+  "scope_gate_effect": "informational",
+  "checks": {
+    "e11_add_file_only_cannot_create_dir_or_rename_dir": true,
+    "e11_add_subdirectory_can_create_dir_and_rename_dir": true,
+    "e11_pure_model_records_risk_for_both_create_rights": true
+  }
+}
