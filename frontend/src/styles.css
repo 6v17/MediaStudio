@@ -275,6 +275,9 @@ button { color: inherit; }
 .clip-inspector-reset:disabled { opacity: 0.42; cursor: default; }
 .clip-inspector-transform-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 4px; }
 .clip-inspector-transform-hint { display: block; margin-top: 4px; color: #7f99b8; font-size: 8px; line-height: 1.35; }
+.clip-inspector-multi-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+.clip-inspector-multi-stats div { display: flex; flex-direction: column; gap: 3px; padding: 5px 6px; border: 1px solid rgba(125, 170, 220, 0.18); border-radius: 5px; background: rgba(5, 13, 24, 0.5); color: #7f9bbd; font-size: 7px; font-weight: 700; letter-spacing: 0.6px; }
+.clip-inspector-multi-stats strong { color: #dcecff; font-size: 10px; font-weight: 650; letter-spacing: 0; }
 .clip-inspector-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; color: #7f9bbd; font-size: 7.5px; font-weight: 700; letter-spacing: 0.75px; }
 .clip-inspector-field input { width: 100%; min-width: 0; height: 25px; box-sizing: border-box; padding: 0 6px; border: 1px solid rgba(125, 170, 220, 0.28); border-radius: 5px; background: rgba(5, 13, 25, 0.65); color: #f0f7ff; font-family: "Cascadia Code", Consolas, monospace; font-size: 11px; outline: none; }
 .clip-inspector-field input:focus { border-color: rgba(128, 190, 250, 0.75); box-shadow: 0 0 0 1px rgba(100, 165, 235, 0.18); }
@@ -303,6 +306,7 @@ button { color: inherit; }
 .readout-time { font-family: "Cascadia Code", Consolas, monospace; font-size: 14px; font-weight: 650; color: #ffd19a; letter-spacing: -0.35px; }
 .frame-chip { color: #f8c89a; background: rgba(158, 94, 44, 0.24); border: 1px solid rgba(235, 163, 99, 0.24); border-radius: 5px; padding: 3px 6px; font-size: 9.5px; font-weight: 650; letter-spacing: 0.15px; white-space: nowrap; }
 .selection-chip { color: #cfe7ff; background: rgba(50, 102, 158, 0.34); border: 1px solid rgba(124, 183, 238, 0.32); border-radius: 5px; padding: 3px 6px; font-size: 8.5px; font-weight: 700; letter-spacing: 0.45px; white-space: nowrap; }
+.selection-chip-blocked { color: #ffd6c4; background: rgba(109, 45, 25, 0.58); border-color: rgba(255, 145, 105, 0.62); }
 .history-group { display: flex; align-items: center; gap: 5px; }
 .history-button { height: 25px; padding: 0 8px; border: 1px solid rgba(134, 168, 208, 0.24); border-radius: 6px; color: #c4d9f3; background: rgba(35, 61, 91, 0.65); font-size: 10px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .history-button span { color: #82a7d0; font-family: "Cascadia Code", Consolas, monospace; font-size: 8.5px; margin-left: 4px; }

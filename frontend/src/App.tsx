@@ -354,10 +354,18 @@ export function App() {
   const previewCatchingUp = Boolean(previewTicket && previewContext && (previewTicket.epoch !== previewContext.epoch || previewTicket.revision !== previewContext.revision || previewTicket.generation !== previewContext.generation));
   const previewStale = Boolean(editor.dirty || (preview && !previewTicket && preview.frame !== editor.playheadFrame) || (previewTicket && previewContext && (previewTicket.revision !== snapshot.revision || previewTicket.generation !== previewContext.generation || previewTicket.sequence_id !== snapshot.sequence_id)));
   const emptyPreview = timeline.totalFrames === 0 && !preview;
-  const selectedTrack = editor.selectedClipId
-    ? timeline.tracks.find((track) => track.clips.some((clip) => clip.id === editor.selectedClipId))
-    : undefined;
-  const selectedClip = selectedTrack?.clips.find((clip) => clip.id === editor.selectedClipId);
+  const selectedClipEntries = editor.selectedClipIds.flatMap((clipId) => {
+    const track = timeline.tracks.find((candidate) => candidate.clips.some((clip) => clip.id === clipId));
+    const clip = track?.clips.find((candidate) => candidate.id === clipId);
+    return track && clip ? [{ track, clip }] : [];
+  });
+  const selectedTrack = selectedClipEntries.length === 1 ? selectedClipEntries[0].track : undefined;
+  const selectedClip = selectedClipEntries.length === 1 ? selectedClipEntries[0].clip : undefined;
+  const multiSelected = editor.selectedClipIds.length > 1;
+  const multiTrackCount = new Set(selectedClipEntries.map((entry) => entry.track.id)).size;
+  const multiTotalFrames = selectedClipEntries.reduce((sum, entry) => sum + entry.clip.durationFrames, 0);
+  const multiMinStart = selectedClipEntries.length ? Math.min(...selectedClipEntries.map((entry) => entry.clip.timeline_start)) : 0;
+  const multiMaxEnd = selectedClipEntries.length ? Math.max(...selectedClipEntries.map((entry) => entry.clip.timelineEnd)) : 0;
   const authoritative = HAS_QT && status === "connected" && Boolean(snapshot?.history);
 
   const executeAuthority = async (kind: "edit" | "undo" | "redo", promise: Promise<CommandResponse>) => {
@@ -561,7 +569,7 @@ export function App() {
       data-dirty={editor.dirty ? "true" : "false"}
       data-history-past={editor.past.length}
       data-history-future={editor.future.length}
-      data-selected-clip={editor.selectedClipId ?? ""}
+      data-selected-clip={editor.selectedClipIds.join(" ")}
       data-dragged-asset={draggedAssetId ?? ""}
       data-interaction={editor.interaction ? "true" : "false"}
       data-preview-generation={previewTicket?.generation ?? ""}
@@ -694,15 +702,30 @@ export function App() {
               <div className="spec-card"><span className="spec-label">TRACKS</span><strong>{timeline.videoTracks.length}<em>V</em> · {timeline.audioTracks.length}<em>A</em></strong><small>{clipCount} clips · {timeline.sequence.transitions.length} reserved transition</small></div>
               <div className="spec-card"><span className="spec-label">FRAME GRID</span><strong>{timeline.fpsNum}<em>/</em>{timeline.fpsDen}</strong><small>{fpsApprox.toFixed(fpsApprox % 1 === 0 ? 0 : 3)} fps · integer frames</small></div>
             </div>
-            <ClipInspector
-              clip={selectedClip ?? null}
-              assetDurationFrames={selectedClip ? timeline.assets.get(selectedClip.asset_id)?.duration_frames ?? selectedClip.source_out : 0}
-              fpsNum={timeline.fpsNum}
-              fpsDen={timeline.fpsDen}
-              disabled={pendingCommand !== null || importing}
-              locked={Boolean(selectedTrack?.locked)}
-              onCommit={onCommitInspectorEdit}
-            />
+            {multiSelected ? (
+              <section className="clip-inspector clip-inspector-multi" data-testid="clip-inspector-multi" aria-label="Multiple clip selection summary">
+                <div className="clip-inspector-head">
+                  <span className="eyebrow">CLIP INSPECTOR</span>
+                  <span className="clip-inspector-name">{selectedClipEntries.length} CLIPS SELECTED</span>
+                </div>
+                <div className="clip-inspector-multi-stats">
+                  <div><span>TRACKS</span><strong>{multiTrackCount}</strong></div>
+                  <div><span>TOTAL DURATION</span><strong>{multiTotalFrames}f</strong></div>
+                  <div><span>TIME RANGE</span><strong>f{multiMinStart}-{multiMaxEnd}</strong></div>
+                </div>
+                <div className="clip-inspector-foot"><span>Multi-selection summary. Ctrl/Cmd-click toggles selection.</span></div>
+              </section>
+            ) : (
+              <ClipInspector
+                clip={selectedClip ?? null}
+                assetDurationFrames={selectedClip ? timeline.assets.get(selectedClip.asset_id)?.duration_frames ?? selectedClip.source_out : 0}
+                fpsNum={timeline.fpsNum}
+                fpsDen={timeline.fpsDen}
+                disabled={pendingCommand !== null || importing}
+                locked={Boolean(selectedTrack?.locked)}
+                onCommit={onCommitInspectorEdit}
+              />
+            )}
             <div className="contract-note">
               <span className="contract-note-mark">i</span>
               <span><b>{unsaved ? `Unsaved in memory · ${snapshot.history?.undo_depth ?? 0} undo / ${snapshot.history?.redo_depth ?? 0} redo` : `Saved to disk · snapshot rev ${snapshot.revision}`}</b> {persistence?.autosave_status === "written" ? "Autosave backup ready. " : persistence?.error ? persistence.error : ""}{selectedClip ? `Selected ${selectedClip.name || selectedClip.assetName}: f${selectedClip.timeline_start}–${selectedClip.timelineEnd}, src ${selectedClip.source_in}–${selectedClip.source_out}. ` : ""}Ctrl+S saves the authoritative Project atomically.</span>

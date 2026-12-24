@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch } from "react";
 import { drawTimeline } from "./drawTimeline";
 import type { ClipView, DerivedTimeline } from "./model";
-import { validateAddClip, type ClipEdit, type EditorAction, type EditorState } from "./editor";
+import { applyClipEdit, validateAddClip, type ClipEdit, type EditorAction, type EditorState } from "./editor";
 import {
   HEADER_WIDTH,
   MAX_PX_PER_FRAME,
@@ -55,8 +55,11 @@ interface DragState {
   originStart: number;
   originEnd: number;
   clipId: string | null;
+  clipIds: string[];
   moved: boolean;
   edit: ClipEdit | null;
+  collapseOnClick: boolean;
+  blocked: boolean;
 }
 
 interface DropPreview {
@@ -82,6 +85,7 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
   const dragRef = useRef<DragState | null>(null);
   const [canvasCursor, setCanvasCursor] = useState("default");
   const [dropPreview, setDropPreview] = useState<DropPreview | null>(null);
+  const [moveBlocked, setMoveBlocked] = useState(false);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -117,8 +121,8 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
     if (!canvas || !view) return;
     const context = canvas.getContext("2d");
     if (!context) return;
-    drawTimeline(context, timeline, view, editor.playheadFrame, editor.selectedClipId);
-  }, [timeline, view, editor.playheadFrame, editor.selectedClipId]);
+    drawTimeline(context, timeline, view, editor.playheadFrame, editor.selectedClipIds);
+  }, [timeline, view, editor.playheadFrame, editor.selectedClipIds]);
 
   const setZoom = useCallback((requested: number, anchorX: number) => {
     setFitMode(false);
@@ -187,6 +191,7 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (!view || event.button !== 0) return;
+    setMoveBlocked(false);
     const { x, y } = localPoint(event);
     const hit = hitTest(x, y);
     if (!hit) return;
@@ -194,22 +199,39 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
     dispatchEditor({ type: "setPlayhead", frame: Math.floor(xToFrame(x, view)) });
     onSeek?.(Math.min(timeline.totalFrames, Math.max(0, Math.floor(xToFrame(x, view)))));
     if (hit.mode === "playhead") {
-      dragRef.current = { mode: "playhead", pointerId: event.pointerId, originFrame: xToFrame(x, view), originStart: 0, originEnd: 0, clipId: null, moved: false, edit: null };
+      dragRef.current = { mode: "playhead", pointerId: event.pointerId, originFrame: xToFrame(x, view), originStart: 0, originEnd: 0, clipId: null, clipIds: [], moved: false, edit: null, collapseOnClick: false, blocked: false };
       try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* synthetic pointer event */ }
       setCanvasCursor("col-resize");
       event.preventDefault();
       return;
     }
     const clip = hit.clip as ClipView;
-    dispatchEditor({ type: "selectClip", clipId: clip.id });
+    const toggle = event.ctrlKey || event.metaKey;
+    if (toggle) {
+      dispatchEditor({ type: "selectClip", clipId: clip.id, mode: "toggle" });
+      setCanvasCursor(hit.locked ? "not-allowed" : "grab");
+      event.preventDefault();
+      return;
+    }
     if (hit.locked) {
+      dispatchEditor({ type: "selectClip", clipId: clip.id });
       setCanvasCursor("not-allowed");
       event.preventDefault();
       return;
     }
+    let clipIds: string[];
+    let collapseOnClick = false;
+    if (hit.mode === "move" && editor.selectedClipIds.includes(clip.id)) {
+      clipIds = [...editor.selectedClipIds];
+      collapseOnClick = clipIds.length > 1;
+    } else {
+      clipIds = [clip.id];
+      dispatchEditor({ type: "selectClip", clipId: clip.id });
+    }
     dragRef.current = {
       mode: hit.mode, pointerId: event.pointerId, originFrame: xToFrame(x, view),
-      originStart: clip.timeline_start, originEnd: clip.timelineEnd, clipId: clip.id, moved: false, edit: null,
+      originStart: clip.timeline_start, originEnd: clip.timelineEnd, clipId: clip.id, clipIds,
+      moved: false, edit: null, collapseOnClick, blocked: false,
     };
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* synthetic pointer event */ }
     setCanvasCursor(hit.mode === "move" ? "grabbing" : hit.mode === "trim-start" ? "w-resize" : "e-resize");
@@ -235,10 +257,24 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
     if (delta === 0 && !drag.moved) return;
     drag.moved = true;
     let edit: ClipEdit;
-    if (drag.mode === "move") edit = { type: "moveClip", clipId: drag.clipId, timelineStart: drag.originStart + delta };
-    else if (drag.mode === "trim-start") edit = { type: "trimClipStart", clipId: drag.clipId, timelineStart: drag.originStart + delta };
-    else edit = { type: "trimClipEnd", clipId: drag.clipId, timelineEnd: drag.originEnd + delta };
+    if (drag.mode === "move") {
+      edit = drag.clipIds.length > 1
+        ? { type: "moveClips", clipIds: [...drag.clipIds], deltaFrames: delta }
+        : { type: "moveClip", clipId: drag.clipId, timelineStart: drag.originStart + delta };
+    } else if (drag.mode === "trim-start") {
+      edit = { type: "trimClipStart", clipId: drag.clipId, timelineStart: drag.originStart + delta };
+    } else {
+      edit = { type: "trimClipEnd", clipId: drag.clipId, timelineEnd: drag.originEnd + delta };
+    }
     drag.edit = edit;
+    let blocked = false;
+    if (edit.type === "moveClips") {
+      const base = editor.interaction?.base ?? editor.project;
+      blocked = applyClipEdit(base, editor.sequenceId, edit) === base && edit.deltaFrames !== 0;
+    }
+    drag.blocked = blocked;
+    setMoveBlocked(blocked);
+    setCanvasCursor(blocked ? "not-allowed" : drag.mode === "move" ? "grabbing" : drag.mode === "trim-start" ? "w-resize" : "e-resize");
     dispatchEditor({ type: "previewClipEdit", edit });
   };
 
@@ -246,11 +282,25 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     if (drag.mode !== "playhead" && drag.moved) {
-      if (cancelled) dispatchEditor({ type: "cancelClipEdit" });
-      else if (onCommitEdit && drag.edit) onCommitEdit(drag.edit);
-      else dispatchEditor({ type: "commitClipEdit" });
+      if (cancelled) {
+        dispatchEditor({ type: "cancelClipEdit" });
+        setMoveBlocked(false);
+      } else if (drag.blocked) {
+        dispatchEditor({ type: "cancelClipEdit" });
+        // Keep moveBlocked sticky until the next pointerdown so the blocked state is visible after release.
+      } else {
+        setMoveBlocked(false);
+        if (onCommitEdit && drag.edit) onCommitEdit(drag.edit);
+        else dispatchEditor({ type: "commitClipEdit" });
+      }
     }
-    else if (drag.mode !== "playhead") dispatchEditor({ type: "cancelClipEdit" });
+    else if (drag.mode !== "playhead") {
+      dispatchEditor({ type: "cancelClipEdit" });
+      if (drag.collapseOnClick && drag.clipId) {
+        dispatchEditor({ type: "selectClip", clipId: drag.clipId });
+      }
+      setMoveBlocked(false);
+    }
     dragRef.current = null;
     try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* capture may already be released */ }
     setCanvasCursor("default");
@@ -319,10 +369,11 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
   const clipCount = useMemo(() => timeline.tracks.reduce((count, track) => count + track.clips.length, 0), [timeline.tracks]);
   const maxFrameScroll = view ? maxScrollFrame(view) : 0;
   const zoomValue = view?.pxPerFrame ?? 1;
-  const selectedTrack = editor.selectedClipId
-    ? timeline.tracks.find((track) => track.clips.some((clip) => clip.id === editor.selectedClipId))
+  const singleSelectedId = editor.selectedClipIds.length === 1 ? editor.selectedClipIds[0] : null;
+  const selectedTrack = singleSelectedId
+    ? timeline.tracks.find((track) => track.clips.some((clip) => clip.id === singleSelectedId))
     : undefined;
-  const selectedClip = selectedTrack?.clips.find((clip) => clip.id === editor.selectedClipId);
+  const selectedClip = selectedTrack?.clips.find((clip) => clip.id === singleSelectedId);
   const selectedTrackLocked = Boolean(selectedTrack?.locked);
   const canSplit = Boolean(selectedClip && !selectedTrackLocked && editor.playheadFrame > selectedClip.timeline_start && editor.playheadFrame < selectedClip.timelineEnd);
   const emitDelete = (mode: "lift" | "ripple") => {
@@ -396,7 +447,16 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
           <span className="readout-label">PLAYHEAD</span>
           <span className="readout-time">{formatFrameTimecode(editor.playheadFrame, timeline.fpsNum, timeline.fpsDen)}</span>
           <span className="frame-chip">frame {editor.playheadFrame}</span>
-          {editor.selectedClipId && <span className="selection-chip" title={editor.selectedClipId}>SELECTED {editor.selectedClipId}</span>}
+          {editor.selectedClipIds.length > 0 && (
+            <span className="selection-chip" title={editor.selectedClipIds.join(" ")}>
+              {editor.selectedClipIds.length === 1 ? `SELECTED ${editor.selectedClipIds[0]}` : `${editor.selectedClipIds.length} CLIPS SELECTED`}
+            </span>
+          )}
+          {(moveBlocked || Boolean(editor.interaction?.blocked)) && (
+            <span className="selection-chip selection-chip-blocked" data-testid="move-blocked" role="status" title="Strict group delta rejected: overlap, negative time, or locked track. No Clips were moved.">
+              MOVE BLOCKED · no change committed
+            </span>
+          )}
         </div>
         <div className="history-group" aria-label="Edit history">
           <button type="button" className="history-button" disabled={pendingCommand || !canUndo || Boolean(editor.interaction)} onClick={() => onUndo ? onUndo() : dispatchEditor({ type: "undo" })} aria-label="Undo" title="Undo (Ctrl+Z)">↶ Undo <span>{undoDepth}</span></button>
@@ -444,7 +504,9 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
         data-scroll-y={view ? view.scrollY.toFixed(2) : "0"}
         data-viewport-width={size.width}
         data-viewport-height={size.height}
-        data-selected-clip={editor.selectedClipId ?? ""}
+        data-selected-clip={editor.selectedClipIds.join(" ")}
+        data-selected-count={editor.selectedClipIds.length}
+        data-move-blocked={(moveBlocked || Boolean(editor.interaction?.blocked)) ? "true" : "false"}
         data-interaction={editor.interaction ? "true" : "false"}
         data-dirty={editor.dirty ? "true" : "false"}
         data-history-past={undoDepth}

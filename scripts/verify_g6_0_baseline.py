@@ -62,6 +62,7 @@ FEATURE_COVERAGE = {
     "clip_transform_compiler_graph": "test_clip_transform_compiler.py",
     "clip_transform_worker_acceptance": "test_clip_transform_worker_acceptance.py",
     "move_clips_authoritative_command": "test_move_clips_command.py",
+    "clip_multiselect_group_move": "editor.test.ts, test_move_clips_command.py, test_formal_timeline_window.py",
     "runtime_affine_dependency": "test_runtime.py",
     "mlt_consumer_stop_before_swig_delete": "test_mlt_consumer_lifecycle.py",
 }

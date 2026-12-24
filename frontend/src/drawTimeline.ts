@@ -314,7 +314,7 @@ export function drawTimeline(
   timeline: DerivedTimeline,
   view: TimelineView,
   playheadFrame: number,
-  selectedClipId: string | null = null,
+  selectedClipIds: readonly string[] = [],
 ): void {
   const { width, height } = view;
   const dpr = window.devicePixelRatio || 1;
@@ -383,13 +383,15 @@ export function drawTimeline(
   ctx.beginPath();
   ctx.rect(HEADER_WIDTH, RULER_HEIGHT, bodyWidth, height - RULER_HEIGHT);
   ctx.clip();
+  const selectedIds = new Set(selectedClipIds);
   for (const row of rows) {
     if (row.y > height || row.y + row.height < RULER_HEIGHT) continue;
     for (const clip of row.track.clips) {
-      if (clip.id !== selectedClipId) drawClip(ctx, clip, row, view, playheadX, false);
+      if (!selectedIds.has(clip.id)) drawClip(ctx, clip, row, view, playheadX, false);
     }
-    const selected = row.track.clips.find((clip) => clip.id === selectedClipId);
-    if (selected) drawClip(ctx, selected, row, view, playheadX, true);
+    for (const selected of row.track.clips.filter((clip) => selectedIds.has(clip.id))) {
+      drawClip(ctx, selected, row, view, playheadX, true);
+    }
   }
   ctx.restore();
   ctx.restore();

@@ -9,23 +9,24 @@ export type ClipEdit =
   | { type: "deleteClip"; clipId: string; mode?: "lift" | "ripple" }
   | { type: "splitClip"; clipId: string; atFrame: number; newClipId: string }
   | { type: "addClip"; assetId: string; trackId: string; timelineStart: number; newClipId: string }
-  | { type: "setClipTransform"; clipId: string; transform: ClipTransform };
+  | { type: "setClipTransform"; clipId: string; transform: ClipTransform }
+  | { type: "moveClips"; clipIds: string[]; deltaFrames: number };
 
 export type EditorState = {
   project: CanonicalProject;
   baseline: CanonicalProject;
   sequenceId: string;
   playheadFrame: number;
-  selectedClipId: string | null;
+  selectedClipIds: string[];
   past: CanonicalProject[];
   future: CanonicalProject[];
   /** While dragging, `base` is the committed project before this uncommitted preview. */
-  interaction: { base: CanonicalProject; changed: boolean } | null;
+  interaction: { base: CanonicalProject; changed: boolean; blocked: boolean } | null;
   dirty: boolean;
 };
 
 export type EditorAction =
-  | { type: "selectClip"; clipId: string | null }
+  | { type: "selectClip"; clipId: string | null; mode?: "replace" | "toggle" }
   | { type: "setPlayhead"; frame: number }
   | { type: "previewClipEdit"; edit: ClipEdit }
   | { type: "commitClipEdit" }
@@ -41,7 +42,7 @@ export function createEditorState(snapshot: TimelineSnapshot): EditorState {
   const project = structuredClone(snapshot.project);
   return {
     project, baseline: structuredClone(snapshot.project), sequenceId: snapshot.sequence_id,
-    playheadFrame: snapshot.playhead_frame, selectedClipId: null, past: [], future: [],
+    playheadFrame: snapshot.playhead_frame, selectedClipIds: [], past: [], future: [],
     interaction: null, dirty: false,
   };
 }
@@ -175,6 +176,36 @@ export function resolveMoveStart(track: Track, clip: Clip, requested: number): n
 
 /** Return a new Project only when fields changed; never mutate the input. */
 export function applyClipEdit(project: CanonicalProject, sequenceId: string, edit: ClipEdit): CanonicalProject {
+  if (edit.type === "moveClips") {
+    if (!Array.isArray(edit.clipIds) || edit.clipIds.length < 2) return project;
+    if (edit.clipIds.some((id) => typeof id !== "string" || !id) || new Set(edit.clipIds).size !== edit.clipIds.length) return project;
+    if (!Number.isInteger(edit.deltaFrames)) return project;
+    const found = edit.clipIds.map((clipId) => locateClip(project, sequenceId, clipId));
+    if (found.some((entry) => !entry)) return project;
+    if (found.some((entry) => entry!.track.locked)) return project;
+    if (edit.deltaFrames === 0) return project;
+    if (found.some((entry) => entry!.clip.timeline_start + edit.deltaFrames < 0)) return project;
+    const nextProject = structuredClone(project);
+    const nextSequence = sequenceOf(nextProject, sequenceId);
+    const selectedIds = new Set(edit.clipIds);
+    const affected = new Set<string>();
+    for (const track of nextSequence.tracks) {
+      for (const clip of track.clips) {
+        if (selectedIds.has(clip.id)) {
+          clip.timeline_start += edit.deltaFrames;
+          affected.add(track.id);
+        }
+      }
+    }
+    for (const track of nextSequence.tracks) {
+      if (!affected.has(track.id)) continue;
+      track.clips.sort((a, b) => a.timeline_start - b.timeline_start || a.id.localeCompare(b.id));
+      for (let index = 1; index < track.clips.length; index += 1) {
+        if (track.clips[index].timeline_start < endOf(track.clips[index - 1])) return project;
+      }
+    }
+    return nextProject;
+  }
   if (edit.type === "addClip") {
     const check = validateAddClip(project, sequenceId, edit.assetId, edit.trackId, edit.timelineStart, edit.newClipId);
     if (!check.ok) return project;
@@ -285,9 +316,17 @@ function sequenceDuration(project: CanonicalProject, sequenceId: string): number
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
   switch (action.type) {
     case "selectClip": {
-      if (action.clipId === null) return { ...state, selectedClipId: null };
-      return locateClip(state.project, state.sequenceId, action.clipId)
-        ? { ...state, selectedClipId: action.clipId } : state;
+      if (action.clipId === null) {
+        return state.selectedClipIds.length ? { ...state, selectedClipIds: [] } : state;
+      }
+      if (!locateClip(state.project, state.sequenceId, action.clipId)) return state;
+      if (action.mode === "toggle") {
+        return state.selectedClipIds.includes(action.clipId)
+          ? { ...state, selectedClipIds: state.selectedClipIds.filter((id) => id !== action.clipId) }
+          : { ...state, selectedClipIds: [...state.selectedClipIds, action.clipId] };
+      }
+      return state.selectedClipIds.length === 1 && state.selectedClipIds[0] === action.clipId
+        ? state : { ...state, selectedClipIds: [action.clipId] };
     }
     case "setPlayhead": {
       if (!Number.isFinite(action.frame)) return state;
@@ -297,8 +336,9 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case "previewClipEdit": {
       const base = state.interaction?.base ?? state.project;
       const candidate = applyClipEdit(base, state.sequenceId, action.edit);
+      const blocked = Boolean(action.edit.type === "moveClips" && action.edit.deltaFrames !== 0 && candidate === base);
       return {
-        ...state, project: candidate, interaction: { base, changed: candidate !== base },
+        ...state, project: candidate, interaction: { base, changed: candidate !== base, blocked },
         playheadFrame: Math.min(state.playheadFrame, sequenceDuration(candidate, state.sequenceId)),
         dirty: JSON.stringify(candidate) !== JSON.stringify(state.baseline),
       };
@@ -325,17 +365,19 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       if (!state.past.length) return state;
       const previous = state.past[state.past.length - 1];
       const next = withProject(state, previous, state.past.slice(0, -1), [state.project, ...state.future].slice(0, MAX_HISTORY));
-      return { ...next, selectedClipId: state.selectedClipId && locateClip(previous, state.sequenceId, state.selectedClipId) ? state.selectedClipId : null };
+      return { ...next, selectedClipIds: state.selectedClipIds.filter((id) => locateClip(previous, state.sequenceId, id)) };
     }
     case "redo": {
       if (state.interaction || !state.future.length) return state;
       const following = state.future[0];
       const next = withProject(state, following, [...state.past, state.project].slice(-MAX_HISTORY), state.future.slice(1));
-      return { ...next, selectedClipId: state.selectedClipId && locateClip(following, state.sequenceId, state.selectedClipId) ? state.selectedClipId : null };
+      return { ...next, selectedClipIds: state.selectedClipIds.filter((id) => locateClip(following, state.sequenceId, id)) };
     }
     case "resetFromSnapshot": {
       const next = createEditorState(action.snapshot);
-      if (action.preserveSelection && state.selectedClipId && locateClip(next.project, next.sequenceId, state.selectedClipId)) next.selectedClipId = state.selectedClipId;
+      if (action.preserveSelection) {
+        next.selectedClipIds = state.selectedClipIds.filter((id) => locateClip(next.project, next.sequenceId, id));
+      }
       return next;
     }
     default:

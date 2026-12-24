@@ -20,7 +20,7 @@ describe("Phase 1.3.2 pure edit commands", () => {
     expect(state.project).toEqual(snapshot.project);
     expect(state.dirty).toBe(false);
     const selected = editorReducer(state, { type: "selectClip", clipId: "clip_v2" });
-    expect(selected.selectedClipId).toBe("clip_v2");
+    expect(selected.selectedClipIds).toEqual(["clip_v2"]);
     expect(selected.project).toBe(state.project);
     expect(editorReducer(state, { type: "selectClip", clipId: "missing" })).toBe(state);
     const movedPlayhead = editorReducer(selected, { type: "setPlayhead", frame: 191 });
@@ -101,6 +101,86 @@ describe("Phase 1.3.2 pure edit commands", () => {
   });
 });
 
+describe("G6.5.2 multi-select and rigid batch move", () => {
+  it("selects singly by default and Ctrl/Cmd toggles ids in selection order", () => {
+    let state = fresh();
+    state = editorReducer(state, { type: "selectClip", clipId: "clip_v2" });
+    expect(state.selectedClipIds).toEqual(["clip_v2"]);
+    const same = editorReducer(state, { type: "selectClip", clipId: "clip_v2" });
+    expect(same).toBe(state);
+    state = editorReducer(state, { type: "selectClip", clipId: "clip_v3", mode: "toggle" });
+    expect(state.selectedClipIds).toEqual(["clip_v2", "clip_v3"]);
+    state = editorReducer(state, { type: "selectClip", clipId: "clip_v2", mode: "toggle" });
+    expect(state.selectedClipIds).toEqual(["clip_v3"]);
+    expect(editorReducer(state, { type: "selectClip", clipId: "clip_v3", mode: "toggle" }).selectedClipIds).toEqual([]);
+    expect(editorReducer(state, { type: "selectClip", clipId: null }).selectedClipIds).toEqual([]);
+    expect(editorReducer(state, { type: "selectClip", clipId: "missing" })).toBe(state);
+    expect(editorReducer(state, { type: "selectClip", clipId: "clip_v2", mode: "toggle" }).selectedClipIds)
+      .toEqual(["clip_v3", "clip_v2"]);
+  });
+
+  it("previews, commits, undoes and redoes moveClips as one history entry", () => {
+    let state = fresh();
+    state = editorReducer(state, { type: "selectClip", clipId: "clip_v2" });
+    state = editorReducer(state, { type: "selectClip", clipId: "clip_v3", mode: "toggle" });
+    const edit = { type: "moveClips" as const, clipIds: ["clip_v2", "clip_v3"], deltaFrames: 10 };
+    const preview = editorReducer(state, { type: "previewClipEdit", edit });
+    expect(preview.interaction?.changed).toBe(true);
+    expect(preview.interaction?.blocked).toBe(false);
+    expect([clipById(preview, "clip_v2").timeline_start, clipById(preview, "clip_v3").timeline_start]).toEqual([40, 70]);
+    expect(state.past).toHaveLength(0);
+    state = apply(state, edit);
+    expect(state.past).toHaveLength(1);
+    expect(state.selectedClipIds).toEqual(["clip_v2", "clip_v3"]);
+    expect([clipById(state, "clip_v2").timeline_start, clipById(state, "clip_v3").timeline_start]).toEqual([40, 70]);
+    state = editorReducer(state, { type: "undo" });
+    expect([clipById(state, "clip_v2").timeline_start, clipById(state, "clip_v3").timeline_start]).toEqual([30, 60]);
+    expect(state.selectedClipIds).toEqual(["clip_v2", "clip_v3"]);
+    state = editorReducer(state, { type: "redo" });
+    expect([clipById(state, "clip_v2").timeline_start, clipById(state, "clip_v3").timeline_start]).toEqual([40, 70]);
+  });
+
+  it("reports a blocked preview without partial movement and cancel restores base", () => {
+    const snapshotWithLate = structuredClone(snapshot);
+    const track = snapshotWithLate.project.sequences[0].tracks.find((t) => t.id === "track_v2")!;
+    track.clips.push(
+      { id: "late_a", name: "", asset_id: "asset_a1", timeline_start: 170, source_in: 0, source_out: 30 },
+      { id: "late_b", name: "", asset_id: "asset_a1", timeline_start: 210, source_in: 30, source_out: 50 },
+    );
+    const state = createEditorState(snapshotWithLate);
+    const collision = editorReducer(state, {
+      type: "previewClipEdit", edit: { type: "moveClips", clipIds: ["clip_v2", "late_a"], deltaFrames: 15 },
+    });
+    expect(collision.project).toBe(state.project);
+    expect(collision.interaction?.changed).toBe(false);
+    expect(collision.interaction?.blocked).toBe(true);
+    expect(clipById(collision, "clip_v2").timeline_start).toBe(30);
+    expect(clipById(collision, "late_a").timeline_start).toBe(170);
+    expect(editorReducer(collision, { type: "cancelClipEdit" }).interaction).toBeNull();
+    expect(editorReducer(collision, { type: "commitClipEdit" }).past).toHaveLength(0);
+    expect(applyClipEdit(state.project, state.sequenceId, {
+      type: "moveClips", clipIds: ["clip_v2", "clip_v3"], deltaFrames: -40,
+    })).toBe(state.project);
+  });
+
+  it("rejects moveClips shapes and locked members as no-ops", () => {
+    const state = fresh();
+    const project = state.project;
+    for (const edit of [
+      { type: "moveClips" as const, clipIds: ["clip_v2"], deltaFrames: 10 },
+      { type: "moveClips" as const, clipIds: ["clip_v2", "clip_v2"], deltaFrames: 10 },
+      { type: "moveClips" as const, clipIds: ["clip_v2", "clip_v3"], deltaFrames: 0 },
+      { type: "moveClips" as const, clipIds: ["clip_v2", "missing"], deltaFrames: 10 },
+      { type: "moveClips" as const, clipIds: ["clip_v2", "clip_v3"], deltaFrames: 1.5 },
+    ]) expect(applyClipEdit(project, state.sequenceId, edit)).toBe(project);
+    const locked = structuredClone(project);
+    locked.sequences[0].tracks.find((t) => t.id === "track_v3")!.locked = true;
+    expect(applyClipEdit(locked, state.sequenceId, {
+      type: "moveClips", clipIds: ["clip_v2", "clip_v3"], deltaFrames: 10,
+    })).toBe(locked);
+  });
+});
+
 describe("transaction + history reducer", () => {
   it("keeps drag previews out of history until commit; cancel restores the committed project", () => {
     const state = fresh();
@@ -164,7 +244,7 @@ describe("transaction + history reducer", () => {
     expect(reset.project).toEqual(snapshot.project);
     expect(reset.dirty).toBe(false);
     expect(reset.past).toEqual([]);
-    expect(reset.selectedClipId).toBeNull();
+    expect(reset.selectedClipIds).toEqual([]);
   });
 });
 

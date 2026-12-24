@@ -10,7 +10,7 @@ import time
 from PySide6.QtCore import QEventLoop, QTimer
 from PySide6.QtGui import QImage
 
-from mediastudio.core.project import ClipTransform, Project
+from mediastudio.core.project import Clip, ClipTransform, Project
 from mediastudio.ui.timeline_window import TimelineWindow
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,7 +50,7 @@ def _js(window: TimelineWindow, code: str) -> object:
     return out["value"]
 
 
-_STAGE_STATE = """JSON.stringify((()=>{const s=document.querySelector('.timeline-stage');const d=s?.dataset||{};return {ready:d.ready||'',selected:d.selectedClip||'',pending:d.pending||'',px:Number(d.pxPerFrame||0),scrollFrame:Number(d.scrollFrame||0)};})())"""
+_STAGE_STATE = """JSON.stringify((()=>{const s=document.querySelector('.timeline-stage');const d=s?.dataset||{};return {ready:d.ready||'',selected:d.selectedClip||'',selectedCount:Number(d.selectedCount||0),moveBlocked:d.moveBlocked||'',pending:d.pending||'',px:Number(d.pxPerFrame||0),scrollFrame:Number(d.scrollFrame||0)};})())"""
 _INSPECTOR_STATE = """JSON.stringify((()=>{const e=document.querySelector('[data-testid="clip-inspector"]');if(!e)return null;const v=n=>e.querySelector('[data-testid="clip-property-'+n+'"]')?.value??null;return {timelineStart:v('timeline-start'),sourceIn:v('source-in'),sourceOut:v('source-out'),alert:e.querySelector('[role="alert"]')?.textContent||''};})())"""
 _TRANSFORM_INSPECTOR_STATE = """JSON.stringify((()=>{const e=document.querySelector('[data-testid="clip-inspector"]');if(!e)return null;const v=n=>e.querySelector('[data-testid="clip-property-transform-'+n+'"]')?.value??null;const x=e.querySelector('[data-testid="clip-property-transform-x"]');return {x:v('x'),y:v('y'),width:v('width'),height:v('height'),step:x?.getAttribute('step')||'',inputMode:x?.getAttribute('inputmode')||'',min:x?.getAttribute('min')||'',max:x?.getAttribute('max')||'',disabled:!!x?.disabled,invalid:x?.getAttribute('aria-invalid')||'',alert:e.querySelector('[role="alert"]')?.textContent||''};})())"""
 
@@ -88,6 +88,23 @@ def _set_inspector(window: TimelineWindow, field: str, value: str) -> None:
         "if(!e)return false;e.focus();e.blur();return true;})()"
     )
     assert _js(window, focus_code) is True
+
+
+def _pointer_event(window: TimelineWindow, kind: str, frame: int, y: int, pointer_id: int,
+                   *, ctrl: bool = False, buttons: int = 0) -> bool:
+    code = (
+        "(()=>{const s=document.querySelector('.timeline-stage'),r=s.getBoundingClientRect(),d=s.dataset;"
+        f"const x=232+({frame}-Number(d.scrollFrame))*Number(d.pxPerFrame),y={y};"
+        "s.dispatchEvent(new PointerEvent(" + json.dumps(kind) + ",{bubbles:true,cancelable:true,"
+        "clientX:r.left+x,clientY:r.top+y,pointerId:" + str(pointer_id) + ",pointerType:'mouse',isPrimary:true,"
+        "button:0,buttons:" + str(buttons) + ",ctrlKey:" + ("true" if ctrl else "false") + ",metaKey:false}));return true;})()"
+    )
+    return bool(_js(window, code))
+
+
+def _multi_inspector(window: TimelineWindow) -> dict | None:
+    code = """JSON.stringify((()=>{const e=document.querySelector('[data-testid="clip-inspector-multi"]');if(!e)return null;return {text:e.textContent||'',stats:Array.from(e.querySelectorAll('.clip-inspector-multi-stats strong')).map(x=>x.textContent||'')};})())"""
+    return json.loads(_js(window, code) or "null")
 
 
 def test_production_window_defaults_to_formal_react_ticket_and_completed_command(qapp, phase12_project: Project) -> None:
@@ -367,6 +384,136 @@ def test_react_transform_inspector_reads_existing_transform_and_reset_button_und
         assert host.current_snapshot["revision"] == 3
     finally:
         window.close(); _pump(250)
+
+
+def test_react_ctrl_multiselect_group_drag_summary_history_and_collapse(qapp, phase12_project: Project) -> None:
+    window = TimelineWindow(deepcopy(phase12_project), base_dir=BASE, playhead_frame=75, preview_width=320)
+    host = window.host
+
+    def clip(clip_id: str) -> object:
+        return next(c for s in host._project.sequences for t in s.tracks for c in t.clips if c.id == clip_id)
+
+    def history_button_enabled(prefix: str) -> bool:
+        state = json.loads(_js(window, """JSON.stringify((()=>{const b=document.querySelector('button[aria-label^="%s"]');return b?{disabled:b.disabled}:null;})())""" % prefix) or "null")
+        return state == {"disabled": False}
+
+    try:
+        window.show()
+        _wait(lambda: _dom(window).get("connection") == "connected" and _stage(window).get("ready") == "true",
+              "React timeline ready for multiselect")
+        _wait(lambda: _dom(window).get("previewFrame") == "75" and int(_dom(window).get("previewAccepted", "0") or 0) >= 1,
+              "initial preview at frame75")
+        # Plain click single-selects V2 at frame75 (V2 row y=138).
+        _pointer_event(window, "pointerdown", 75, 138, 80, buttons=1)
+        _pointer_event(window, "pointerup", 75, 138, 80)
+        _wait(lambda: _stage(window).get("selected") == "clip_v2" and _stage(window).get("selectedCount") == 1
+              and _inspector(window) is not None, "plain single selection of clip_v2")
+        # Ctrl-click toggles V3 at frame75 (top video row y=70) into selection.
+        _pointer_event(window, "pointerdown", 75, 70, 81, ctrl=True, buttons=1)
+        _pointer_event(window, "pointerup", 75, 70, 81, ctrl=True)
+        _wait(lambda: _stage(window).get("selected") == "clip_v2 clip_v3" and _stage(window).get("selectedCount") == 2
+              and _multi_inspector(window) is not None, "Ctrl-click multi selection and summary")
+        assert _inspector(window) is None
+        assert _js(window, """document.querySelector('[data-testid="clip-property-transform-x"]') === null""") is True
+        summary = _multi_inspector(window)
+        assert summary is not None and summary["stats"] == ["2", "180f", "f30-150"], summary
+        assert "2 CLIPS SELECTED" in summary["text"]
+        assert host.current_snapshot["revision"] == 1
+
+        # Group drag body of V2 by +10 frames: plain pointerdown on an already-selected
+        # clip preserves the group until pointerup; one moveClips command is submitted.
+        _pointer_event(window, "pointerdown", 75, 138, 82, buttons=1)
+        _pointer_event(window, "pointermove", 85, 138, 82, buttons=1)
+        _wait(lambda: host.current_snapshot["revision"] == 1
+              and _js(window, """document.querySelector('.timeline-stage').dataset.interaction === 'true'""") is True,
+              "group drag preview without authority mutation")
+        assert clip("clip_v2").timeline_start == 30 and clip("clip_v3").timeline_start == 60
+        _pointer_event(window, "pointerup", 85, 138, 82)
+        _wait(lambda: host.current_snapshot["revision"] == 2 and _stage(window).get("pending") == "false"
+              and clip("clip_v2").timeline_start == 40 and clip("clip_v3").timeline_start == 70,
+              "one group-drag moveClips commit")
+        assert _stage(window).get("selectedCount") == 2
+        assert host.current_snapshot["history"] == {
+            "undo_depth": 1, "redo_depth": 0, "can_undo": True, "can_redo": False,
+        }
+        _wait(lambda: _dom(window).get("previewGeneration") == "2"
+              and int(_dom(window).get("previewAccepted", "0") or 0) >= 2 and host._formal_displayed_count >= 2,
+              "formal preview generation2 after group move")
+
+        _wait(lambda: history_button_enabled("Undo"), "Undo button enabled after group move")
+        _js(window, """document.querySelector('button[aria-label^="Undo"]')?.click();true""")
+        _wait(lambda: host.current_snapshot["revision"] == 3 and _stage(window).get("pending") == "false"
+              and clip("clip_v2").timeline_start == 30 and clip("clip_v3").timeline_start == 60,
+              "Undo restores all clips as one group")
+        assert _stage(window).get("selectedCount") == 2
+        _wait(lambda: _dom(window).get("previewGeneration") == "3"
+              and int(_dom(window).get("previewAccepted", "0") or 0) >= 3 and host._formal_displayed_count >= 3,
+              "formal preview generation3 after group Undo")
+        _wait(lambda: history_button_enabled("Redo"), "Redo button enabled after group Undo")
+        _js(window, """document.querySelector('button[aria-label^="Redo"]')?.click();true""")
+        _wait(lambda: host.current_snapshot["revision"] == 4 and _stage(window).get("pending") == "false"
+              and clip("clip_v2").timeline_start == 40 and clip("clip_v3").timeline_start == 70,
+              "Redo restores all clips")
+        _wait(lambda: _dom(window).get("previewGeneration") == "4"
+              and int(_dom(window).get("previewAccepted", "0") or 0) >= 4 and host._formal_displayed_count >= 4,
+              "formal preview generation4 after group Redo")
+
+        # Ctrl-click toggles V3 out: the original single-clip editable Inspector returns.
+        _pointer_event(window, "pointerdown", 75, 70, 83, ctrl=True, buttons=1)
+        _pointer_event(window, "pointerup", 75, 70, 83, ctrl=True)
+        _wait(lambda: _stage(window).get("selected") == "clip_v2" and _stage(window).get("selectedCount") == 1
+              and _multi_inspector(window) is None and _inspector(window) is not None,
+              "Ctrl-click toggles out and restores single Clip Inspector")
+        assert (_inspector(window) or {}).get("timelineStart") == "40"
+    finally:
+        window.close(); _pump(250)
+
+
+def test_react_group_drag_collision_blocked_preview_does_not_commit_or_move(qapp, phase12_project: Project) -> None:
+    project = deepcopy(phase12_project)
+    track = next(t for t in project.active_sequence.tracks if t.id == "track_v2")
+    track.clips.append(Clip(id="late_blocker", name="", asset_id="asset_a1", timeline_start=180, source_in=0, source_out=30))
+    project.validate()
+    window = TimelineWindow(project, base_dir=BASE, playhead_frame=75, preview_width=320)
+    host = window.host
+    try:
+        window.show()
+        _wait(lambda: _dom(window).get("connection") == "connected" and _stage(window).get("ready") == "true",
+              "React timeline ready for blocked group drag")
+        _pointer_event(window, "pointerdown", 75, 138, 90, buttons=1)
+        _pointer_event(window, "pointerup", 75, 138, 90)
+        _wait(lambda: _stage(window).get("selected") == "clip_v2", "select clip_v2 for blocked drag")
+        _pointer_event(window, "pointerdown", 75, 70, 91, ctrl=True, buttons=1)
+        _pointer_event(window, "pointerup", 75, 70, 91, ctrl=True)
+        _wait(lambda: _stage(window).get("selectedCount") == 2 and _multi_inspector(window) is not None,
+              "select clip_v2+clip_v3 for collision drag")
+        # +40 frames would move clip_v2 right edge from 150 to 190, overlapping the
+        # unselected late_blocker [180,210). The strict group delta must not be changed.
+        _pointer_event(window, "pointerdown", 75, 138, 92, buttons=1)
+        _pointer_event(window, "pointermove", 115, 138, 92, buttons=1)
+        _wait(lambda: _stage(window).get("moveBlocked") == "true", "group drag blocked preview state")
+        assert _js(window, """document.querySelector('[data-testid="move-blocked"]')?.textContent||''""") == "MOVE BLOCKED · no change committed"
+        assert host.current_snapshot["revision"] == 1 and host.current_snapshot["history"]["undo_depth"] == 0
+        assert clip_timeline_start(host, "clip_v2") == 30 and clip_timeline_start(host, "clip_v3") == 60
+        assert clip_timeline_start(host, "late_blocker") == 180
+        _pointer_event(window, "pointerup", 115, 138, 92)
+        _wait(lambda: _js(window, """document.querySelector('.timeline-stage').dataset.interaction === 'false'""") is True,
+              "blocked preview cancels to base on pointerup")
+        assert _stage(window).get("moveBlocked") == "true" and _stage(window).get("selectedCount") == 2
+        assert host.current_snapshot["revision"] == 1 and host.current_snapshot["history"]["undo_depth"] == 0
+        assert clip_timeline_start(host, "clip_v2") == 30 and clip_timeline_start(host, "clip_v3") == 60
+        # Next plain click clears the blocked marker, collapses group to single, and restores Inspector.
+        _pointer_event(window, "pointerdown", 75, 138, 93, buttons=1)
+        _pointer_event(window, "pointerup", 75, 138, 93)
+        _wait(lambda: _stage(window).get("selected") == "clip_v2" and _stage(window).get("moveBlocked") == "false"
+              and _stage(window).get("selectedCount") == 1 and _inspector(window) is not None,
+              "next click clears blocked state and collapses to single selection")
+    finally:
+        window.close(); _pump(250)
+
+
+def clip_timeline_start(host, clip_id: str) -> int:
+    return next(c.timeline_start for s in host._project.sequences for t in s.tracks for c in t.clips if c.id == clip_id)
 
 
 def test_react_track_lock_button_blocks_editing_and_unlock_restores_inspector(
