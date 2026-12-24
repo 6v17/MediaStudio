@@ -1,0 +1,18 @@
+BASE_GEOMETRY {"window": [1280, 840], "timeline": [1256, 436], "px_per_frame": 4.433333333333334, "total": 240, "max_scroll_y": 0.0}
+N3 geometry {"widget_width": 1256, "actual_body": 1088, "used_body": 1064.0}
+N3 {"offset": 864.0, "old_ppf": 4.4333, "new_ppf": 5.0983, "before_frame": 194.8872, "after_frame": 194.8872, "drift_frames": 0.0}
+N3 {"offset": 1032.0, "old_ppf": 4.4333, "new_ppf": 5.0983, "before_frame": 232.782, "after_frame": 232.782, "drift_frames": 0.0}
+N3 {"offset": 1056.0, "old_ppf": 4.4333, "new_ppf": 5.0983, "before_frame": 238.1955, "after_frame": 238.1955, "drift_frames": 0.0}
+N3 {"offset": 1063.0, "old_ppf": 4.4333, "new_ppf": 5.0983, "before_frame": 239.7744, "after_frame": 239.7744, "drift_frames": 0.0}
+N3 {"offset": 1072.0, "old_ppf": 4.4333, "new_ppf": 5.0983, "before_frame": 241.8045, "after_frame": 241.5691, "drift_frames": -0.2354}
+N3 {"offset": 1087.0, "old_ppf": 4.4333, "new_ppf": 5.0983, "before_frame": 245.188, "after_frame": 244.5113, "drift_frames": -0.6767}
+N4 {"orig_window": "1280x840", "orig_ppf": 4.4333, "orig_right_x": 1232.0, "after_window": [1200, 620], "after_timeline_width": 1176, "after_ppf": 4.4333, "after_right_x": 1232.0, "clipped_px": 56.0, "max_scroll_frame": 18.05, "scroll_frame": 0.0}
+N4_AFTER_FIT {"ppf": 4.1, "right_x": 1152.0, "timeline_width": 1176, "visible": true}
+N6 {"scroll_y": 130.0, "max_scroll_y": 130.0, "before": {"clip_v3": "#1d2043", "clip_v2": "#183245", "clip_v1": "#153c39"}, "after": {"clip_v3": "off-viewport", "clip_v2": "off-viewport", "clip_v1": "#1d2043"}, "rects_after": {"clip_v3": [-88.0, -38.0], "clip_v2": [-24.0, 26.0], "clip_v1": [40.0, 90.0]}}
+N5_START
+N5 {"clips": 100, "tracks": 5, "clips_per_track": 20, "visible_rows": 5, "median_ms": 3.72, "round_medians_ms": [3.72, 3.69, 3.9]}
+N5 {"clips": 500, "tracks": 5, "clips_per_track": 100, "visible_rows": 5, "median_ms": 13.87, "round_medians_ms": [14.54, 13.87, 13.58]}
+N5 {"clips": 1000, "tracks": 5, "clips_per_track": 200, "visible_rows": 5, "median_ms": 29.28, "round_medians_ms": [28.57, 29.28, 29.41]}
+N5 {"clips": 2000, "tracks": 5, "clips_per_track": 400, "visible_rows": 5, "median_ms": 49.63, "round_medians_ms": [49.73, 49.63, 48.12]}
+N5 {"clips": 1200, "tracks": 60, "clips_per_track": 20, "visible_rows": 8, "median_ms": 22.04, "round_medians_ms": [22.04, 22.23, 21.89]}
+N5_DONE
