@@ -1,0 +1,50 @@
+{
+  "schema": "mediastudio.monitor-worker-native-crash.repro.v1",
+  "pre_fix_commit": "c8d595b33464d7da777de4ee1a323c2ff4de22ce",
+  "snapshot_evidence": "m2_monitor_identity_snapshot.json",
+  "command": [
+    "python",
+    "-X",
+    "faulthandler",
+    "-m",
+    "mediastudio.monitor_worker",
+    "--snapshot",
+    "<snapshot>",
+    "--base-dir",
+    "samples/phase12",
+    "--sequence-id",
+    "seq_phase12_demo",
+    "--output",
+    "<out.wav>",
+    "--status",
+    "<status.json>"
+  ],
+  "loop_result": {
+    "crashed_at_iteration": 32,
+    "prior_successes": 31
+  },
+  "returncode": 3221226356,
+  "returncode_hex": "0xC0000374",
+  "status_stage": "rendering",
+  "faulthandler": [
+    "Windows fatal exception: code 0xc0000374",
+    "",
+    "Current thread 0x00006934 (most recent call first):",
+    "  File \"C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\src\\mediastudio\\engines\\mlt\\compiler.py\", line 282 in export_audio_wav",
+    "  File \"C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\src\\mediastudio\\monitor_worker.py\", line 38 in main",
+    "  File \"C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\src\\mediastudio\\monitor_worker.py\", line 59 in <module>",
+    "  File \"<frozen runpy>\", line 88 in _run_code",
+    "  File \"<frozen runpy>\", line 198 in _run_module_as_main"
+  ],
+  "crash_location": "src/mediastudio/engines/mlt/compiler.py:282 in export_audio_wav finally: consumer = None (pre-fix line)",
+  "wav_output_complete_when_crashed": true,
+  "wav": {
+    "size_bytes": 384078,
+    "channels": 2,
+    "sample_width": 2,
+    "sample_rate": 48000,
+    "samples": 96000,
+    "pcm_sha256": "f087b11a3af6d974b17cefec0d584b135a26391261be284a75874fa98bcbc4b2"
+  },
+  "interpretation": "Export finished and wrote the complete correct PCM WAV; fatal native exception occurred while dropping Consumer reference (SWIG destructor) in finally, not inside consumer.run()."
+}

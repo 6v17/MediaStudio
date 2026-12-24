@@ -282,7 +282,9 @@ Export Worker（真实 MP4）与 Audio Monitor worker 验收已通过；默认
 `prepare_environment` 在启动前抛 `MltRuntimeUnavailable` 并明确列出路径。
 UI 仍尚未暴露 transform。
 
-**独立 flake 记录**：G6.4d.3 验收过程中发现既有 `monitor_worker` 在
-`export_audio_wav` 阶段偶发原生崩溃；identity 与 transformed 紧凑项目均能复现
-同等频率，故与 transform/d3 无关，详见
-[m2-g6.4d3-runtime-affine-dependency.md](m2-g6.4d3-runtime-affine-dependency.md)。
+**独立 flake 修复更新**：G6.4d.3 验收过程中发现既有 `monitor_worker` 在
+`export_audio_wav` 阶段偶发原生崩溃；identity 与 transformed 紧凑项目均能复现，
+故与 transform/d3 无关。已在 **b83ce46** 定位为 MLT avformat Consumer 的 SWIG
+析构边界，并在 consumer 释放前显式 `stop()`；修复后500次实际 Worker
+（identity300/transformed200）无崩溃，详见
+[m2-monitor-worker-native-crash-fix.md](m2-monitor-worker-native-crash-fix.md)。
