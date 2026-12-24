@@ -184,6 +184,7 @@ button { color: inherit; }
 .skeleton-group button { height: 27px; padding: 0 8px; border-radius: 6px; border: 1px solid rgba(114, 176, 230, .33); background: rgba(40, 86, 135, .47); color: #cce7ff; font-size: 9.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .skeleton-group button:hover:not(:disabled) { border-color: rgba(154, 209, 255, .68); background: rgba(52, 110, 172, .58); }
 .skeleton-group button.danger { border-color: rgba(239, 132, 148, .31); background: rgba(111, 48, 64, .43); color: #ffd0d7; }
+.skeleton-group button.lock-track-button.is-locked { border-color: rgba(255, 188, 110, .48); background: rgba(124, 78, 34, .48); color: #ffe2b6; }
 .skeleton-group button:disabled { opacity: .38; cursor: default; }
 .skeleton-divider { width: 1px; height: 20px; background: rgba(131, 166, 205, .2); }
 .skeleton-meta { margin-left: auto; color: #7893b1; font-family: "Cascadia Code", Consolas, monospace; font-size: 8.5px; white-space: nowrap; }
@@ -260,6 +261,7 @@ button { color: inherit; }
 .spec-card .spec-time { font-family: "Cascadia Code", Consolas, monospace; font-size: 16px; font-weight: 600; letter-spacing: -0.25px; color: #ffd3a1; }
 .spec-card small { font-size: 9px; color: #8198b4; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .clip-inspector { margin-top: 10px; padding: 8px 10px 7px; border: 1px solid rgba(139, 169, 205, 0.16); border-radius: 8px; background: rgba(5, 15, 28, 0.38); }
+.clip-inspector.is-locked { border-color: rgba(255, 188, 110, 0.26); background: rgba(53, 34, 16, 0.26); }
 .clip-inspector-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
 .clip-inspector-head .eyebrow { font-size: 8px; letter-spacing: 1.2px; color: #8bb6e6; white-space: nowrap; }
 .clip-inspector-name { font-size: 10px; font-weight: 600; color: #dcecff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -272,6 +274,7 @@ button { color: inherit; }
 .clip-inspector-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 5px; min-height: 13px; color: #7f99b8; font-size: 8.5px; }
 .clip-inspector-foot small { color: #637e9f; font-size: 8px; white-space: nowrap; }
 .clip-inspector-error { color: #ffc0c6; font-size: 9px; line-height: 1.2; }
+.clip-inspector-lock { color: #ffd3a3; font-size: 8.5px; font-weight: 650; letter-spacing: 0.25px; }
 .contract-note { margin-top: auto; padding-top: 8px; display: flex; align-items: center; gap: 8px; color: #88a0bd; font-size: 10px; line-height: 1.35; }
 .contract-note b { color: #bdd1e9; font-weight: 600; }
 .contract-note-mark { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: rgba(91, 164, 235, 0.16); border: 1px solid rgba(116, 182, 247, 0.27); color: #9fd0ff; font-family: Georgia, serif; font-size: 11px; font-style: italic; font-weight: 700; }

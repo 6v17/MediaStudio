@@ -45,6 +45,11 @@ def apply_clip_edit(project: Project, sequence_id: str, command: Mapping[str, An
             raise EditCommandError("unknown_asset", f"unknown media asset {asset_id!r}")
         if destination is None:
             raise EditCommandError("unknown_track", f"unknown track {track_id!r}")
+        if destination.locked:
+            raise EditCommandError(
+                "track_locked",
+                f"track {destination.name or destination.id!r} is locked; unlock it before adding clips",
+            )
         if source_asset.frame_rate != sequence.frame_rate:
             raise EditCommandError("frame_rate_mismatch", f"asset is {source_asset.frame_rate}, sequence is {sequence.frame_rate} fps; v1 has no conform")
         if destination.kind.value == "audio" and not source_asset.has_audio:
@@ -81,6 +86,11 @@ def apply_clip_edit(project: Project, sequence_id: str, command: Mapping[str, An
             break
     if track is None or clip is None:
         raise EditCommandError("unknown_clip", f"unknown clip {clip_id!r}")
+    if track.locked:
+        raise EditCommandError(
+            "track_locked",
+            f"track {track.name or track.id!r} is locked; unlock it before editing clip {clip.id!r}",
+        )
     asset = next((a for a in draft.media_assets if a.id == clip.asset_id), None)
     if asset is None:
         raise EditCommandError("unknown_asset", f"clip {clip_id!r} references unknown asset")

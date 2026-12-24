@@ -315,3 +315,41 @@ describe("G6.1 numeric Clip property inspector mapping", () => {
     )).toMatchObject({ ok: false, message: "Source in needs a non-negative timeline start." });
   });
 });
+
+describe("G6.2 authoritative Track.locked edit mirrors", () => {
+  const lockedProject = () => {
+    const project = structuredClone(fresh().project);
+    project.sequences[0].tracks.find((track) => track.id === "track_v2")!.locked = true;
+    return project;
+  };
+
+  it("rejects addClip validation with track_locked on a locked track", () => {
+    const project = lockedProject();
+    const check = validateAddClip(project, fresh().sequenceId, "asset_a1", "track_v2", 150, "clip_locked_add");
+    expect(check).toMatchObject({ ok: false, code: "track_locked" });
+  });
+
+  it("keeps every existing ClipEdit type a no-op on a locked track", () => {
+    const project = lockedProject();
+    const sequenceId = fresh().sequenceId;
+    const edits = [
+      { type: "moveClip" as const, clipId: "clip_v2", timelineStart: 90 },
+      { type: "trimClipStart" as const, clipId: "clip_v2", timelineStart: 40 },
+      { type: "trimClipEnd" as const, clipId: "clip_v2", timelineEnd: 100 },
+      { type: "deleteClip" as const, clipId: "clip_v2" },
+      { type: "splitClip" as const, clipId: "clip_v2", atFrame: 90, newClipId: "clip_v2_locked_split" },
+      { type: "addClip" as const, assetId: "asset_a1", trackId: "track_v2", timelineStart: 150, newClipId: "clip_locked_add" },
+    ];
+    for (const edit of edits) expect(applyClipEdit(project, sequenceId, edit)).toBe(project);
+  });
+
+  it("keeps other tracks editable while track_v2 is locked", () => {
+    const project = lockedProject();
+    const sequenceId = fresh().sequenceId;
+    const moved = applyClipEdit(project, sequenceId, { type: "moveClip", clipId: "clip_v3", timelineStart: 180 });
+    expect(moved).not.toBe(project);
+    expect(locateClip(moved, sequenceId, "clip_v3")!.clip.timeline_start).toBe(180);
+    expect(locateClip(moved, sequenceId, "clip_v2")!.clip.timeline_start).toBe(30);
+    expect(moved.sequences[0].tracks.find((track) => track.id === "track_v2")!.locked).toBe(true);
+  });
+});

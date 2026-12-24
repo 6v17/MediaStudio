@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
 PYTEST_TARGETS = [
     "tests/test_timeline_editing.py",
+    "tests/test_track_lock.py",
     "tests/test_timeline_snapshot.py",
     "tests/test_project_persistence.py",
     "tests/test_formal_timeline_window.py",
@@ -46,6 +47,7 @@ FEATURE_COVERAGE = {
     "audio_monitor": "test_audio_monitor.py, test_project_compiler.py",
     "save_reopen_recovery": "test_project_persistence.py, test_preview_host_transactions.py",
     "mp4_export": "test_desktop_export.py, test_project_compiler.py",
+    "track_lock_edit_permission": "test_track_lock.py, editor.test.ts, test_formal_timeline_window.py",
 }
 
 

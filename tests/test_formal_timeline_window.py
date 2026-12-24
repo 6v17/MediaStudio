@@ -173,6 +173,71 @@ def test_react_clip_inspector_numeric_edits_are_authoritative_and_undoable(qapp,
         window.close(); _pump(250)
 
 
+def test_react_track_lock_button_blocks_editing_and_unlock_restores_inspector(
+        qapp, phase12_project: Project) -> None:
+    window = TimelineWindow(deepcopy(phase12_project), base_dir=BASE, playhead_frame=75, preview_width=320)
+    host = window.host
+    def track_v2() -> object:
+        return next(t for s in host._project.sequences for t in s.tracks if t.id == "track_v2")
+    def clip_v2() -> object:
+        return next(c for s in host._project.sequences for t in s.tracks for c in t.clips if c.id == "clip_v2")
+    try:
+        window.show()
+        _wait(lambda: _dom(window).get("connection") == "connected" and _stage(window).get("ready") == "true",
+              "React timeline ready for track lock")
+        # Pick track_v2 in the existing TRACK selector, then select its clip on canvas.
+        _js(window, """(()=>{const s=document.querySelector('#track-select');if(!s)return false;const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(s,'track_v2');s.dispatchEvent(new Event('change',{bubbles:true}));return true;})()""")
+        _pump(120)
+        _js(window, """(()=>{const s=document.querySelector('.timeline-stage'),r=s.getBoundingClientRect(),d=s.dataset;const x=232+(90-Number(d.scrollFrame))*Number(d.pxPerFrame),y=138;const fire=t=>s.dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,clientX:r.left+x,clientY:r.top+y,pointerId:67,pointerType:'mouse',isPrimary:true,button:0,buttons:t==='pointerup'?0:1}));fire('pointerdown');fire('pointerup');return true;})()""")
+        _wait(lambda: _stage(window).get("selected") == "clip_v2" and _inspector(window) is not None,
+              "clip_v2 selected before lock")
+        _wait(lambda: json.loads(_js(window, "JSON.stringify((()=>{const b=document.querySelector('button[aria-label=\"Lock selected track\"]');return b?{disabled:b.disabled}:null;})())") or "null") == {"disabled": False},
+              "Lock track button enabled")
+        _js(window, """document.querySelector('button[aria-label="Lock selected track"]')?.click();true""")
+        _wait(lambda: host.current_snapshot["revision"] == 2 and _stage(window).get("pending") == "false"
+              and track_v2().locked is True, "lock track authoritative commit")
+        _wait(lambda: _dom(window).get("previewGeneration") == "2"
+              and int(_dom(window).get("previewAccepted", "0") or 0) >= 2
+              and host._formal_displayed_count >= 2, "formal preview caught up after lock")
+        lock_ui = json.loads(_js(window, """JSON.stringify((()=>{
+          const unlocked=document.querySelector('button[aria-label="Unlock selected track"]');
+          const del=document.querySelector('button[aria-label="Delete clip leaving gap"]');
+          const rip=document.querySelector('button[aria-label="Ripple delete clip"]');
+          const insp=document.querySelector('[data-testid="clip-inspector"]');
+          const inp=document.querySelector('[data-testid="clip-property-timeline-start"]');
+          return {unlock:!!unlocked,pressed:unlocked?.getAttribute('aria-pressed')||'',
+            inspectorLocked:insp?.classList.contains('is-locked')||false,
+            inspectorText:insp?.querySelector('.clip-inspector-foot')?.textContent||'',
+            inputDisabled:!!inp?.disabled,deleteDisabled:!!del?.disabled,rippleDisabled:!!rip?.disabled};
+        })())"""))
+        assert lock_ui["unlock"] and lock_ui["pressed"] == "true" and lock_ui["inspectorLocked"]
+        assert "TRACK LOCKED" in lock_ui["inspectorText"] and lock_ui["inputDisabled"]
+        assert lock_ui["deleteDisabled"] and lock_ui["rippleDisabled"]
+        baseline = json.loads(host.getSnapshot())
+        # A real pointer drag attempt across the locked clip must be a client-side no-op
+        # and leave the authoritative snapshot/revision/history untouched.
+        _js(window, """(()=>{const s=document.querySelector('.timeline-stage'),r=s.getBoundingClientRect(),d=s.dataset;const x=f=>232+(f-Number(d.scrollFrame))*Number(d.pxPerFrame),y=138;const fire=(t,f,buttons)=>s.dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,clientX:r.left+x(f),clientY:r.top+y,pointerId:68,pointerType:'mouse',isPrimary:true,button:0,buttons}));fire('pointerdown',90,1);fire('pointermove',120,1);fire('pointerup',120,0);return true;})()""")
+        _pump(250)
+        assert json.loads(host.getSnapshot()) == baseline and clip_v2().timeline_start == 30
+        assert host.current_snapshot["history"]["undo_depth"] == 1
+
+        _js(window, """document.querySelector('button[aria-label="Unlock selected track"]')?.click();true""")
+        _wait(lambda: host.current_snapshot["revision"] == 3 and _stage(window).get("pending") == "false"
+              and track_v2().locked is False, "unlock track authoritative commit")
+        _wait(lambda: _dom(window).get("previewGeneration") == "3"
+              and int(_dom(window).get("previewAccepted", "0") or 0) >= 3
+              and host._formal_displayed_count >= 3, "formal preview caught up after unlock")
+        _wait(lambda: _js(window, "document.querySelector('[data-testid=\"clip-property-timeline-start\"]')?.disabled || false") is False,
+              "inspector re-enabled after unlock")
+        _set_inspector(window, "timeline-start", "40")
+        _wait(lambda: host.current_snapshot["revision"] == 4 and _stage(window).get("pending") == "false"
+              and clip_v2().timeline_start == 40, "inspector edit after unlock is authoritative")
+        _wait(lambda: (_inspector(window) or {}).get("timelineStart") == "40",
+              "inspector displays committed timeline_start after unlock")
+    finally:
+        window.close(); _pump(250)
+
+
 def test_http_server_retirement_is_off_gui_thread_and_reports_its_join() -> None:
     from mediastudio.ui.timeline_window import _retire_http_server
     events = []

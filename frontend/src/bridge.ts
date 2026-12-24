@@ -41,6 +41,7 @@ interface TimelineHostProxy {
   selectSequence(raw: string, callback: (json: string) => void): void;
   addTrack(raw: string, callback: (json: string) => void): void;
   removeTrack(raw: string, callback: (json: string) => void): void;
+  setTrackLocked(raw: string, callback: (json: string) => void): void;
   exportChanged: SignalLike;
   getExportStatus(callback: (json: string) => void): void;
   exportMp4Dialog(callback: (json: string) => void): void;
@@ -184,7 +185,7 @@ function lifecycleCall(method: "newProjectDialog" | "openProjectDialog" | "saveP
 export const newProjectDialog = () => lifecycleCall("newProjectDialog");
 export const openProjectDialog = () => lifecycleCall("openProjectDialog");
 export const saveProjectAsDialog = () => lifecycleCall("saveProjectAsDialog");
-function structureCall(method: "createSequence" | "selectSequence" | "addTrack" | "removeTrack", payload: object): Promise<CommandResponse> {
+function structureCall(method: "createSequence" | "selectSequence" | "addTrack" | "removeTrack" | "setTrackLocked", payload: object): Promise<CommandResponse> {
   return new Promise((resolve, reject) => {
     const host = activeHost; if (!host) { reject(new Error("Qt WebChannel host is not connected")); return; }
     host[method](JSON.stringify(payload), (raw) => settleCommandResponse(method, raw, resolve, reject));
@@ -194,6 +195,7 @@ export const createSequence = (baseRevision: number) => structureCall("createSeq
 export const selectSequence = (sequenceId: string, baseRevision: number) => structureCall("selectSequence", { sequence_id: sequenceId, base_revision: baseRevision });
 export const addTrackCommand = (kind: "video" | "audio", baseRevision: number) => structureCall("addTrack", { kind, base_revision: baseRevision });
 export const removeTrackCommand = (trackId: string, baseRevision: number) => structureCall("removeTrack", { track_id: trackId, base_revision: baseRevision });
+export const setTrackLockedCommand = (trackId: string, locked: boolean, baseRevision: number) => structureCall("setTrackLocked", { track_id: trackId, locked, base_revision: baseRevision });
 export interface ExportStatus { state: "idle" | "running" | "cancelling" | "done" | "failed" | "cancelled"; stage?: string; output_path?: string; output_name?: string; total_frames?: number; has_audio?: boolean; size_bytes?: number; elapsed_seconds: number; progress?: number | null; code?: string; message?: string }
 export function exportMp4Dialog(): Promise<{ ok: boolean; code?: string; status?: ExportStatus; message?: string }> {
   return new Promise((resolve, reject) => {

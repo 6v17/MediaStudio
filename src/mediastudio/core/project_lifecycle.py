@@ -78,6 +78,27 @@ def add_track(project: Project, sequence_id: str, kind: str, name: str | None = 
     return draft, track.id
 
 
+def set_track_locked(project: Project, sequence_id: str, track_id: str,
+                     locked: object) -> tuple[Project, bool]:
+    """Set the authoritative edit-permission lock on a track (idempotent)."""
+    if not isinstance(locked, bool):
+        raise ProjectLifecycleError("invalid_command", "locked must be a boolean")
+    sequence = next((s for s in project.sequences if s.id == sequence_id), None)
+    if sequence is None:
+        raise ProjectLifecycleError("unknown_sequence", f"unknown sequence {sequence_id!r}")
+    track = next((t for t in sequence.tracks if t.id == track_id), None)
+    if track is None:
+        raise ProjectLifecycleError("unknown_track", f"unknown track {track_id!r}")
+    if track.locked == locked:
+        return project, False
+    draft = deepcopy(project)
+    draft_sequence = next(s for s in draft.sequences if s.id == sequence_id)
+    draft_track = next(t for t in draft_sequence.tracks if t.id == track_id)
+    draft_track.locked = locked
+    draft.validate()
+    return draft, True
+
+
 def remove_track(project: Project, sequence_id: str, track_id: str) -> Project:
     draft = deepcopy(project)
     sequence = next((s for s in draft.sequences if s.id == sequence_id), None)
@@ -86,6 +107,11 @@ def remove_track(project: Project, sequence_id: str, track_id: str) -> Project:
     track = next((t for t in sequence.tracks if t.id == track_id), None)
     if track is None:
         raise ProjectLifecycleError("unknown_track", f"unknown track {track_id!r}")
+    if track.locked:
+        raise ProjectLifecycleError(
+            "track_locked",
+            f"track {track.name or track.id!r} is locked; unlock it before removing it",
+        )
     if track.clips:
         raise ProjectLifecycleError("track_not_empty", f"track {track.name or track.id!r} still contains {len(track.clips)} clip(s); remove those clips first")
     sequence.tracks.remove(track)

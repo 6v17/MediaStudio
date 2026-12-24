@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { addTrackCommand, cancelExport, chooseMediaFiles, connectWebChannel, createSequence, exportMp4Dialog, getAssetThumbnail, hasQtTransport, newProjectDialog, openProjectDialog, relinkMediaAssetDialog, removeMediaAsset, removeTrackCommand, reportPreviewDisplayed, revealMediaAsset, saveProjectAsDialog, selectSequence, sendClipEdit, sendDiscardRecovery, sendPlayback, sendRecoverAutosave, sendRedo, sendSaveProject, sendUndo, type AudioMonitorStatus, type BridgeStatus, type CommandResponse, type ExportStatus, type MediaImportStatus, type PlaybackStateInfo, type ThumbnailResponse } from "./bridge";
+import { addTrackCommand, cancelExport, chooseMediaFiles, connectWebChannel, createSequence, exportMp4Dialog, getAssetThumbnail, hasQtTransport, newProjectDialog, openProjectDialog, relinkMediaAssetDialog, removeMediaAsset, removeTrackCommand, reportPreviewDisplayed, revealMediaAsset, saveProjectAsDialog, selectSequence, sendClipEdit, sendDiscardRecovery, sendPlayback, sendRecoverAutosave, sendRedo, sendSaveProject, sendUndo, setTrackLockedCommand, type AudioMonitorStatus, type BridgeStatus, type CommandResponse, type ExportStatus, type MediaImportStatus, type PlaybackStateInfo, type ThumbnailResponse } from "./bridge";
 import { AssetLibrary } from "./AssetLibrary";
 import demoRaw from "./fixtures/demoSnapshot.json";
 import {
@@ -37,12 +37,13 @@ function statusCopy(status: BridgeStatus): { title: string; subtitle: string; to
 
 type ClipInspectorDraft = Record<NumericClipField, string>;
 
-function ClipInspector({ clip, assetDurationFrames, fpsNum, fpsDen, disabled, onCommit }: {
+function ClipInspector({ clip, assetDurationFrames, fpsNum, fpsDen, disabled, locked, onCommit }: {
   clip: ClipView | null;
   assetDurationFrames: number;
   fpsNum: number;
   fpsDen: number;
   disabled: boolean;
+  locked: boolean;
   onCommit: (edit: ClipEdit) => void;
 }) {
   const [draft, setDraft] = useState<ClipInspectorDraft>({ timelineStart: "", sourceIn: "", sourceOut: "" });
@@ -67,7 +68,7 @@ function ClipInspector({ clip, assetDurationFrames, fpsNum, fpsDen, disabled, on
     setDraft((current) => ({ ...current, [field]: String(value) }));
   };
   const apply = (field: NumericClipField) => {
-    if (disabled) return;
+    if (disabled || locked) return;
     const raw = draft[field].trim();
     const value = raw === "" ? Number.NaN : Number(raw);
     const result = numericClipEdit(clip, field, value, assetDurationFrames);
@@ -77,7 +78,7 @@ function ClipInspector({ clip, assetDurationFrames, fpsNum, fpsDen, disabled, on
     onCommit(result.edit);
   };
   return (
-    <section className="clip-inspector" data-testid="clip-inspector" aria-label="Selected clip numeric properties">
+    <section className={`clip-inspector ${locked ? "is-locked" : ""}`} data-testid="clip-inspector" aria-label="Selected clip numeric properties">
       <div className="clip-inspector-head">
         <span className="eyebrow">CLIP INSPECTOR</span>
         <span className="clip-inspector-name" title={clip.name || clip.assetName || clip.id}>{clip.name || clip.assetName || clip.id}</span>
@@ -92,7 +93,7 @@ function ClipInspector({ clip, assetDurationFrames, fpsNum, fpsDen, disabled, on
               step={1}
               min={0}
               value={draft[field]}
-              disabled={disabled}
+              disabled={disabled || locked}
               aria-label={`Clip ${label.toLowerCase()} (frames)`}
               title={hint}
               aria-invalid={error ? true : undefined}
@@ -110,7 +111,9 @@ function ClipInspector({ clip, assetDurationFrames, fpsNum, fpsDen, disabled, on
       <div className="clip-inspector-foot">
         {error
           ? <span className="clip-inspector-error" role="alert">{error}</span>
-          : <span>end f{clip.timelineEnd} · {clip.durationFrames} frames · {fpsNum}/{fpsDen} fps</span>}
+          : locked
+            ? <span className="clip-inspector-lock">TRACK LOCKED · unlock the track to edit</span>
+            : <span>end f{clip.timelineEnd} · {clip.durationFrames} frames · {fpsNum}/{fpsDen} fps</span>}
         <small>integers · Enter / blur applies</small>
       </div>
     </section>
@@ -439,7 +442,7 @@ export function App() {
       if (response.ok && response.snapshot) {
         const auth = parseTimelineSnapshot(response.snapshot);
         setSnapshot(auth); dispatchEditor({ type: "resetFromSnapshot", snapshot: auth, preserveSelection: true });
-        setProjectMenuOpen(false); setLibraryOpen(false); setSelectedAssetId(null); setImportStatus(null); setThumbnails({}); requestedThumbnails.current.clear(); setManagedTrackId(null);
+        setProjectMenuOpen(false); setLibraryOpen(false); setSelectedAssetId(null); setImportStatus(null); setThumbnails({}); requestedThumbnails.current.clear();
       } else if (!response.ok && response.code !== "cancelled") {
         setBridgeError(`${response.code ?? "project_failed"}: ${response.message ?? "project command failed"}`);
       }
@@ -632,6 +635,7 @@ export function App() {
               fpsNum={timeline.fpsNum}
               fpsDen={timeline.fpsDen}
               disabled={pendingCommand !== null || importing}
+              locked={Boolean(selectedTrack?.locked)}
               onCommit={onCommitInspectorEdit}
             />
             <div className="contract-note">
@@ -662,11 +666,12 @@ export function App() {
               <label htmlFor="track-select">TRACK</label>
               <select id="track-select" value={managedTrack?.id ?? ""} disabled={!managedTrack || pendingCommand !== null} onChange={(event) => setManagedTrackId(event.target.value || null)}>
                 {currentSequence.tracks.length === 0 && <option value="">No tracks yet</option>}
-                {currentSequence.tracks.map((track) => <option key={track.id} value={track.id}>{track.name} · {track.kind} · {track.clips.length} clip(s)</option>)}
+                {currentSequence.tracks.map((track) => <option key={track.id} value={track.id}>{track.name} · {track.kind} · {track.clips.length} clip(s){track.locked ? " · LOCKED" : ""}</option>)}
               </select>
               <button type="button" onClick={() => void runProjectCommand(() => addTrackCommand("video", snapshot.revision))} aria-label="Add video track">＋ Video track</button>
               <button type="button" onClick={() => void runProjectCommand(() => addTrackCommand("audio", snapshot.revision))} aria-label="Add audio track">＋ Audio track</button>
               <button type="button" className="danger" disabled={!managedTrack || managedTrack.clips.length > 0 || pendingCommand !== null} onClick={() => managedTrack && void runProjectCommand(() => removeTrackCommand(managedTrack.id, snapshot.revision))} aria-label="Remove selected track" title={managedTrack?.clips.length ? "Only empty tracks can be removed; delete its clips first" : "Remove selected empty track"}>Remove track</button>
+              <button type="button" className={`lock-track-button ${managedTrack?.locked ? "is-locked" : ""}`} disabled={!managedTrack || pendingCommand !== null} onClick={() => managedTrack && void runProjectCommand(() => setTrackLockedCommand(managedTrack.id, !managedTrack.locked, snapshot.revision))} aria-label={managedTrack?.locked ? "Unlock selected track" : "Lock selected track"} aria-pressed={Boolean(managedTrack?.locked)} title={managedTrack?.locked ? "Unlock the selected track to allow clip edits" : "Lock the selected track against clip edits"}>{managedTrack?.locked ? "Unlock track" : "Lock track"}</button>
             </div>
             <div className="skeleton-meta">{snapshot.project.sequences.length} sequence(s) · {currentSequence.width}×{currentSequence.height} · {currentSequence.frame_rate.num}/{currentSequence.frame_rate.den} fps</div>
           </section>

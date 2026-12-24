@@ -175,7 +175,7 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
       const rect = clipGeometry(clip, row, view);
       if (x < rect.x || x > rect.x + rect.width || y < rect.y || y > rect.y + rect.height) continue;
       const edge = Math.min(8, rect.width * 0.24);
-      return { mode: x <= rect.x + edge ? "trim-start" as const : x >= rect.x + rect.width - edge ? "trim-end" as const : "move" as const, clip };
+      return { mode: x <= rect.x + edge ? "trim-start" as const : x >= rect.x + rect.width - edge ? "trim-end" as const : "move" as const, clip, locked: row.track.locked };
     }
     return { mode: "playhead" as const, clip: null };
   }, [timeline.tracks, view]);
@@ -202,6 +202,11 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
     }
     const clip = hit.clip as ClipView;
     dispatchEditor({ type: "selectClip", clipId: clip.id });
+    if (hit.locked) {
+      setCanvasCursor("not-allowed");
+      event.preventDefault();
+      return;
+    }
     dragRef.current = {
       mode: hit.mode, pointerId: event.pointerId, originFrame: xToFrame(x, view),
       originStart: clip.timeline_start, originEnd: clip.timelineEnd, clipId: clip.id, moved: false, edit: null,
@@ -217,7 +222,7 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) {
       const hit = hitTest(x, y);
-      setCanvasCursor(!hit || hit.mode === "playhead" ? "default" : hit.mode === "move" ? "grab" : hit.mode === "trim-start" ? "w-resize" : "e-resize");
+      setCanvasCursor(!hit || hit.mode === "playhead" ? "default" : ("locked" in hit && hit.locked) ? "not-allowed" : hit.mode === "move" ? "grab" : hit.mode === "trim-start" ? "w-resize" : "e-resize");
       return;
     }
     if (drag.mode === "playhead") {
@@ -314,12 +319,14 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
   const clipCount = useMemo(() => timeline.tracks.reduce((count, track) => count + track.clips.length, 0), [timeline.tracks]);
   const maxFrameScroll = view ? maxScrollFrame(view) : 0;
   const zoomValue = view?.pxPerFrame ?? 1;
-  const selectedClip = editor.selectedClipId
-    ? timeline.tracks.flatMap((track) => track.clips).find((clip) => clip.id === editor.selectedClipId)
+  const selectedTrack = editor.selectedClipId
+    ? timeline.tracks.find((track) => track.clips.some((clip) => clip.id === editor.selectedClipId))
     : undefined;
-  const canSplit = Boolean(selectedClip && editor.playheadFrame > selectedClip.timeline_start && editor.playheadFrame < selectedClip.timelineEnd);
+  const selectedClip = selectedTrack?.clips.find((clip) => clip.id === editor.selectedClipId);
+  const selectedTrackLocked = Boolean(selectedTrack?.locked);
+  const canSplit = Boolean(selectedClip && !selectedTrackLocked && editor.playheadFrame > selectedClip.timeline_start && editor.playheadFrame < selectedClip.timelineEnd);
   const emitDelete = (mode: "lift" | "ripple") => {
-    if (!selectedClip || pendingCommand) return;
+    if (!selectedClip || pendingCommand || selectedTrackLocked) return;
     const edit: ClipEdit = { type: "deleteClip", clipId: selectedClip.id, mode };
     if (onCommitEdit) onCommitEdit(edit); else dispatchEditor({ type: "applyClipEdit", edit });
   };
@@ -397,8 +404,8 @@ export function TimelinePanel({ timeline, editor, dispatchEditor, serverHistory,
         </div>
         <div className="edit-actions" aria-label="Basic clip edit actions">
           <button type="button" className="edit-button" disabled={pendingCommand || !canSplit} onClick={emitSplit} aria-label="Split clip at playhead" title="Split selected clip at playhead (Ctrl+B)">SPLIT</button>
-          <button type="button" className="edit-button" disabled={pendingCommand || !selectedClip} onClick={() => emitDelete("lift")} aria-label="Delete clip leaving gap" title="Delete selected clip, leave gap (Delete)">DELETE</button>
-          <button type="button" className="edit-button" disabled={pendingCommand || !selectedClip} onClick={() => emitDelete("ripple")} aria-label="Ripple delete clip" title="Delete and close gap in this track (Shift+Delete)">RIPPLE</button>
+        <button type="button" className="edit-button" disabled={pendingCommand || !selectedClip || selectedTrackLocked} onClick={() => emitDelete("lift")} aria-label="Delete clip leaving gap" title={selectedTrackLocked ? "Track is locked; unlock it before editing" : "Delete selected clip, leave gap (Delete)"}>DELETE</button>
+        <button type="button" className="edit-button" disabled={pendingCommand || !selectedClip || selectedTrackLocked} onClick={() => emitDelete("ripple")} aria-label="Ripple delete clip" title={selectedTrackLocked ? "Track is locked; unlock it before editing" : "Delete and close gap in this track (Shift+Delete)"}>RIPPLE</button>
         </div>
         <div className="zoom-controls" aria-label="Timeline view controls">
           <button type="button" className="icon-button" onClick={() => zoomBy(1 / ZOOM_FACTOR)} aria-label="Zoom out" title="Zoom out (−)">−</button>
