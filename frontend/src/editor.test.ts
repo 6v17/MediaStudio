@@ -3,7 +3,7 @@ import raw from "./fixtures/demoSnapshot.json";
 import { parseTimelineSnapshot } from "./model";
 import {
   applyClipEdit, createEditorState, editorReducer, editorSnapshot, locateClip,
-  validateAddClip,
+  numericClipEdit, validateAddClip,
   type EditorState,
 } from "./editor";
 
@@ -248,5 +248,70 @@ describe("Phase 1.7.4 add asset as Clip", () => {
     expect(validate("asset_a1", "track_v3", 150, "clip_v1").code).toBe("duplicate_clip_id");
     expect(validate("asset_a1", "track_v3", -1).code).toBe("invalid_frame");
     expect(applyClipEdit(project, state.sequenceId, { type: "addClip", assetId: "asset_25fps", trackId: "track_v3", timelineStart: 150, newClipId: "nope" })).toBe(project);
+  });
+});
+
+describe("G6.1 numeric Clip property inspector mapping", () => {
+  it("maps timeline_start to moveClip without changing source bounds", () => {
+    const state = fresh();
+    const clip = clipById(state, "clip_v3");
+    const result = numericClipEdit(clip, "timelineStart", 120, 240);
+    expect(result).toEqual({ ok: true, edit: { type: "moveClip", clipId: "clip_v3", timelineStart: 120 } });
+    if (!result.ok || !result.edit) throw new Error("expected move edit");
+    const moved = clipById(apply(state, result.edit), "clip_v3");
+    expect([moved.timeline_start, moved.source_in, moved.source_out]).toEqual([120, 0, 60]);
+    expect(numericClipEdit(clip, "timelineStart", 60, 240)).toEqual({ ok: true, edit: null });
+  });
+
+  it("maps source_in to trimClipStart, preserving the timeline right edge", () => {
+    const state = fresh();
+    const clip = clipById(state, "clip_v3");
+    const result = numericClipEdit(clip, "sourceIn", 10, 240);
+    expect(result).toEqual({
+      ok: true,
+      edit: { type: "trimClipStart", clipId: "clip_v3", timelineStart: 70 },
+    });
+    if (!result.ok || !result.edit) throw new Error("expected trim-start edit");
+    const trimmed = clipById(apply(state, result.edit), "clip_v3");
+    expect([trimmed.timeline_start, trimmed.source_in, trimmed.source_out]).toEqual([60 + 10, 10, 60]);
+    expect(trimmed.timeline_start + trimmed.source_out - trimmed.source_in).toBe(120);
+    // Extending left moves start earlier by the same delta and keeps the same right edge.
+    const extended = numericClipEdit(
+      { id: "clip_custom", timeline_start: 30, source_in: 20, source_out: 50 },
+      "sourceIn", 10, 240,
+    );
+    expect(extended).toEqual({
+      ok: true,
+      edit: { type: "trimClipStart", clipId: "clip_custom", timelineStart: 20 },
+    });
+  });
+
+  it("maps source_out to trimClipEnd, changing timelineEnd while start stays fixed", () => {
+    const state = fresh();
+    const clip = clipById(state, "clip_v3");
+    const result = numericClipEdit(clip, "sourceOut", 90, 240);
+    expect(result).toEqual({
+      ok: true,
+      edit: { type: "trimClipEnd", clipId: "clip_v3", timelineEnd: 150 },
+    });
+    if (!result.ok || !result.edit) throw new Error("expected trim-end edit");
+    const trimmed = clipById(apply(state, result.edit), "clip_v3");
+    expect([trimmed.timeline_start, trimmed.source_in, trimmed.source_out]).toEqual([60, 0, 90]);
+    expect(trimmed.timeline_start + trimmed.source_out - trimmed.source_in).toBe(150);
+    expect(numericClipEdit(clip, "sourceOut", 60, 240)).toEqual({ ok: true, edit: null });
+  });
+
+  it("rejects non-integers and invalid source bounds before dispatch", () => {
+    const clip = clipById(fresh(), "clip_v3");
+    expect(numericClipEdit(clip, "timelineStart", -1, 240).ok).toBe(false);
+    expect(numericClipEdit(clip, "timelineStart", 1.5, 240).ok).toBe(false);
+    expect(numericClipEdit(clip, "sourceIn", -1, 240).ok).toBe(false);
+    expect(numericClipEdit(clip, "sourceIn", 60, 240)).toMatchObject({ ok: false });
+    expect(numericClipEdit(clip, "sourceOut", 0, 240)).toMatchObject({ ok: false });
+    expect(numericClipEdit(clip, "sourceOut", 241, 240)).toMatchObject({ ok: false });
+    expect(numericClipEdit(
+      { id: "clip_edge", timeline_start: 5, source_in: 10, source_out: 20 },
+      "sourceIn", 0, 240,
+    )).toMatchObject({ ok: false, message: "Source in needs a non-negative timeline start." });
   });
 });

@@ -90,6 +90,44 @@ export function validateAddClip(project: CanonicalProject, sequenceId: string, a
   return { ok: true };
 }
 
+export type NumericClipField = "timelineStart" | "sourceIn" | "sourceOut";
+
+export type NumericClipEditResult =
+  | { ok: true; edit: ClipEdit | null; message?: string }
+  | { ok: false; message: string };
+
+/** Map the selected-clip numeric inspector to the existing authoritative ClipEdit contract.
+ * timelineStart moves the clip; sourceIn/sourceOut trim their respective edges using
+ * the current reducer/server semantics (the opposite edge stays fixed). */
+export function numericClipEdit(
+  clip: Pick<Clip, "id" | "timeline_start" | "source_in" | "source_out">,
+  field: NumericClipField,
+  value: number,
+  assetDurationFrames: number,
+): NumericClipEditResult {
+  if (!Number.isInteger(value) || value < 0) {
+    return { ok: false, message: "Frames must be non-negative integers." };
+  }
+  if (field === "timelineStart") {
+    if (value === clip.timeline_start) return { ok: true, edit: null };
+    return { ok: true, edit: { type: "moveClip", clipId: clip.id, timelineStart: value } };
+  }
+  if (field === "sourceIn") {
+    if (value === clip.source_in) return { ok: true, edit: null };
+    if (value >= clip.source_out) return { ok: false, message: "Source in must be before source out." };
+    const timelineStart = clip.timeline_start + (value - clip.source_in);
+    if (timelineStart < 0) return { ok: false, message: "Source in needs a non-negative timeline start." };
+    return { ok: true, edit: { type: "trimClipStart", clipId: clip.id, timelineStart } };
+  }
+  if (value === clip.source_out) return { ok: true, edit: null };
+  if (value <= clip.source_in) return { ok: false, message: "Source out must be after source in." };
+  if (value > assetDurationFrames) return { ok: false, message: `Source out cannot exceed the asset duration (${assetDurationFrames} frames).` };
+  return {
+    ok: true,
+    edit: { type: "trimClipEnd", clipId: clip.id, timelineEnd: clip.timeline_start + (value - clip.source_in) },
+  };
+}
+
 /** A dragged clip may only land where it fits without overlap. Snap to the
  * nearest valid boundary in the same track; if no gap exists, keep original. */
 export function resolveMoveStart(track: Track, clip: Clip, requested: number): number {

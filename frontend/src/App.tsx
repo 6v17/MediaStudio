@@ -7,13 +7,17 @@ import {
   parsePreview,
   parseTimelineSnapshot,
   previewTicketReason,
+  type ClipView,
   type PreviewContext,
   type PreviewPayload,
   type TimelineSnapshot,
 } from "./model";
 import { TimelinePanel } from "./TimelinePanel";
 import { formatFrameTimecode, formatSeconds } from "./timelineMath";
-import { createEditorState, editorReducer, editorSnapshot } from "./editor";
+import {
+  createEditorState, editorReducer, editorSnapshot, numericClipEdit,
+  type ClipEdit, type NumericClipField,
+} from "./editor";
 
 const FALLBACK_SNAPSHOT = parseTimelineSnapshot(demoRaw);
 const HAS_QT = hasQtTransport();
@@ -29,6 +33,88 @@ function statusCopy(status: BridgeStatus): { title: string; subtitle: string; to
     default:
       return { title: "Browser fixture", subtitle: "Checked-in canonical demo snapshot", tone: "fixture" };
   }
+}
+
+type ClipInspectorDraft = Record<NumericClipField, string>;
+
+function ClipInspector({ clip, assetDurationFrames, fpsNum, fpsDen, disabled, onCommit }: {
+  clip: ClipView | null;
+  assetDurationFrames: number;
+  fpsNum: number;
+  fpsDen: number;
+  disabled: boolean;
+  onCommit: (edit: ClipEdit) => void;
+}) {
+  const [draft, setDraft] = useState<ClipInspectorDraft>({ timelineStart: "", sourceIn: "", sourceOut: "" });
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!clip) { setDraft({ timelineStart: "", sourceIn: "", sourceOut: "" }); setError(""); return; }
+    setDraft({
+      timelineStart: String(clip.timeline_start),
+      sourceIn: String(clip.source_in),
+      sourceOut: String(clip.source_out),
+    });
+    setError("");
+  }, [clip?.id, clip?.timeline_start, clip?.source_in, clip?.source_out]);
+  if (!clip) return null;
+  const fields: { field: NumericClipField; label: string; testId: string; hint: string }[] = [
+    { field: "timelineStart", label: "TIMELINE START", testId: "clip-property-timeline-start", hint: "Move the clip on the timeline without changing source in/out." },
+    { field: "sourceIn", label: "SOURCE IN", testId: "clip-property-source-in", hint: "Trim the left edge: timeline start moves with source in; timeline end stays fixed." },
+    { field: "sourceOut", label: "SOURCE OUT", testId: "clip-property-source-out", hint: "Trim the right edge: timeline end moves; timeline start stays fixed." },
+  ];
+  const syncDraft = (field: NumericClipField) => {
+    const value = field === "timelineStart" ? clip.timeline_start : field === "sourceIn" ? clip.source_in : clip.source_out;
+    setDraft((current) => ({ ...current, [field]: String(value) }));
+  };
+  const apply = (field: NumericClipField) => {
+    if (disabled) return;
+    const raw = draft[field].trim();
+    const value = raw === "" ? Number.NaN : Number(raw);
+    const result = numericClipEdit(clip, field, value, assetDurationFrames);
+    if (!result.ok) { setError(result.message); return; }
+    setError("");
+    if (!result.edit) { syncDraft(field); return; }
+    onCommit(result.edit);
+  };
+  return (
+    <section className="clip-inspector" data-testid="clip-inspector" aria-label="Selected clip numeric properties">
+      <div className="clip-inspector-head">
+        <span className="eyebrow">CLIP INSPECTOR</span>
+        <span className="clip-inspector-name" title={clip.name || clip.assetName || clip.id}>{clip.name || clip.assetName || clip.id}</span>
+      </div>
+      <div className="clip-inspector-fields">
+        {fields.map(({ field, label, testId, hint }) => (
+          <label key={field} className="clip-inspector-field">
+            <span>{label}</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              step={1}
+              min={0}
+              value={draft[field]}
+              disabled={disabled}
+              aria-label={`Clip ${label.toLowerCase()} (frames)`}
+              title={hint}
+              aria-invalid={error ? true : undefined}
+              data-testid={testId}
+              onChange={(event) => { setDraft((current) => ({ ...current, [field]: event.target.value })); setError(""); }}
+              onBlur={() => apply(field)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); }
+                else if (event.key === "Escape") { event.preventDefault(); syncDraft(field); setError(""); }
+              }}
+            />
+          </label>
+        ))}
+      </div>
+      <div className="clip-inspector-foot">
+        {error
+          ? <span className="clip-inspector-error" role="alert">{error}</span>
+          : <span>end f{clip.timelineEnd} · {clip.durationFrames} frames · {fpsNum}/{fpsDen} fps</span>}
+        <small>integers · Enter / blur applies</small>
+      </div>
+    </section>
+  );
 }
 
 export function App() {
@@ -232,6 +318,13 @@ export function App() {
   const onCommitEdit = (edit: { type: string; [key: string]: unknown }) => {
     if (!authoritative || !snapshot) {
       dispatchEditor({ type: "commitClipEdit" });
+      return;
+    }
+    void executeAuthority("edit", sendClipEdit(edit, snapshot.revision, editor.playheadFrame));
+  };
+  const onCommitInspectorEdit = (edit: ClipEdit) => {
+    if (!authoritative || !snapshot) {
+      dispatchEditor({ type: "applyClipEdit", edit });
       return;
     }
     void executeAuthority("edit", sendClipEdit(edit, snapshot.revision, editor.playheadFrame));
@@ -533,6 +626,14 @@ export function App() {
               <div className="spec-card"><span className="spec-label">TRACKS</span><strong>{timeline.videoTracks.length}<em>V</em> · {timeline.audioTracks.length}<em>A</em></strong><small>{clipCount} clips · {timeline.sequence.transitions.length} reserved transition</small></div>
               <div className="spec-card"><span className="spec-label">FRAME GRID</span><strong>{timeline.fpsNum}<em>/</em>{timeline.fpsDen}</strong><small>{fpsApprox.toFixed(fpsApprox % 1 === 0 ? 0 : 3)} fps · integer frames</small></div>
             </div>
+            <ClipInspector
+              clip={selectedClip ?? null}
+              assetDurationFrames={selectedClip ? timeline.assets.get(selectedClip.asset_id)?.duration_frames ?? selectedClip.source_out : 0}
+              fpsNum={timeline.fpsNum}
+              fpsDen={timeline.fpsDen}
+              disabled={pendingCommand !== null || importing}
+              onCommit={onCommitInspectorEdit}
+            />
             <div className="contract-note">
               <span className="contract-note-mark">i</span>
               <span><b>{unsaved ? `Unsaved in memory · ${snapshot.history?.undo_depth ?? 0} undo / ${snapshot.history?.redo_depth ?? 0} redo` : `Saved to disk · snapshot rev ${snapshot.revision}`}</b> {persistence?.autosave_status === "written" ? "Autosave backup ready. " : persistence?.error ? persistence.error : ""}{selectedClip ? `Selected ${selectedClip.name || selectedClip.assetName}: f${selectedClip.timeline_start}–${selectedClip.timelineEnd}, src ${selectedClip.source_in}–${selectedClip.source_out}. ` : ""}Ctrl+S saves the authoritative Project atomically.</span>

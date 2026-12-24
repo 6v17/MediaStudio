@@ -259,6 +259,19 @@ button { color: inherit; }
 .spec-card strong em { font-style: normal; font-size: 11px; color: #8daacb; margin: 0 2px; font-weight: 600; }
 .spec-card .spec-time { font-family: "Cascadia Code", Consolas, monospace; font-size: 16px; font-weight: 600; letter-spacing: -0.25px; color: #ffd3a1; }
 .spec-card small { font-size: 9px; color: #8198b4; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clip-inspector { margin-top: 10px; padding: 8px 10px 7px; border: 1px solid rgba(139, 169, 205, 0.16); border-radius: 8px; background: rgba(5, 15, 28, 0.38); }
+.clip-inspector-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.clip-inspector-head .eyebrow { font-size: 8px; letter-spacing: 1.2px; color: #8bb6e6; white-space: nowrap; }
+.clip-inspector-name { font-size: 10px; font-weight: 600; color: #dcecff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clip-inspector-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.clip-inspector-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; color: #7f9bbd; font-size: 7.5px; font-weight: 700; letter-spacing: 0.75px; }
+.clip-inspector-field input { width: 100%; min-width: 0; height: 25px; box-sizing: border-box; padding: 0 6px; border: 1px solid rgba(125, 170, 220, 0.28); border-radius: 5px; background: rgba(5, 13, 25, 0.65); color: #f0f7ff; font-family: "Cascadia Code", Consolas, monospace; font-size: 11px; outline: none; }
+.clip-inspector-field input:focus { border-color: rgba(128, 190, 250, 0.75); box-shadow: 0 0 0 1px rgba(100, 165, 235, 0.18); }
+.clip-inspector-field input:disabled { opacity: 0.55; cursor: default; }
+.clip-inspector-field input[aria-invalid="true"] { border-color: rgba(255, 125, 139, 0.68); }
+.clip-inspector-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 5px; min-height: 13px; color: #7f99b8; font-size: 8.5px; }
+.clip-inspector-foot small { color: #637e9f; font-size: 8px; white-space: nowrap; }
+.clip-inspector-error { color: #ffc0c6; font-size: 9px; line-height: 1.2; }
 .contract-note { margin-top: auto; padding-top: 8px; display: flex; align-items: center; gap: 8px; color: #88a0bd; font-size: 10px; line-height: 1.35; }
 .contract-note b { color: #bdd1e9; font-weight: 600; }
 .contract-note-mark { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: rgba(91, 164, 235, 0.16); border: 1px solid rgba(116, 182, 247, 0.27); color: #9fd0ff; font-family: Georgia, serif; font-size: 11px; font-style: italic; font-weight: 700; }
@@ -342,5 +355,6 @@ kbd { font-family: "Cascadia Code", Consolas, monospace; font-size: 8.5px; paddi
   .spec-grid { margin-top: 6px; }
   .spec-card { min-height: 53px; padding-top: 5px; padding-bottom: 5px; }
   .spec-card strong { font-size: 16px; }
+  .clip-inspector { margin-top: 6px; padding: 6px 8px 5px; }
   .contract-note { padding-top: 5px; font-size: 9px; }
 }
