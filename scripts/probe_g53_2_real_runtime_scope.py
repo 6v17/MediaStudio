@@ -20,6 +20,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import sys
 import threading
 import time
@@ -120,12 +121,149 @@ def process_integrity(pid: int) -> dict:
         k32.CloseHandle(proc)
 
 
+TH32CS_SNAPPROCESS = 0x00000002
+
+
+class PROCESSENTRY32W(ctypes.Structure):
+    _fields_ = [
+        ("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD),
+        ("th32ProcessID", wintypes.DWORD), ("th32DefaultHeapID", ctypes.c_void_p),
+        ("th32ModuleID", wintypes.DWORD), ("cntThreads", wintypes.DWORD),
+        ("th32ParentProcessID", wintypes.DWORD), ("pcPriClassBase", wintypes.LONG),
+        ("dwFlags", wintypes.DWORD), ("szExeFile", wintypes.WCHAR * 260),
+    ]
+
+
+def snapshot_processes() -> list[dict]:
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    k32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+    k32.Process32FirstW.restype = wintypes.BOOL
+    k32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+    k32.Process32NextW.restype = wintypes.BOOL
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    snap = k32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+    invalid = ctypes.c_void_p(-1).value
+    if snap in (None, 0, invalid):
+        raise OSError(f"CreateToolhelp32Snapshot(process) failed={ctypes.get_last_error()}")
+    try:
+        entry = PROCESSENTRY32W()
+        entry.dwSize = ctypes.sizeof(entry)
+        result = []
+        if not k32.Process32FirstW(snap, ctypes.byref(entry)):
+            return result
+        while True:
+            result.append({
+                "pid": int(entry.th32ProcessID),
+                "ppid": int(entry.th32ParentProcessID),
+                "exe": str(entry.szExeFile),
+            })
+            if not k32.Process32NextW(snap, ctypes.byref(entry)):
+                break
+        return result
+    finally:
+        k32.CloseHandle(snap)
+
+
+def read_process_peb_details(pid: int) -> dict:
+    """Read x64 PEB of a same-user child while it is still alive."""
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    ntdll = ctypes.WinDLL("ntdll", use_last_error=True)
+    k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    k32.ReadProcessMemory.argtypes = [
+        wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t,
+        ctypes.POINTER(ctypes.c_size_t),
+    ]
+    k32.ReadProcessMemory.restype = wintypes.BOOL
+    ntdll.NtQueryInformationProcess.argtypes = [
+        wintypes.HANDLE, wintypes.ULONG, ctypes.c_void_p, wintypes.ULONG,
+        ctypes.POINTER(wintypes.ULONG),
+    ]
+    ntdll.NtQueryInformationProcess.restype = ctypes.c_long
+
+    class PROCESS_BASIC_INFORMATION(ctypes.Structure):
+        _fields_ = [
+            ("Reserved1", ctypes.c_void_p), ("PebBaseAddress", ctypes.c_void_p),
+            ("Reserved2", ctypes.c_void_p * 2), ("UniqueProcessId", ctypes.c_void_p),
+            ("InheritedFromUniqueProcessId", ctypes.c_void_p),
+        ]
+
+    proc = k32.OpenProcess(0x0400 | 0x0010, False, pid)
+    if not proc:
+        return {"ok": False, "error": f"OpenProcess={ctypes.get_last_error()}"}
+    try:
+        def read(address: int, size: int) -> bytes:
+            buffer = ctypes.create_string_buffer(size)
+            got = ctypes.c_size_t()
+            if not k32.ReadProcessMemory(proc, ctypes.c_void_p(address), buffer, size, ctypes.byref(got)):
+                raise OSError(f"ReadProcessMemory={ctypes.get_last_error()}")
+            return buffer.raw[:got.value]
+
+        def read_pointer(address: int) -> int:
+            return struct.unpack("<Q", read(address, 8))[0]
+
+        def read_unicode_string(address: int) -> str:
+            header = read(address, 16)
+            length = struct.unpack_from("<H", header, 0)[0]
+            buffer = struct.unpack_from("<Q", header, 8)[0]
+            if not length or not buffer:
+                return ""
+            return read(buffer, length).decode("utf-16-le", errors="replace")
+
+        pbi = PROCESS_BASIC_INFORMATION()
+        returned = wintypes.ULONG()
+        status = ntdll.NtQueryInformationProcess(proc, 0, ctypes.byref(pbi), ctypes.sizeof(pbi), ctypes.byref(returned))
+        if status != 0:
+            return {"ok": False, "error": f"NtQueryInformationProcess={status:#x}"}
+        if not pbi.PebBaseAddress:
+            return {"ok": False, "error": "empty_peb_base_address"}
+        parameters = read_pointer(int(pbi.PebBaseAddress) + 0x20)
+        if not parameters:
+            return {"ok": False, "error": "empty_process_parameters"}
+        commandline = read_unicode_string(parameters + 0x70)
+        cwd = read_unicode_string(parameters + 0x38)
+        image_path = read_unicode_string(parameters + 0x60)
+        env_ptr = read_pointer(parameters + 0x80)
+        environment: dict[str, str] = {}
+        environment_error = None
+        if env_ptr:
+            try:
+                raw = bytearray()
+                position = env_ptr
+                for _ in range(128):
+                    chunk = read(position, 8192)
+                    raw.extend(chunk)
+                    if raw.endswith(b"\x00\x00\x00\x00"):
+                        break
+                    position += len(chunk)
+                text = bytes(raw).decode("utf-16-le", errors="replace")
+                for item in text.split("\x00"):
+                    if item and not item.startswith("=") and "=" in item:
+                        key, value = item.split("=", 1)
+                        environment[key] = value
+            except Exception as exc:
+                environment_error = repr(exc)
+        return {
+            "ok": True, "commandline": commandline, "cwd": cwd,
+            "image_path": image_path, "environment": environment,
+            "environment_error": environment_error,
+        }
+    except Exception as exc:
+        return {"ok": False, "error": repr(exc)}
+    finally:
+        k32.CloseHandle(proc)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--install-root", type=Path, required=True)
     parser.add_argument("--data-root", type=Path, required=True)
     parser.add_argument("--work-dir", type=Path, required=True)
     parser.add_argument("--result", type=Path, required=True)
+    parser.add_argument("--scenario", choices=("s1", "s2"), default="s1")
     args = parser.parse_args()
     install = args.install_root.resolve()
     data_root = args.data_root.resolve()
@@ -144,6 +282,9 @@ def main() -> int:
     monitors: list[tuple[dict, threading.Event, threading.Thread]] = []
     sentinels: list[dict] = []
     lease_sentinels: list[dict] = []
+    descendant_state = {
+        "stop": threading.Event(), "thread": None, "watch_worker_pids": set(), "records": [],
+    }
     verbose_copy = {"bytes": 0, "sha256": None, "path": None}
     t0 = time.perf_counter()
 
@@ -229,6 +370,77 @@ def main() -> int:
             except OSError as exc:
                 made.append({"path": str(path), "error": repr(exc), "tag": tag})
         return made
+
+    def start_process_tree_monitor() -> None:
+        def run_monitor():
+            active: dict[int, dict] = {}
+            seen: set[int] = set()
+            while not descendant_state["stop"].is_set():
+                try:
+                    current = snapshot_processes()
+                except Exception:
+                    time.sleep(0.005)
+                    continue
+                by_pid = {entry["pid"]: entry for entry in current}
+                for entry in current:
+                    if (entry["exe"].lower() == "ffprobe.exe"
+                            and entry["ppid"] in descendant_state["watch_worker_pids"]
+                            and entry["pid"] not in seen):
+                        seen.add(entry["pid"])
+                        record = {
+                            "kind": "worker_ffprobe", "pid": entry["pid"], "ppid": entry["ppid"],
+                            "exe": entry["exe"],
+                            "detected_monotonic_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+                            "paths": set(), "samples": 0, "errors": [],
+                            "peb_attempts": 0, "peb_ok": False, "peb": {},
+                            "token": process_integrity(entry["pid"]),
+                            "discovery": "child_of_monitored_worker_pid",
+                        }
+                        with state_lock:
+                            descendant_state["records"].append(record)
+                        active[entry["pid"]] = record
+                for pid, record in list(active.items()):
+                    if pid not in by_pid:
+                        active.pop(pid, None)
+                        continue
+                    paths, err = snapshot_modules(pid)
+                    if err:
+                        record["errors"].append(err)
+                    else:
+                        record["paths"].update(paths)
+                        record["samples"] += 1
+                    if not record["peb_ok"]:
+                        record["peb_attempts"] += 1
+                        detail = read_process_peb_details(pid)
+                        if detail.get("ok"):
+                            record["peb"] = detail
+                            record["peb_ok"] = True
+                        else:
+                            record["peb_last_error"] = detail.get("error")
+                time.sleep(0.002)
+        thread = threading.Thread(target=run_monitor, name="g536-descendant-monitor", daemon=True)
+        descendant_state["thread"] = thread
+        thread.start()
+
+    def finalize_descendant_records() -> list[dict]:
+        for record in descendant_state["records"]:
+            if record.get("finalized"):
+                continue
+            paths = sorted(record.get("paths", set()))
+            record["module_count"] = len(paths)
+            record["modules"] = [
+                {"path": p, "expected_class": classify(p), "sha256": hash_file_cached(p)}
+                for p in paths
+            ]
+            record["runner_writable_modules"] = [
+                m for m in record["modules"] if m["expected_class"] == "runner_writable"]
+            record["other_modules"] = [
+                m for m in record["modules"] if m["expected_class"] == "other"]
+            record["unexpected_modules"] = [
+                m for m in record["modules"] if m["expected_class"] not in ("install_closure", "os_trusted")]
+            record.pop("paths", None)
+            record["finalized"] = True
+        return descendant_state["records"]
 
     def permission_sample(pid: int, sample_index: int) -> dict:
         k32 = acl_helper._k32()
@@ -480,6 +692,8 @@ def main() -> int:
             }
             with state_lock:
                 processes.append(rec)
+            if kind == "worker":
+                descendant_state["watch_worker_pids"].add(proc.pid)
             start_monitor(proc.pid, kind, proc)
             return proc
         __import__("subprocess").Popen = traced_popen
@@ -506,16 +720,49 @@ def main() -> int:
         pm_thread = threading.Thread(target=perm_monitor, name="g532-perm-monitor", daemon=True)
         pm_thread.start()
 
-        project, wav = acl_helper._write_project_assets(data_root / "temp")
+        report["scenario"] = args.scenario
+        base_dir = data_root / "temp"
+        placeholder = None
+        if args.scenario == "s2":
+            from dataclasses import replace
+            from mediastudio.core.project import Project
+            s2_root = data_root / "temp" / "s2_samples"
+            phase12_dir = s2_root / "phase12"
+            project_json = phase12_dir / "phase12_demo.project.json"
+            if not project_json.is_file():
+                raise RuntimeError(f"S2 demo project is missing: {project_json}")
+            project = Project.load(project_json, check_files=False)
+            project = Project(**{
+                **project.__dict__,
+                "media_assets": [
+                    replace(asset, path=str((phase12_dir / asset.path).resolve()))
+                    for asset in project.media_assets
+                ],
+            })
+            base_dir = phase12_dir
+            placeholder = (s2_root / "v1_base.mp4").resolve()
+            if not placeholder.is_file():
+                raise RuntimeError(f"S2 placeholder is missing: {placeholder}")
+        else:
+            project, wav = acl_helper._write_project_assets(base_dir)
         authorizer = ProductionPCMAuthorizer(runtime_closure=closure)
-        decision = authorizer.authorize(project, base_dir=data_root / "temp")
+        if args.scenario == "s2":
+            decision = authorizer.authorize(project, base_dir=base_dir, placeholder_path=placeholder)
+        else:
+            decision = authorizer.authorize(project, base_dir=base_dir)
         report["authorize"] = {"allowed": getattr(decision, "allowed", False),
                                 "denial": getattr(getattr(decision, "denial", None), "to_dict", lambda: None)()}
         if not decision.allowed:
             raise RuntimeError(f"authorization denied: {decision.denial}")
-        session = ProductionPCMPlayback(authorizer, decision.grant, project, base_dir=data_root / "temp")
+        if args.scenario == "s2":
+            session = ProductionPCMPlayback(
+                authorizer, decision.grant, project, base_dir=base_dir, placeholder_path=placeholder)
+        else:
+            session = ProductionPCMPlayback(authorizer, decision.grant, project, base_dir=base_dir)
         playback = {}
         try:
+            if args.scenario == "s2":
+                start_process_tree_monitor()
             session.request_play(0)
             deadline = time.monotonic() + 90.0
             saw_playing = False
@@ -553,7 +800,7 @@ def main() -> int:
             }
             if not saw_playing or snap.active_epochs != 0 or rec.get("terminal_kind") != "completed" or rec.get("released") is not True:
                 raise RuntimeError(f"PCM playback did not complete: {playback}")
-            authorizer.revoke(decision.grant, reason="G5.3.2 real scope experiment complete")
+            authorizer.revoke(decision.grant, reason="G5.3.2/6 real scope experiment complete")
         finally:
             try:
                 session.close(timeout=10)
@@ -561,7 +808,7 @@ def main() -> int:
                 pass
             try:
                 if authorizer.snapshot(decision.grant).lifecycle != "CLOSED":
-                    authorizer.revoke(decision.grant, reason="G5.3.2 teardown")
+                    authorizer.revoke(decision.grant, reason="G5.3.2/6 teardown")
             except Exception:
                 pass
         report["playback"] = playback
@@ -574,6 +821,9 @@ def main() -> int:
         for rec, stop, th in monitors:
             stop.set()
             th.join(2)
+        descendant_state["stop"].set()
+        if descendant_state["thread"] is not None:
+            descendant_state["thread"].join(2)
         for rec in module_records.values():
             paths = sorted(rec["paths"])
             rec["module_count"] = len(paths)
@@ -605,6 +855,9 @@ def main() -> int:
         for rec, stop, th in monitors:
             stop.set()
             th.join(2)
+        descendant_state["stop"].set()
+        if descendant_state["thread"] is not None and descendant_state["thread"].is_alive():
+            descendant_state["thread"].join(2)
         # restore instrumentation in this process (if any was installed)
         try:
             if original_verify is not None:
@@ -628,6 +881,8 @@ def main() -> int:
             rec["runner_writable_modules"] = [m for m in rec["modules"] if m["expected_class"] == "runner_writable"]
             rec["other_modules"] = [m for m in rec["modules"] if m["expected_class"] == "other"]
         report["processes"] = [{**p, "modules": module_records.get(p["pid"], {})} for p in processes]
+
+    report["worker_spawned_ffprobe"] = finalize_descendant_records()
 
     # Worker import verbose log analysis
     worker_verbose = {"log_path": verbose_copy["path"], "bytes": verbose_copy["bytes"],
@@ -687,6 +942,9 @@ def main() -> int:
         procs = report.get("processes", [])
         kinds = {k: [p for p in procs if p["kind"] == k] for k in ("worker", "ffprobe", "ffplay")}
         all_mods = [m for p in procs for m in p.get("modules", {}).get("modules", [])]
+        desc_records = report.get("worker_spawned_ffprobe", [])
+        desc_mods = [m for record in desc_records for m in record.get("modules", [])]
+        all_mods = [*all_mods, *desc_mods]
         sentinel_path_set = {
             os.path.normcase(str(Path(item["path"]).resolve()))
             for item in (*sentinels, *lease_sentinels) if "path" in item}
@@ -723,6 +981,32 @@ def main() -> int:
             "worker_import_writable": worker_verbose["runner_writable_import_paths"],
             "worker_import_unexpected": worker_verbose["unexpected_import_paths"],
             "sentinel_watched_lines": watched[:10],
+        }
+        s2_records = []
+        for record in desc_records:
+            peb = record.get("peb") or {}
+            environment = peb.get("environment") or {}
+            s2_records.append({
+                "pid": record.get("pid"), "ppid": record.get("ppid"),
+                "exe": record.get("exe"), "discovery": record.get("discovery"),
+                "token": record.get("token"),
+                "peb_ok": record.get("peb_ok") is True,
+                "peb_attempts": record.get("peb_attempts"),
+                "peb_last_error": record.get("peb_last_error"),
+                "image_path": peb.get("image_path"),
+                "commandline": peb.get("commandline"),
+                "cwd": peb.get("cwd"),
+                "environment": environment,
+                "env_keys": sorted(environment),
+                "module_count": record.get("module_count", 0),
+                "module_samples": record.get("samples"),
+                "runner_writable_modules": record.get("runner_writable_modules", []),
+                "unexpected_modules": record.get("unexpected_modules", []),
+            })
+        report["s2_summary"] = {
+            "scenario": args.scenario,
+            "worker_spawned_ffprobe_count": len(desc_records),
+            "worker_spawned_ffprobe": s2_records,
         }
         perm = report.get("permission_negative", {})
         mon = perm.get("monitor", {})
@@ -777,6 +1061,12 @@ def main() -> int:
                     and Path(p["env_subset"]["PATH"]).resolve() == (windows_root / "System32").resolve()
                     for p in kinds["ffprobe"])
             ),
+            "expected_pcm_bytes_for_scenario": (
+                (report.get("playback", {}).get("handle_result") or {}).get("expected_pcm_bytes")
+                == (1536000 if args.scenario == "s2" else 192000)
+                and (report.get("playback", {}).get("handle_result") or {}).get("consumed_pcm_bytes")
+                == (1536000 if args.scenario == "s2" else 192000)
+            ),
             "worker_ffplay_no_runner_writable_modules": not worker_writable and not ffplay_writable,
             "no_runner_writable_or_other_modules": not writable_modules and not other_modules,
             "worker_verbose_captured_and_nonempty": verbose_copy["bytes"] > 0 and len(worker_verbose["import_paths"]) > 0,
@@ -785,8 +1075,31 @@ def main() -> int:
             "no_sentinel_import_or_module_loaded": not watched and not sentinel_module_hits,
             "timeline_captured": len(report.get("events", [])) > 0
                 and report.get("timeline", {}).get("verify_current_count", 0) >= 1
-                and len(report.get("timeline", {}).get("gap_list", [])) == 3,
+                and len(report.get("timeline", {}).get("gap_list", [])) == len(kinds["ffprobe"]) + 2,
         }
+        if args.scenario == "s2":
+            def explicit_s2_record(record: dict) -> bool:
+                environment = record.get("environment") or {}
+                image_path = record.get("image_path") or ""
+                cwd = record.get("cwd") or ""
+                path_value = environment.get("Path") or ""
+                return bool(
+                    record.get("peb_ok") is True
+                    and image_path and Path(image_path).resolve() == (install / "bin" / "ffprobe.exe").resolve()
+                    and cwd and Path(cwd).resolve() == (install / "bin").resolve()
+                    and set(environment) == {"SystemRoot", "WINDIR", "SystemDrive", "Path"}
+                    and path_value and Path(path_value).resolve() == (windows_root / "System32").resolve()
+                )
+            report["checks"].update({
+                "s2_worker_placeholder_ffprobe_observed_once": len(desc_records) == 1,
+                "s2_worker_placeholder_ffprobe_explicit_bound_contract": (
+                    len(desc_records) == 1 and all(explicit_s2_record(r) for r in s2_records)),
+                "s2_worker_placeholder_ffprobe_no_writable_or_unexpected_modules": (
+                    len(desc_records) == 1
+                    and all(r.get("module_count", 0) > 0 for r in desc_records)
+                    and not any(r.get("runner_writable_modules") for r in desc_records)
+                    and not any(r.get("unexpected_modules") for r in desc_records)),
+            })
         report["all_checks_ok"] = all(report["checks"].values())
     except BaseException as exc:
         report["summary_failure"] = repr(exc) + "\n" + traceback.format_exc()[-2000:]
