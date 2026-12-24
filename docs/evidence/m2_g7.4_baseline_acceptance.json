@@ -1,0 +1,166 @@
+{
+  "schema": "mediastudio.g6.0.baseline-acceptance.v1",
+  "started_utc": "2026-12-24T09:10:39.684385+00:00",
+  "git_head": "64b797737cbf23d3b34a5a5f87bef42104b7b416",
+  "status_before": [
+    "?? samples/phase12/g71-hands-on.project.json",
+    "?? samples/phase12/g71-hands-on.project.json.autosave.json",
+    "?? samples/phase12/g72-try.project.json",
+    "?? samples/phase12/g72-try.project.json.autosave.json",
+    "?? samples/phase12/g73-try.project.json",
+    "?? samples/phase12/my-first-edit.project.json",
+    "?? samples/phase12/my-first-edit.project.json.autosave.json",
+    "?? samples/phase12/native-spike-try.project.json",
+    "?? samples/phase12/native-spike-try.project.json.autosave.json"
+  ],
+  "feature_coverage": {
+    "import_and_library": "test_desktop_import.py, test_media_import.py, test_media_library.py, test_media_relink.py",
+    "drop_add_clip": "editor.test.ts, test_timeline_editing.py",
+    "move_trim_split_delete_undo": "editor.test.ts, test_timeline_editing.py",
+    "formal_preview": "test_formal_timeline_window.py, test_preview_host_transactions.py, test_preview_worker_foundation.py",
+    "audio_monitor": "test_audio_monitor.py, test_project_compiler.py",
+    "save_reopen_recovery": "test_project_persistence.py, test_preview_host_transactions.py",
+    "mp4_export": "test_desktop_export.py, test_project_compiler.py",
+    "track_lock_edit_permission": "test_track_lock.py, editor.test.ts, test_formal_timeline_window.py",
+    "track_enabled_media_presentation": "test_track_enabled_authority.py, test_track_enabled_media_semantics.py, editor.test.ts, test_formal_timeline_window.py",
+    "clip_transform_schema_and_validator": "test_clip_transform_schema.py, test_clip_transform_validation.py, editor.test.ts",
+    "clip_transform_compiler_graph": "test_clip_transform_compiler.py",
+    "clip_transform_worker_acceptance": "test_clip_transform_worker_acceptance.py",
+    "move_clips_authoritative_command": "test_move_clips_command.py",
+    "clip_multiselect_group_move": "editor.test.ts, test_move_clips_command.py, test_formal_timeline_window.py",
+    "real_edit_workflow_acceptance": "test_edit_workflow_acceptance.py, test_desktop_import.py, test_desktop_export.py",
+    "asset_library_add_at_playhead_append": "editor.test.ts, test_formal_timeline_window.py",
+    "native_ui_spike": "test_native_ui_spike.py",
+    "native_asset_placement": "test_native_placement.py, test_native_ui_spike.py",
+    "runtime_affine_dependency": "test_runtime.py",
+    "mlt_consumer_stop_before_swig_delete": "test_mlt_consumer_lifecycle.py"
+  },
+  "pytest_targets": [
+    "tests/test_timeline_editing.py",
+    "tests/test_track_lock.py",
+    "tests/test_track_enabled_authority.py",
+    "tests/test_track_enabled_media_semantics.py",
+    "tests/test_clip_transform_schema.py",
+    "tests/test_clip_transform_validation.py",
+    "tests/test_clip_transform_compiler.py",
+    "tests/test_clip_transform_worker_acceptance.py",
+    "tests/test_move_clips_command.py",
+    "tests/test_edit_workflow_acceptance.py",
+    "tests/test_native_placement.py",
+    "tests/test_native_ui_spike.py",
+    "tests/test_runtime.py",
+    "tests/test_mlt_consumer_lifecycle.py",
+    "tests/test_timeline_snapshot.py",
+    "tests/test_project_persistence.py",
+    "tests/test_formal_timeline_window.py",
+    "tests/test_preview_host_transactions.py",
+    "tests/test_desktop_export.py",
+    "tests/test_desktop_import.py",
+    "tests/test_media_library.py",
+    "tests/test_media_relink.py",
+    "tests/test_media_import.py",
+    "tests/test_project_compiler.py",
+    "tests/test_audio_monitor.py",
+    "tests/test_preview_worker_foundation.py"
+  ],
+  "commands": [
+    {
+      "name": "frontend-build",
+      "argv": [
+        "npm.cmd",
+        "run",
+        "build"
+      ],
+      "cwd": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\frontend",
+      "returncode": 0,
+      "elapsed_s": 0.93
+    },
+    {
+      "name": "frontend-vitest",
+      "argv": [
+        "npm.cmd",
+        "test"
+      ],
+      "cwd": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\frontend",
+      "returncode": 0,
+      "elapsed_s": 0.958
+    },
+    {
+      "name": "python-baseline-pytest",
+      "argv": [
+        "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/test_timeline_editing.py",
+        "tests/test_track_lock.py",
+        "tests/test_track_enabled_authority.py",
+        "tests/test_track_enabled_media_semantics.py",
+        "tests/test_clip_transform_schema.py",
+        "tests/test_clip_transform_validation.py",
+        "tests/test_clip_transform_compiler.py",
+        "tests/test_clip_transform_worker_acceptance.py",
+        "tests/test_move_clips_command.py",
+        "tests/test_edit_workflow_acceptance.py",
+        "tests/test_native_placement.py",
+        "tests/test_native_ui_spike.py",
+        "tests/test_runtime.py",
+        "tests/test_mlt_consumer_lifecycle.py",
+        "tests/test_timeline_snapshot.py",
+        "tests/test_project_persistence.py",
+        "tests/test_formal_timeline_window.py",
+        "tests/test_preview_host_transactions.py",
+        "tests/test_desktop_export.py",
+        "tests/test_desktop_import.py",
+        "tests/test_media_library.py",
+        "tests/test_media_relink.py",
+        "tests/test_media_import.py",
+        "tests/test_project_compiler.py",
+        "tests/test_audio_monitor.py",
+        "tests/test_preview_worker_foundation.py",
+        "-q"
+      ],
+      "cwd": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio",
+      "returncode": 0,
+      "elapsed_s": 75.661
+    }
+  ],
+  "checks": {
+    "frontend_build": true,
+    "frontend_build_dist_matches_tracked": true,
+    "frontend_vitest": true,
+    "python_baseline_pytest": true
+  },
+  "frontend_dist_after_build": {
+    "assets/index-Bn7m02uF.css": {
+      "sha256": "ba4595b44558054e792f33d012082089850829bd43e0460f789917edd41fab45",
+      "bytes": 34089
+    },
+    "assets/index-CaynNTl_.js": {
+      "sha256": "1ffa265fa2c855ce1b5009b69eb6d3760c75a4445c10471df55408e4eb415bd8",
+      "bytes": 309945
+    },
+    "index.html": {
+      "sha256": "d301562933840494462aa10fbc73a882baf0af3ad0e32845282f15f567928698",
+      "bytes": 507
+    },
+    "qwebchannel.js": {
+      "sha256": "4e167c32a5751f6ed59a981c8fffec47909db2a9ffa504b14f03ad15a122a11a",
+      "bytes": 16005
+    }
+  },
+  "status_after_build": [],
+  "all_checks_ok": true,
+  "ended_utc": "2026-12-24T09:11:57.409622+00:00",
+  "git_status_after": [
+    "?? samples/phase12/g71-hands-on.project.json",
+    "?? samples/phase12/g71-hands-on.project.json.autosave.json",
+    "?? samples/phase12/g72-try.project.json",
+    "?? samples/phase12/g72-try.project.json.autosave.json",
+    "?? samples/phase12/g73-try.project.json",
+    "?? samples/phase12/my-first-edit.project.json",
+    "?? samples/phase12/my-first-edit.project.json.autosave.json",
+    "?? samples/phase12/native-spike-try.project.json",
+    "?? samples/phase12/native-spike-try.project.json.autosave.json"
+  ]
+}
