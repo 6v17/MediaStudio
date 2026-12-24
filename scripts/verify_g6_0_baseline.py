@@ -26,6 +26,8 @@ FRONTEND = ROOT / "frontend"
 PYTEST_TARGETS = [
     "tests/test_timeline_editing.py",
     "tests/test_track_lock.py",
+    "tests/test_track_enabled_authority.py",
+    "tests/test_track_enabled_media_semantics.py",
     "tests/test_timeline_snapshot.py",
     "tests/test_project_persistence.py",
     "tests/test_formal_timeline_window.py",
@@ -48,6 +50,7 @@ FEATURE_COVERAGE = {
     "save_reopen_recovery": "test_project_persistence.py, test_preview_host_transactions.py",
     "mp4_export": "test_desktop_export.py, test_project_compiler.py",
     "track_lock_edit_permission": "test_track_lock.py, editor.test.ts, test_formal_timeline_window.py",
+    "track_enabled_media_presentation": "test_track_enabled_authority.py, test_track_enabled_media_semantics.py, editor.test.ts, test_formal_timeline_window.py",
 }
 
 
