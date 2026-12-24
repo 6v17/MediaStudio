@@ -1,0 +1,51 @@
+{
+  "schema": "mediastudio.g6.4d.4.inspector-ux-polish.acceptance.v1",
+  "commit": "3023ccde0bcbd784627fa9c2172d447dce3e7099",
+  "changes": [
+    "Reset Transform button commits identity via setClipTransform; disabled when identity/locked/disabled",
+    "visible normalized 0-1 hint: X/Y top-left, W/H size, shrink W/H before moving X/Y",
+    "actionable overflow messages: Shrink WIDTH before moving X / Shrink HEIGHT before moving Y"
+  ],
+  "real_react_qt_test": "test_react_transform_inspector_reads_existing_transform_and_reset_button_undoes",
+  "flow": {
+    "preset_clip_v2_transform": [
+      0.25,
+      0.25,
+      0.5,
+      0.5
+    ],
+    "inspector_reads_existing_transform": true,
+    "hint_visible": true,
+    "reset_button_enabled_at_quarter": true,
+    "preview_corner_base_before_reset": true,
+    "after_reset": {
+      "revision": 2,
+      "transform": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "preview_corner_blue": true,
+      "reset_button_disabled": true
+    },
+    "after_undo": {
+      "revision": 3,
+      "transform": [
+        0.25,
+        0.25,
+        0.5,
+        0.5
+      ],
+      "preview_corner_base": true,
+      "reset_button_enabled": true
+    }
+  },
+  "tests": {
+    "frontend_vitest": "40 passed",
+    "formal_timeline_window": "7 passed",
+    "python_baseline": "148 passed",
+    "all_checks_ok": true
+  },
+  "baseline_evidence": "m2_g6.4d4_inspector_ux_baseline_acceptance.json"
+}

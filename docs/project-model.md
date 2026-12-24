@@ -291,4 +291,5 @@ UI 仍尚未暴露 transform。
 
 **G6.4d.4 更新**：React Clip Inspector 已提供归一化 X/Y/WIDTH/HEIGHT 数值
 编辑，走既有 `setClipTransform` 权威命令、Undo/Redo、保存重载和真实 Preview；
-未做 Canvas 拖拽，schema/MLT 图未变。
+并有 normalized/编辑顺序提示与 Reset Transform 按钮；未做 Canvas 拖拽，
+schema/MLT 图未变。
