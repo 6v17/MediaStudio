@@ -74,6 +74,8 @@ class NativeTimelineWidget(QWidget):
         self._scroll_y = 0.0
         self._drag: dict | None = None
         self._has_fitted = False
+        self._fit_mode = True
+        self._last_width = self.width()
         self.paint_count = 0
 
     # ---- data / geometry -------------------------------------------------
@@ -105,6 +107,10 @@ class NativeTimelineWidget(QWidget):
     @property
     def is_edit_locked(self) -> bool:
         return self._edit_locked
+
+    @property
+    def is_fit_mode(self) -> bool:
+        return self._fit_mode
 
     @property
     def is_dragging(self) -> bool:
@@ -254,10 +260,14 @@ class NativeTimelineWidget(QWidget):
         self.update()
 
     def fit(self) -> None:
+        self._fit_mode = True
+        self._fit_view_to_width(preserve_y=False)
+
+    def _fit_view_to_width(self, *, preserve_y: bool) -> None:
         total = self.total_frames()
         self._px_per_frame = _clamp(self._body_width() / max(1, total), MIN_ZOOM, MAX_ZOOM)
         self._scroll_frame = 0.0
-        self._scroll_y = 0.0
+        self._scroll_y = _clamp(self._scroll_y, 0.0, self.max_scroll_y()) if preserve_y else 0.0
         self._has_fitted = True
         self.update()
 
@@ -274,16 +284,39 @@ class NativeTimelineWidget(QWidget):
         anchor_frame = self._scroll_frame + body_x / old
         self._px_per_frame = new
         self._scroll_frame = _clamp(anchor_frame - body_x / new, 0.0, self.max_scroll_frame())
+        self._fit_mode = False
         self.update()
 
     # ---- Qt events -------------------------------------------------------
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt API
         super().resizeEvent(event)
-        if not self._has_fitted and self.width() > HEADER_W + 80:
-            self.fit()
-        else:
+        old_width = self._last_width
+        self._last_width = self.width()
+        if self.width() <= HEADER_W + 80:
             self._clamp_scroll()
             self.update()
+            return
+        if not self._has_fitted:
+            self.fit()
+            return
+        if self._fit_mode:
+            self._fit_view_to_width(preserve_y=True)
+            return
+        old_body = max(1.0, old_width - HEADER_W - 24.0)
+        old_total = self.total_frames()
+        old_max = max(0.0, old_total - old_body / self._px_per_frame)
+        old_scroll = self._scroll_frame
+        new_max = self.max_scroll_frame()
+        if old_scroll <= 1e-9:
+            self._scroll_frame = 0.0
+        elif old_scroll >= old_max - 1e-9:
+            self._scroll_frame = new_max
+        else:
+            center = old_scroll + old_body / (2.0 * self._px_per_frame)
+            self._scroll_frame = _clamp(center - self._body_width() / (2.0 * self._px_per_frame), 0.0, new_max)
+        self._scroll_frame = _clamp(self._scroll_frame, 0.0, new_max)
+        self._scroll_y = _clamp(self._scroll_y, 0.0, self.max_scroll_y())
+        self.update()
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() != Qt.MouseButton.LeftButton:
@@ -375,6 +408,7 @@ class NativeTimelineWidget(QWidget):
             next_frame = _clamp(self._scroll_frame - amount / 120.0 * frames, 0.0, self.max_scroll_frame())
             if abs(next_frame - self._scroll_frame) > 1e-9:
                 self._scroll_frame = next_frame
+                self._fit_mode = False
                 self.update()
         else:
             next_y = _clamp(self._scroll_y - delta / 120.0 * 56.0, 0.0, self.max_scroll_y())

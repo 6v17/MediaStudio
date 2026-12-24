@@ -1368,3 +1368,157 @@ def test_native_spike_g75_full_workflow_import_mixed_tracks_edit_save_reopen_pla
         if reopened_window is not None:
             reopened_window.close()
             QApplication.processEvents()
+
+
+def test_native_spike_g76_fit_mode_refits_continuous_and_alternating_resizes(
+        qapp, phase12_project: Project, tmp_path: Path) -> None:
+    window = NativeSpikeWindow(deepcopy(phase12_project), base_dir=BASE, project_path=tmp_path / "g76-fit-resize.project.json",
+                               playhead_frame=75, preview_width=320)
+    timeline = window.timeline
+    try:
+        window.show()
+        _wait(lambda: timeline.width() > 500 and window.preview_image is not None, "G76 fit-resize window ready")
+        timeline.fit(); QApplication.processEvents()
+        total = timeline.total_frames()
+
+        def assert_fit_visible() -> None:
+            ppf = timeline.px_per_frame
+            assert timeline.is_fit_mode
+            assert timeline.scroll_frame == 0.0
+            expected = timeline._body_width() / max(1, total)
+            assert abs(ppf - expected) < 1e-7
+            right = HEADER_W + total * ppf
+            assert right <= timeline.width() - 24.0 + 0.05
+            assert right >= timeline.width() - 24.0 - 0.05
+            assert timeline.max_scroll_frame() <= 1e-7
+            assert window._snapshot["playhead_frame"] == 75
+            assert "f75" in window.playhead_label.text()
+
+        assert_fit_visible()
+        reference_ppf = timeline.px_per_frame
+        for size in [(1200, 700), (1100, 650), (1000, 620), (900, 580)]:
+            window.resize(*size)
+            QApplication.processEvents(); _pump(25)
+            assert_fit_visible()
+            assert timeline.total_frames() == total
+        assert timeline.px_per_frame < reference_ppf
+
+        # Alternate larger/smaller repeatedly: full timeline remains visible and ppf returns exactly for same size.
+        seen: dict[tuple[int, int], float] = {}
+        for size in [(1280, 840), (900, 580), (1200, 700), (900, 580), (1280, 840), (1000, 620)]:
+            window.resize(*size)
+            QApplication.processEvents(); _pump(25)
+            assert_fit_visible()
+            if size in seen:
+                assert abs(timeline.px_per_frame - seen[size]) < 1e-7
+            else:
+                seen[size] = timeline.px_per_frame
+        assert abs(seen[(1280, 840)] - reference_ppf) < 1e-7
+
+        # Automatic refit on resize keeps the user's vertical scroll (clamped), not only the default top.
+        window.resize(1200, 620)
+        QApplication.processEvents(); _pump(25)
+        assert_fit_visible()
+        assert timeline.max_scroll_y() > 0
+        for _ in range(10):
+            if timeline.scroll_y >= timeline.max_scroll_y() - 0.01:
+                break
+            _wheel(timeline, -120)
+        y_before = timeline.scroll_y
+        assert y_before > 0
+        window.resize(1100, 600)
+        QApplication.processEvents(); _pump(25)
+        assert_fit_visible()
+        assert abs(timeline.scroll_y - min(y_before, timeline.max_scroll_y())) < 0.05
+        assert timeline.scroll_y > 0
+
+        # Fit still exists: explicit Fit resets both axes and future resizes stay in continuous-fit mode.
+        window.fit_button.click(); QApplication.processEvents()
+        assert timeline.is_fit_mode and timeline.scroll_frame == 0.0 and timeline.scroll_y == 0.0
+        window.resize(1000, 620); QApplication.processEvents(); _pump(25)
+        assert_fit_visible()
+
+        # Manual zoom leaves fit mode; resize keeps the user's ppf; Fit recovers auto-fit.
+        fit_ppf_before_zoom = timeline.px_per_frame
+        _wheel(timeline, 120, Qt.KeyboardModifier.ControlModifier)
+        assert not timeline.is_fit_mode and timeline.px_per_frame > fit_ppf_before_zoom
+        manual_ppf = timeline.px_per_frame
+        window.resize(1200, 700); QApplication.processEvents(); _pump(25)
+        assert not timeline.is_fit_mode and abs(timeline.px_per_frame - manual_ppf) < 1e-7
+        window.fit_button.click(); QApplication.processEvents()
+        assert timeline.is_fit_mode and timeline.scroll_frame == 0.0 and timeline.scroll_y == 0.0
+        window.resize(900, 580); QApplication.processEvents(); _pump(25)
+        assert_fit_visible()
+    finally:
+        window.close()
+        QApplication.processEvents()
+
+
+def test_native_spike_g76_zoomed_resize_preserves_ppf_and_scroll_anchor(
+        qapp, phase12_project: Project, tmp_path: Path) -> None:
+    window = NativeSpikeWindow(deepcopy(phase12_project), base_dir=BASE, project_path=tmp_path / "g76-zoom-resize.project.json",
+                               playhead_frame=75, preview_width=320)
+    timeline = window.timeline
+    try:
+        window.show()
+        _wait(lambda: timeline.width() > 500 and window.preview_image is not None, "G76 zoom-resize window ready")
+        timeline.fit(); QApplication.processEvents()
+        total = timeline.total_frames()
+        fit_ppf = timeline.px_per_frame
+        timeline.zoom_at(fit_ppf * 3.0, HEADER_W + timeline._body_width() / 2.0)
+        QApplication.processEvents()
+        assert not timeline.is_fit_mode
+        ppf = timeline.px_per_frame
+        max_scroll = timeline.max_scroll_frame()
+        assert max_scroll > 0
+
+        def center_frame() -> float:
+            return timeline.scroll_frame + timeline._body_width() / (2.0 * timeline.px_per_frame)
+
+        for name, fraction in [("start", 0.0), ("quarter", 0.25), ("middle", 0.5), ("near-end", 0.9), ("end", 1.0)]:
+            timeline._scroll_frame = max_scroll * fraction
+            timeline.update(); QApplication.processEvents()
+            before_scroll = timeline.scroll_frame
+            before_center = center_frame()
+            window.resize(1200, 620); QApplication.processEvents(); _pump(25)
+            assert not timeline.is_fit_mode, name
+            assert abs(timeline.px_per_frame - ppf) < 1e-7, name
+            new_max = timeline.max_scroll_frame()
+            assert new_max >= max_scroll
+            assert 0.0 <= timeline.scroll_frame <= new_max + 1e-7
+            if fraction == 0.0:
+                assert timeline.scroll_frame == 0.0, name
+            elif fraction == 1.0:
+                assert abs(timeline.scroll_frame - new_max) < 1e-7, name
+                visible_end = timeline.scroll_frame + timeline._body_width() / timeline.px_per_frame
+                assert abs(visible_end - total) < 1e-5, name
+            else:
+                assert abs(center_frame() - before_center) < 1e-5, name
+            window.resize(1280, 840); QApplication.processEvents(); _pump(25)
+            assert not timeline.is_fit_mode and abs(timeline.px_per_frame - ppf) < 1e-7, name
+            if fraction == 0.0:
+                assert timeline.scroll_frame == 0.0, name
+            elif fraction == 1.0:
+                assert abs(timeline.scroll_frame - max_scroll) < 1e-5, name
+            else:
+                assert abs(timeline.scroll_frame - before_scroll) < 1e-5, name
+
+        # Explicit Fit still returns to persistent auto-fit after manual zoom/scroll.
+        window.fit_button.click(); QApplication.processEvents()
+        assert timeline.is_fit_mode and timeline.scroll_frame == 0.0 and timeline.scroll_y == 0.0
+        window.resize(1000, 620); QApplication.processEvents(); _pump(25)
+        assert timeline.is_fit_mode and timeline.scroll_frame == 0.0
+        assert HEADER_W + total * timeline.px_per_frame <= timeline.width() - 24.0 + 0.05
+        _wheel(timeline, 120, Qt.KeyboardModifier.ControlModifier)
+        assert not timeline.is_fit_mode
+        manual_ppf = timeline.px_per_frame
+        window.resize(1200, 700); QApplication.processEvents(); _pump(25)
+        assert not timeline.is_fit_mode and abs(timeline.px_per_frame - manual_ppf) < 1e-7
+        window.fit_button.click(); QApplication.processEvents()
+        assert timeline.is_fit_mode and timeline.scroll_frame == 0.0
+        window.resize(900, 580); QApplication.processEvents(); _pump(25)
+        assert timeline.is_fit_mode and timeline.scroll_frame == 0.0
+        assert HEADER_W + total * timeline.px_per_frame <= timeline.width() - 24.0 + 0.05
+    finally:
+        window.close()
+        QApplication.processEvents()
