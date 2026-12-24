@@ -21,11 +21,60 @@ def _end(clip: Clip) -> int:
     return clip.timeline_start + clip.source_out - clip.source_in
 
 
+def _apply_move_clips(project: Project, sequence_id: str, command: Mapping[str, Any]) -> tuple[Project, bool]:
+    draft = deepcopy(project)
+    sequence = next((s for s in draft.sequences if s.id == sequence_id), None)
+    if sequence is None:
+        raise EditCommandError("unknown_sequence", f"unknown sequence {sequence_id!r}")
+    raw_ids = command.get("clipIds")
+    if not isinstance(raw_ids, list) or len(raw_ids) < 2:
+        raise EditCommandError("invalid_command", "moveClips requires at least two clipIds")
+    clip_ids: list[str] = []
+    for value in raw_ids:
+        if not isinstance(value, str) or not value:
+            raise EditCommandError("invalid_command", "clipIds must contain non-empty strings")
+        if value in clip_ids:
+            raise EditCommandError("invalid_command", f"duplicate clip id in moveClips: {value!r}")
+        clip_ids.append(value)
+    delta = _int(command.get("deltaFrames"), "deltaFrames")
+    by_id = {clip.id: (track, clip) for track in sequence.tracks for clip in track.clips}
+    selected: list[tuple[str, Track, Clip]] = []
+    for clip_id in clip_ids:
+        found = by_id.get(clip_id)
+        if found is None:
+            raise EditCommandError("unknown_clip", f"unknown clip {clip_id!r}")
+        selected.append((clip_id, found[0], found[1]))
+    for _clip_id, track, _clip in selected:
+        if track.locked:
+            raise EditCommandError(
+                "track_locked",
+                f"track {track.name or track.id!r} is locked; unlock it before moving clips in a batch",
+            )
+    if delta == 0:
+        return project, False
+    for clip_id, _track, clip in selected:
+        if clip.timeline_start + delta < 0:
+            raise EditCommandError("invalid_frame", f"moveClips would move clip {clip_id!r} before frame 0")
+    affected: list[Track] = []
+    seen: set[int] = set()
+    for _clip_id, track, clip in selected:
+        clip.timeline_start += delta
+        if id(track) not in seen:
+            seen.add(id(track))
+            affected.append(track)
+    for track in affected:
+        track.clips.sort(key=lambda c: (c.timeline_start, c.id))
+    draft.validate()
+    return draft, True
+
+
 def apply_clip_edit(project: Project, sequence_id: str, command: Mapping[str, Any]) -> tuple[Project, bool]:
     """Return (new_project, changed). Invalid shapes raise; clamped no-ops return input."""
     kind = command.get("type")
-    if kind not in ("moveClip", "trimClipStart", "trimClipEnd", "deleteClip", "splitClip", "addClip", "setClipTransform"):
+    if kind not in ("moveClip", "moveClips", "trimClipStart", "trimClipEnd", "deleteClip", "splitClip", "addClip", "setClipTransform"):
         raise EditCommandError("invalid_command", "unknown edit type")
+    if kind == "moveClips":
+        return _apply_move_clips(project, sequence_id, command)
     if kind == "addClip":
         draft = deepcopy(project)
         sequence = next((s for s in draft.sequences if s.id == sequence_id), None)
