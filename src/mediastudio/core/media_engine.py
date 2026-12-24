@@ -72,7 +72,12 @@ class CompositionInfo:
 
 @dataclass(frozen=True)
 class FramePacket:
-    """One composed RGBA frame crossing from the worker thread to the UI."""
+    """One composed RGBA frame crossing from the worker thread to the UI.
+
+    ``pcm`` is the mixed sound of the same frame, 16-bit little-endian interleaved,
+    when the producer was asked for audio; ``None`` otherwise.  ``rgba`` is
+    ``None`` when the producer was asked for sound only.
+    """
 
     rgba: bytes
     width: int
@@ -81,6 +86,16 @@ class FramePacket:
     total_frames: int
     fps_num: int
     fps_den: int
+    pcm: bytes | None = None
+    sample_rate: int = 0
+    channels: int = 0
+
+    @property
+    def samples(self) -> int:
+        """Audio sample frames (one per channel group) in ``pcm``; 0 without audio."""
+        if not self.pcm or not self.channels:
+            return 0
+        return len(self.pcm) // (2 * self.channels)
 
     @property
     def time_ms(self) -> int:

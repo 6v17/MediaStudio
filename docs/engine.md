@@ -64,9 +64,10 @@ session = MltProjectCompiler(preview_width=960).compile(project, sequence_id=Non
 2. **黑色背景轨**：长度等于序列，保证空隙处是黑的。
 3. **视频轨按列表顺序自下而上**，`hide=2`（只出画面）。**视频片段自带的声音永远不会被用到**；要一个素材的原声，就把它另外放到一条音频轨上。
 4. 空隙用空片段补；`transform` 不是默认值时，给片段挂 `affine` 滤镜，并在它的时间范围内叠一层 `affine` 合成。没有 `transform` 时，上层轨会整幅盖住下层。
-5. `Transition` 被忽略。
+5. **解码器按“素材 × 轨道”共用**：同一轨道上没有 `transform` 的片段共用一个解码器，播放列表为每个片段切片；带 `transform` 的片段单独打开一个。共用不跨轨道，所以同一个文件在一条轨上当画面、另一条轨上当声音时各有各的解码器，不会互相抢位置。
+6. `Transition` 被忽略。
 
-`session.info` 是一份可序列化的图说明（`CompiledProjectInfo`）：宽高、帧率、总帧数、每条轨对应的 MLT 下标、是否有声音。
+`session.info` 是一份可序列化的图说明（`CompiledProjectInfo`）：宽高、帧率、总帧数、每条轨对应的 MLT 下标、是否有声音、实际打开了多少个解码器（`decoders_opened`）。
 
 ## 6. 会话：取帧、出声、出片
 
@@ -75,15 +76,22 @@ session = MltProjectCompiler(preview_width=960).compile(project, sequence_id=Non
 | 方法 | 作用 |
 |---|---|
 | `render(position, width=None, height=None) -> FramePacket` | 取一帧合成画面，RGBA 字节，默认 `preview_width` 等比 |
+| `seek(position)` | 把流定位到这一帧，接着 `read_next()` 从这里读 |
+| `read_next(width=None, height=None, image=True, audio=True) -> FramePacket` | 按播放顺序取下一帧，不跳转。画面和这一刻的混音出自同一个 MLT 帧，所以是同一瞬间 |
+| `samples_for_frame(position) -> int` | 这一帧带多少个采样点（有理数帧率下各帧不完全相同，取声音前要按它来要） |
 | `export(path) -> int` | 导出 MP4：libx264（veryfast，crf 20）+ 有声音时 AAC 192k；先写 `.partial.mp4` 再改名 |
-| `export_audio_wav(path) -> int` | 把整条序列的混音写成一个 16 位立体声 WAV |
+| `export_audio_wav(path) -> int` | 把整条序列的混音写成一个 16 位立体声 WAV；只解码声音，不解码画面 |
 | `close()` | 按依赖的逆序释放 MLT 对象 |
+
+`read_next` 返回的 `FramePacket` 里，`pcm` 是 16 位小端、双声道交织的采样，`sample_rate`、`channels`、`samples` 说明它的格式；只要画面或只要声音时，另一项是 `None`。没有音轨的序列读出来是静音，不报错。播放到最后一帧后 MLT 会自己停住，一直返回那一帧，要继续读得先 `seek`。节奏由调用方掌握。
+
+实时播放因此可以这样搭：调用方在自己的线程里循环 `read_next()`，把 `pcm` 交给音频设备，同时显示这一帧的画面，用音频设备的时钟决定什么时候读下一帧。首次出声的延迟只是定位后取一帧的时间，不再和片长有关。
 
 ## 7. 自带线程的播放引擎
 
-`MltProjectEngine(preview_width=960, sequence_id=None)` 实现了 `core.media_engine.MediaEngine`。所有方法立即返回，工作在它自己的线程里做，结果通过 `EngineListener` 回调：`on_frame(FramePacket)`、`on_state_changed(state, position)`、`on_export_finished(ExportResult)`、`on_engine_error(message)`。接口有 `start(project, base_dir=...)`、`play()`、`pause()`、`stop()`、`seek(frame)`、`export_video(path)`、`close()`。
+`MltProjectEngine(preview_width=960, sequence_id=None, with_audio=False)` 实现了 `core.media_engine.MediaEngine`。所有方法立即返回，工作在它自己的线程里做，结果通过 `EngineListener` 回调：`on_frame(FramePacket)`、`on_state_changed(state, position)`、`on_export_finished(ExportResult)`、`on_engine_error(message)`。接口有 `start(project, base_dir=...)`、`play()`、`pause()`、`stop()`、`seek(frame)`、`export_video(path)`、`close()`。
 
-它只出画面，不出声。回调可能在非调用线程上执行，实现方要自己保证线程安全。
+它按墙上的时钟每帧发一个画面包，来不及时会跳帧。`with_audio=True` 时每个包还带着同一帧的混音；怎么把声音送到设备是调用方的事。回调可能在非调用线程上执行，实现方要自己保证线程安全。
 
 ## 8. 子进程
 
@@ -101,15 +109,18 @@ python -m mediastudio.monitor_worker  --snapshot P --base-dir D --sequence-id S 
 
 ## 9. 实测
 
-2026-12-24，一台 16 线程的 Windows 11 机器，`samples/` 的合成素材（8 秒一段，30 fps，1280×720），`--preview_width 960`：
+2026-12-24，一台 16 线程的 Windows 11 机器，`samples/` 的合成素材（8 秒一段，30 fps，1280×720），`preview_width=960`：
 
 | 项 | 结果 |
 |---|---|
-| 编译耗时 | 400 个片段（视频、音频各 200）2.0 秒；几乎全是每个片段各打开一次文件 |
-| 随机跳转后 `render` 一帧（960×540） | 中位 75 毫秒，最差 98 毫秒 |
-| 连续取帧（不逐帧跳转） | 480×270：91 帧/秒；960×540：80 帧/秒 |
+| 编译耗时 | 400 个片段（视频、音频各 200）0.045 秒，打开 2 个解码器。此前每个片段各开一次文件时是 2.0 秒 |
+| 随机跳转后 `render` 一帧（960×540） | 中位 46 毫秒，最差 83 毫秒（30 次） |
+| 连续 `render`（每帧都跳转） | 480×270：81 帧/秒；960×540：73 帧/秒 |
+| 连续 `read_next`，画面和声音一起 | 480×270：81 帧/秒；960×540：73 帧/秒 |
+| `seek` 后到出第一帧（带声音） | 中位 30 毫秒，最差 81 毫秒（30 次，480×270） |
+| `seek` 后到出第一段声音（不取画面） | 4–30 毫秒（示例工程，5 次） |
 | 导出 720p 单层 | 约 6 倍速 |
-| 整条混音 `export_audio_wav` | 约 8 倍速；耗时与片长成正比，整条写完才出文件 |
+| 整条混音 `export_audio_wav` | 200 秒音频 6.3–6.5 秒（三次）。此前会顺带解码画面，是 24.9 秒。整条写完才出文件 |
 
 真实片源（长 GOP、高码率）上的数字没有测。
 
@@ -117,17 +128,12 @@ python -m mediastudio.monitor_worker  --snapshot P --base-dir D --sequence-id S 
 
 现在的限制：
 
-- **实时出声**：只有“整条混音写成 WAV”，首次出声的等待与片长成正比。
-- **声音与画面是两条路**：引擎的播放只出画面，声音要另外拿。
 - **视频片段的原声不会自动带上**，需要在音频轨上再放一份。
 - **没有片段级的音量、淡入淡出、静音，没有字幕。**
 - **只接受与序列帧率相同的恒定帧率素材。**
 - **导出参数写死。**
-- **绑定里帧级取音频从 Python 调不了**（官方 SWIG 接口没有包这一处），所以目前无法“画面和声音从同一帧里一起取”。
+- **`MltProjectEngine` 按墙上的时钟发帧**，不按音频设备的时钟；长时间播放时两边会慢慢漂移，要精确同步的调用方应该自己用 `seek` + `read_next` 搭。
 
-计划中（按建议顺序）：
+`monitor_worker`（整条混音写成 WAV）还留着，给只要一个声音文件的场合用；实时播放不需要它了。
 
-1. 混音时告诉 MLT 不要画面（`video_off=1`）：实测快近 4 倍，输出逐字节相同。
-2. 一个素材只打开一次，其余用切片：实测 200 个片段从 919 毫秒降到 12 毫秒。
-3. 绑定补上帧级取音频，会话上开一个“从第 N 帧连续出声”的接口；之后 `monitor_worker` 可以退役。
-4. 片段级的音量、淡入淡出、静音；字幕烧录；开放导出参数。
+计划中：片段级的音量、淡入淡出、静音；字幕烧录；开放导出参数。

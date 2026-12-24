@@ -12,6 +12,11 @@ to MLT.  It intentionally supports only the canonical CFR MVP:
 * multiple enabled, non-empty audio tracks are mixed by MLT's native ``mix``
   transition in additive mode (``sum=1``), with the first audio track as the
   mix bus;
+* untransformed clips of one asset on one track share one decoder (the playlist
+  cuts each entry out of it); a transformed clip opens its own so that its
+  affine filter applies to that clip only.  Sharing never crosses a track, so
+  one file used as picture on one track and as sound on another keeps two
+  decoders that cannot disturb each other's position;
 * canonical ``Transition`` descriptors are still reserved and ignored by
   rendering.  Cut-only Phase 1.2 does not claim transition effects.
 * G6.4d adds the narrow-slice ClipTransform graph: per-Clip producer
@@ -87,6 +92,9 @@ class CompiledProjectInfo:
     disabled_or_empty_track_ids: tuple[str, ...]
     audio_mix_transition_count: int
     ignored_transition_ids: tuple[str, ...]
+    # Asset decoders the graph opened. Untransformed clips of one asset on one
+    # track share a decoder, so this is usually far smaller than the clip count.
+    decoders_opened: int = 0
 
     @property
     def fps(self) -> float:
@@ -166,6 +174,79 @@ class MltProjectSession:
             total_frames=self.info.total_frames,
             fps_num=self.info.fps_num,
             fps_den=self.info.fps_den,
+        )
+
+    def samples_for_frame(self, position: int) -> int:
+        """How many audio samples one frame carries.
+
+        Frames of a rational frame rate do not all carry the same count, so the
+        caller and MLT have to agree on it frame by frame.
+        """
+        rate = self.audio_sample_rate * self.info.fps_den
+        position = int(position)
+        return ((position + 1) * rate) // self.info.fps_num - (position * rate) // self.info.fps_num
+
+    def seek(self, position: int) -> None:
+        """Rewind the stream so that the next ``read_next`` returns this frame."""
+        if self.closed:
+            raise RuntimeError("MLT project session is closed")
+        # A tractor that ran to its last frame stops itself (speed 0) and would
+        # hand out that frame forever.
+        self._tractor.set_speed(1.0)
+        self._tractor.seek(max(0, min(int(position), self.info.total_frames - 1)))
+
+    def read_next(
+        self,
+        *,
+        width: int | None = None,
+        height: int | None = None,
+        image: bool = True,
+        audio: bool = True,
+    ) -> FramePacket:
+        """Pull the next frame in playback order without seeking.
+
+        Picture and sound come out of one MLT frame, so they are the same instant.
+        The caller sets the pace.  After the last frame MLT stands still and keeps
+        returning that frame until ``seek`` rewinds the stream.
+        """
+        if self.closed:
+            raise RuntimeError("MLT project session is closed")
+        w = int(width or self.info.preview_width)
+        h = int(height or self.info.preview_height)
+        if w <= 0 or h <= 0:
+            raise ValueError("render width/height must be positive")
+        frame = self._tractor.get_frame()
+        position = int(frame.get_position())
+        rgba = None
+        if image:
+            data = frame.get_image(self._mlt.mlt_image_rgba, w, h)
+            if data is None or len(data) != w * h * 4:
+                raise RuntimeError(
+                    f"MLT returned an invalid RGBA frame: {0 if data is None else len(data)} != {w * h * 4} bytes"
+                )
+            rgba = bytes(data)
+        pcm = None
+        if audio:
+            samples = self.samples_for_frame(position)
+            data = frame.get_audio(self.audio_sample_rate, 2, samples)
+            expected = samples * 2 * 2
+            if data is None or len(data) != expected:
+                raise RuntimeError(
+                    f"MLT returned invalid s16 audio for frame {position}: "
+                    f"{0 if data is None else len(data)} != {expected} bytes"
+                )
+            pcm = bytes(data)
+        return FramePacket(
+            rgba=rgba,
+            width=w,
+            height=h,
+            position=position,
+            total_frames=self.info.total_frames,
+            fps_num=self.info.fps_num,
+            fps_den=self.info.fps_den,
+            pcm=pcm,
+            sample_rate=self.audio_sample_rate if pcm is not None else 0,
+            channels=2 if pcm is not None else 0,
         )
 
     def export(self, output_path: str | os.PathLike[str]) -> int:
@@ -269,7 +350,10 @@ class MltProjectSession:
                 raise ProjectCompileError("MLT avformat consumer is unavailable")
             for key, value in {
                 "target": str(partial), "format": "wav", "acodec": "pcm_s16le",
-                "ar": str(self.audio_sample_rate), "ac": "2", "vn": "1", "real_time": "-1",
+                "ar": str(self.audio_sample_rate), "ac": "2", "vn": "1",
+                # "vn" only disables the video encoder; "video_off" also stops the
+                # consumer from decoding every picture, which is most of the cost.
+                "video_off": "1", "real_time": "-1",
             }.items():
                 if consumer.set(key, value) != 0:
                     raise ProjectCompileError(f"MLT consumer rejected property {key}={value!r}")
@@ -396,14 +480,16 @@ class MltProjectCompiler:
         assets_by_id = {asset.id: asset for asset in project.media_assets}
         checked_assets: dict[str, int] = {}
         producers_by_clip: dict[str, Any] = {}
+        decoders_opened = 0
 
-        def build_clip_producer(clip: Clip) -> Any:
-            asset = assets_by_id[clip.asset_id]
+        def open_producer(asset: MediaAsset) -> Any:
+            nonlocal decoders_opened
             path = self._asset_path(asset, base_dir)
             if not path.is_file():
                 raise ProjectCompileError(f"asset {asset.id!r} file is missing: {path}")
             producer = mlt.Producer(profile, str(path))
             owned.append(producer)
+            decoders_opened += 1
             if not producer.is_valid():
                 raise ProjectCompileError(f"MLT cannot open asset {asset.id!r}: {path}")
             actual_length = int(producer.get_length())
@@ -414,6 +500,22 @@ class MltProjectCompiler:
                         f"MLT reports {actual_length} frames for {path}"
                     )
                 checked_assets[asset.id] = actual_length
+            return producer
+
+        def build_clip_producer(clip: Clip, shared: dict[str, Any]) -> Any:
+            asset = assets_by_id[clip.asset_id]
+            if not clip.transform.is_identity():
+                # A transformed clip gets a decoder of its own so that the affine
+                # filter attached afterwards applies to this clip only.
+                producer = open_producer(asset)
+            else:
+                # Untransformed clips of one asset on one track share a decoder; the
+                # playlist cuts each entry out of it.  Sharing stops at the track:
+                # one file on two tracks keeps two decoders, so they never seek
+                # each other's position.
+                producer = shared.get(asset.id)
+                if producer is None:
+                    producer = shared[asset.id] = open_producer(asset)
             producers_by_clip[clip.id] = producer
             return producer
 
@@ -439,6 +541,7 @@ class MltProjectCompiler:
         def build_playlist(track: Track) -> Any:
             playlist = mlt.Playlist(profile)
             owned.append(playlist)
+            shared: dict[str, Any] = {}
             cursor = 0
             for clip in track.clips:
                 gap = clip.timeline_start - cursor
@@ -446,7 +549,7 @@ class MltProjectCompiler:
                     if playlist.blank(gap - 1) != 0:
                         raise ProjectCompileError(f"could not add {gap}-frame gap for clip {clip.id!r}")
                     cursor = clip.timeline_start
-                producer = build_clip_producer(clip)
+                producer = build_clip_producer(clip, shared)
                 if track.kind is TrackKind.VIDEO and not clip.transform.is_identity():
                     attach_clip_transform_filter(producer, clip)
                 if playlist.append(producer, clip.source_in, clip.source_out - 1) != 0:
@@ -590,6 +693,7 @@ class MltProjectCompiler:
             disabled_or_empty_track_ids=skipped,
             audio_mix_transition_count=mix_count,
             ignored_transition_ids=tuple(transition.id for transition in sequence.transitions),
+            decoders_opened=decoders_opened,
         )
         return MltProjectSession(
             mlt=mlt,

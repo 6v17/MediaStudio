@@ -15,8 +15,9 @@ we take the native MLT runtime from MSYS2's binary package
    core/avformat/plus modules (deliberately excluding the Qt module);
 4. generates an MSVC import library for the 7.42.0 C core and compiles the
    7.42.0 MLT++ C++ wrapper as a private static library;
-5. runs MLT's own SWIG interface (with ``-threads`` so blocking MLT calls
-   release the Python GIL) and links ``_mlt7.pyd`` + ``mlt7.py``;
+5. runs ``scripts/mlt7_python.i`` (MLT's own SWIG interface plus frame audio;
+   ``-threads`` so blocking MLT calls release the Python GIL) and links
+   ``_mlt7.pyd`` + ``mlt7.py``;
 6. writes a SHA-256 runtime manifest checked by the environment gate.
 
 Requirements: Windows x64, CPython 3.11 or 3.12 x64 in the active venv, Visual Studio
@@ -61,6 +62,8 @@ SWIG_URL = (
     + SWIG_WHEEL_NAME
 )
 SWIG_SHA256 = "0e9218aacd2f221bc6c29282cf9e0546ec68b6aab826239f3d383ff975565914"
+# MLT's src/swig/mlt.i included as is, plus frame audio.  Sealed into the manifest.
+SWIG_INTERFACE = ROOT / "scripts" / "mlt7_python.i"
 
 MSYS2_BASE = "20261120"
 MSYS2_BASE_URL = (
@@ -442,11 +445,12 @@ def build_extension(msvc: Msvc, source: Path, include: Path, import_lib: Path, m
             "mlt7",
             f"-I{source / 'src'}",
             f"-I{source / 'src' / 'mlt++'}",
+            f"-I{source / 'src' / 'swig'}",
             "-outdir",
             str(swig_out),
             "-o",
             str(swig_out / "mlt7_wrap.cxx"),
-            str(source / "src" / "swig" / "mlt.i"),
+            str(SWIG_INTERFACE),
         ],
         env=env,
         capture_output=True,
@@ -456,6 +460,10 @@ def build_extension(msvc: Msvc, source: Path, include: Path, import_lib: Path, m
     wrap = swig_out / "mlt7_wrap.cxx"
     if not wrap.is_file() or not (swig_out / "mlt7.py").is_file():
         raise BuildError("SWIG did not emit mlt7_wrap.cxx/mlt7.py")
+    # A binding whose Frame.get_audio is the raw SWIG method cannot be called from
+    # Python at all (reference arguments), so insist on the shadowed one.
+    if "def get_audio(*args): return _mlt7.frame_get_audio(*args)" not in (swig_out / "mlt7.py").read_text(encoding="utf-8"):
+        raise BuildError("the generated binding has no usable Frame.get_audio; the shadow feature did not apply")
 
     python_include = Path(sysconfig.get_paths()["include"])
     python_lib_dir = Path(sysconfig.get_config_var("installed_base")) / "libs"
@@ -545,6 +553,9 @@ def write_runtime_manifest(versions: dict[str, str]) -> Path:
             "python": f"{sys.version_info.major}.{sys.version_info.minor}",
             "gil_release": True,
             "mltpp": "official MLT 7.42.0 source compiled as a private static library",
+            "interface": SWIG_INTERFACE.relative_to(ROOT).as_posix(),
+            "interface_sha256": sha256(SWIG_INTERFACE),
+            "interface_note": "MLT src/swig/mlt.i unchanged, plus frame audio (frame_get_audio)",
         },
         "artifacts": artifacts,
     }

@@ -259,6 +259,10 @@ def runtime_info(
     except Exception:
         runtime_version = "unknown"
     binding_header_version = str(getattr(mlt, "LIBMLT_VERSION", "unknown"))
+    # Frame audio is read through the helper that scripts/mlt7_python.i adds to MLT's
+    # interface; a binding built before that file existed cannot serve read_next().
+    if not hasattr(mlt, "frame_get_audio"):
+        missing.append("binding:frame_get_audio (rebuild the binding: scripts\\build_mlt7.py --force)")
 
     manifest: dict[str, Any] = {}
     try:

@@ -79,9 +79,11 @@ mingw-w64-ucrt-x86_64-libebur128   1.2.6-2
 
 整个运行时约 319 MB，绑定约 0.7 MB。不加载 Qt、OpenGL、Movit 等 GPU 模块（包里虽然有），合成只用 CPU 的 `affine`。
 
+绑定由 `scripts/mlt7_python.i` 生成：原样包进 MLT 官方的 `src/swig/mlt.i`，再加上“取一帧的音频”这一个辅助函数。官方接口里这一处用的是 C++ 引用参数，SWIG 把它当成指针，Python 调不了；没有它引擎就没法逐帧出声。这个文件的路径和哈希记在清单的 `binding_build` 里。
+
 `engines/mlt/runtime.py` 是唯一知道这些文件在哪的模块。`initialize_mlt()` 的顺序：检查必需文件（含清单）→ `os.add_dll_directory(bin)` 并保留句柄 → 把 `bin` 放到 PATH 最前 → 设置 `MLT_DATA`、`MLT_PROFILES_PATH`、`MLT_PRESETS_PATH`、`MLT_REPOSITORY` → 把 `.runtime/python` 插入 `sys.path` → `import mlt7` → `Factory.init(modules)`。任何一步不满足都抛 `MltRuntimeUnavailable`，不会退回到 PATH 上别的 MLT。
 
-`runtime_info()` 每次调用都重新核验：绑定编译时的版本、`libmlt` 运行时的版本、清单里的版本、`melt.exe -version` 四者都等于 7.42.0，清单里 8 个文件的哈希逐一吻合，必需的服务（`producers:avformat`、`transitions:affine`、`filters:brightness`、`consumers:avformat`）都已注册。`scripts/check_mlt.py` 把这份证据打印出来，退出码 0 才算环境可用。
+`runtime_info()` 每次调用都重新核验：绑定编译时的版本、`libmlt` 运行时的版本、清单里的版本、`melt.exe -version` 四者都等于 7.42.0，清单里 8 个文件的哈希逐一吻合，必需的服务（`producers:avformat`、`transitions:affine`、`filters:brightness`、`consumers:avformat`）都已注册，绑定里带着取音频的辅助函数（旧绑定没有，门禁会要求重建）。`scripts/check_mlt.py` 把这份证据打印出来，退出码 0 才算环境可用。
 
 ## 5. 仍然存在的限制
 

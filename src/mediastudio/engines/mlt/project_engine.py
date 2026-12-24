@@ -3,9 +3,10 @@
 The engine compiles canonical ``Project/Sequence`` through
 ``MltProjectCompiler`` and renders its multi-track graph.
 
-Preview playback is video-frame pulling (RGBA).  Audio tracks are decoded and
-mixed by MLT for export; real-time audio monitoring through a sound device is
-not part of this phase.
+Preview playback is video-frame pulling (RGBA).  With ``with_audio=True`` every
+frame packet also carries the mixed sound of that same frame (16-bit stereo), so
+the caller can play picture and sound together; sending them to a sound device
+is up to the caller.
 """
 
 from __future__ import annotations
@@ -36,10 +37,12 @@ class MltProjectEngine:
         preview_width: int = 960,
         layout: RuntimeLayout | None = None,
         sequence_id: str | None = None,
+        with_audio: bool = False,
     ) -> None:
         self._layout = layout
         self._preview_width = preview_width
         self._sequence_id = sequence_id
+        self._with_audio = with_audio
         self._listener: EngineListener | None = None
         self._commands: queue.Queue[tuple[str, tuple[Any, ...]]] = queue.Queue()
         self._thread: threading.Thread | None = None
@@ -135,7 +138,16 @@ class MltProjectEngine:
             nonlocal position
             if session is None:
                 return
-            packet = session.render(position, session.info.preview_width, session.info.preview_height)
+            if self._with_audio and session.info.has_audio:
+                # Picture and sound of one frame, so the caller can play them together.
+                session.seek(position)
+                packet = session.read_next(
+                    width=session.info.preview_width,
+                    height=session.info.preview_height,
+                    audio=True,
+                )
+            else:
+                packet = session.render(position, session.info.preview_width, session.info.preview_height)
             position = packet.position
             self._safe_emit("on_frame", packet)
 
