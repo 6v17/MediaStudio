@@ -1,0 +1,1048 @@
+{
+  "schema": "mediastudio.g53.exp.E05.v1",
+  "experiment_id": "E05",
+  "gap_ids": [
+    "G53-05"
+  ],
+  "code_commit": "a9cea8aaf26c1ed37a046f98897be9c0dccab892",
+  "artifact_manifest_sha256": "263bc4ad65dc1a222d44ebe5f82e04b1e748b1da3db2b42d19daab731e1b4434",
+  "started_utc": "2026-12-24T01:53:57.083164+00:00",
+  "environment": {
+    "install_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+    "replica": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full",
+    "sandbox": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox",
+    "stage": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g53_8_work\\stage",
+    "runner_account": "LIUV17\\pcm-runner",
+    "probe_pid": 9340,
+    "probe_token": {
+      "integrity_sid": "S-1-16-8192"
+    },
+    "whoami": "liuv17\\pcm-runner"
+  },
+  "checks": {
+    "real_path_no_reparse_unc_local_fixed": true,
+    "real_root_acl_negative_denied": true,
+    "root_junction_accepted": true,
+    "root_junction_different_content_accepted": true,
+    "tree_root_junction_accepted": true,
+    "ancestor_junction_accepted": true,
+    "directory_swap_same_content_verify_accepted": true,
+    "directory_swap_different_content_verify_rejected": true,
+    "hardlink_same_content_verify_accepted": true,
+    "hardlink_alias_content_change_verify_rejected": true,
+    "hardlink_same_content_changed_file_id": true,
+    "replica_restored_to_baseline": true
+  },
+  "real_root": {
+    "install_root_manifest": null,
+    "ancestor_components": [
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio",
+      "C:\\Users\\liuwe\\AppData\\Local\\Programs",
+      "C:\\Users\\liuwe\\AppData\\Local",
+      "C:\\Users\\liuwe\\AppData",
+      "C:\\Users\\liuwe",
+      "C:\\Users",
+      "C:\\"
+    ],
+    "metadata": [
+      {
+        "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+        "resolved_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+        "opened": true,
+        "lstat_attributes_hex": "0x10",
+        "lstat_reparse_tag_hex": "0x0",
+        "lstat_is_symlink": false,
+        "lstat_reparse_point": false,
+        "final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+        "final_path_normalized": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+        "final_equals_resolve": true,
+        "file_attributes_hex": "0x10",
+        "reparse_point": false,
+        "volume_serial": "0x4e9f6360",
+        "file_index": "00110000001dc200",
+        "nlink": 1,
+        "size": 0,
+        "file_id_info_volume": "0xf04e9fa54e9f6360",
+        "file_id_info_128": "00c21d00000011000000000000000000",
+        "reparse_tag_hex": "0x0",
+        "file_attributes_ex_hex": "0x10",
+        "link_handle_attributes_hex": "0x10",
+        "link_handle_reparse_point": false,
+        "link_reparse_tag_hex": "0x0",
+        "link_file_attributes_ex_hex": "0x10",
+        "link_final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+        "volume": {
+          "anchor": "C:\\",
+          "drive_type": 3,
+          "local_fixed": true,
+          "volume_info_ok": true,
+          "file_system": "NTFS",
+          "volume_serial": "0x4e9f6360",
+          "is_unc": false
+        }
+      },
+      {
+        "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio",
+        "resolved_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio",
+        "opened": false,
+        "lstat_error": "PermissionError(13, '拒绝访问。')",
+        "error": "CreateFileW=5",
+        "volume": {
+          "anchor": "C:\\",
+          "drive_type": 3,
+          "local_fixed": true,
+          "volume_info_ok": true,
+          "file_system": "NTFS",
+          "volume_serial": "0x4e9f6360",
+          "is_unc": false
+        }
+      },
+      {
+        "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs",
+        "resolved_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs",
+        "opened": false,
+        "lstat_error": "PermissionError(13, '拒绝访问。')",
+        "error": "CreateFileW=5",
+        "volume": {
+          "anchor": "C:\\",
+          "drive_type": 3,
+          "local_fixed": true,
+          "volume_info_ok": true,
+          "file_system": "NTFS",
+          "volume_serial": "0x4e9f6360",
+          "is_unc": false
+        }
+      },
+      {
+        "path": "C:\\Users\\liuwe\\AppData\\Local",
+        "resolved_path": "C:\\Users\\liuwe\\AppData\\Local",
+        "opened": false,
+        "lstat_error": "PermissionError(13, '拒绝访问。')",
+        "error": "CreateFileW=5",
+        "volume": {
+          "anchor": "C:\\",
+          "drive_type": 3,
+          "local_fixed": true,
+          "volume_info_ok": true,
+          "file_system": "NTFS",
+          "volume_serial": "0x4e9f6360",
+          "is_unc": false
+        }
+      },
+      {
+        "path": "C:\\Users\\liuwe\\AppData",
+        "resolved_path": "C:\\Users\\liuwe\\AppData",
+        "opened": false,
+        "lstat_error": "PermissionError(13, '拒绝访问。')",
+        "error": "CreateFileW=5",
+        "volume": {
+          "anchor": "C:\\",
+          "drive_type": 3,
+          "local_fixed": true,
+          "volume_info_ok": true,
+          "file_system": "NTFS",
+          "volume_serial": "0x4e9f6360",
+          "is_unc": false
+        }
+      },
+      {
+        "path": "C:\\Users\\liuwe",
+        "resolved_path": "C:\\Users\\liuwe",
+        "opened": false,
+        "lstat_attributes_hex": "0x10",
+        "lstat_reparse_tag_hex": "0x0",
+        "lstat_is_symlink": false,
+        "lstat_reparse_point": false,
+        "error": "CreateFileW=5",
+        "volume": {
+          "anchor": "C:\\",
+          "drive_type": 3,
+          "local_fixed": true,
+          "volume_info_ok": true,
+          "file_system": "NTFS",
+          "volume_serial": "0x4e9f6360",
+          "is_unc": false
+        }
+      },
+      {
+        "path": "C:\\Users",
+        "resolved_path": "C:\\Users",
+        "opened": true,
+        "lstat_attributes_hex": "0x11",
+        "lstat_reparse_tag_hex": "0x0",
+        "lstat_is_symlink": false,
+        "lstat_reparse_point": false,
+        "final_path_by_handle": "\\\\?\\C:\\Users",
+        "final_path_normalized": "C:\\Users",
+        "final_equals_resolve": true,
+        "file_attributes_hex": "0x11",
+        "reparse_point": false,
+        "volume_serial": "0x4e9f6360",
+        "file_index": "0001000000000afe",
+        "nlink": 1,
+        "size": 4096,
+        "file_id_info_volume": "0xf04e9fa54e9f6360",
+        "file_id_info_128": "fe0a0000000001000000000000000000",
+        "reparse_tag_hex": "0x0",
+        "file_attributes_ex_hex": "0x11",
+        "link_handle_attributes_hex": "0x11",
+        "link_handle_reparse_point": false,
+        "link_reparse_tag_hex": "0x0",
+        "link_file_attributes_ex_hex": "0x11",
+        "link_final_path_by_handle": "\\\\?\\C:\\Users",
+        "volume": {
+          "anchor": "C:\\",
+          "drive_type": 3,
+          "local_fixed": true,
+          "volume_info_ok": true,
+          "file_system": "NTFS",
+          "volume_serial": "0x4e9f6360",
+          "is_unc": false
+        }
+      },
+      {
+        "path": "C:\\",
+        "resolved_path": "C:\\",
+        "opened": true,
+        "lstat_attributes_hex": "0x16",
+        "lstat_reparse_tag_hex": "0x0",
+        "lstat_is_symlink": false,
+        "lstat_reparse_point": false,
+        "final_path_by_handle": "\\\\?\\C:\\",
+        "final_path_normalized": "C:\\",
+        "final_equals_resolve": true,
+        "file_attributes_hex": "0x16",
+        "reparse_point": false,
+        "volume_serial": "0x4e9f6360",
+        "file_index": "0005000000000005",
+        "nlink": 1,
+        "size": 8192,
+        "file_id_info_volume": "0xf04e9fa54e9f6360",
+        "file_id_info_128": "05000000000005000000000000000000",
+        "reparse_tag_hex": "0x0",
+        "file_attributes_ex_hex": "0x16",
+        "link_handle_attributes_hex": "0x16",
+        "link_handle_reparse_point": false,
+        "link_reparse_tag_hex": "0x0",
+        "link_file_attributes_ex_hex": "0x16",
+        "link_final_path_by_handle": "\\\\?\\C:\\",
+        "volume": {
+          "anchor": "C:\\",
+          "drive_type": 3,
+          "local_fixed": true,
+          "volume_info_ok": true,
+          "file_system": "NTFS",
+          "volume_serial": "0x4e9f6360",
+          "is_unc": false
+        }
+      }
+    ],
+    "any_reparse_in_path": false,
+    "any_unc_in_path": false,
+    "any_non_local_fixed": false,
+    "acl_negative": {
+      "write_probes": [
+        {
+          "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+          "allowed": false
+        },
+        {
+          "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\bin",
+          "allowed": false
+        },
+        {
+          "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python",
+          "allowed": false
+        },
+        {
+          "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\runtime",
+          "allowed": false
+        },
+        {
+          "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\python.exe",
+          "allowed": false
+        },
+        {
+          "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\bin\\ffprobe.exe",
+          "allowed": false
+        }
+      ],
+      "create_attempts": 1,
+      "create_success": 0
+    },
+    "capture": {
+      "label": "real_install",
+      "input_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+      "accepted": true,
+      "manifest_sha256": "4447b458ea5e96c29c6f2cfd0b0e70f19a525c16f53786364b888c122d267eb5",
+      "file_count": 5382,
+      "total_bytes": 1493520123,
+      "runtime_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\runtime",
+      "python_executable": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\python.exe",
+      "ffprobe_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\bin\\ffprobe.exe",
+      "ffplay_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\bin\\ffplay.exe",
+      "roots": [
+        {
+          "label": "python_runtime",
+          "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python",
+          "kind": "tree"
+        },
+        {
+          "label": "mlt_runtime",
+          "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\runtime",
+          "kind": "tree"
+        },
+        {
+          "label": "ffprobe",
+          "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\bin\\ffprobe.exe",
+          "kind": "file"
+        },
+        {
+          "label": "ffplay",
+          "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\bin\\ffplay.exe",
+          "kind": "file"
+        }
+      ],
+      "capture_s": 14.496,
+      "from_runtime_closure": {
+        "accepted": true,
+        "deployment_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime",
+        "runtime_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\runtime",
+        "python_executable": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\python\\python.exe",
+        "ffplay_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\bin\\ffplay.exe",
+        "ffprobe_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\HostRuntime\\bin\\ffprobe.exe"
+      }
+    },
+    "closure_manifest_sha256": "4447b458ea5e96c29c6f2cfd0b0e70f19a525c16f53786364b888c122d267eb5"
+  },
+  "replica": {
+    "initial_identity": {
+      "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full",
+      "resolved_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full",
+      "opened": true,
+      "lstat_attributes_hex": "0x10",
+      "lstat_reparse_tag_hex": "0x0",
+      "lstat_is_symlink": false,
+      "lstat_reparse_point": false,
+      "final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full",
+      "final_path_normalized": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full",
+      "final_equals_resolve": true,
+      "file_attributes_hex": "0x10",
+      "reparse_point": false,
+      "volume_serial": "0x4e9f6360",
+      "file_index": "00080000001dd8fa",
+      "nlink": 1,
+      "size": 0,
+      "file_id_info_volume": "0xf04e9fa54e9f6360",
+      "file_id_info_128": "fad81d00000008000000000000000000",
+      "reparse_tag_hex": "0x0",
+      "file_attributes_ex_hex": "0x10",
+      "link_handle_attributes_hex": "0x10",
+      "link_handle_reparse_point": false,
+      "link_reparse_tag_hex": "0x0",
+      "link_file_attributes_ex_hex": "0x10",
+      "link_final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full"
+    },
+    "initial_metadata_root": {
+      "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+      "resolved_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+      "opened": true,
+      "lstat_attributes_hex": "0x10",
+      "lstat_reparse_tag_hex": "0x0",
+      "lstat_is_symlink": false,
+      "lstat_reparse_point": false,
+      "final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+      "final_path_normalized": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+      "final_equals_resolve": true,
+      "file_attributes_hex": "0x10",
+      "reparse_point": false,
+      "volume_serial": "0x4e9f6360",
+      "file_index": "00040000001decfe",
+      "nlink": 1,
+      "size": 0,
+      "file_id_info_volume": "0xf04e9fa54e9f6360",
+      "file_id_info_128": "feec1d00000004000000000000000000",
+      "reparse_tag_hex": "0x0",
+      "file_attributes_ex_hex": "0x10",
+      "link_handle_attributes_hex": "0x10",
+      "link_handle_reparse_point": false,
+      "link_reparse_tag_hex": "0x0",
+      "link_file_attributes_ex_hex": "0x10",
+      "link_final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime"
+    },
+    "baseline": {
+      "label": "replica_pristine",
+      "input_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full",
+      "accepted": true,
+      "manifest_sha256": "1010a01145eaacaed4f7edcfbe0b5891ff68d2030f672608d03fca84bd02a49c",
+      "file_count": 5382,
+      "total_bytes": 1493520123,
+      "runtime_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+      "python_executable": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\python.exe",
+      "ffprobe_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffprobe.exe",
+      "ffplay_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffplay.exe",
+      "roots": [
+        {
+          "label": "python_runtime",
+          "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python",
+          "kind": "tree"
+        },
+        {
+          "label": "mlt_runtime",
+          "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+          "kind": "tree"
+        },
+        {
+          "label": "ffprobe",
+          "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffprobe.exe",
+          "kind": "file"
+        },
+        {
+          "label": "ffplay",
+          "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffplay.exe",
+          "kind": "file"
+        }
+      ],
+      "capture_s": 11.129,
+      "from_runtime_closure": {
+        "accepted": true,
+        "deployment_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full",
+        "runtime_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+        "python_executable": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\python.exe",
+        "ffplay_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffplay.exe",
+        "ffprobe_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffprobe.exe"
+      }
+    },
+    "root_junction": {
+      "ok": true,
+      "returncode": 0,
+      "stdout": "Ϊ C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\links\\root_junction <<===>> C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full ����������",
+      "stderr": ""
+    },
+    "root_junction_same": {
+      "label": "root_junction_same",
+      "input_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\links\\root_junction",
+      "accepted": true,
+      "manifest_sha256": "1010a01145eaacaed4f7edcfbe0b5891ff68d2030f672608d03fca84bd02a49c",
+      "file_count": 5382,
+      "total_bytes": 1493520123,
+      "runtime_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+      "python_executable": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\python.exe",
+      "ffprobe_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffprobe.exe",
+      "ffplay_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffplay.exe",
+      "roots": [
+        {
+          "label": "python_runtime",
+          "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python",
+          "kind": "tree"
+        },
+        {
+          "label": "mlt_runtime",
+          "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+          "kind": "tree"
+        },
+        {
+          "label": "ffprobe",
+          "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffprobe.exe",
+          "kind": "file"
+        },
+        {
+          "label": "ffplay",
+          "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffplay.exe",
+          "kind": "file"
+        }
+      ],
+      "capture_s": 11.187,
+      "from_runtime_closure": {
+        "accepted": true,
+        "deployment_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full",
+        "runtime_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+        "python_executable": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\python.exe",
+        "ffplay_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffplay.exe",
+        "ffprobe_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffprobe.exe"
+      },
+      "matches_baseline_manifest": true
+    },
+    "root_junction_identity": {
+      "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\links\\root_junction",
+      "resolved_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full",
+      "opened": true,
+      "lstat_attributes_hex": "0x410",
+      "lstat_reparse_tag_hex": "0xa0000003",
+      "lstat_is_symlink": false,
+      "lstat_reparse_point": true,
+      "final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full",
+      "final_path_normalized": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full",
+      "final_equals_resolve": true,
+      "file_attributes_hex": "0x10",
+      "reparse_point": true,
+      "volume_serial": "0x4e9f6360",
+      "file_index": "00080000001dd8fa",
+      "nlink": 1,
+      "size": 0,
+      "file_id_info_volume": "0xf04e9fa54e9f6360",
+      "file_id_info_128": "fad81d00000008000000000000000000",
+      "reparse_tag_hex": "0xa0000003",
+      "file_attributes_ex_hex": "0x10",
+      "link_handle_attributes_hex": "0x410",
+      "link_handle_reparse_point": true,
+      "link_reparse_tag_hex": "0xa0000003",
+      "link_file_attributes_ex_hex": "0x410",
+      "link_final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\links\\root_junction"
+    },
+    "root_junction_different_content_worker_sha": "eb63540fac0eb19e5f43f75f6ed5ecf507c568fcde5ca4df2703bda89e8d7920",
+    "root_junction_different": {
+      "label": "root_junction_different",
+      "input_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\links\\root_junction",
+      "accepted": true,
+      "manifest_sha256": "75dd9d277392da38d84ea32c050d70a4d7237cca928346b8c821056cc848539e",
+      "file_count": 5382,
+      "total_bytes": 1493520154,
+      "runtime_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+      "python_executable": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\python.exe",
+      "ffprobe_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffprobe.exe",
+      "ffplay_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffplay.exe",
+      "roots": [
+        {
+          "label": "python_runtime",
+          "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python",
+          "kind": "tree"
+        },
+        {
+          "label": "mlt_runtime",
+          "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+          "kind": "tree"
+        },
+        {
+          "label": "ffprobe",
+          "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffprobe.exe",
+          "kind": "file"
+        },
+        {
+          "label": "ffplay",
+          "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffplay.exe",
+          "kind": "file"
+        }
+      ],
+      "capture_s": 11.039,
+      "from_runtime_closure": {
+        "accepted": true,
+        "deployment_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full",
+        "runtime_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+        "python_executable": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\python.exe",
+        "ffplay_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffplay.exe",
+        "ffprobe_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffprobe.exe"
+      }
+    },
+    "tree_root_junction": {
+      "renamed_original": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime_real",
+      "restored": true,
+      "junction_created": {
+        "ok": true,
+        "returncode": 0,
+        "stdout": "Ϊ C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime <<===>> C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime_real ����������",
+        "stderr": ""
+      },
+      "root_identity": {
+        "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+        "resolved_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime_real",
+        "opened": true,
+        "lstat_attributes_hex": "0x410",
+        "lstat_reparse_tag_hex": "0xa0000003",
+        "lstat_is_symlink": false,
+        "lstat_reparse_point": true,
+        "final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime_real",
+        "final_path_normalized": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime_real",
+        "final_equals_resolve": true,
+        "file_attributes_hex": "0x10",
+        "reparse_point": true,
+        "volume_serial": "0x4e9f6360",
+        "file_index": "00040000001decfe",
+        "nlink": 1,
+        "size": 0,
+        "file_id_info_volume": "0xf04e9fa54e9f6360",
+        "file_id_info_128": "feec1d00000004000000000000000000",
+        "reparse_tag_hex": "0xa0000003",
+        "file_attributes_ex_hex": "0x10",
+        "link_handle_attributes_hex": "0x410",
+        "link_handle_reparse_point": true,
+        "link_reparse_tag_hex": "0xa0000003",
+        "link_file_attributes_ex_hex": "0x410",
+        "link_final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime"
+      },
+      "same_content": {
+        "label": "tree_root_junction_same",
+        "input_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full",
+        "accepted": true,
+        "manifest_sha256": "1010a01145eaacaed4f7edcfbe0b5891ff68d2030f672608d03fca84bd02a49c",
+        "file_count": 5382,
+        "total_bytes": 1493520123,
+        "runtime_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+        "python_executable": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\python.exe",
+        "ffprobe_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffprobe.exe",
+        "ffplay_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffplay.exe",
+        "roots": [
+          {
+            "label": "python_runtime",
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python",
+            "kind": "tree"
+          },
+          {
+            "label": "mlt_runtime",
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+            "kind": "tree"
+          },
+          {
+            "label": "ffprobe",
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffprobe.exe",
+            "kind": "file"
+          },
+          {
+            "label": "ffplay",
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffplay.exe",
+            "kind": "file"
+          }
+        ],
+        "capture_s": 11.406,
+        "from_runtime_closure": {
+          "accepted": true,
+          "deployment_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full",
+          "runtime_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime_real",
+          "python_executable": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\python.exe",
+          "ffplay_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffplay.exe",
+          "ffprobe_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffprobe.exe"
+        }
+      },
+      "different_content_file": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime_real\\python\\mlt7.py",
+      "different_content": {
+        "label": "tree_root_junction_different",
+        "input_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full",
+        "accepted": true,
+        "manifest_sha256": "cf3fc9a772a28ef81c7f893b08c8bca898388bd7b8ba29efbbd12cfb4539ba95",
+        "file_count": 5382,
+        "total_bytes": 1493520154,
+        "runtime_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+        "python_executable": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\python.exe",
+        "ffprobe_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffprobe.exe",
+        "ffplay_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffplay.exe",
+        "roots": [
+          {
+            "label": "python_runtime",
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python",
+            "kind": "tree"
+          },
+          {
+            "label": "mlt_runtime",
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+            "kind": "tree"
+          },
+          {
+            "label": "ffprobe",
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffprobe.exe",
+            "kind": "file"
+          },
+          {
+            "label": "ffplay",
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffplay.exe",
+            "kind": "file"
+          }
+        ],
+        "capture_s": 11.089,
+        "from_runtime_closure": {
+          "accepted": true,
+          "deployment_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full",
+          "runtime_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime_real",
+          "python_executable": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\python.exe",
+          "ffplay_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffplay.exe",
+          "ffprobe_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffprobe.exe"
+        }
+      }
+    },
+    "ancestor_junction": {
+      "created": {
+        "ok": true,
+        "returncode": 0,
+        "stdout": "Ϊ C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\links\\ancestor_link <<===>> C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox ����������",
+        "stderr": ""
+      },
+      "through_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\links\\ancestor_link\\replica_full",
+      "identity": {
+        "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\links\\ancestor_link",
+        "resolved_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox",
+        "opened": true,
+        "lstat_attributes_hex": "0x410",
+        "lstat_reparse_tag_hex": "0xa0000003",
+        "lstat_is_symlink": false,
+        "lstat_reparse_point": true,
+        "final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox",
+        "final_path_normalized": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox",
+        "final_equals_resolve": true,
+        "file_attributes_hex": "0x10",
+        "reparse_point": true,
+        "volume_serial": "0x4e9f6360",
+        "file_index": "00160000001dc1fb",
+        "nlink": 1,
+        "size": 0,
+        "file_id_info_volume": "0xf04e9fa54e9f6360",
+        "file_id_info_128": "fbc11d00000016000000000000000000",
+        "reparse_tag_hex": "0xa0000003",
+        "file_attributes_ex_hex": "0x10",
+        "link_handle_attributes_hex": "0x410",
+        "link_handle_reparse_point": true,
+        "link_reparse_tag_hex": "0xa0000003",
+        "link_file_attributes_ex_hex": "0x410",
+        "link_final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\links\\ancestor_link"
+      },
+      "capture": {
+        "label": "ancestor_junction",
+        "input_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\links\\ancestor_link\\replica_full",
+        "accepted": true,
+        "manifest_sha256": "1010a01145eaacaed4f7edcfbe0b5891ff68d2030f672608d03fca84bd02a49c",
+        "file_count": 5382,
+        "total_bytes": 1493520123,
+        "runtime_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+        "python_executable": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\python.exe",
+        "ffprobe_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffprobe.exe",
+        "ffplay_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffplay.exe",
+        "roots": [
+          {
+            "label": "python_runtime",
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python",
+            "kind": "tree"
+          },
+          {
+            "label": "mlt_runtime",
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+            "kind": "tree"
+          },
+          {
+            "label": "ffprobe",
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffprobe.exe",
+            "kind": "file"
+          },
+          {
+            "label": "ffplay",
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffplay.exe",
+            "kind": "file"
+          }
+        ],
+        "capture_s": 11.292,
+        "from_runtime_closure": {
+          "accepted": true,
+          "deployment_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full",
+          "runtime_root": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+          "python_executable": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\python.exe",
+          "ffplay_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffplay.exe",
+          "ffprobe_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\bin\\ffprobe.exe"
+        }
+      }
+    },
+    "directory_swap": {
+      "moved_to": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_moved",
+      "same_content_junction": {
+        "ok": true,
+        "returncode": 0,
+        "stdout": "Ϊ C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full <<===>> C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g53_8_work\\stage ����������",
+        "stderr": ""
+      },
+      "same_content_verify": {
+        "accepted": true
+      },
+      "same_content_from_runtime_closure": {
+        "accepted": true,
+        "deployment_root": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g53_8_work\\stage",
+        "runtime_root": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g53_8_work\\stage\\runtime"
+      },
+      "different_content_junction": {
+        "ok": true,
+        "returncode": 0,
+        "stdout": "Ϊ C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full <<===>> C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_moved ����������",
+        "stderr": ""
+      },
+      "different_content_verify": {
+        "accepted": false,
+        "error_type": "RuntimeClosureError",
+        "code": "runtime_identity_changed"
+      }
+    },
+    "hardlink": {
+      "before": {
+        "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_stream_worker.py",
+        "resolved_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_stream_worker.py",
+        "opened": true,
+        "lstat_attributes_hex": "0x20",
+        "lstat_reparse_tag_hex": "0x0",
+        "lstat_is_symlink": false,
+        "lstat_reparse_point": false,
+        "final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_stream_worker.py",
+        "final_path_normalized": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_stream_worker.py",
+        "final_equals_resolve": true,
+        "file_attributes_hex": "0x20",
+        "reparse_point": false,
+        "volume_serial": "0x4e9f6360",
+        "file_index": "00070000001df00b",
+        "nlink": 1,
+        "size": 9016,
+        "file_id_info_volume": "0xf04e9fa54e9f6360",
+        "file_id_info_128": "0bf01d00000007000000000000000000",
+        "reparse_tag_hex": "0x0",
+        "file_attributes_ex_hex": "0x20",
+        "link_handle_attributes_hex": "0x20",
+        "link_handle_reparse_point": false,
+        "link_reparse_tag_hex": "0x0",
+        "link_file_attributes_ex_hex": "0x20",
+        "link_final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_stream_worker.py"
+      },
+      "sentinel_before": {
+        "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\hardlink_same_content_sentinel.py",
+        "resolved_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\hardlink_same_content_sentinel.py",
+        "opened": true,
+        "lstat_attributes_hex": "0x20",
+        "lstat_reparse_tag_hex": "0x0",
+        "lstat_is_symlink": false,
+        "lstat_reparse_point": false,
+        "final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\hardlink_same_content_sentinel.py",
+        "final_path_normalized": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\hardlink_same_content_sentinel.py",
+        "final_equals_resolve": true,
+        "file_attributes_hex": "0x20",
+        "reparse_point": false,
+        "volume_serial": "0x4e9f6360",
+        "file_index": "002300000016f33c",
+        "nlink": 1,
+        "size": 9016,
+        "file_id_info_volume": "0xf04e9fa54e9f6360",
+        "file_id_info_128": "3cf31600000023000000000000000000",
+        "reparse_tag_hex": "0x0",
+        "file_attributes_ex_hex": "0x20",
+        "link_handle_attributes_hex": "0x20",
+        "link_handle_reparse_point": false,
+        "link_reparse_tag_hex": "0x0",
+        "link_file_attributes_ex_hex": "0x20",
+        "link_final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\hardlink_same_content_sentinel.py"
+      },
+      "after": {
+        "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_stream_worker.py",
+        "resolved_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_stream_worker.py",
+        "opened": true,
+        "lstat_attributes_hex": "0x20",
+        "lstat_reparse_tag_hex": "0x0",
+        "lstat_is_symlink": false,
+        "lstat_reparse_point": false,
+        "final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_stream_worker.py",
+        "final_path_normalized": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_stream_worker.py",
+        "final_equals_resolve": true,
+        "file_attributes_hex": "0x20",
+        "reparse_point": false,
+        "volume_serial": "0x4e9f6360",
+        "file_index": "002300000016f33c",
+        "nlink": 2,
+        "size": 9016,
+        "file_id_info_volume": "0xf04e9fa54e9f6360",
+        "file_id_info_128": "3cf31600000023000000000000000000",
+        "reparse_tag_hex": "0x0",
+        "file_attributes_ex_hex": "0x20",
+        "link_handle_attributes_hex": "0x20",
+        "link_handle_reparse_point": false,
+        "link_reparse_tag_hex": "0x0",
+        "link_file_attributes_ex_hex": "0x20",
+        "link_final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_stream_worker.py"
+      },
+      "same_content_verify": {
+        "accepted": true
+      },
+      "alias_changed_verify": {
+        "accepted": false,
+        "error_type": "RuntimeClosureError",
+        "code": "runtime_identity_changed"
+      },
+      "restored_verify": {
+        "accepted": true
+      }
+    },
+    "final_identity_worker": {
+      "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_stream_worker.py",
+      "resolved_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_stream_worker.py",
+      "opened": true,
+      "lstat_attributes_hex": "0x20",
+      "lstat_reparse_tag_hex": "0x0",
+      "lstat_is_symlink": false,
+      "lstat_reparse_point": false,
+      "final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_stream_worker.py",
+      "final_path_normalized": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_stream_worker.py",
+      "final_equals_resolve": true,
+      "file_attributes_hex": "0x20",
+      "reparse_point": false,
+      "volume_serial": "0x4e9f6360",
+      "file_index": "004800000002aeef",
+      "nlink": 1,
+      "size": 9016,
+      "file_id_info_volume": "0xf04e9fa54e9f6360",
+      "file_id_info_128": "efae0200000048000000000000000000",
+      "reparse_tag_hex": "0x0",
+      "file_attributes_ex_hex": "0x20",
+      "link_handle_attributes_hex": "0x20",
+      "link_handle_reparse_point": false,
+      "link_reparse_tag_hex": "0x0",
+      "link_file_attributes_ex_hex": "0x20",
+      "link_final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\python\\Lib\\site-packages\\mediastudio\\engines\\mlt\\pcm_stream_worker.py"
+    },
+    "final_identity_replica": {
+      "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full",
+      "resolved_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full",
+      "opened": true,
+      "lstat_attributes_hex": "0x10",
+      "lstat_reparse_tag_hex": "0x0",
+      "lstat_is_symlink": false,
+      "lstat_reparse_point": false,
+      "final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full",
+      "final_path_normalized": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full",
+      "final_equals_resolve": true,
+      "file_attributes_hex": "0x10",
+      "reparse_point": false,
+      "volume_serial": "0x4e9f6360",
+      "file_index": "00080000001dd8fa",
+      "nlink": 1,
+      "size": 0,
+      "file_id_info_volume": "0xf04e9fa54e9f6360",
+      "file_id_info_128": "fad81d00000008000000000000000000",
+      "reparse_tag_hex": "0x0",
+      "file_attributes_ex_hex": "0x10",
+      "link_handle_attributes_hex": "0x10",
+      "link_handle_reparse_point": false,
+      "link_reparse_tag_hex": "0x0",
+      "link_file_attributes_ex_hex": "0x10",
+      "link_final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full"
+    },
+    "final_metadata_root": {
+      "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+      "resolved_path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+      "opened": true,
+      "lstat_attributes_hex": "0x10",
+      "lstat_reparse_tag_hex": "0x0",
+      "lstat_is_symlink": false,
+      "lstat_reparse_point": false,
+      "final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+      "final_path_normalized": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime",
+      "final_equals_resolve": true,
+      "file_attributes_hex": "0x10",
+      "reparse_point": false,
+      "volume_serial": "0x4e9f6360",
+      "file_index": "00040000001decfe",
+      "nlink": 1,
+      "size": 0,
+      "file_id_info_volume": "0xf04e9fa54e9f6360",
+      "file_id_info_128": "feec1d00000004000000000000000000",
+      "reparse_tag_hex": "0x0",
+      "file_attributes_ex_hex": "0x10",
+      "link_handle_attributes_hex": "0x10",
+      "link_handle_reparse_point": false,
+      "link_reparse_tag_hex": "0x0",
+      "link_file_attributes_ex_hex": "0x10",
+      "link_final_path_by_handle": "\\\\?\\C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G538Sandbox\\replica_full\\runtime"
+    },
+    "final_worker_sha_equals_original": true,
+    "replica_restored_manifest_equals_baseline": true
+  },
+  "events": [
+    {
+      "seq": 1,
+      "utc": "2026-12-24T01:53:57.306854+00:00",
+      "monotonic_ms": 222.79,
+      "event": "probe_started",
+      "token": {
+        "integrity_sid": "S-1-16-8192"
+      }
+    },
+    {
+      "seq": 2,
+      "utc": "2026-12-24T01:54:53.495362+00:00",
+      "monotonic_ms": 56412.2,
+      "event": "root_junction_same",
+      "accepted": true,
+      "manifest": "1010a01145eaacaed4f7edcfbe0b5891ff68d2030f672608d03fca84bd02a49c"
+    },
+    {
+      "seq": 3,
+      "utc": "2026-12-24T01:55:10.066002+00:00",
+      "monotonic_ms": 72983.453,
+      "event": "root_junction_different",
+      "accepted": true,
+      "manifest": "75dd9d277392da38d84ea32c050d70a4d7237cca928346b8c821056cc848539e"
+    },
+    {
+      "seq": 4,
+      "utc": "2026-12-24T01:55:27.104475+00:00",
+      "monotonic_ms": 90021.513,
+      "event": "tree_root_junction_same",
+      "accepted": true,
+      "error_code": null
+    },
+    {
+      "seq": 5,
+      "utc": "2026-12-24T01:55:43.745446+00:00",
+      "monotonic_ms": 106663.175,
+      "event": "tree_root_junction_different",
+      "accepted": true
+    },
+    {
+      "seq": 6,
+      "utc": "2026-12-24T01:56:00.617921+00:00",
+      "monotonic_ms": 123535.278,
+      "event": "ancestor_junction",
+      "accepted": true
+    },
+    {
+      "seq": 7,
+      "utc": "2026-12-24T01:56:14.073000+00:00",
+      "monotonic_ms": 136991.311,
+      "event": "directory_swap_same_content",
+      "verify": {
+        "accepted": true
+      }
+    },
+    {
+      "seq": 8,
+      "utc": "2026-12-24T01:56:20.261915+00:00",
+      "monotonic_ms": 143179.623,
+      "event": "directory_swap_different_content",
+      "verify": {
+        "accepted": false,
+        "error_type": "RuntimeClosureError",
+        "code": "runtime_identity_changed"
+      }
+    },
+    {
+      "seq": 9,
+      "utc": "2026-12-24T01:56:26.041214+00:00",
+      "monotonic_ms": 148959.143,
+      "event": "hardlink_same_content",
+      "before": "0bf01d00000007000000000000000000",
+      "after": "3cf31600000023000000000000000000",
+      "verify": {
+        "accepted": true
+      }
+    }
+  ],
+  "failure": null,
+  "mechanism_verdicts": {
+    "real_install_path": "pass",
+    "root_junction": "gap_confirmed",
+    "tree_root_junction": "gap_confirmed",
+    "ancestor_junction": "gap_confirmed",
+    "directory_swap_same_content": "gap_confirmed",
+    "hardlink_same_content": "gap_confirmed",
+    "directory_swap_different_content": "pass",
+    "hardlink_alias_changed_content": "pass"
+  },
+  "overall_verdict": "gap_confirmed",
+  "scope_gate_effect": "informational",
+  "ended_utc": "2026-12-24T01:56:53.850983+00:00",
+  "limitations": [
+    "Real installed root was inspected read-only; all destructive junction/hardlink/rename operations were in the disposable replica/sandbox.",
+    "No loader process was re-run after the path swaps; E02/E03 already established content swap loading, and this experiment records capture/verify/from_runtime_closure acceptance and resolved paths.",
+    "Local fixed NTFS only; UNC/other filesystems are not generalized from this experiment.",
+    "File IDs/nlink are recorded via Win32 handle APIs; manifest schema currently contains only root/path/size/sha256 and no persistent file ID.",
+    "No production fix is included; no CI/full pytest claim."
+  ]
+}
