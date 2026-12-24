@@ -3,6 +3,7 @@ from __future__ import annotations
 from copy import deepcopy
 import json
 from pathlib import Path
+import subprocess
 import sys
 import time
 
@@ -1160,3 +1161,210 @@ def test_native_spike_monitor_async_silent_and_error_fall_back_then_real_play_re
         monkeypatch.setattr(timeline_window_module.subprocess, "Popen", real_popen)
         window.close()
         QApplication.processEvents()
+
+
+def test_native_spike_g75_full_workflow_import_mixed_tracks_edit_save_reopen_play(
+        qapp, phase12_project: Project, tmp_path: Path) -> None:
+    project_path = tmp_path / "g75-full-workflow.project.json"
+    phase12_project.save(project_path)
+    narration = tmp_path / "g75-narration.wav"
+    subprocess.run(
+        ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=660:duration=1.0",
+         "-ar", "48000", "-ac", "2", str(narration)],
+        check=True,
+    )
+    window = NativeSpikeWindow(deepcopy(phase12_project), base_dir=BASE, project_path=project_path,
+                               playhead_frame=180, preview_width=320)
+    timeline = window.timeline
+    reopened_window: NativeSpikeWindow | None = None
+    try:
+        window.show()
+        _wait(lambda: timeline.width() > 500 and window.preview_image is not None, "G75 workflow window ready")
+        old_asset_ids = {a["id"] for a in window._snapshot["project"]["media_assets"]}
+        old_clip_ids = {c["id"] for s in window._snapshot["project"]["sequences"]
+                        for t in s["tracks"] for c in t["clips"]}
+        rev = window.host.current_snapshot["revision"]
+
+        # Real Host import worker: one real video and one generated real WAV (audio-only asset).
+        window.import_paths([str((ROOT / "samples" / "v2_pip.mp4").resolve()), str(narration)])
+        _wait(lambda: (getattr(window, "last_import_status", {}) or {}).get("state") in ("done", "failed")
+              and not window.host._import_busy, "G75 import worker done")
+        assert window.last_import_status["state"] == "done"
+        assert window.last_import_status.get("counts", {}).get("imported") == 2
+        _wait(lambda: window.host.current_snapshot["revision"] > rev and window.asset_list.count() == 5
+              and _host_idle(window),
+              "G75 imported assets in snapshot/list and preview activation idle")
+        new_assets = [a for a in window._snapshot["project"]["media_assets"] if a["id"] not in old_asset_ids]
+        project_assets = {a.id: a for a in window.host._project.media_assets}
+        video_asset = next(a for a in new_assets if project_assets[a["id"]].kind == "video")
+        audio_asset = next(a for a in new_assets if project_assets[a["id"]].kind == "audio")
+        assert video_asset["duration_frames"] > 0 and audio_asset["duration_frames"] > 0
+
+        def select_asset(asset_id: str) -> None:
+            for row in range(window.asset_list.count()):
+                if window.asset_list.item(row).data(Qt.ItemDataRole.UserRole) == asset_id:
+                    window.asset_list.setCurrentRow(row)
+                    QApplication.processEvents()
+                    assert window._selected_asset_id == asset_id
+                    return
+            raise AssertionError(f"asset {asset_id} not found in native list")
+
+        # Add the imported video at playhead through the actual UI button and Host applyClipEdit.
+        select_asset(video_asset["id"])
+        assert window.add_at_playhead_button.isEnabled()
+        video_plan = dict(window._playhead_plan or {})
+        assert video_plan.get("ok") and video_plan.get("timelineStart") == 180
+        next_rev = window.host.current_snapshot["revision"]
+        window.add_at_playhead_button.click()
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == next_rev + 1
+              and _host_idle(window) and not timeline.is_busy, "G75 imported video Add commit")
+        after_add_video = {c["id"] for s in window._snapshot["project"]["sequences"]
+                           for t in s["tracks"] for c in t["clips"]}
+        new_video_clip_id = next(iter(after_add_video - old_clip_ids))
+        new_video_clip = _clip(window._snapshot, new_video_clip_id)
+        assert new_video_clip["asset_id"] == video_asset["id"] and new_video_clip["timeline_start"] == 180
+        assert timeline.selected_clip_id == new_video_clip_id
+
+        # Add the imported audio-only asset to a compatible audio track at the same playhead.
+        select_asset(audio_asset["id"])
+        assert window.add_at_playhead_button.isEnabled()
+        audio_plan = dict(window._playhead_plan or {})
+        assert audio_plan.get("ok") and audio_plan.get("timelineStart") == 180
+        assert audio_plan.get("trackId") in ("track_a1", "track_a2")
+        next_rev = window.host.current_snapshot["revision"]
+        window.add_at_playhead_button.click()
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == next_rev + 1
+              and _host_idle(window) and not timeline.is_busy, "G75 imported audio Add commit")
+        after_add_audio = {c["id"] for s in window._snapshot["project"]["sequences"]
+                           for t in s["tracks"] for c in t["clips"]}
+        new_audio_clip_id = next(iter(after_add_audio - after_add_video))
+        new_audio_clip = _clip(window._snapshot, new_audio_clip_id)
+        assert new_audio_clip["asset_id"] == audio_asset["id"] and new_audio_clip["timeline_start"] == 180
+        audio_track = next(t for s in window._snapshot["project"]["sequences"]
+                           for t in s["tracks"] if any(c["id"] == new_audio_clip_id for c in t["clips"]))
+        assert audio_track["kind"] == "audio"
+        assert timeline.selected_clip_id == new_audio_clip_id
+
+        # Delete / Undo restores the removed video clip.
+        _click(timeline, timeline.clip_rect("clip_v3").center())
+        assert timeline.selected_clip_id == "clip_v3"
+        next_rev = window.host.current_snapshot["revision"]
+        window.delete_button.click()
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == next_rev + 1
+              and _host_idle(window), "G75 delete clip_v3")
+        assert "clip_v3" not in {c["id"] for s in window._snapshot["project"]["sequences"]
+                                  for t in s["tracks"] for c in t["clips"]}
+        window.undo_button.click()
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == next_rev + 2
+              and _host_idle(window), "G75 undo delete")
+        assert _clip(window._snapshot, "clip_v3")["timeline_start"] == 60
+
+        # Move clip_v2 +30 frames (30 -> 60); then trim its left edge +30 (start 90, source_in 30).
+        rect = timeline.clip_rect("clip_v2"); start = rect.center(); dx = 30 * timeline.px_per_frame
+        _mouse(timeline, QEvent.Type.MouseButtonPress, start, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        _mouse(timeline, QEvent.Type.MouseMove, QPointF(start.x() + dx, start.y()),
+               Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        assert timeline.ghost is not None and timeline.ghost["target"] == 60
+        _mouse(timeline, QEvent.Type.MouseButtonRelease, QPointF(start.x() + dx, start.y()),
+               Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        next_rev = window.host.current_snapshot["revision"]
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == next_rev + 1
+              and _host_idle(window), "G75 move clip_v2")
+        assert _clip(window._snapshot, "clip_v2")["timeline_start"] == 60
+        rect = timeline.clip_rect("clip_v2")
+        left = QPointF(rect.left() + 1.0, rect.center().y()); dx = 30 * timeline.px_per_frame
+        _mouse(timeline, QEvent.Type.MouseButtonPress, left, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        _mouse(timeline, QEvent.Type.MouseMove, QPointF(left.x() + dx, left.y()),
+               Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        assert timeline.ghost is not None and timeline.ghost["mode"] == "trimStart" and timeline.ghost["target"] == 90
+        _mouse(timeline, QEvent.Type.MouseButtonRelease, QPointF(left.x() + dx, left.y()),
+               Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        next_rev = window.host.current_snapshot["revision"]
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == next_rev + 1
+              and _host_idle(window), "G75 trim clip_v2 start")
+        moved_trimmed = _clip(window._snapshot, "clip_v2")
+        assert (moved_trimmed["timeline_start"], moved_trimmed["source_in"], moved_trimmed["source_out"]) == (90, 30, 120)
+
+        # Move and trim the imported audio clip: exercise non-video track edits and persistence.
+        audio_rect = timeline.clip_rect(new_audio_clip_id)
+        audio_center = audio_rect.center(); dx = 10 * timeline.px_per_frame
+        _mouse(timeline, QEvent.Type.MouseButtonPress, audio_center, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        _mouse(timeline, QEvent.Type.MouseMove, QPointF(audio_center.x() + dx, audio_center.y()),
+               Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        _mouse(timeline, QEvent.Type.MouseButtonRelease, QPointF(audio_center.x() + dx, audio_center.y()),
+               Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        next_rev = window.host.current_snapshot["revision"]
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == next_rev + 1
+              and _host_idle(window), "G75 move imported audio clip")
+        audio_clip = _clip(window._snapshot, new_audio_clip_id)
+        assert audio_clip["timeline_start"] == 190
+        old_audio_out = audio_clip["source_out"]
+        audio_rect = timeline.clip_rect(new_audio_clip_id)
+        right = QPointF(audio_rect.right() - 1.0, audio_rect.center().y())
+        dx = -5 * timeline.px_per_frame
+        _mouse(timeline, QEvent.Type.MouseButtonPress, right, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        _mouse(timeline, QEvent.Type.MouseMove, QPointF(right.x() + dx, right.y()),
+               Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        _mouse(timeline, QEvent.Type.MouseButtonRelease, QPointF(right.x() + dx, right.y()),
+               Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        next_rev = window.host.current_snapshot["revision"]
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == next_rev + 1
+              and _host_idle(window), "G75 trim imported audio clip end")
+        trimmed_audio = _clip(window._snapshot, new_audio_clip_id)
+        assert trimmed_audio["timeline_start"] == 190
+        assert trimmed_audio["source_out"] == old_audio_out - 5
+        assert window._snapshot["persistence"]["dirty"] is True
+
+        # Save the authoritative project, close, reopen from disk, and compare the mixed-track state.
+        window.save_button.click()
+        _wait(lambda: window.host.current_snapshot["persistence"]["dirty"] is False,
+              "G75 Save clears dirty")
+        assert "Saved" in window.footer_status.text()
+        saved_project = deepcopy(window._snapshot["project"])
+        saved_clip_ids = {c["id"] for s in saved_project["sequences"] for t in s["tracks"] for c in t["clips"]}
+        assert {new_video_clip_id, new_audio_clip_id, "clip_v3", "clip_v2"} <= saved_clip_ids
+    finally:
+        window.close()
+        QApplication.processEvents()
+
+    try:
+        reopened_project = Project.load(project_path, check_files=True)
+        reopened_window = NativeSpikeWindow(reopened_project, base_dir=project_path.parent, project_path=project_path,
+                                            playhead_frame=180, preview_width=320)
+        reopened_timeline = reopened_window.timeline
+        reopened_window.show()
+        _wait(lambda: reopened_timeline.width() > 500 and reopened_window.preview_image is not None,
+              "G75 reopened window ready")
+        assert reopened_window._snapshot["project"] == saved_project
+        assert reopened_window.asset_list.count() == 5
+        assert reopened_window._snapshot["persistence"]["dirty"] is False
+        assert not reopened_window.undo_button.isEnabled() and not reopened_window.redo_button.isEnabled()
+        reopened_video = _clip(reopened_window._snapshot, new_video_clip_id)
+        assert reopened_video["asset_id"] == video_asset["id"] and reopened_video["timeline_start"] == 180
+        reopened_audio = _clip(reopened_window._snapshot, new_audio_clip_id)
+        assert reopened_audio["asset_id"] == audio_asset["id"]
+        assert reopened_audio["timeline_start"] == 190
+        assert reopened_audio["source_out"] == trimmed_audio["source_out"]
+        reopened_v2 = _clip(reopened_window._snapshot, "clip_v2")
+        assert (reopened_v2["timeline_start"], reopened_v2["source_in"], reopened_v2["source_out"]) == (90, 30, 120)
+        assert _clip(reopened_window._snapshot, "clip_v3")["timeline_start"] == 60
+
+        # Play the reopened project from the imported/multi-track state; pause after observed progress.
+        reopened_window.play_button.click()
+        _wait(lambda: reopened_window._playback.get("state") == "playing" and not reopened_window._playback_waiting,
+              "G75 reopened project reaches playing", 30)
+        _wait(lambda: int(json.loads(reopened_window.host.getPlayback())["frame"]) >= 183,
+              "G75 reopened playback frames advance", 5)
+        _wait(lambda: int((reopened_window._preview_payload or {}).get("frame", 0)) >= 181,
+              "G75 reopened playback preview advances", 5)
+        playing = json.loads(reopened_window.host.getPlayback())
+        assert playing["state"] == "playing" and int(playing["frame"]) >= 183
+        assert reopened_window._snapshot["playhead_frame"] == int(playing["frame"])
+        assert reopened_timeline.is_edit_locked and not reopened_window.save_button.isEnabled()
+        reopened_window.play_button.click()
+        assert reopened_window._playback.get("state") == "paused" and not reopened_timeline.is_edit_locked
+        assert reopened_window._snapshot["playhead_frame"] == int(json.loads(reopened_window.host.getPlayback())["frame"])
+    finally:
+        if reopened_window is not None:
+            reopened_window.close()
+            QApplication.processEvents()
