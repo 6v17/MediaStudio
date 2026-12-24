@@ -1,0 +1,192 @@
+from __future__ import annotations
+
+from copy import deepcopy
+import json
+from pathlib import Path
+import time
+
+from PySide6.QtCore import QEvent, QPoint, QPointF, QTimer, Qt
+from PySide6.QtGui import QMouseEvent, QWheelEvent
+from PySide6.QtWidgets import QApplication
+
+from mediastudio.core.project import ClipTransform, Project
+from mediastudio.native_spike import NativeSpikeWindow, NativeTimelineWidget
+
+
+ROOT = Path(__file__).resolve().parents[1]
+BASE = ROOT / "samples" / "phase12"
+
+
+def _wait(predicate, label: str, timeout: float = 90.0) -> None:
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        QApplication.processEvents()
+        if predicate():
+            return
+        time.sleep(0.01)
+    raise AssertionError(f"timeout waiting for {label}")
+
+
+def _mouse(widget: NativeTimelineWidget, event_type: QEvent.Type, pos: QPointF,
+           button: Qt.MouseButton, buttons: Qt.MouseButton) -> None:
+    local = QPointF(pos)
+    global_pos = widget.mapToGlobal(QPoint(round(local.x()), round(local.y())))
+    event = QMouseEvent(event_type, local, QPointF(global_pos), button, buttons, Qt.KeyboardModifier.NoModifier)
+    QApplication.sendEvent(widget, event)
+    QApplication.processEvents()
+
+
+def _click(widget: NativeTimelineWidget, pos: QPointF) -> None:
+    _mouse(widget, QEvent.Type.MouseButtonPress, pos, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+    _mouse(widget, QEvent.Type.MouseButtonRelease, pos, Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+
+
+def _wheel(widget: NativeTimelineWidget, delta: int, modifiers: Qt.KeyboardModifier = Qt.KeyboardModifier.NoModifier) -> None:
+    pos = QPointF(widget.width() * 0.5, widget.height() * 0.5)
+    global_pos = widget.mapToGlobal(QPoint(round(pos.x()), round(pos.y())))
+    event = QWheelEvent(
+        pos, QPointF(global_pos), QPoint(0, 0), QPoint(0, delta),
+        Qt.MouseButton.NoButton, modifiers, Qt.ScrollPhase.NoScrollPhase, False,
+    )
+    QApplication.sendEvent(widget, event)
+    QApplication.processEvents()
+
+
+def _clip(snapshot: dict, clip_id: str) -> dict:
+    return next(c for s in snapshot["project"]["sequences"] for t in s["tracks"] for c in t["clips"]
+                if c["id"] == clip_id)
+
+
+def test_native_spike_selection_layout_drag_move_preview_import_scroll_zoom(qapp, phase12_project: Project,
+                                                                           tmp_path: Path) -> None:
+    project_path = tmp_path / "native-spike.project.json"
+    window = NativeSpikeWindow(deepcopy(phase12_project), base_dir=BASE, project_path=project_path,
+                               playhead_frame=75, preview_width=320)
+    timeline = window.timeline
+    try:
+        window.show()
+        _wait(lambda: timeline.width() > 500 and timeline.total_frames() == 240 and window.preview_image is not None,
+              "native window shown + initial preview PNG")
+        assert window.preview_image.width() == 320 and window.preview_image.height() == 180
+        assert window.preview_image.pixelColor(160, 90).name() == "#2fa043"
+        assert [row["name"] for row in timeline.track_rows()] == ["V3", "V2", "V1", "A1", "A2"]
+        assert window.host.current_snapshot["revision"] == 1
+
+        # Selection is local: top/bottom clicks work, geometry never changes, host untouched.
+        before_size = window.size(); before_geometry = timeline.geometry()
+        rect_v3 = timeline.clip_rect("clip_v3")
+        rect_v2 = timeline.clip_rect("clip_v2")
+        rect_a1 = timeline.clip_rect("clip_a1")
+        assert rect_v3 is not None and rect_v2 is not None and rect_a1 is not None
+        _click(timeline, QPointF(rect_v3.center().x(), rect_v3.bottom() - 2))
+        assert timeline.selected_clip_id == "clip_v3" and window.selection_label.text() == "Selected: clip_v3"
+        _click(timeline, QPointF(rect_v2.center().x(), rect_v2.top() + 2))
+        assert timeline.selected_clip_id == "clip_v2"
+        _click(timeline, QPointF(rect_a1.center().x(), rect_a1.bottom() - 2))
+        assert timeline.selected_clip_id == "clip_a1"
+        assert window.size() == before_size
+        assert timeline.geometry() == before_geometry
+        assert timeline.clip_rect("clip_v3") == rect_v3 and timeline.clip_rect("clip_v2") == rect_v2
+        assert window.host.current_snapshot["revision"] == 1
+
+        # Drag lower/center body: ghost only, authority remains unchanged until release.
+        window._preview_payload = None
+        rect_v3 = timeline.clip_rect("clip_v3")
+        start = QPointF(rect_v3.center().x(), rect_v3.center().y())
+        delta_frames = 60
+        dx = delta_frames * timeline.px_per_frame
+        _mouse(timeline, QEvent.Type.MouseButtonPress, start, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        assert timeline.selected_clip_id == "clip_v3"
+        _mouse(timeline, QEvent.Type.MouseMove, QPointF(start.x() + dx, start.y()),
+               Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        ghost = timeline.ghost
+        assert ghost is not None and ghost["moved"] and ghost["target"] == 120
+        assert _clip(window._snapshot, "clip_v3")["timeline_start"] == 60
+        assert window.host.current_snapshot["revision"] == 1
+        _mouse(timeline, QEvent.Type.MouseButtonRelease, QPointF(start.x() + dx, start.y()),
+               Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        assert timeline.ghost is None
+        _wait(lambda: window._pending_move is None and window.host.current_snapshot["revision"] == 2
+              and not timeline.is_busy, "formal native moveClip commit")
+        assert _clip(window._snapshot, "clip_v3")["timeline_start"] == 120
+        assert timeline.selected_clip_id == "clip_v3"
+        assert "Moved clip_v3" in window.footer_status.text() and "f120" in window.footer_status.text()
+        _wait(lambda: (window._preview_payload or {}).get("ticket", {}).get("revision") == 2
+              and window.preview_image is not None
+              and window.preview_image.pixelColor(160, 90).name() == "#1f6fea",
+              "new canonical preview after native move")
+
+        # Import uses the existing Host worker; imported asset appears in the native list.
+        window.import_paths([str((ROOT / "samples" / "v2_pip.mp4").resolve())])
+        _wait(lambda: (getattr(window, "last_import_status", {}) or {}).get("state") in ("done", "failed")
+              and not window.host._import_busy, "native Host import done")
+        status = window.last_import_status
+        assert status["state"] == "done" and status.get("adopted") is True
+        assert status["counts"] == {"imported": 1, "duplicate": 0, "rejected": 0}
+        _wait(lambda: window._snapshot["revision"] == 3 and window.asset_list.count() == 4,
+              "native snapshot/list after import")
+        assert any("v2_pip" in window.asset_list.item(i).text() for i in range(window.asset_list.count()))
+
+        # Scroll only the native widget. Clamp-boundary wheel must be a true no-op (no repaint).
+        window.resize(1200, 620)
+        QApplication.processEvents()
+        _wait(lambda: timeline.max_scroll_y() > 0, "resized native viewport with vertical scroll capacity")
+        assert timeline.scroll_y == 0
+        paints_top = timeline.paint_count
+        for _ in range(3):
+            _wheel(timeline, 120)
+        assert timeline.scroll_y == 0 and timeline.paint_count == paints_top
+        _wheel(timeline, -120)
+        assert timeline.scroll_y > 0 and timeline.paint_count > paints_top
+        for _ in range(10):
+            _wheel(timeline, -120)
+        assert timeline.scroll_y == timeline.max_scroll_y()
+        paints_bottom = timeline.paint_count
+        for _ in range(3):
+            _wheel(timeline, -120)
+        assert timeline.scroll_y == timeline.max_scroll_y() and timeline.paint_count == paints_bottom
+        ppf_before = timeline.px_per_frame
+        paints_zoom = timeline.paint_count
+        _wheel(timeline, 120, Qt.KeyboardModifier.ControlModifier)
+        assert timeline.px_per_frame > ppf_before and timeline.paint_count > paints_zoom
+        window.fit_button.click()
+        assert timeline.scroll_frame == 0 and timeline.scroll_y == 0
+        assert 0 < timeline.px_per_frame <= 24.0
+    finally:
+        window.close()
+        QApplication.processEvents()
+
+
+def test_native_spike_formal_rejection_clears_pending_and_keeps_authoritative_position(
+        qapp, phase12_project: Project, tmp_path: Path) -> None:
+    project = deepcopy(phase12_project)
+    transformed = next(c for s in project.sequences for t in s.tracks for c in t.clips if c.id == "clip_v2")
+    transformed.transform = ClipTransform(x=0.25, y=0.25, width=0.5, height=0.5)
+    project.validate()
+    window = NativeSpikeWindow(project, base_dir=BASE, project_path=tmp_path / "native-reject.project.json",
+                               playhead_frame=45, preview_width=320)
+    timeline = window.timeline
+    try:
+        window.show()
+        _wait(lambda: timeline.width() > 500 and window.preview_image is not None, "native reject window ready")
+        rect = timeline.clip_rect("clip_v1")
+        assert rect is not None
+        start = QPointF(rect.left() + 20 * timeline.px_per_frame, rect.center().y())
+        dx = 180 * timeline.px_per_frame
+        _mouse(timeline, QEvent.Type.MouseButtonPress, start, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        _mouse(timeline, QEvent.Type.MouseMove, QPointF(start.x() + dx, start.y()),
+               Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        assert timeline.ghost is not None and timeline.ghost["target"] == 180
+        _mouse(timeline, QEvent.Type.MouseButtonRelease, QPointF(start.x() + dx, start.y()),
+               Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        _wait(lambda: window._pending_move is None and window.footer_status.text().startswith("Move rejected"),
+              "native formal rejection handled")
+        assert timeline.ghost is None and not timeline.is_busy
+        assert window.host.current_snapshot["revision"] == 1
+        assert _clip(window._snapshot, "clip_v1")["timeline_start"] == 0
+        assert window.timeline.selected_clip_id == "clip_v1"
+        assert "Move rejected" in window.footer_status.text()
+        assert "transform_lower_layer_not_opaque" in window.footer_status.text()
+    finally:
+        window.close()
+        QApplication.processEvents()
