@@ -1,5 +1,6 @@
 """Real production TimelineWindow + React bundle smoke for the Batch 3 protocol."""
 from __future__ import annotations
+import base64
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -7,6 +8,7 @@ import threading
 import time
 
 from PySide6.QtCore import QEventLoop, QTimer
+from PySide6.QtGui import QImage
 
 from mediastudio.core.project import Project
 from mediastudio.ui.timeline_window import TimelineWindow
@@ -58,6 +60,13 @@ def _stage(window: TimelineWindow) -> dict:
 
 def _inspector(window: TimelineWindow) -> dict | None:
     return json.loads(_js(window, _INSPECTOR_STATE) or "null")
+
+
+def _preview_rgb(window: TimelineWindow) -> tuple[int, int, int]:
+    payload = json.loads(window.host.getPreview())
+    image = QImage.fromData(base64.b64decode(payload["data_url"].split(",", 1)[1]), "PNG")
+    color = image.pixelColor(image.width() // 2, image.height() // 2)
+    return color.red(), color.green(), color.blue()
 
 
 def _set_inspector(window: TimelineWindow, field: str, value: str) -> None:
@@ -234,6 +243,72 @@ def test_react_track_lock_button_blocks_editing_and_unlock_restores_inspector(
               and clip_v2().timeline_start == 40, "inspector edit after unlock is authoritative")
         _wait(lambda: (_inspector(window) or {}).get("timelineStart") == "40",
               "inspector displays committed timeline_start after unlock")
+    finally:
+        window.close(); _pump(250)
+
+
+def test_react_track_enable_button_updates_preview_and_keeps_disabled_clip_editable(
+        qapp, phase12_project: Project) -> None:
+    window = TimelineWindow(deepcopy(phase12_project), base_dir=BASE, playhead_frame=75, preview_width=320)
+    host = window.host
+    def track_v3() -> object:
+        return next(t for s in host._project.sequences for t in s.tracks if t.id == "track_v3")
+    def clip_v3() -> object:
+        return next(c for s in host._project.sequences for t in s.tracks for c in t.clips if c.id == "clip_v3")
+    def preview_payload() -> dict:
+        return json.loads(host.getPreview())
+    try:
+        window.show()
+        _wait(lambda: _dom(window).get("connection") == "connected" and _stage(window).get("ready") == "true",
+              "React timeline ready for track enabled")
+        _js(window, """(()=>{const s=document.querySelector('#track-select');if(!s)return false;const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(s,'track_v3');s.dispatchEvent(new Event('change',{bubbles:true}));return true;})()""")
+        _pump(120)
+        # Select V3 green at frame 90 (top video row starts at ruler 38 + padding 4).
+        _js(window, """(()=>{const s=document.querySelector('.timeline-stage'),r=s.getBoundingClientRect(),d=s.dataset;const x=232+(90-Number(d.scrollFrame))*Number(d.pxPerFrame),y=70;const fire=t=>s.dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,clientX:r.left+x,clientY:r.top+y,pointerId:71,pointerType:'mouse',isPrimary:true,button:0,buttons:t==='pointerup'?0:1}));fire('pointerdown');fire('pointerup');return true;})()""")
+        _wait(lambda: _stage(window).get("selected") == "clip_v3" and _inspector(window) is not None,
+              "clip_v3 selected before disabling its track")
+        _wait(lambda: preview_payload().get("frame") == 90 and _preview_rgb(window)[1] > 140,
+              "initial frame90 preview shows enabled V3 green")
+        assert _js(window, """document.querySelector('button[aria-label="Disable selected track"]') !== null""") is True
+        _js(window, """document.querySelector('button[aria-label="Disable selected track"]')?.click();true""")
+        _wait(lambda: host.current_snapshot["revision"] == 2 and _stage(window).get("pending") == "false"
+              and track_v3().enabled is False, "disable track authoritative commit")
+        _wait(lambda: _dom(window).get("previewGeneration") == "2"
+              and int(_dom(window).get("previewAccepted", "0") or 0) >= 2
+              and host._formal_displayed_count >= 2, "formal preview generation 2 after disable")
+        _wait(lambda: preview_payload().get("frame") == 90 and _preview_rgb(window)[2] > 200 and _preview_rgb(window)[0] < 70,
+              "disabled V3 reveals blue V2 in real preview")
+        ui = json.loads(_js(window, """JSON.stringify((()=>{
+          const enable=document.querySelector('button[aria-label="Enable selected track"]');
+          const select=document.querySelector('#track-select');
+          const inp=document.querySelector('[data-testid="clip-property-timeline-start"]');
+          const insp=document.querySelector('[data-testid="clip-inspector"]');
+          return {enable:!!enable,pressed:enable?.getAttribute('aria-pressed')||'',option:select?.selectedOptions?.[0]?.textContent||'',
+            inspectorLocked:insp?.classList.contains('is-locked')||false,inputDisabled:!!inp?.disabled};
+        })())"""))
+        assert ui["enable"] and ui["pressed"] == "true" and "OFF" in ui["option"]
+        assert ui["inspectorLocked"] is False and ui["inputDisabled"] is False
+        _set_inspector(window, "timeline-start", "80")
+        _wait(lambda: host.current_snapshot["revision"] == 3 and _stage(window).get("pending") == "false"
+              and clip_v3().timeline_start == 80 and track_v3().enabled is False,
+              "disabled track remains editable through Inspector")
+        _wait(lambda: _dom(window).get("previewGeneration") == "3"
+              and int(_dom(window).get("previewAccepted", "0") or 0) >= 3
+              and host._formal_displayed_count >= 3, "formal preview generation 3 after disabled-track edit")
+        _wait(lambda: preview_payload().get("frame") == 90 and _preview_rgb(window)[2] > 200,
+              "disabled V3 remains excluded after its clip moves to start80")
+        _wait(lambda: (_inspector(window) or {}).get("timelineStart") == "80",
+              "Inspector displays committed timeline_start on disabled track")
+        _js(window, """document.querySelector('button[aria-label="Enable selected track"]')?.click();true""")
+        _wait(lambda: host.current_snapshot["revision"] == 4 and _stage(window).get("pending") == "false"
+              and track_v3().enabled is True, "enable track authoritative commit")
+        _wait(lambda: _dom(window).get("previewGeneration") == "4"
+              and int(_dom(window).get("previewAccepted", "0") or 0) >= 4
+              and host._formal_displayed_count >= 4, "formal preview generation 4 after enable")
+        _wait(lambda: preview_payload().get("frame") == 90 and _preview_rgb(window)[1] > 140 and _preview_rgb(window)[2] < 120,
+              "enabled V3 returns green to real preview")
+        enabled_ui = json.loads(_js(window, """JSON.stringify((()=>{const b=document.querySelector('button[aria-label="Disable selected track"]');const s=document.querySelector('#track-select');return {disable:!!b,pressed:b?.getAttribute('aria-pressed')||'',option:s?.selectedOptions?.[0]?.textContent||''};})())"""))
+        assert enabled_ui["disable"] and enabled_ui["pressed"] == "false" and "OFF" not in enabled_ui["option"]
     finally:
         window.close(); _pump(250)
 

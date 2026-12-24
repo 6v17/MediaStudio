@@ -353,3 +353,21 @@ describe("G6.2 authoritative Track.locked edit mirrors", () => {
     expect(moved.sequences[0].tracks.find((track) => track.id === "track_v2")!.locked).toBe(true);
   });
 });
+
+describe("G6.3 Track.enabled is presentation, not edit permission", () => {
+  it("keeps clip edits and addClip available on a disabled track", () => {
+    const state = fresh();
+    const sequenceId = state.sequenceId;
+    const project = structuredClone(state.project);
+    project.sequences[0].tracks.find((track) => track.id === "track_v2")!.enabled = false;
+    expect(validateAddClip(project, sequenceId, "asset_a1", "track_v2", 150, "clip_disabled_add")).toEqual({ ok: true });
+    const added = applyClipEdit(project, sequenceId, {
+      type: "addClip", assetId: "asset_a1", trackId: "track_v2", timelineStart: 150, newClipId: "clip_disabled_add",
+    });
+    expect(locateClip(added, sequenceId, "clip_disabled_add")!.clip).toMatchObject({ timeline_start: 150, source_in: 0, source_out: 240 });
+    const moved = applyClipEdit(project, sequenceId, { type: "moveClip", clipId: "clip_v2", timelineStart: 90 });
+    expect(moved).not.toBe(project);
+    expect(locateClip(moved, sequenceId, "clip_v2")!.clip.timeline_start).toBe(90);
+    expect(moved.sequences[0].tracks.find((track) => track.id === "track_v2")!.enabled).toBe(false);
+  });
+});

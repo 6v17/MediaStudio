@@ -185,6 +185,7 @@ button { color: inherit; }
 .skeleton-group button:hover:not(:disabled) { border-color: rgba(154, 209, 255, .68); background: rgba(52, 110, 172, .58); }
 .skeleton-group button.danger { border-color: rgba(239, 132, 148, .31); background: rgba(111, 48, 64, .43); color: #ffd0d7; }
 .skeleton-group button.lock-track-button.is-locked { border-color: rgba(255, 188, 110, .48); background: rgba(124, 78, 34, .48); color: #ffe2b6; }
+.skeleton-group button.enable-track-button.is-off { border-color: rgba(170, 188, 211, .32); background: rgba(58, 78, 101, .44); color: #c8daee; }
 .skeleton-group button:disabled { opacity: .38; cursor: default; }
 .skeleton-divider { width: 1px; height: 20px; background: rgba(131, 166, 205, .2); }
 .skeleton-meta { margin-left: auto; color: #7893b1; font-family: "Cascadia Code", Consolas, monospace; font-size: 8.5px; white-space: nowrap; }
