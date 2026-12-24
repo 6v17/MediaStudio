@@ -1,0 +1,95 @@
+{
+  "schema": "mediastudio.g7.0.native-asset-placement.acceptance.v1",
+  "date": "2026-12-24",
+  "feature_commit": "4a6102da376707c50306d651ebab7f785acb3d4c",
+  "scope": "G7.0 native Qt asset-to-timeline: Python G6.7 placement parity, asset selection preserved, Add at Playhead, Append, Host addClip formal pending/recovery, minimal ruler seek, select new Clip",
+  "files_changed": [
+    "src/mediastudio/native_placement.py (new pure planner)",
+    "src/mediastudio/native_spike.py (native UI wiring)",
+    "tests/test_native_placement.py (new)",
+    "tests/test_native_ui_spike.py",
+    "scripts/verify_g6_0_baseline.py"
+  ],
+  "unchanged": [
+    "React UI/frontend dist",
+    "Project schema/editing core",
+    "MLT compiler",
+    "Preview/Export/Monitor Worker"
+  ],
+  "planner_parity": {
+    "source": "frontend/src/editor.ts:77-94 validateAddClip and 96-157 planAssetPlacement",
+    "python": "mediastudio.native_placement.validate_add_clip / plan_asset_placement",
+    "result_fields": "ok, trackId, trackName, timelineStart, durationFrames (same camelCase as G6.7)",
+    "rules": [
+      "audio-only -> audio track; otherwise video track",
+      "locked excluded; disabled remains eligible",
+      "playhead: first canonical unlocked compatible track accepted; skip overlap",
+      "append: sequenceDuration start; latest current end unlocked compatible track; tie canonical index",
+      "same error codes: unknown_sequence/asset/track, track_locked, frame_rate_mismatch, audio/video compatibility, invalid_frame, duplicate_clip_id, clip_overlap, no_compatible_track"
+    ],
+    "tests": {
+      "result": "2 passed in 0.06s",
+      "cases": [
+        "playhead150 asset_a2 -> track_v2 @150 dur240; playhead75 -> clip_overlap; append -> track_v1 @240",
+        "locked V1 -> V2@240; all video locked -> track_locked; disabled V1 eligible; audio-only -> A1@240; duplicate id -> duplicate_clip_id; invalid frame -> invalid_frame"
+      ]
+    }
+  },
+  "ui": {
+    "asset_list": "QListWidget items store asset id in Qt.UserRole; currentItemChanged updates selected_asset_id; _apply_snapshot rebuild blocks signals and restores selection; selected asset survives seek/add/import snapshot refresh",
+    "buttons": [
+      "add_at_playhead_button (Add at Playhead)",
+      "append_button (Append)"
+    ],
+    "placement_label": "fixed-height existing info column: Playhead -> ... · Append -> ... or reason; buttons disabled when no selected asset/plan or pending/importing",
+    "ruler_seek": "NativeTimelineWidget.seekRequested; press y<RULER_H x>=HEADER computes rounded frame, clamps 0..total, emits; window _request_seek ignores if edit pending or import probing; calls existing host.set_playhead_frame(int); waits for synchronous snapshotChanged revision update, then status uses new snapshot; no manual stale revision",
+    "pending": "_pending_edit dict action moveClip/addClip/operation_id; _pending_move compatibility view; addClip _begin_pending->busy->projectCommandCompleted kind clip_edit; success refresh+select new clip, rejection clears pending/busy and shows error",
+    "controls": "timeline.set_busy prevents drag during pending; import/add/append disabled; seek ignored while pending/importing"
+  },
+  "native_tests": {
+    "result": "6 passed in 2.66s",
+    "new": [
+      "test_native_spike_asset_selection_seek_add_append_and_no_stale_revision",
+      "test_native_spike_addclip_host_rejection_recovers_without_pending_or_busy"
+    ],
+    "updated": [
+      "test_native_spike_ruler_never_hits_scrolled_clip_and_clip_below_still_moves now expects ruler to seek/revision while selection/drag stays blocked (G6.9.2 behavior + G7.0 seek)"
+    ],
+    "flow_evidence": {
+      "initial": "playhead0: asset selection makes Add disabled (all video tracks overlap), Append enabled target V1@240",
+      "seek": "ruler at f150 -> host revision1->2, snapshot playhead150, selected asset_a2 preserved; target Playhead V2@150 / Append V1@240",
+      "add": "click Add -> pending_action addClip, buttons disabled; pending ruler click ignored; host revision2->3; new clip asset_a2 track_v2 start150 source_in0 source_out240; timeline selection becomes new clip; selected asset remains a2; after add plans Playhead V3@150 / Append V2@390",
+      "append": "wait Host coordinator idle; click Append -> revision3->4; new asset_a2 clip track_v2 start390; selected new clip",
+      "rejection": "UI plan V2 usable but Host track_v2 locked: host immediate Add rejected track_locked; pending None, busy False, ghost None, rev unchanged, no new clip; unlock + retry commits and selects new clip; asset selection preserved"
+    }
+  },
+  "baseline": {
+    "success_run": {
+      "git_head": "4a6102da376707c50306d651ebab7f785acb3d4c",
+      "python_baseline_pytest": "170 passed in 71.52s",
+      "frontend_vitest": "47 passed",
+      "all_checks_ok": true,
+      "frontend_build": true,
+      "frontend_build_dist_matches_tracked": true
+    },
+    "first_run_transient": "first full baseline after implementation: 1 failed, 169 passed in 105.96s; tests/test_edit_workflow_acceptance.py timed out waiting for preview after workflow transform edits (old React preview ack). Isolated rerun: 3 passed in 6.58s. Second full baseline: 170 passed 71.52s. Not root-caused/fixed; recorded.",
+    "evidence": "m2_g7.0_baseline_acceptance.json",
+    "status_before_after": "only four preexisting untracked user project/autosave files untouched"
+  },
+  "screenshot": "m2_g7.0_native_asset_add_ui.png",
+  "known_limits_unchanged": [
+    "N3 zoom anchor right padding",
+    "N4 resize fit policy",
+    "N5 large-clip performance",
+    "N6 palette on scroll",
+    "no Trim/Delete/Undo/Redo/Save UI",
+    "no source-range/transform/multiselect",
+    "no large soak; actual desktop feel still user validation"
+  ],
+  "user_untracked_files_untouched": [
+    "samples/phase12/my-first-edit.project.json",
+    "samples/phase12/my-first-edit.project.json.autosave.json",
+    "samples/phase12/native-spike-try.project.json",
+    "samples/phase12/native-spike-try.project.json.autosave.json"
+  ]
+}
