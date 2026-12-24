@@ -296,6 +296,79 @@ def test_react_transform_inspector_numeric_fields_are_authoritative_undoable_and
         window.close(); _pump(250)
 
 
+def test_react_transform_inspector_reads_existing_transform_and_reset_button_undoes(
+        qapp, tmp_path: Path, phase12_project: Project) -> None:
+    project_path = tmp_path / "reset-transform.project.json"
+    project = deepcopy(phase12_project)
+    preset = next(c for s in project.sequences for t in s.tracks for c in t.clips if c.id == "clip_v2")
+    preset.transform = ClipTransform(x=0.25, y=0.25, width=0.5, height=0.5)
+    project.validate()
+    project.save(project_path)
+    window = TimelineWindow(project, base_dir=BASE, project_path=project_path, playhead_frame=45, preview_width=320)
+    host = window.host
+
+    def clip() -> object:
+        return next(c for s in host._project.sequences for t in s.tracks for c in t.clips if c.id == "clip_v2")
+
+    def preview_pixel(fx: float, fy: float) -> tuple[int, int, int]:
+        payload = json.loads(host.getPreview())
+        image = QImage.fromData(base64.b64decode(payload["data_url"].split(",", 1)[1]), "PNG")
+        color = image.pixelColor(int((image.width() - 1) * fx), int((image.height() - 1) * fy))
+        return color.red(), color.green(), color.blue()
+
+    def reset_state() -> dict | None:
+        return json.loads(_js(window, """JSON.stringify((()=>{const b=document.querySelector('[data-testid="clip-transform-reset"]');return b?{disabled:b.disabled,text:b.textContent||'',aria:b.getAttribute('aria-label')||''}:null;})())""") or "null")
+
+    try:
+        window.show()
+        _wait(lambda: _dom(window).get("connection") == "connected" and _stage(window).get("ready") == "true",
+              "React timeline ready for reset transform inspector")
+        _wait(lambda: _dom(window).get("previewFrame") == "45" and int(_dom(window).get("previewAccepted", "0") or 0) >= 1,
+              "initial transformed preview")
+        assert preview_pixel(0.5, 0.5)[2] > 200 and preview_pixel(0.12, 0.12)[2] < 150
+        _js(window, """(()=>{const s=document.querySelector('.timeline-stage'),r=s.getBoundingClientRect(),d=s.dataset;const x=232+(45-Number(d.scrollFrame))*Number(d.pxPerFrame),y=138;const fire=t=>s.dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,clientX:r.left+x,clientY:r.top+y,pointerId:65,pointerType:'mouse',isPrimary:true,button:0,buttons:t==='pointerup'?0:1}));fire('pointerdown');fire('pointerup');return true;})()""")
+        _wait(lambda: _stage(window).get("selected") == "clip_v2" and _transform_inspector(window) is not None,
+              "Inspector appears for pre-transformed clip")
+        state = _transform_inspector(window)
+        assert state is not None and all(state[key] == value for key, value in {
+            "x": "0.25", "y": "0.25", "width": "0.5", "height": "0.5", "disabled": False, "invalid": "", "alert": "",
+        }.items()), state
+        hint = _js(window, """document.querySelector('[data-testid="clip-inspector-transform-hint"]')?.textContent||''""")
+        assert "Normalized 0" in hint and "X/Y = top-left" in hint and "W/H = size" in hint
+        assert "Shrink W/H before moving X/Y" in hint
+        button = reset_state()
+        assert button == {"disabled": False, "text": "RESET TRANSFORM", "aria": "Reset transform to full frame"}, button
+        assert clip().transform.to_dict() == {"x": 0.25, "y": 0.25, "width": 0.5, "height": 0.5}
+
+        _js(window, """document.querySelector('[data-testid="clip-transform-reset"]')?.click();true""")
+        _wait(lambda: host.current_snapshot["revision"] == 2 and _stage(window).get("pending") == "false"
+              and clip().transform.to_dict() == {"x": 0.0, "y": 0.0, "width": 1.0, "height": 1.0},
+              "Reset Transform commits full-frame identity")
+        _wait(lambda: (_transform_inspector(window) or {}).get("width") == "1"
+              and (_transform_inspector(window) or {}).get("height") == "1"
+              and (_transform_inspector(window) or {}).get("x") == "0"
+              and (_transform_inspector(window) or {}).get("y") == "0", "Inspector displays reset identity fields")
+        _wait(lambda: (reset_state() or {}).get("disabled") is True, "Reset Transform disabled at identity")
+        _wait(lambda: _dom(window).get("previewGeneration") == "2" and int(_dom(window).get("previewAccepted", "0") or 0) >= 2
+              and host._formal_displayed_count >= 2, "formal preview caught up after Reset Transform")
+        assert preview_pixel(0.5, 0.5)[2] > 200 and preview_pixel(0.12, 0.12)[2] > 200
+
+        _wait(lambda: _dom(window).get("revision") == "2", "React revision2 after Reset Transform")
+        _js(window, """document.querySelector('button[aria-label^="Undo"]')?.click();true""")
+        _wait(lambda: host.current_snapshot["revision"] == 3 and _stage(window).get("pending") == "false"
+              and clip().transform.to_dict() == {"x": 0.25, "y": 0.25, "width": 0.5, "height": 0.5},
+              "Undo restores pre-Reset transform")
+        _wait(lambda: (_transform_inspector(window) or {}).get("width") == "0.5"
+              and (_transform_inspector(window) or {}).get("height") == "0.5", "Inspector displays Undo-restored transform")
+        _wait(lambda: (reset_state() or {}).get("disabled") is False, "Reset Transform enabled again after Undo")
+        _wait(lambda: _dom(window).get("previewGeneration") == "3" and int(_dom(window).get("previewAccepted", "0") or 0) >= 3
+              and host._formal_displayed_count >= 3, "formal preview caught up after Reset Undo")
+        assert preview_pixel(0.12, 0.12)[2] < 150
+        assert host.current_snapshot["revision"] == 3
+    finally:
+        window.close(); _pump(250)
+
+
 def test_react_track_lock_button_blocks_editing_and_unlock_restores_inspector(
         qapp, phase12_project: Project) -> None:
     window = TimelineWindow(deepcopy(phase12_project), base_dir=BASE, playhead_frame=75, preview_width=320)

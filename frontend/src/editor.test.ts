@@ -463,6 +463,12 @@ describe("G6.4d.4 transform inspector numeric editing", () => {
     expect(numericClipEdit({ ...clip, transform: { x: 0.25, y: 0.25, width: 0.5, height: 0.5 } }, "width", 0.76, 240).ok).toBe(false);
     expect(numericClipEdit({ ...clip, transform: { x: 0.25, y: 0.25, width: 0.5, height: 0.5 } }, "height", 0.76, 240).ok).toBe(false);
     expect(numericClipEdit(clip, "x", Number.NaN, 240).ok).toBe(false);
+    const overflowX = numericClipEdit({ ...clip, transform: { ...quarter } }, "x", 0.6, 240);
+    expect(overflowX.ok).toBe(false);
+    if (!overflowX.ok) expect(overflowX.message).toContain("Shrink WIDTH before moving X.");
+    const overflowY = numericClipEdit({ ...clip, transform: { ...quarter } }, "y", 0.6, 240);
+    expect(overflowY.ok).toBe(false);
+    if (!overflowY.ok) expect(overflowY.message).toContain("Shrink HEIGHT before moving Y.");
   });
 
   it("supports setClipTransform preview, cancel, undo, redo, and locked no-op", () => {

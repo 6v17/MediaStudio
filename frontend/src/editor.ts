@@ -109,8 +109,8 @@ export function validateClipTransform(transform: ClipTransform): ClipTransformVa
   if (height <= 0) return { ok: false, message: "Transform height must be greater than 0." };
   if (width > 1 + TRANSFORM_EDGE_EPSILON) return { ok: false, message: "Transform width must be at most 1." };
   if (height > 1 + TRANSFORM_EDGE_EPSILON) return { ok: false, message: "Transform height must be at most 1." };
-  if (x + width > 1 + TRANSFORM_EDGE_EPSILON) return { ok: false, message: "Transform x + width must be at most 1." };
-  if (y + height > 1 + TRANSFORM_EDGE_EPSILON) return { ok: false, message: "Transform y + height must be at most 1." };
+  if (x + width > 1 + TRANSFORM_EDGE_EPSILON) return { ok: false, message: "Transform x + width must be at most 1. Shrink WIDTH before moving X." };
+  if (y + height > 1 + TRANSFORM_EDGE_EPSILON) return { ok: false, message: "Transform y + height must be at most 1. Shrink HEIGHT before moving Y." };
   return { ok: true };
 }
 

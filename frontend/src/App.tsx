@@ -58,8 +58,8 @@ const INSPECTOR_FRAME_FIELDS: InspectorFieldDef[] = [
 ];
 
 const INSPECTOR_TRANSFORM_FIELDS: InspectorFieldDef[] = [
-  { field: "x", label: "X", testId: "clip-property-transform-x", hint: "Normalized left position on the Sequence canvas (0 to 1 top-left origin).", ariaLabel: "Clip transform x position (normalized 0 to 1)", mode: "normalized" },
-  { field: "y", label: "Y", testId: "clip-property-transform-y", hint: "Normalized top position on the Sequence canvas (0 to 1 top-left origin).", ariaLabel: "Clip transform y position (normalized 0 to 1)", mode: "normalized" },
+  { field: "x", label: "X", testId: "clip-property-transform-x", hint: "Normalized left position on the Sequence canvas (0 to 1 top-left origin); shrink WIDTH before moving X from full frame.", ariaLabel: "Clip transform x position (normalized 0 to 1)", mode: "normalized" },
+  { field: "y", label: "Y", testId: "clip-property-transform-y", hint: "Normalized top position on the Sequence canvas (0 to 1 top-left origin); shrink HEIGHT before moving Y from full frame.", ariaLabel: "Clip transform y position (normalized 0 to 1)", mode: "normalized" },
   { field: "width", label: "WIDTH", testId: "clip-property-transform-width", hint: "Normalized width on the Sequence canvas; X + width must be at most 1.", ariaLabel: "Clip transform width (normalized 0 to 1)", mode: "normalized" },
   { field: "height", label: "HEIGHT", testId: "clip-property-transform-height", hint: "Normalized height on the Sequence canvas; Y + height must be at most 1.", ariaLabel: "Clip transform height (normalized 0 to 1)", mode: "normalized" },
 ];
@@ -101,6 +101,9 @@ function ClipInspector({ clip, assetDurationFrames, fpsNum, fpsDen, disabled, lo
     setError("");
   }, [clip?.id, clip?.timeline_start, clip?.source_in, clip?.source_out, clip?.transform?.x, clip?.transform?.y, clip?.transform?.width, clip?.transform?.height]);
   if (!clip) return null;
+  const currentTransform = clip.transform ?? IDENTITY_CLIP_TRANSFORM;
+  const isIdentityTransform = currentTransform.x === 0 && currentTransform.y === 0
+    && currentTransform.width === 1 && currentTransform.height === 1;
   const syncDraft = (field: NumericClipField) => {
     setDraft((current) => ({ ...current, [field]: String(inspectorFieldValue(clip, field)) }));
   };
@@ -113,6 +116,11 @@ function ClipInspector({ clip, assetDurationFrames, fpsNum, fpsDen, disabled, lo
     setError("");
     if (!result.edit) { syncDraft(field); return; }
     onCommit(result.edit);
+  };
+  const resetTransform = () => {
+    if (disabled || locked || isIdentityTransform) return;
+    setError("");
+    onCommit({ type: "setClipTransform", clipId: clip.id, transform: { ...IDENTITY_CLIP_TRANSFORM } });
   };
   const renderField = ({ field, label, testId, hint, ariaLabel, mode }: InspectorFieldDef) => (
     <label key={field} className="clip-inspector-field">
@@ -147,9 +155,23 @@ function ClipInspector({ clip, assetDurationFrames, fpsNum, fpsDen, disabled, lo
       <div className="clip-inspector-fields">
         {INSPECTOR_FRAME_FIELDS.map(renderField)}
       </div>
-      <span className="eyebrow clip-inspector-group-label">TRANSFORM · NORMALIZED 0–1</span>
+      <div className="clip-inspector-transform-head">
+        <span className="eyebrow clip-inspector-group-label">TRANSFORM · NORMALIZED 0–1</span>
+        <button
+          type="button"
+          className="clip-inspector-reset"
+          data-testid="clip-transform-reset"
+          aria-label="Reset transform to full frame"
+          title="Reset transform to full frame: x 0, y 0, width 1, height 1"
+          disabled={disabled || locked || isIdentityTransform}
+          onClick={resetTransform}
+        >RESET TRANSFORM</button>
+      </div>
       <div className="clip-inspector-fields clip-inspector-transform-fields">
         {INSPECTOR_TRANSFORM_FIELDS.map(renderField)}
+      </div>
+      <div className="clip-inspector-transform-hint" data-testid="clip-inspector-transform-hint">
+        Normalized 0–1 of sequence canvas: X/Y = top-left, W/H = size. Shrink W/H before moving X/Y.
       </div>
       <div className="clip-inspector-foot">
         {error
