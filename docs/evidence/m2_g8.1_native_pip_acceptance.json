@@ -79,6 +79,7 @@
   },
   "limits": [
     "Two-layer single transform only; one nonidentity transformed Clip per frame and complete coverage of immediate lower enabled video track are still model constraints.",
+    "The opaque word in transform_lower_layer_not_opaque is a geometric timeline coverage check of the immediate lower enabled video track, not a pixel-alpha check; G8.1 tests use ordinary phase12/derived two-layer video and do not claim support for alpha-channel media.",
     "No opacity/alpha, fades/crossfades, multiple simultaneous PiPs, rotation/skew/off-canvas crop; no Project/MLT redesign.",
     "Interactive adjustment is mouse drag in preview with four corner handles; no numeric transform fields/keyboard fine-adjust/reset button added. PiP Quarter preset can be re-applied and Undo/Redo history works through existing Host.",
     "While pending/playing/import/save, overlay is visible only as non-editable authoritative state; audio clips/identity selections have no overlay.",
