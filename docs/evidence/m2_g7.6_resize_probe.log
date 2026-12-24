@@ -1,0 +1,8 @@
+INITIAL {"window": [1280, 840], "timeline_width": 1256, "ppf": 4.4333, "right_x": 1232.0, "fit_mode": true, "scroll": 0.0}
+FIT_RESIZE {"window": [1200, 700], "timeline_width": 1176, "ppf": 4.1, "right_x": 1152.0, "visible_budget_right": 1152, "clipped_px": 0, "fit_mode": true, "scroll": 0.0}
+FIT_RESIZE {"window": [1000, 620], "timeline_width": 976, "ppf": 3.2667, "right_x": 952.0, "visible_budget_right": 952, "clipped_px": 0, "fit_mode": true, "scroll": 0.0}
+FIT_RESIZE {"window": [900, 580], "timeline_width": 876, "ppf": 2.85, "right_x": 852.0, "visible_budget_right": 852, "clipped_px": 0, "fit_mode": true, "scroll": 0.0}
+FIT_RESIZE {"window": [1280, 840], "timeline_width": 1256, "ppf": 4.4333, "right_x": 1232.0, "visible_budget_right": 1232, "clipped_px": 0, "fit_mode": true, "scroll": 0.0}
+FIT_RESIZE {"window": [900, 580], "timeline_width": 876, "ppf": 2.85, "right_x": 852.0, "visible_budget_right": 852, "clipped_px": 0, "fit_mode": true, "scroll": 0.0}
+FIT_RESIZE {"window": [1280, 840], "timeline_width": 1256, "ppf": 4.4333, "right_x": 1232.0, "visible_budget_right": 1232, "clipped_px": 0, "fit_mode": true, "scroll": 0.0}
+ZOOM_MID {"before_ppf": 13.3, "before_scroll": 80.0, "before_center": 120.0, "shrink_ppf": 13.3, "shrink_scroll": 83.0075, "shrink_center": 120.0, "shrink_max_scroll": 166.015, "shrink_fit_mode": false, "back_ppf": 13.3, "back_scroll": 80.0, "back_center": 120.0, "back_fit_mode": false}
