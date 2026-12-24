@@ -33,6 +33,7 @@ PYTEST_TARGETS = [
     "tests/test_clip_transform_compiler.py",
     "tests/test_clip_transform_worker_acceptance.py",
     "tests/test_runtime.py",
+    "tests/test_mlt_consumer_lifecycle.py",
     "tests/test_timeline_snapshot.py",
     "tests/test_project_persistence.py",
     "tests/test_formal_timeline_window.py",
@@ -60,6 +61,7 @@ FEATURE_COVERAGE = {
     "clip_transform_compiler_graph": "test_clip_transform_compiler.py",
     "clip_transform_worker_acceptance": "test_clip_transform_worker_acceptance.py",
     "runtime_affine_dependency": "test_runtime.py",
+    "mlt_consumer_stop_before_swig_delete": "test_mlt_consumer_lifecycle.py",
 }
 
 

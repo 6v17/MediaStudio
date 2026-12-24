@@ -232,6 +232,16 @@ class MltProjectSession:
         except Exception as exc:
             raise ProjectCompileError(f"canonical MLT export failed: {exc}") from exc
         finally:
+            # mlt_consumer_run() returns after the consumer reports stopped, but
+            # the native handle can still be torn down by its worker thread.
+            # Explicit stop() waits for that teardown before the SWIG wrapper
+            # deletes the consumer; otherwise Consumer destruction is
+            # intermittently fatal (0xC0000374/0xC0000005) after a successful run.
+            if consumer is not None:
+                try:
+                    consumer.stop()
+                except Exception:
+                    pass
             consumer = None
             try:
                 if partial.exists():
@@ -279,6 +289,11 @@ class MltProjectSession:
         except Exception as exc:
             raise ProjectCompileError(f"canonical MLT monitor audio export failed: {exc}") from exc
         finally:
+            if consumer is not None:
+                try:
+                    consumer.stop()
+                except Exception:
+                    pass
             consumer = None
             try:
                 if partial.exists():
