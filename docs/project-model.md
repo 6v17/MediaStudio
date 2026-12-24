@@ -288,3 +288,7 @@ UI 仍尚未暴露 transform。
 析构边界，并在 consumer 释放前显式 `stop()`；修复后500次实际 Worker
 （identity300/transformed200）无崩溃，详见
 [m2-monitor-worker-native-crash-fix.md](m2-monitor-worker-native-crash-fix.md)。
+
+**G6.4d.4 更新**：React Clip Inspector 已提供归一化 X/Y/WIDTH/HEIGHT 数值
+编辑，走既有 `setClipTransform` 权威命令、Undo/Redo、保存重载和真实 Preview；
+未做 Canvas 拖拽，schema/MLT 图未变。
