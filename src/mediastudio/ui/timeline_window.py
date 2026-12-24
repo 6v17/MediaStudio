@@ -182,6 +182,7 @@ class TimelineHost(QObject):
         self._import_items: list[dict[str, Any]] = []
         self._import_total = 0
         self._import_status: dict[str, Any] = {"state": "idle", "completed": 0, "total": 0, "items": []}
+        self._import_completion_waiting: dict[str, Any] | None = None
         self._import_poll_timer = QTimer(self)
         self._import_poll_timer.setInterval(40)
         self._import_poll_timer.timeout.connect(self._poll_import)
@@ -350,7 +351,11 @@ class TimelineHost(QObject):
             return _json(result)
         op = int(result["operation_id"])
         meta["operation_id"] = op
-        if op not in self._formal_pending:
+        # commit_without_preview() can finish synchronously (for example an empty
+        # timeline): transactionFinished may already have popped meta and finalized
+        # the completion callbacks before control returns here. Do not re-register
+        # an operation that is no longer pending.
+        if bool(result.get("pending", True)) and op not in self._formal_pending:
             self._formal_pending[op] = meta
         return _json({"ok": True, "accepted": True, "pending": bool(result.get("pending", True)), "operation_id": op, "status": result.get("status", "pending"), "base_revision": result.get("base_revision"), "candidate_revision": result.get("candidate_revision"), "generation": result.get("generation"), **meta.get("extras", {})})
 
@@ -379,6 +384,22 @@ class TimelineHost(QObject):
         self.snapshotChanged.emit(_json(self._snapshot))
         meta["committed"] = True
 
+    def _finish_import_status(self, *, committed: bool, counts: dict[str, int] | None = None,
+                              message: str | None = None) -> None:
+        """Publish the terminal import status after adoption/activation has settled."""
+        self._import_completion_waiting = None
+        self._import_busy = False
+        self._import_thread = None
+        self._import_status.pop("applying", None)
+        self._import_status.update({"state": "done" if committed else "failed",
+                                    "adopted": committed, "revision": self._revision})
+        if counts is not None:
+            self._import_status["counts"] = dict(counts)
+        if not committed:
+            self._import_status.update({"code": "import_apply_failed",
+                                        "message": message if message is not None else "preview validation failed"})
+        self._emit_import()
+
     def _on_formal_transaction_finished(self, payload: dict[str, Any]) -> None:
         op = payload.get("operation_id"); meta = self._formal_pending.pop(op, None) if isinstance(op, int) else None
         if meta is None:
@@ -400,12 +421,16 @@ class TimelineHost(QObject):
             result.update({"code": payload.get("code", "transaction_failed"), "message": payload.get("message", ""), "changed": False})
             self.projectCommandCompleted.emit(_json({**result, "snapshot": self._snapshot}))
         if meta.get("kind") == "import":
-            self._import_busy = False
-            self._import_thread = None
-            self._import_status.update({"state": "done" if committed else "failed", "adopted": committed, "revision": self._revision})
-            if not committed:
-                self._import_status.update({"code": "import_apply_failed", "message": payload.get("message", "preview validation failed")})
-            self._emit_import()
+            counts = meta.get("extras", {}).get("counts")
+            if committed and payload.get("activation_pending"):
+                # The transaction is committed, but the formal coordinator is still
+                # switching to the post-import preview context. Publish "done" only
+                # after activation settles so done means the editing UI is usable.
+                self._import_completion_waiting = {"operation_id": op,
+                                                   "counts": dict(counts) if counts is not None else None}
+            else:
+                self._finish_import_status(committed=committed, counts=counts,
+                                           message=payload.get("message", "preview validation failed"))
         if committed:
             # Success completion is emitted here; snapshot was already published by commit_handler.
             result["snapshot"] = self._snapshot
@@ -416,6 +441,9 @@ class TimelineHost(QObject):
     def _on_formal_session_activated(self, payload: dict[str, Any]) -> None:
         if self._formal_closing:
             return
+        waiting = self._import_completion_waiting
+        if waiting is not None and waiting.get("operation_id") == payload.get("operation_id"):
+            self._finish_import_status(committed=True, counts=waiting.get("counts"))
         self._formal_preview_needs_refresh = True
         self._emit_formal_context()
         QTimer.singleShot(0, self._formal_after_idle)
@@ -434,6 +462,11 @@ class TimelineHost(QObject):
     def _on_formal_worker_error(self, payload: dict[str, Any]) -> None:
         if self._formal_closing:
             return
+        if self._import_completion_waiting is not None:
+            # The import transaction itself is already committed/adopted. Do not
+            # leave import_busy stuck if preview activation fails afterwards.
+            self._finish_import_status(committed=True,
+                                       counts=self._import_completion_waiting.get("counts"))
         self.preview_error = f"PreviewWorker: {payload.get('message') or payload.get('code') or 'worker failed'}"
         self._emit_formal_context()
         self._snapshot = self._make_snapshot(self._project, self._playhead_frame, self._revision)
@@ -2516,6 +2549,12 @@ class TimelineHost(QObject):
                         accepted = json.loads(self._formal_propose(kind="import", candidate=working, undo=undo, redo=[], playhead_frame=self._playhead_frame, extras={"counts": counts}))
                         if accepted.get("ok"):
                             self._import_thread = None
+                            if accepted.get("pending") is False:
+                                # commit_without_preview() already emitted transactionFinished;
+                                # _on_formal_transaction_finished finalized done/failed, adoption,
+                                # counts, and emitted the final status. Re-entering probing here
+                                # would wait forever for an event that already fired.
+                                return
                             self._import_status = {"state": "probing", "completed": self._import_total, "total": self._import_total, "items": list(items), "counts": counts, "adopted": False, "revision": self._revision, "applying": True}
                             self._emit_import()
                             return
@@ -2719,6 +2758,7 @@ class TimelineHost(QObject):
         self._cancel_monitor_generation()
         if self._preview_pipeline == "formal":
             self._formal_closing = True
+            self._import_completion_waiting = None
             c = self._preview_coordinator
             if c is not None:
                 self._formal_closed_info = c.close()
