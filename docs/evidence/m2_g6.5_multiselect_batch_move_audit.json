@@ -1,0 +1,86 @@
+{
+  "schema": "mediastudio.g6.5.preimplementation-multiselect-batch-move-audit.v1",
+  "date": "2026-12-24",
+  "baseline_commit": "a13e74a2272f0fd4b942d13c368f08125d1e3d91",
+  "scope": "read-only audit and minimal command design; no production code/schema/UI changes",
+  "read_only_probes": {
+    "apply_clip_edit_moveClips": {
+      "input": {
+        "type": "moveClips",
+        "moves": [
+          {
+            "clipId": "clip_v2",
+            "timelineStart": 40
+          },
+          {
+            "clipId": "clip_v3",
+            "timelineStart": 70
+          }
+        ]
+      },
+      "result": "EditCommandError invalid_command: unknown edit type"
+    },
+    "manual_multi_clip_candidate": {
+      "action": "deepcopy phase12; move clip_v2 +10 and clip_v3 +10; validate()",
+      "result": "OK"
+    },
+    "existing_multi_clip_mutation_precedent": {
+      "command": {
+        "type": "deleteClip",
+        "clipId": "clip_v2",
+        "mode": "ripple"
+      },
+      "setup": "append probe_late at timeline_start=160 on track_v2 after clip_v2 [30,150)",
+      "result": "changed True; probe_late timeline_start 160 -> 40 (one apply_clip_edit result)"
+    }
+  },
+  "source_facts": {
+    "editing_command_whitelist": "core/editing.py:27 only moveClip, trimClipStart, trimClipEnd, deleteClip, splitClip, addClip, setClipTransform; no batch command",
+    "single_clip_lookup_lock": "core/editing.py:72-93 single clipId lookup, locked track raises track_locked before edit; no multi-id concept",
+    "single_move_snaps": "core/editing.py:142-160 moveClip computes nearest fitting start on one track (snap/clamp), not strict delta groups",
+    "ripple_multi_mutation": "core/editing.py:117-124 ripple delete loops over later clips, then one draft.validate and returns one candidate",
+    "project_validation_order_overlap": "core/project.py:718-733 Track.clips left-to-right clip_order/clip_overlap; Project.issues validates whole candidate",
+    "host_candidate_revision": "ui/timeline_window.py:1207-1233 applyClipEdit -> apply_clip_edit -> one candidate, one undo snapshot deepcopy, one revision",
+    "host_undo_redo": "ui/timeline_window.py:1237-1266 whole-project undo/redo stacks; formal commit meta undo/redo in _formal_propose 322-380",
+    "formal_preview_candidate": "ui/timeline_window.py:340-348 propose_transaction whole candidate.to_dict() one operation/generation",
+    "frontend_single_selection": "frontend/src/editor.ts:19 selectedClipId: string | null; App.tsx:357-360 Inspector selects one; drawTimeline.ts:317/389/391 draws one; TimelinePanel.tsx:51-59 DragState single clipId, 204 selectClip single, 238 moveClip single, 242 previewClipEdit single",
+    "frontend_history": "frontend/src/editor.ts:288-338 selection single; 297 previewClipEdit; 317 applyClipEdit; undo/redo whole-project snapshots",
+    "selection_persistence": "selection is client EditorState only; Project schema has no selectedIds field"
+  },
+  "answers": {
+    "q1_model_host_support_one_transaction_multiple_clips": "Model represents multi-clip candidates and Host revision/undo/formal transaction uses whole-Project snapshots, so transaction layer supports it. apply_clip_edit currently has no batch command; adding one command is required (not a new transaction/state layer).",
+    "q2_undo_redo_whole_group": "Yes via one candidate/one command: legacy Host pushes one deepcopy(self._project) undo snapshot; formal meta undo list commits once; frontend reducer pushes one past snapshot. Do not loop N commands.",
+    "q3_cross_track_locked_overlap": "Allow selected clips on different tracks to rigidly shift by same delta within their own tracks (no track reassignment). Any locked selected track rejects whole batch track_locked (no partial). Disabled tracks remain editable per G6.3. Per-track overlap with unselected clips rejects whole candidate (proposed clip_overlap), no per-clip snap/partial; full Project.validate also catches transform plan constraints."
+  },
+  "recommended_minimal_command": {
+    "type": "moveClips",
+    "shape": {
+      "type": "moveClips",
+      "clipIds": [
+        "clip_v2",
+        "clip_v3"
+      ],
+      "deltaFrames": 12
+    },
+    "deltaFrames": "integer (can be negative); 0 is no-op",
+    "clipIds": "non-empty unique clip ids, all in current sequence",
+    "mutates": "timeline_start only for each clip by same delta; no trackId, no trim/transform changes",
+    "after_mutation": "sort affected tracks by (timeline_start,id); call draft.validate exactly once; return one candidate",
+    "error_codes": "invalid_command, unknown_clip, duplicate clip id, invalid_frame (negative target), track_locked (any selected locked), clip_overlap (collision), existing transform_* from validator",
+    "strict_policy": "reject whole batch on collision/negative; do not auto-snap per clip; UI can show blocked preview/clamp drag delta before commit; single moveClip keeps existing snap behavior"
+  },
+  "required_followups_before_implementation": [
+    "confirm strict group delta vs group snapping policy",
+    "decide modifier/selection UX: plain click single, Ctrl/Cmd toggle suggests minimal; Shift range optional",
+    "define multi-selection Inspector behavior (suggest summary/disable single-Clip numeric edit until separate design)",
+    "frontend selectedClipIds array + group DragState + draw highlight + moveClips ClipEdit preview/reducer",
+    "legacy + formal Host one-command one-revision/one-undo tests, locked/disabled/cross-track/overlap/transform-invalid cases"
+  ],
+  "not_in_scope": [
+    "no schema changes",
+    "no production code changes in audit",
+    "no batch trim/delete/transform",
+    "no track reassignment",
+    "no UI implementation in audit"
+  ]
+}
