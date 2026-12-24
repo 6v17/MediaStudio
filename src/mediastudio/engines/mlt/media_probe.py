@@ -10,6 +10,7 @@ import subprocess
 from typing import Any
 from ...core.media_import import MediaProbe, MediaProbeError
 from ...core.project import FrameRate
+from .pcm_ffprobe_contract import FFProbeLaunch
 from .runtime import RuntimeLayout, initialize_mlt
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".tif", ".tiff", ".avif"}
@@ -33,19 +34,27 @@ def _number(value: Any) -> int | None:
         return None
 
 
-def probe_media(path: str | Path, *, layout: RuntimeLayout | None = None) -> MediaProbe:
+def probe_media(path: str | Path, *, layout: RuntimeLayout | None = None,
+                ffprobe_launch: FFProbeLaunch | None = None) -> MediaProbe:
     file = Path(path).expanduser().resolve()
-    ffprobe = shutil.which("ffprobe")
-    if ffprobe is None:
-        raise MediaProbeError("ffprobe_unavailable", "ffprobe is required for Phase 1.7.1 metadata probing")
     if not file.is_file():
         raise MediaProbeError("missing_file", f"{file} does not exist")
+    if ffprobe_launch is not None and not isinstance(ffprobe_launch, FFProbeLaunch):
+        raise TypeError("ffprobe_launch must be an explicit FFProbeLaunch")
     try:
-        completed = subprocess.run(
-            [ffprobe, "-v", "error", "-show_streams", "-show_format", "-of", "json", str(file)],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, timeout=30,
-        )
+        if ffprobe_launch is None:
+            ffprobe = shutil.which("ffprobe")
+            if ffprobe is None:
+                raise MediaProbeError("ffprobe_unavailable", "ffprobe is required for Phase 1.7.1 metadata probing")
+            completed = subprocess.run(
+                [ffprobe, "-v", "error", "-show_streams", "-show_format", "-of", "json", str(file)],
+                capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, timeout=30,
+            )
+        else:
+            completed = ffprobe_launch.run(file, timeout=30, check=True)
         data = json.loads(completed.stdout)
+    except MediaProbeError:
+        raise
     except Exception as exc:
         raise MediaProbeError("probe_failed", f"ffprobe could not read {file}: {exc}") from exc
     streams = data.get("streams", [])

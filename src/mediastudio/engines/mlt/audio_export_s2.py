@@ -22,6 +22,7 @@ from mediastudio.engines.mlt.audio_export_plan import (
 )
 from mediastudio.engines.mlt.compiler import MltProjectCompiler
 from mediastudio.engines.mlt.media_probe import MediaProbe, probe_media
+from mediastudio.engines.mlt.pcm_ffprobe_contract import FFProbeLaunch
 from mediastudio.engines.mlt.runtime import RuntimeLayout, initialize_mlt
 
 
@@ -121,11 +122,12 @@ def _resolve_asset_path(asset: MediaAsset, base_dir: str | Path | None) -> Path:
 
 
 def _validate_placeholder(path: Path, sequence: Sequence, required_frames: int, *,
-                          layout: RuntimeLayout | None = None) -> tuple[S2PlaceholderInfo, MediaProbe]:
+                          layout: RuntimeLayout | None = None,
+                          ffprobe_launch: FFProbeLaunch | None = None) -> tuple[S2PlaceholderInfo, MediaProbe]:
     if not path.is_file():
         raise S2PlaceholderRejected("missing_file", f"placeholder file does not exist: {path}")
     try:
-        probe = probe_media(path, layout=layout)
+        probe = probe_media(path, layout=layout, ffprobe_launch=ffprobe_launch)
     except Exception as exc:
         raise S2PlaceholderRejected("probe_failed", f"media probe raised {type(exc).__name__}: {exc}") from exc
     if not probe.supported or probe.has_video is not True or probe.kind != "video":
@@ -161,6 +163,7 @@ def build_s2_audio_graph(
     base_dir: str | Path | None = None,
     policy: AudioExportPolicy | None = None,
     layout: RuntimeLayout | None = None,
+    ffprobe_launch: FFProbeLaunch | None = None,
 ) -> S2AudioGraph:
     """Build S2 audio graph using a caller-provided, validated H.264 placeholder.
 
@@ -178,7 +181,10 @@ def build_s2_audio_graph(
     # the color background as the only active video source (which can corrupt PCM).
     required_frames = plan.total_frames or 0
     placeholder_path_resolved = Path(placeholder_path).expanduser().resolve()
-    placeholder_info, _probe = _validate_placeholder(placeholder_path_resolved, sequence, required_frames)
+    placeholder_info, _probe = _validate_placeholder(
+        placeholder_path_resolved, sequence, required_frames,
+        ffprobe_launch=ffprobe_launch,
+    )
     assets = {asset.id: asset for asset in project.media_assets}
     mlt, _repository = initialize_mlt(layout)
     profile = MltProjectCompiler._make_profile(mlt, sequence)

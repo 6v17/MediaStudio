@@ -46,6 +46,7 @@ def main(argv: list[str] | None = None) -> int:
         from mediastudio.engines.mlt.audio_export_plan import AudioExportPolicy, plan_audio_export
         from mediastudio.engines.mlt.audio_export_s1 import build_s1_audio_graph
         from mediastudio.engines.mlt.audio_export_s2 import build_s2_audio_graph
+        from mediastudio.engines.mlt.pcm_ffprobe_contract import FFProbeLaunch
         from mediastudio.engines.mlt.runtime import RuntimeLayout
 
         layout = RuntimeLayout(Path(launch["runtime_root"]))
@@ -75,7 +76,13 @@ def main(argv: list[str] | None = None) -> int:
             placeholder = launch.get("placeholder_path")
             if not placeholder:
                 raise RuntimeError("S2 worker requires caller-provided placeholder_path")
-            graph = build_s2_audio_graph(project, sequence_id=launch["sequence_id"], placeholder_path=placeholder, base_dir=Path(launch["base_dir"]), policy=policy, layout=layout)
+            ffprobe_launch = FFProbeLaunch.from_executable(
+                Path(layout.root).parent / "bin" / "ffprobe.exe")
+            graph = build_s2_audio_graph(
+                project, sequence_id=launch["sequence_id"], placeholder_path=placeholder,
+                base_dir=Path(launch["base_dir"]), policy=policy, layout=layout,
+                ffprobe_launch=ffprobe_launch,
+            )
         else:
             raise RuntimeError(f"unsupported mode {plan.mode.value}")
         _status(status_path, {"stage": "graph_built", "pid": os.getpid(), "plan_id": plan.plan_id, "mode": plan.mode.value, "graph_kind": graph.info.graph_kind})

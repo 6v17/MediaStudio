@@ -29,6 +29,7 @@ from mediastudio.engines.mlt.audio_export_plan import (
 )
 from mediastudio.engines.mlt.audio_export_session import expected_pcm_sample_frames
 from mediastudio.engines.mlt.audio_export_s2 import S2PlaceholderRejected, _validate_placeholder
+from mediastudio.engines.mlt.pcm_ffprobe_contract import FFProbeLaunch, FFProbeLaunchError
 from mediastudio.engines.mlt.pcm_runtime_identity import (
     RuntimeClosure, RuntimeClosureError, RuntimeDeploymentCheck,
     bound_ffplay_path, bound_ffprobe_path, check_runtime_deployment_readonly_for_current_user,
@@ -443,11 +444,9 @@ def _validate_environment(closure: RuntimeClosure) -> None:
                     f"runtime deployment is not read-only for the current process; first violation: {first}")
 
 
-def _ffprobe_json(ffprobe: str, path: Path) -> dict[str, Any]:
-    command = [ffprobe, "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)]
+def _ffprobe_json(ffprobe_launch: FFProbeLaunch, path: Path) -> dict[str, Any]:
     try:
-        done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              check=False, timeout=30)
+        done = ffprobe_launch.run(path, timeout=30, check=False)
     except (OSError, subprocess.SubprocessError) as exc:
         raise _Deny(PCMDenialCode.MEDIA_PROBE_FAILED, f"ffprobe could not run for {path}: {type(exc).__name__}: {exc}", str(path)) from exc
     if done.returncode != 0:
@@ -461,8 +460,8 @@ def _ffprobe_json(ffprobe: str, path: Path) -> dict[str, Any]:
     return value
 
 
-def _probe_audio(ffprobe: str, path: Path) -> tuple[dict[str, Any], dict[str, Any]]:
-    data = _ffprobe_json(ffprobe, path)
+def _probe_audio(ffprobe_launch: FFProbeLaunch, path: Path) -> tuple[dict[str, Any], dict[str, Any]]:
+    data = _ffprobe_json(ffprobe_launch, path)
     streams = data.get("streams") if isinstance(data.get("streams"), list) else []
     audio = [s for s in streams if isinstance(s, dict) and s.get("codec_type") == "audio"]
     if len(audio) != 1:
@@ -587,6 +586,11 @@ class ProductionPCMAuthorizer:
         except Exception as exc:
             raise _Deny(PCMDenialCode.SAMPLE_BOUNDARY_NOT_EXACT, f"not every planned frame boundary is exact: {exc}") from exc
         _validate_environment(self._runtime)
+        try:
+            ffprobe_launch = FFProbeLaunch.from_closure(self._runtime)
+        except FFProbeLaunchError as exc:
+            raise _Deny(PCMDenialCode.MEDIA_PROBE_FAILED,
+                        f"ffprobe launch contract unavailable: {exc}") from exc
         assets_by_id = {a.id: a for a in project.media_assets}
         specs: list[tuple[str, str | None, Path]] = []
         for asset_id in plan.audio_asset_ids:
@@ -618,7 +622,7 @@ class ProductionPCMAuthorizer:
                 if not lock.verify_identity():
                     raise _Deny(PCMDenialCode.MEDIA_IDENTITY_CHANGED, f"locked {role} identity changed during hashing", str(path))
                 if role == "audio":
-                    audio, fmt = _probe_audio(self._runtime.ffprobe_path, path)
+                    audio, fmt = _probe_audio(ffprobe_launch, path)
                     codec = audio.get("codec_name")
                     if codec == "aac":
                         record = _VERIFIED_AAC_BY_SHA.get(sha)
@@ -638,6 +642,7 @@ class ProductionPCMAuthorizer:
                         info, probe = _validate_placeholder(
                             placeholder_resolved, sequence, int(plan.total_frames),
                             layout=RuntimeLayout(Path(self._runtime.runtime_root)),
+                            ffprobe_launch=ffprobe_launch,
                         )
                     except S2PlaceholderRejected as exc:
                         raise _Deny(PCMDenialCode.PLACEHOLDER_INVALID, f"placeholder rejected: {exc.code}: {exc}", str(path)) from exc
