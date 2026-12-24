@@ -234,3 +234,44 @@ Phase 1.1 提供的是**可表示、可校验的数据字段**；上面的移动
 - 样例生成：[`scripts/make_project_example.py`](../scripts/make_project_example.py) → [`docs/project-model.example.json`](project-model.example.json)
 - 契约测试：[`tests/test_project_model.py`](../tests/test_project_model.py)（FrameRate 精确性、JSON 严格往返、移动/裁切字段语义、可选文件检查、legacy/schema 拒绝、20+ 种非法轨道/片段/转场/归属、MLT/Qt 无导入）
 - Phase 1.2 编译器/引擎：[`compiler.py`](../src/mediastudio/engines/mlt/compiler.py)、[`project_engine.py`](../src/mediastudio/engines/mlt/project_engine.py)、[`tests/test_project_compiler.py`](../tests/test_project_compiler.py)、[`tests/test_project_engine.py`](../tests/test_project_engine.py)
+
+## 9. G6.4b ClipTransform：最小位置/缩放数据契约
+
+`Clip.transform` 是 v1 的**向后兼容追加字段**（`CURRENT_SCHEMA_VERSION` 仍为 `1`）：
+旧 Clip 缺少该 key 时加载为全画幅 identity；新的 `Clip.to_dict()` 总是输出它。
+没有第二套 `scale/position` 字段——归一化矩形是唯一权威几何表达。
+
+```json
+"transform": {"x": 0.25, "y": 0.25, "width": 0.5, "height": 0.5}
+```
+
+- `x`,`y`：画面左上角位置（原点在 Sequence 画布左上，x向右/y向下）；
+- `width`,`height`：画面宽高；都是相对 Sequence 画布的归一化值；
+- identity/默认值：`{"x": 0.0, "y": 0.0, "width": 1.0, "height": 1.0}`；
+- 四个字段都必须是有限 JSON 数字（bool/字符串/NaN/Inf 拒绝）；非法 shape
+  （缺 key、多余 `rotation`/`opacity`/`speed` 等）拒绝；
+- 有效范围：`x >= 0`, `y >= 0`, `width > 0`, `height > 0`,
+  `x + width <= 1`, `y + height <= 1`，边界判定使用 `1e-12` 浮点容差；
+  超出画布的裁剪/放大暂不支持，**拒绝而不是 silently clamp**；
+- 数值存为 Python float（IEEE-754 double），不量化/不舍入；identity 保持精确
+  `0/0/1/1`，旧项目打开后画面不变；
+- 精确错误码（`transform_invalid`）覆盖类型、越界与非有限值。
+
+**权威窄切片 validator**（`Project.validate`，所以旧 JSON 手工修改、save、
+`apply_clip_edit`、enabled切换等都会走同一检查）：
+
+- 只有 **enabled video track** 上的非 identity transform 参与当前合成计划；
+  disabled video track 上的 transform 数据保留但当前忽略，重新启用时重新校验；
+  audio clip 带非 identity transform 始终 `transform_video_only` 拒绝；
+- 同一帧最多一个活动的非 identity transform Clip；活动区间
+  `[timeline_start,timeline_end)` 重叠 → `transform_overlap`；
+- 变换 Clip 的直接下层（compiler 使用的 enabled/非空 video track 列表的前一轨）
+  必须完整覆盖该 Clip 的活动区间；否则 `transform_lower_layer_not_opaque`；
+  最底层 enabled video track 的 base 是 opaque black background。
+
+锁定轨的 transform 编辑由 `apply_clip_edit` 的统一 lock 检查拒绝为
+`track_locked`；`setClipTransform` 非法命令不会改 revision/Undo/Preview。
+
+**G6.4b/c 的边界**：生产 MLT compiler 尚未实现 transform 渲染；在 G6.4d 之前，
+含 enabled 非 identity transform 的项目会被 `MltProjectCompiler` 显式拒绝为
+`clip_transform_not_implemented`，不会静默按 identity 渲染。UI 尚未暴露 transform。

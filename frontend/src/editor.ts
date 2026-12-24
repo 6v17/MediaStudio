@@ -1,6 +1,8 @@
 /** Phase 1.3.2 pure editing commands + reducer over a LOCAL canonical Project copy.
  * Nothing here touches MLT, Qt or the Python snapshot; writeback is Phase 1.3.3. */
-import type { CanonicalProject, Clip, Sequence, TimelineSnapshot, Track } from "./model";
+import type { CanonicalProject, Clip, ClipTransform, Sequence, TimelineSnapshot, Track } from "./model";
+
+const IDENTITY_CLIP_TRANSFORM: ClipTransform = { x: 0, y: 0, width: 1, height: 1 };
 
 export type ClipEdit =
   | { type: "moveClip"; clipId: string; timelineStart: number }
@@ -151,7 +153,7 @@ export function applyClipEdit(project: CanonicalProject, sequenceId: string, edi
     const nextProject = structuredClone(project);
     const asset = project.media_assets.find((candidate) => candidate.id === edit.assetId)!;
     const destination = sequenceOf(nextProject, sequenceId).tracks.find((candidate) => candidate.id === edit.trackId)!;
-    destination.clips.push({ id: edit.newClipId, name: "", asset_id: asset.id, timeline_start: edit.timelineStart, source_in: 0, source_out: asset.duration_frames });
+    destination.clips.push({ id: edit.newClipId, name: "", asset_id: asset.id, timeline_start: edit.timelineStart, source_in: 0, source_out: asset.duration_frames, transform: { ...IDENTITY_CLIP_TRANSFORM } });
     destination.clips.sort((a, b) => a.timeline_start - b.timeline_start || a.id.localeCompare(b.id));
     return nextProject;
   }
@@ -194,6 +196,7 @@ export function applyClipEdit(project: CanonicalProject, sequenceId: string, edi
     targetTrack.clips.splice(ci + 1, 0, {
       id: edit.newClipId, name: clip.name, asset_id: clip.asset_id, timeline_start: at,
       source_in: clip.source_in + offset, source_out: clip.source_out,
+      transform: clip.transform ? { ...clip.transform } : { ...IDENTITY_CLIP_TRANSFORM },
     });
     return nextProject;
   }

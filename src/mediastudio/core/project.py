@@ -56,6 +56,7 @@ class ProjectValidationError(ProjectError):
 
     def __init__(self, issues: list[str]) -> None:
         self.issues = tuple(issues)
+        self.code = issues[0].split(":", 1)[0].strip() if issues else "project_invalid"
         super().__init__("Project validation failed:\n  - " + "\n  - ".join(self.issues))
 
 
@@ -204,6 +205,77 @@ class MediaAsset:
         )
 
 
+TRANSFORM_EDGE_EPSILON = 1e-12
+
+
+@dataclass(frozen=True)
+class ClipTransform:
+    """Normalized top-left rectangle of a Clip on the Sequence canvas.
+
+    x/y are the top-left origin and width/height the rendered dimensions;
+    all four are fractions of the Sequence canvas. The default/full-canvas
+    identity is (0.0, 0.0, 1.0, 1.0). The rectangle must remain inside the
+    canvas; cropping or off-canvas positions are not part of this schema.
+    Values are finite JSON numbers stored as IEEE-754 doubles, never clamped.
+    """
+
+    x: float = 0.0
+    y: float = 0.0
+    width: float = 1.0
+    height: float = 1.0
+
+    def is_identity(self) -> bool:
+        return self.x == 0.0 and self.y == 0.0 and self.width == 1.0 and self.height == 1.0
+
+    def to_dict(self) -> dict[str, float]:
+        return {"x": self.x, "y": self.y, "width": self.width, "height": self.height}
+
+    def issues(self, path: str) -> list[str]:
+        result: list[str] = []
+        numeric: dict[str, float] = {}
+        for name in ("x", "y", "width", "height"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                result.append(f"{path}.{name}: must be a finite number")
+                continue
+            number = float(value)
+            if not math.isfinite(number):
+                result.append(f"{path}.{name}: must be a finite number")
+                continue
+            numeric[name] = number
+        if len(numeric) != 4:
+            return result
+        x, y, width, height = (numeric[n] for n in ("x", "y", "width", "height"))
+        if x < 0.0:
+            result.append(f"{path}.x: must be >= 0")
+        if y < 0.0:
+            result.append(f"{path}.y: must be >= 0")
+        if width <= 0.0:
+            result.append(f"{path}.width: must be > 0")
+        if height <= 0.0:
+            result.append(f"{path}.height: must be > 0")
+        if width > 1.0 + TRANSFORM_EDGE_EPSILON:
+            result.append(f"{path}.width: must be <= 1")
+        if height > 1.0 + TRANSFORM_EDGE_EPSILON:
+            result.append(f"{path}.height: must be <= 1")
+        if x + width > 1.0 + TRANSFORM_EDGE_EPSILON:
+            result.append(f"{path}: x + width must be <= 1 (got {x + width!r})")
+        if y + height > 1.0 + TRANSFORM_EDGE_EPSILON:
+            result.append(f"{path}: y + height must be <= 1 (got {y + height!r})")
+        return result
+
+    @classmethod
+    def from_dict(cls, data: Any, path: str = "clip.transform") -> "ClipTransform":
+        obj = _expect_mapping(data, path)
+        _check_keys(obj, {"x", "y", "width", "height"}, set(), path)
+        return cls(
+            x=_expect_number(obj["x"], f"{path}.x"),
+            y=_expect_number(obj["y"], f"{path}.y"),
+            width=_expect_number(obj["width"], f"{path}.width"),
+            height=_expect_number(obj["height"], f"{path}.height"),
+        )
+
+
 @dataclass
 class Clip:
     """A source range placed on one Track.
@@ -219,6 +291,7 @@ class Clip:
     source_out: int
     name: str = ""
     id: str = field(default_factory=lambda: new_id("clip"))
+    transform: ClipTransform = field(default_factory=ClipTransform)
 
     @property
     def source_duration_frames(self) -> int:
@@ -238,6 +311,7 @@ class Clip:
             "timeline_start": self.timeline_start,
             "source_in": self.source_in,
             "source_out": self.source_out,
+            "transform": self.transform.to_dict(),
         }
 
     @classmethod
@@ -246,7 +320,7 @@ class Clip:
         _check_keys(
             obj,
             {"id", "name", "asset_id", "timeline_start", "source_in", "source_out"},
-            set(),
+            {"transform"},
             path,
         )
         return cls(
@@ -256,6 +330,8 @@ class Clip:
             timeline_start=_expect_int(obj["timeline_start"], f"{path}.timeline_start"),
             source_in=_expect_int(obj["source_in"], f"{path}.source_in"),
             source_out=_expect_int(obj["source_out"], f"{path}.source_out"),
+            transform=ClipTransform.from_dict(obj["transform"], f"{path}.transform")
+            if "transform" in obj else ClipTransform(),
         )
 
 
@@ -592,6 +668,11 @@ class Project:
                         clip_locations[clip.id] = (track, clip)
                         if not isinstance(clip.name, str):
                             add(f"{c_path}.name", "must be a string")
+                        if not isinstance(clip.transform, ClipTransform):
+                            add("transform_invalid", f"{c_path}.transform must be a ClipTransform")
+                        else:
+                            for message in clip.transform.issues(f"{c_path}.transform"):
+                                add("transform_invalid", message)
                         if not isinstance(clip.asset_id, str) or clip.asset_id not in assets:
                             add(f"{c_path}.asset_id", f"references unknown asset {clip.asset_id!r}")
                             asset = None
@@ -702,6 +783,7 @@ class Project:
                                 f"{r_path}.duration_frames",
                                 f"{transition.duration_frames} exceeds shorter adjacent clip length {available}",
                             )
+                _add_clip_transform_layout_issues(sequence, s_path, add)
 
         if self.active_sequence_id is not None:
             if not isinstance(self.active_sequence_id, str) or self.active_sequence_id not in sequences:
@@ -798,6 +880,98 @@ class Project:
         return project
 
 
+def _valid_transformed_clip_intervals(clip: Clip) -> bool:
+    if not isinstance(clip.transform, ClipTransform):
+        return False
+    if clip.transform.issues(""):
+        return False
+    if not all(_is_int(getattr(clip, name)) for name in ("timeline_start", "source_in", "source_out")):
+        return False
+    return clip.timeline_start >= 0 and clip.source_out > clip.source_in
+
+
+def _track_covers_interval(track: Track, start: int, end: int) -> bool:
+    cursor = start
+    for clip in sorted((c for c in track.clips if isinstance(c, Clip)), key=lambda c: c.timeline_start):
+        if not all(_is_int(getattr(clip, name)) for name in ("timeline_start", "source_in", "source_out")):
+            continue
+        if clip.timeline_start < 0 or clip.source_out <= clip.source_in:
+            continue
+        clip_start, clip_end = clip.timeline_start, clip.timeline_end
+        if clip_end <= start or clip_start >= end:
+            continue
+        if clip_start > cursor:
+            return False
+        cursor = max(cursor, min(clip_end, end))
+        if cursor >= end:
+            return True
+    return cursor >= end
+
+
+def _add_clip_transform_layout_issues(sequence: Sequence, s_path: str, add) -> None:
+    """Narrow-slice transform plan: one active transform, opaque lower coverage.
+
+    Only enabled video tracks participate in the current composition plan.
+    Nonidentity transform data on a disabled track is retained and ignored
+    here; it is re-evaluated when that track is enabled. Audio-clip transform
+    data is always a type error because audio has no canvas geometry.
+    """
+    transformed: list[tuple[int, int, Track, Clip, str]] = []
+    enabled_video: list[Track] = []
+    for t_index, track in enumerate(sequence.tracks):
+        if not isinstance(track, Track) or not isinstance(track.clips, list):
+            continue
+        if track.kind is TrackKind.AUDIO:
+            if track.enabled is not True:
+                continue
+            for c_index, clip in enumerate(track.clips):
+                if not isinstance(clip, Clip) or not _valid_transformed_clip_intervals(clip):
+                    continue
+                if not clip.transform.is_identity():
+                    add(
+                        "transform_video_only",
+                        f"{s_path}.tracks[{t_index}].clips[{c_index}].transform: "
+                        "only video Clips can carry a nonidentity transform",
+                    )
+            continue
+        if track.kind is not TrackKind.VIDEO:
+            continue
+        if track.enabled is True and track.clips:
+            enabled_video.append(track)
+        for c_index, clip in enumerate(track.clips):
+            if not isinstance(clip, Clip) or not _valid_transformed_clip_intervals(clip):
+                continue
+            if clip.transform.is_identity():
+                continue
+            transformed.append((t_index, c_index, track, clip, f"{s_path}.tracks[{t_index}].clips[{c_index}]"))
+
+    active = [item for item in transformed if item[2].enabled is True]
+    active_sorted = sorted(active, key=lambda item: (item[3].timeline_start, item[3].timeline_end, item[4]))
+    previous: tuple[int, int, str] | None = None
+    for _t_index, _c_index, _track, clip, path in active_sorted:
+        start, end = clip.timeline_start, clip.timeline_end
+        if previous is not None and start < previous[1]:
+            add(
+                "transform_overlap",
+                f"{path}.transform interval [{start},{end}) overlaps {previous[2]}.transform "
+                f"interval [{previous[0]},{previous[1]}); at most one nonidentity transformed Clip may be active per frame",
+            )
+        if previous is None or end > previous[1]:
+            previous = (start, end, path)
+
+    for _t_index, _c_index, track, clip, path in active:
+        t_index = enabled_video.index(track)
+        if t_index == 0:
+            continue  # bottom video track: opaque black background is the base
+        lower = enabled_video[t_index - 1]
+        if not _track_covers_interval(lower, clip.timeline_start, clip.timeline_end):
+            add(
+                "transform_lower_layer_not_opaque",
+                f"{path}.transform requires immediately lower enabled video track {lower.id!r} "
+                f"to cover [{clip.timeline_start},{clip.timeline_end}) completely",
+            )
+
+
 def _validate_video_format(
     width: Any, height: Any, frame_rate: Any, path: str, add: Any, *, even: bool
 ) -> None:
@@ -836,6 +1010,17 @@ def _expect_int(value: Any, path: str) -> int:
     return value
 
 
+def _expect_number(value: Any, path: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ProjectFormatError(
+            f"{path}: expected a finite number, got {type(value).__name__} ({value!r})"
+        )
+    number = float(value)
+    if not math.isfinite(number):
+        raise ProjectFormatError(f"{path}: expected a finite number, got {value!r}")
+    return number
+
+
 def _expect_bool(value: Any, path: str) -> bool:
     if not isinstance(value, bool):
         raise ProjectFormatError(f"{path}: expected a boolean, got {type(value).__name__}")
@@ -862,6 +1047,7 @@ __all__ = [
     "ProjectSettings",
     "MediaAsset",
     "Clip",
+    "ClipTransform",
     "Transition",
     "Track",
     "Sequence",

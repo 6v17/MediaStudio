@@ -371,3 +371,27 @@ describe("G6.3 Track.enabled is presentation, not edit permission", () => {
     expect(moved.sequences[0].tracks.find((track) => track.id === "track_v2")!.enabled).toBe(false);
   });
 });
+
+describe("G6.4 ClipTransform schema data preservation", () => {
+  it("gives a newly added Clip the full-frame identity transform", () => {
+    const state = fresh();
+    const added = apply(state, {
+      type: "addClip", assetId: "asset_a1", trackId: "track_v3", timelineStart: 150, newClipId: "clip_transform_new",
+    });
+    expect(locateClip(added.project, state.sequenceId, "clip_transform_new")!.clip.transform)
+      .toEqual({ x: 0, y: 0, width: 1, height: 1 });
+  });
+
+  it("copies a nonidentity ClipTransform to both halves when splitting", () => {
+    const state = fresh();
+    const project = structuredClone(state.project);
+    const original = locateClip(project, state.sequenceId, "clip_v2")!.clip;
+    original.transform = { x: 0.25, y: 0.25, width: 0.5, height: 0.5 };
+    const split = applyClipEdit(project, state.sequenceId, {
+      type: "splitClip", clipId: "clip_v2", atFrame: 90, newClipId: "clip_v2_right_transform",
+    });
+    expect(locateClip(split, state.sequenceId, "clip_v2")!.clip.transform).toEqual(original.transform);
+    expect(locateClip(split, state.sequenceId, "clip_v2_right_transform")!.clip.transform).toEqual(original.transform);
+    expect(locateClip(split, state.sequenceId, "clip_v2_right_transform")!.clip.transform).not.toBe(original.transform);
+  });
+});

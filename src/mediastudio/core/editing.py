@@ -2,7 +2,7 @@
 from __future__ import annotations
 from copy import deepcopy
 from typing import Any, Mapping
-from .project import Project, Track, Clip
+from .project import Clip, ClipTransform, Project, ProjectFormatError, Track
 
 
 class EditCommandError(ValueError):
@@ -24,7 +24,7 @@ def _end(clip: Clip) -> int:
 def apply_clip_edit(project: Project, sequence_id: str, command: Mapping[str, Any]) -> tuple[Project, bool]:
     """Return (new_project, changed). Invalid shapes raise; clamped no-ops return input."""
     kind = command.get("type")
-    if kind not in ("moveClip", "trimClipStart", "trimClipEnd", "deleteClip", "splitClip", "addClip"):
+    if kind not in ("moveClip", "trimClipStart", "trimClipEnd", "deleteClip", "splitClip", "addClip", "setClipTransform"):
         raise EditCommandError("invalid_command", "unknown edit type")
     if kind == "addClip":
         draft = deepcopy(project)
@@ -91,6 +91,16 @@ def apply_clip_edit(project: Project, sequence_id: str, command: Mapping[str, An
             "track_locked",
             f"track {track.name or track.id!r} is locked; unlock it before editing clip {clip.id!r}",
         )
+    if kind == "setClipTransform":
+        try:
+            transform = ClipTransform.from_dict(command.get("transform"), "transform")
+        except ProjectFormatError as exc:
+            raise EditCommandError("transform_invalid", str(exc)) from exc
+        if clip.transform == transform:
+            return project, False
+        clip.transform = transform
+        draft.validate()
+        return draft, True
     asset = next((a for a in draft.media_assets if a.id == clip.asset_id), None)
     if asset is None:
         raise EditCommandError("unknown_asset", f"clip {clip_id!r} references unknown asset")
@@ -123,7 +133,10 @@ def apply_clip_edit(project: Project, sequence_id: str, command: Mapping[str, An
             return project, False
         offset = at - old_start
         clip.source_out = clip.source_in + offset
-        track.clips.insert(ci + 1, Clip(id=new_id, name=clip.name, asset_id=clip.asset_id, timeline_start=at, source_in=clip.source_in + offset, source_out=old_out))
+        track.clips.insert(ci + 1, Clip(
+            id=new_id, name=clip.name, asset_id=clip.asset_id, timeline_start=at,
+            source_in=clip.source_in + offset, source_out=old_out, transform=clip.transform,
+        ))
         draft.validate()
         return draft, True
     if kind == "moveClip":

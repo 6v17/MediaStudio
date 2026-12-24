@@ -331,6 +331,16 @@ class MltProjectCompiler:
         # Compilation reads asset files; this is stricter than pure data validation.
         project.validate(check_files=True, base_dir=base_dir)
         sequence = self._select_sequence(project, sequence_id)
+        if any(
+            not clip.transform.is_identity()
+            for track in sequence.tracks
+            if track.kind is TrackKind.VIDEO and track.enabled
+            for clip in track.clips
+        ):
+            raise ProjectCompileError(
+                "clip_transform_not_implemented: schema/validator accepts this narrow transform plan, "
+                "but canonical compiler rendering is reserved for G6.4d"
+            )
         total_frames = sequence.duration_frames
         if total_frames <= 0:
             raise ProjectCompileError(

@@ -27,6 +27,14 @@ export interface MediaAsset {
   kind: "video" | "audio";
 }
 
+export interface ClipTransform {
+  /** Normalized top-left rectangle on the sequence canvas; full frame = 0,0,1,1. */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface Clip {
   id: string;
   name: string;
@@ -34,6 +42,8 @@ export interface Clip {
   timeline_start: number;
   source_in: number;
   source_out: number;
+  /** Optional for legacy/demo snapshots; canonical Python clips serialize it explicitly. */
+  transform?: ClipTransform;
 }
 
 export type TrackKind = "video" | "audio";
