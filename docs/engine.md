@@ -51,7 +51,9 @@ engines/mlt/     runtime.py（唯一 import mlt7 的地方）→ compiler.py →
 
 ## 4. 探测与缩略图
 
-- `engines.mlt.media_probe.probe_media(path) -> MediaProbe`：先用 `ffprobe` 分类流，再用编译器将来用的同一套 MLT 配置打开一次，读出原生帧数。可变帧率、带旋转元数据、静帧图片都会返回 `supported=False` 并说明原因。
+- `engines.mlt.media_probe.probe_media(path) -> MediaProbe`：先用 `ffprobe` 分类流，再用编译器将来用的同一套 MLT 配置打开一次，读出原生帧数。可变帧率和静帧图片会返回 `supported=False` 并说明原因。带旋转元数据的视频（手机竖拍）是支持的：MLT 渲染时自动转正，不同比例时加黑边；探测结果的 `width` / `height` 就是转正以后的尺寸，`rotation` 是转了多少度。
+- `engines.mlt.media_probe.length_on_grid(path, frame_rate) -> int`：MLT 在指定帧网格上数出来的帧数。查完文件就关掉。
+- `core.media_import.asset_on_grid(path, *, frame_rate, duration_frames, width, height, has_audio)`：给“帧率和序列不一样”的视频建素材。MLT 渲染时会换帧率，所以 25 fps 和 29.97 fps 的镜头可以放在同一条 30 fps 时间轴上；这样的素材按序列的帧网格数帧，它的片段的 `source_in` / `source_out` 也是。`duration_frames` 要等于 `length_on_grid` 的结果（`frames_on_grid(duration_seconds, frame_rate)` 按同样的方式取整），编译器不接受对不上的长度。只适用于恒定帧率的文件：实测 MLT 播可变帧率文件时，片段头尾各约 0.3 秒是定格的。
 - `engines.mlt.media_thumbnails.generate_thumbnail(asset, cache_dir, *, ffmpeg=None)`：用系统 `ffmpeg` 取一帧并缓存。
 
 ## 5. 编译：工程 → MLT 图
@@ -157,14 +159,28 @@ python -m mediastudio.monitor_worker  --snapshot P --base-dir D --sequence-id S 
 | 带字幕的预览帧（960×540，全程有台词） | `render` 85 帧/秒，`read_next` 83 帧/秒；不带字幕是 88 和 91。慢 4–8% |
 | 整条混音 `export_audio_wav` | 200 秒音频 6.3–6.5 秒（三次）。此前会顺带解码画面，是 24.9 秒。整条写完才出文件 |
 
-真实片源（长 GOP、高码率）上的数字没有测。
+手边没有真实片源，另用贴近真实编码负载的合成素材量了一轮（同一台机器）：1080p H.264、10 秒一个关键帧、带颗粒的 4 分钟片子；VS 式的代理（960 宽、1 秒关键帧）；4K 10 位 HEVC。解码和跳转的开销取决于编码参数，不取决于画面内容。
+
+| 素材 | 操作 | 结果 |
+|---|---|---|
+| 1080p，10 秒关键帧 | 跳转后 `render`（960×540） | 中位 0.20–0.27 秒，95 分位 0.49 秒：每次都要从关键帧解起，离关键帧越远越慢 |
+| | 连续 `read_next`，声画一起（960×540） | 47 帧/秒，够实时 |
+| | 导出 | 约 3 倍速 |
+| 代理（960 宽，1 秒关键帧） | 跳转后 `render` / 到第一帧声画 | 中位 22 / 21 毫秒，95 分位 30 毫秒 |
+| | 连续 `read_next`，声画一起 | 198 帧/秒 |
+| 4K HEVC 10 位 | 跳转后 `render` | 中位 0.13–0.16 秒，95 分位约 0.9 秒 |
+| | 连续 `read_next` | 17 帧/秒，不够实时，要代理 |
+| 24–60 fps 的七种素材放进一条 30 fps 时间轴 | 跳转、连续播放、导出 | 画面偏差不超过 1 个源帧，声音没有断音 |
+
+所以长片源上的预览还是要走短关键帧的代理。
 
 ## 10. 限制与下一步
 
 现在的限制：
 
 - **视频片段的原声不会自动带上**，需要在音频轨上再放一份。
-- **只接受与序列帧率相同的恒定帧率素材。**
+- **可变帧率素材不接受**（MLT 播它时片段头尾各有约 0.3 秒是定格的），要先转成恒定帧率。帧率和序列不同的恒定帧率素材可以用 `asset_on_grid` 放上来（见第 4 节）。
+- **没有硬件解码。** 运行时里编译进了 D3D11VA / CUDA / NVDEC / QSV，但给解码器设了 `hwdec` 之后并不生效，速度和软件解码一样。4K HEVC 只能软件解码（预览约 17 帧/秒），要代理。
 - **导出只有 H.264 / H.265 + AAC 的 MP4。** H.265 在 MP4 里的标签是 `hev1`（这版 MLT 不接受改标签的设置），Apple 自带的播放器要的是 `hvc1`。硬件编码器没有开放：这台机器上 NVENC 能用，但机器上没有的编码器（实测 qsv、amf）会让进程崩溃，没法在基座里判断有没有。
 - **字幕只有整条序列的一份文件**，不随轨道启停，也不分轨。只认 UTF-8 的 SRT / ASS；GBK 编码的字幕不会自动转码。样式只开放字体和字号，颜色、描边、位置写在 ASS 文件里。字体取自系统，换一台机器没有这个字体就回落到默认字体。
 - **淡变是线性的**，按帧数给；两个淡变之和不能超过片段长度，裁切时它们会让位（见第 3 节）。

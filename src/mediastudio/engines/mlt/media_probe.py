@@ -94,9 +94,10 @@ def probe_media(path: str | Path, *, layout: RuntimeLayout | None = None) -> Med
                 rotation = int(side["rotation"])
             except (TypeError, ValueError):
                 pass
-    base.update(variable_frame_rate=variable)
-    if rotation:
-        return MediaProbe(**base, supported=False, reason=f"non-zero rotation metadata ({rotation}) is not modelled in MediaAsset v1")
+    if rotation in (90, 270):
+        # MLT turns the picture upright, so what every player shows is the turned size.
+        width, height = height, width
+    base.update(variable_frame_rate=variable, rotation=rotation, width=width, height=height)
     if variable:
         return MediaProbe(**base, supported=False, frame_rate=FrameRate(nominal.numerator, nominal.denominator) if nominal else None, reason="variable frame rate detected: avg_frame_rate != r_frame_rate; v1 requires CFR")
     if nominal is None or width is None or height is None or width <= 0 or height <= 0:
@@ -123,3 +124,24 @@ def probe_media(path: str | Path, *, layout: RuntimeLayout | None = None) -> Med
     except Exception as exc:
         raise MediaProbeError("mlt_probe_failed", f"MLT could not verify native frame grid for {file}: {exc}") from exc
     return MediaProbe(**base, supported=True, frame_rate=rate, duration_frames=length)
+
+
+def length_on_grid(path: str | Path, frame_rate: FrameRate, *, layout: RuntimeLayout | None = None) -> int:
+    """How many frames MLT counts for a file on a frame grid, as the compiler will see it.
+
+    The file may have any constant frame rate: MLT converts it when it renders.  This
+    is the authoritative length for an asset declared on a sequence's grid, where the
+    compiler insists on an exact match.  Nothing is decoded here, and MLT closes a
+    seekable file again once it has read its header, so the file is not left open.
+    """
+    file = Path(path).expanduser().resolve()
+    mlt, _repository = initialize_mlt(layout)
+    profile = mlt.Profile()
+    profile.set_frame_rate(frame_rate.num, frame_rate.den)
+    producer = mlt.Producer(profile, str(file))
+    if not producer.is_valid():
+        raise MediaProbeError("mlt_probe_failed", f"MLT could not open {file}")
+    try:
+        return int(producer.get_length())
+    finally:
+        producer = None          # the decoder is released on every exit, an exception included

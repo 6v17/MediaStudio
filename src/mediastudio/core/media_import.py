@@ -37,6 +37,9 @@ class MediaProbe:
     audio_sample_rate: int | None = None
     audio_channels: int | None = None
     variable_frame_rate: bool = False
+    # Degrees the picture has to be turned to stand upright (0, 90, 180 or 270).
+    # ``width`` and ``height`` are already the turned size.
+    rotation: int = 0
     format_name: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -48,7 +51,7 @@ class MediaProbe:
             "width": self.width, "height": self.height, "has_video": self.has_video, "has_audio": self.has_audio,
             "video_codec": self.video_codec, "audio_codec": self.audio_codec,
             "audio_sample_rate": self.audio_sample_rate, "audio_channels": self.audio_channels,
-            "variable_frame_rate": self.variable_frame_rate, "format_name": self.format_name,
+            "variable_frame_rate": self.variable_frame_rate, "rotation": self.rotation, "format_name": self.format_name,
         }
 
 
@@ -164,3 +167,36 @@ def import_media(
         items.append(ImportItem(str(resolved), "imported", asset_id=asset.id, probe=result))
     next_project.validate()
     return MediaImportReport(next_project, tuple(items))
+
+
+def frames_on_grid(duration_seconds: Fraction | float, frame_rate: FrameRate) -> int:
+    """A duration in seconds counted on a frame grid, rounded as MLT rounds a file's length."""
+    return int(Fraction(duration_seconds) * Fraction(frame_rate.num, frame_rate.den) + Fraction(1, 2))
+
+
+def asset_on_grid(
+    path: str | os.PathLike[str],
+    *,
+    frame_rate: FrameRate,
+    duration_frames: int,
+    width: int,
+    height: int,
+    has_audio: bool = False,
+    name: str | None = None,
+) -> MediaAsset:
+    """Describe a video for a sequence whose frame rate is not the file's own.
+
+    MLT converts the frame rate when it renders, so a 25 fps shot and a 29.97 fps
+    shot can sit on one 30 fps sequence.  Such an asset counts its frames on the
+    sequence's grid, and so do the ``source_in`` / ``source_out`` of its clips.
+    ``duration_frames`` has to be what MLT counts for the file
+    (``engines.mlt.media_probe.length_on_grid``), because the compiler refuses an
+    asset whose length does not match.  Only constant frame rate files qualify:
+    on a variable-rate file MLT freezes the first and last moments.
+    """
+    resolved = Path(path).expanduser().resolve()
+    return MediaAsset(
+        id=new_id("asset"), name=name or resolved.stem or resolved.name, path=str(resolved),
+        duration_frames=duration_frames, frame_rate=FrameRate(frame_rate.num, frame_rate.den),
+        width=width, height=height, has_audio=has_audio, kind="video",
+    )
