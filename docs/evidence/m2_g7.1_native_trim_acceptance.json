@@ -1,0 +1,74 @@
+{
+  "schema": "mediastudio.g7.1.native-trim.acceptance.v1",
+  "date": "2026-12-24",
+  "feature_commit": "4a02070b2ba05555f061ecee29f5d33b88e75fdb",
+  "scope": "G7.1 native Qt single-clip Trim Start/End by dragging clip edges, ghost preview, release-only existing Host command, formal pending/commit/reject; no ripple/multi-select/waveform",
+  "files_changed": [
+    "src/mediastudio/native_spike.py",
+    "tests/test_native_ui_spike.py"
+  ],
+  "unchanged": [
+    "React UI/frontend dist",
+    "Project schema/editing core",
+    "MLT compiler",
+    "Preview/Export/Monitor Worker"
+  ],
+  "implementation": {
+    "hit_zones": "EDGE_HANDLE_PX=8; per-clip edge = min(8, max(1.5, rect.width()*0.24)); width<10 => move. left edge => trimStart, right edge => trimEnd, center remains move",
+    "drag_ghost": "_drag now mode move/trimStart/trimEnd with original start/end; mouse move computes ghost target; trimStart target clamped [0,end-1] for ghost geometry; trimEnd max(start+1,end+delta); no Host call while dragging/ghost",
+    "release": "trimRequested signal {clipId, edge:start,end, timelineStart} for start or {clipId, edge:end, timelineEnd}; only release with moved and target != original boundary sends",
+    "host_command": "_request_trim sends existing applyClipEdit trimClipStart {clipId,timelineStart} or trimClipEnd {clipId,timelineEnd} plus current base_revision/playhead_frame; uses current snapshot revision after any seek",
+    "pending": "same _pending_edit action trimClipStart/trimClipEnd; timeline busy, Import/Add/Append disabled; ruler seek ignored while pending; projectCommandCompleted kind clip_edit resolves; success refresh snapshot and boundary; rejection clears pending/busy/ghost and shows Trim rejected; no optimistic clip modification",
+    "chat_status": "dragging shows Trimming clip… via drag_mode; committed shows Trimmed clip edge → fN · rev; immediate no-op shows Trim no change",
+    "paint": "ghost dashed blue: trimStart new left->original right / trimEnd original left->new right, labels TRIM START → fN / TRIM END → fN; original clip remains until authority commit",
+    "footer_hint": "ruler: seek · drag clip: move · drag edges: trim · wheel: scroll · Shift+wheel: pan · Ctrl+wheel: zoom"
+  },
+  "tests": {
+    "native_ui": "9 passed in 3.89s",
+    "new_tests": [
+      "test_native_spike_trim_start_end_ghost_pending_commit_and_seek_guard",
+      "test_native_spike_trim_boundary_clamps_noop_and_min_duration",
+      "test_native_spike_trim_host_rejection_clears_pending_and_keeps_clip"
+    ],
+    "success_flow": {
+      "initial": "clip_v2 start30 source_in0 source_out120 rev1 playhead75",
+      "trim_start_drag": "left edge at rect.left()+1, dx+30 frames => ghost mode trimStart target60 end150; selected clip_v2; Host rev still1 and snapshot still start30 during ghost",
+      "trim_start_release": "pending_action trimClipStart; timeline busy; Import/Add/Append disabled; ruler click to150 ignored while pending => playhead stays75; commit rev2 start60 source_in30 source_out120; status Trimmed clip_v2 start",
+      "trim_end_drag": "right edge at rect.right()-1, dx-30 => ghost trimEnd target120; snapshot source_out still120 during ghost",
+      "trim_end_release_commit": "pending_action trimClipEnd -> rev3 start60 source_in30 source_out90 duration60; status Trimmed clip_v2 end; preview ticket revision rev3"
+    },
+    "boundary": {
+      "left_overextend": "dx-40frames on clip_v2 left edge => ghost trimStart target0; release Host clamps low=30 (source_in0) => changed false, rev unchanged, clip start30 in0 out120, no pending/busy, status Trim no change",
+      "right_to_min_duration": "dx-200frames on right edge => ghost trimEnd target31; release Host clamps to end31 source_out1 duration1, rev+1; status Trimmed clip_v2 end"
+    },
+    "rejection": "Host track_v2 locked after UI snapshot (still unlocked) => drag ghost trimStart, release Host immediate track_locked => status starts Trim rejected: track_locked; pending None, busy false, ghost None; rev and clip unchanged; selection clip_v2 retained",
+    "coverage": "success, ghost, pending, seek guard, boundary clamps, rejection, existing native move/add/ruler regressions"
+  },
+  "baseline": {
+    "success_run": {
+      "git_head": "4a02070b2ba05555f061ecee29f5d33b88e75fdb",
+      "python_baseline_pytest": "173 passed in 68.71s",
+      "frontend_vitest": "47 passed",
+      "all_checks_ok": true,
+      "frontend_build": true,
+      "frontend_build_dist_matches_tracked": true
+    },
+    "first_run_transient": "first full baseline after implementation: 2 failed, 171 passed in 100.96s. Failures were existing test_react_asset_library_add_at_playhead_and_append (timeout Append commit) and test_desktop_export_background_progress_real_h264_aac_and_no_authority_mutation (MLT export worker exited code1). Both unrelated tests; no native G7.1 failures. Isolated rerun of these two: 2 passed in 2.09s. Second full baseline: 173 passed in 68.71s. Not root-caused/fixed; recorded.",
+    "evidence": "m2_g7.1_baseline_acceptance.json",
+    "status_before_after": "only four preexisting untracked user project/autosave files untouched"
+  },
+  "screenshot": "m2_g7.1_trim_ghost.png",
+  "known_limits": [
+    "single clip, single track trim only; no ripple",
+    "no multi-select, no waveform, no snap/autoscroll",
+    "ghost may show raw requested boundary; Host clamps authoritative result",
+    "N3 zoom anchor, N4 resize fit, N5 large clip performance, N6 palette scroll remain unaddressed",
+    "still no Delete/Undo/Redo/Save UI; no large soak/manual feel"
+  ],
+  "user_untracked_files_untouched": [
+    "samples/phase12/my-first-edit.project.json",
+    "samples/phase12/my-first-edit.project.json.autosave.json",
+    "samples/phase12/native-spike-try.project.json",
+    "samples/phase12/native-spike-try.project.json.autosave.json"
+  ]
+}
