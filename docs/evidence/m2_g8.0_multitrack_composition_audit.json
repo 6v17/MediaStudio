@@ -1,0 +1,313 @@
+{
+  "schema": "mediastudio.g8.0.multitrack-composition.read-only-audit.v1",
+  "date": "2026-12-24",
+  "kind": "READ-ONLY composition audit; no source/test changes, only audit docs/evidence",
+  "audit_base_commit": "4d8229bd908eb210d79a1dd7d181e996b541ebd8",
+  "scope": "Native Qt / canonical TimelineHost / MltProjectCompiler / Preview Worker / Export Worker multi-video-track composition",
+  "changed_for_audit": [
+    "docs only: report, evidence JSON, composition probe log, relevant test log"
+  ],
+  "not_changed": [
+    "src/",
+    "tests/",
+    "frontend/",
+    "Preview/Monitor Worker",
+    "React",
+    "N3-N6",
+    "user untracked files"
+  ],
+  "four_questions": {
+    "1_track_order": "YES for legal 3-video-layer scenes. Canonical sequence.tracks order is bottom->top; compiler emits audio buses first, then synthetic black background, then enabled video tracks in sequence order. Highest active video layer wins. Probe phase12: V1 full 【BASE】; V2[30,150) blue; V3[60,120) green; after V3 ends V2 returns; after V2 ends V1 returns. info.tracks for phase12: audio a1 index0,a2=1,background=2,v1=3,v2=4,v3=5.",
+    "2_preview_export_consistency": "YES at composition semantics level in sampled legal scenes. Preview worker and export worker both use MltProjectCompiler build the same hybrid tractor; preview renders the same graph to preview dimensions, export uses sequence full-resolution profile (1280x720) and H264. Real full-resolution probe: 60f derived 3-layer transformed project exported stage done 1.72s, H264 1280x720 60f; 11 sampled frames from before/at/after transform boundaries had identical center/corner classes to direct preview; mean abs RGB diff after downscale 1.0..2.172. Existing real worker test at320x180 also passes (mean<=12, max channel<=24). Not bit-identical; no claim for every frame or unsupported features.",
+    "3_position_duration_opacity_scale": "Position/scale supported and pixel-location verified; duration/source trim exact. Opacity/alpha NOT supported in canonical model: ClipTransform has only x,y,width,height; opacity is rejected as unknown; affine rect always100%; alpha255. Position/scale is a normalized in-canvas rectangle and only one nonidentity transformed clip may be active per frame; lower immediate enabled track must cover its interval. Legacy phase0 OverlaySettings.opacity is not canonical compiler path.",
+    "4_gaps_overlap_trim": "Full-frame overlap uses top active layer. Gaps reveal next lower layer; after upper ends fallback; empty sequence region/background black not white. Trim source frames are exact and half-open. Transformed upper clip over a gap in immediate lower enabled track is rejected before compile (transform_lower_layer_not_opaque), two simultaneous transforms rejected (transform_overlap). Same-track overlap invalid clip_overlap. So no silent black holes, but general arbitrary PiP over gaps/multiple simultaneous PiPs are not legal."
+  },
+  "capability_matrix": [
+    {
+      "capability": "视频轨层级顺序/最高活动轨覆盖",
+      "status": "已支持（3层实测）",
+      "evidence": "phase12 V1 full, V2 [30,150), V3 [60,120): f0-29 BASE, 30-59 BLUE, 60-119 GREEN, 120-149 BLUE, 150-239 BASE; info.tracks V1=index3,V2=4,V3=5 bottom->top",
+      "notes": "canonical Sequence.tracks order is bottom-to-top; enabled video only; audio first and black background index2 in phase12; highest active layer wins"
+    },
+    {
+      "capability": "全幅多轨重叠",
+      "status": "已支持",
+      "evidence": "same layering probe and tests/test_project_compiler.py:91-108; layer fallback after upper clip ends",
+      "notes": "opaque full-frame clips simply cover lower; no blending"
+    },
+    {
+      "capability": "空隙/上层结束后露出下层",
+      "status": "已支持",
+      "evidence": "probe V2 shortened [0,30) with V3 identity [60,120): f0-29 BLUE,30-59 BASE,60-119 GREEN,120+ BASE; no unexpected black; tests synthetic black background",
+      "notes": "empty/disabled lower layers skipped; synthetic background is black, not white testcard"
+    },
+    {
+      "capability": "源裁剪/时长/时间线位置精确",
+      "status": "已支持",
+      "evidence": "tests/test_project_compiler.py:148-179: timeline f10 of source_in60 maps exactly to reference source f60; f69 maps source119; outside trim black; compiler appends producer source_in..source_out-1 and blanks gaps",
+      "notes": "source_out exclusive; gaps/trim ends obey half-open intervals"
+    },
+    {
+      "capability": "视频 Clip 位置 + 缩放（normalized x/y/width/height）",
+      "status": "已支持（有严格约束）",
+      "evidence": "quarter transform on V2 at320x180: blue bbox x80..239,y45..134,count14400 =160x90 exact; center BLUE corner BASE. V3 quarter: center GREEN corner BLUE. V1 bottom quarter: center BASE corner BLACK. Existing compiler+worker tests pass",
+      "notes": "per-clip MLT affine filter + clip-scoped identity affine transition to previous enabled video track or black background; rectangle stretch, in-canvas only"
+    },
+    {
+      "capability": "同一帧多个非identity变换Clip（多PiP叠加）",
+      "status": "未支持 / 被模型拒绝",
+      "evidence": "probe V2+V3 both QUARTER -> ProjectValidationError code transform_overlap: 'at most one nonidentity transformed Clip may be active per frame'; tests/test_clip_transform_validation.py:35-42",
+      "notes": "single transformed clip per frame globally, regardless of track"
+    },
+    {
+      "capability": "变换Clip覆盖在直接下层视频轨的空隙上",
+      "status": "未支持 / 被模型拒绝",
+      "evidence": "probe V2 [0,30) gap and V3 QUARTER [60,120) -> code transform_lower_layer_not_opaque: immediately lower enabled video track track_v2 must cover [60,120) completely; tests/test_clip_transform_validation.py:45-63",
+      "notes": "must fill immediate lower enabled video it entirely; disabled middle track is skipped in validation and compiler; prevents silent black hole"
+    },
+    {
+      "capability": "Clip透明度/alpha混合/淡入淡出",
+      "status": "未支持（canonical ClipTransform无opacity字段）",
+      "evidence": "ClipTransform fields only x,y,width,height; from_dict with opacity -> ProjectFormatError unknown field opacity; compiler rect string always ends 100.000000%; preview alpha all255; tests/test_clip_transform_schema.py rejects opacity",
+      "notes": "legacy core.phase0_scenario.OverlaySettings.opacity + old adapter/main_window two-layer panel is NOT canonical Timeline/Project compiler path; no canonical fade/crossfade; sequence.transitions are reserved ignored no-op"
+    },
+    {
+      "capability": "旋转/斜切/画面裁切到画布外/任意裁剪",
+      "status": "未支持",
+      "evidence": "ClipTransform doc/schema only normalized top-left rectangle; x,y>=0, width/height>0, x+width<=1, y+height<=1; tests/test_clip_transform_schema.py",
+      "notes": "only out-of-canvas positions/cropping rejected; source trim is timeline/source range, distinct from transform crop"
+    },
+    {
+      "capability": "Preview与Export合成一致",
+      "status": "已支持（合法测试场景/采样帧）",
+      "evidence": "same MltProjectCompiler -> MltProjectSession tractor; preview worker render(preview320x180), export_worker compile preview_width320 but profile=sequence1280x720 -> full h264 1280x720 60f, stage done1.72s, has_audio true. 11 sampled frames all center/corner classes match direct preview; max mean abs RGB diff2.172 after downscale",
+      "notes": "not bit-identical: H264/YUV420/rescale expected tolerance; tests/test_clip_transform_worker_acceptance.py real worker 320x180 transformed scene passes, tests/test_project_compiler.py full resolution export dims/audio"
+    },
+    {
+      "capability": ">3条视频轨",
+      "status": "未验证 / 可能存在上限风险",
+      "evidence": "compiler loops enabled_video without literal3 limit; actual Host.exportMp4At -> export_worker -> compiler path does not invoke audio_export_plan(max_video_tracks3 in legacy planner)",
+      "notes": "only 3 track scenarios are verified in this audit/tests; do not claim4+ correctness until tested. no hard cap found in actual code path"
+    },
+    {
+      "capability": "Native UI 编辑Clip变换/透明度",
+      "status": "未暴露",
+      "evidence": "src/mediastudio/native_spike.py has no setClipTransform/ClipTransform/opacity controls or command handling; Host editing core has setClipTransform command; transform tests drive compiler/Host",
+      "notes": "core capability exists behind Host; minimal real PiP scene cannot be authored from current native UI without adding an entry"
+    }
+  ],
+  "architecture_evidence": {
+    "compiler": "src/mediastudio/engines/mlt/compiler.py:351-601 compile; :439-455 playlist gaps/producer trim; :474-503 audio first/black background/video order; :420-437 affine filter; :522-555 clip-scoped affine identity transition; :52-56 rect always opacity100%",
+    "session": "compiler.py:117-169 session.render; :171-250 export same tractor avformat full profile; :603-613 _make_profile uses sequence.width/height",
+    "preview_worker": "src/mediastudio/preview/worker.py:135/183 MltProjectCompiler(preview_width=self._preview_width); :313 session.render(ticket.frame) at preview dims",
+    "export_worker": "src/mediastudio/export_worker.py:38-41 MltProjectCompiler(preview_width=320).compile(...).export(); profile still sequence1280x720",
+    "host_export": "src/mediastudio/ui/timeline_window.py:1660-1702 exportMp4At directly launches export_worker; does not use audio_export_plan max_video_tracks planner",
+    "validation": "src/mediastudio/core/project.py:212-276 ClipTransform fields/bounds; :920-972 transform video-only, overlap, lower coverage; :718-733 clip_overlap; tests/test_clip_transform_validation.py:28-98",
+    "native_ui": "src/mediastudio/native_spike.py has no setClipTransform/ClipTransform/opacity edit path; Host editing core has setClipTransform at src/mediastudio/core/editing.py:74/143"
+  },
+  "probe_results": {
+    "layering": {
+      "0": "BASE",
+      "29": "BASE",
+      "30": "BLUE",
+      "59": "BLUE",
+      "60": "GREEN",
+      "119": "GREEN",
+      "120": "BLUE",
+      "149": "BLUE",
+      "150": "BASE",
+      "239": "BASE",
+      "verdict": "highest active layer; boundaries exact at30/60/120/150"
+    },
+    "gap_identity": "V2 shortened to [0,30), V3 identity [60,120): f0-29 BLUE,30-59 BASE,60-119 GREEN,120+ BASE; this shows gaps fall through to V1 and upper ending restores lower",
+    "gap_transform_validation": {
+      "code": "transform_lower_layer_not_opaque",
+      "excerpt": "transform requires immediately lower enabled video track 'track_v2' to cover [60,120) completely"
+    },
+    "transform_overlap_validation": {
+      "code": "transform_overlap",
+      "excerpt": "at most one nonidentity transformed Clip may be active per frame"
+    },
+    "clip_transform_fields": [
+      "x",
+      "y",
+      "width",
+      "height"
+    ],
+    "opacity_schema_error": "ProjectFormatError: clip.transform: unknown field(s): opacity",
+    "quarter_transform": {
+      "v2_frame45": {
+        "center": "BLUE",
+        "corner": "BASE",
+        "blue_bbox": [
+          80,
+          239,
+          45,
+          134
+        ],
+        "mask_count": 14400,
+        "alpha_min_max": [
+          255,
+          255
+        ]
+      },
+      "v2_frames": "f30/f45/f59 center BLUE corner BASE; f60 center/corner GREEN",
+      "v3_frame75": {
+        "center": "GREEN",
+        "corner": "BLUE"
+      },
+      "v1_frame0": {
+        "center": "BASE",
+        "corner": "BLACK"
+      }
+    },
+    "fullres_export_consistency": {
+      "project": "phase12-derived 60-frame project, sequence1280x720, video tracks v1,v2,v3; transformed V2[20,40), V3[45,55); audio tracks shortened but has_audio true",
+      "export_worker": {
+        "returncode": 0,
+        "stage": "done",
+        "elapsed_s": 1.72,
+        "total_frames": 60,
+        "has_audio": true,
+        "size_bytes": 163129
+      },
+      "video_stream": {
+        "width": 1280,
+        "height": 720,
+        "codec": "h264",
+        "nb_frames": "60",
+        "r_frame_rate": "30/1"
+      },
+      "comparison_frames": [
+        0,
+        19,
+        20,
+        25,
+        39,
+        40,
+        44,
+        45,
+        50,
+        54,
+        55,
+        59
+      ],
+      "preview_classes": {
+        "0": [
+          "BASE",
+          "BASE"
+        ],
+        "19": [
+          "BASE",
+          "BASE"
+        ],
+        "20": [
+          "BLUE",
+          "BASE"
+        ],
+        "25": [
+          "BLUE",
+          "BASE"
+        ],
+        "39": [
+          "BLUE",
+          "BASE"
+        ],
+        "40": [
+          "BLUE",
+          "BLUE"
+        ],
+        "44": [
+          "BLUE",
+          "BLUE"
+        ],
+        "45": [
+          "GREEN",
+          "BLUE"
+        ],
+        "50": [
+          "GREEN",
+          "BLUE"
+        ],
+        "54": [
+          "GREEN",
+          "BLUE"
+        ],
+        "55": [
+          "BLUE",
+          "BLUE"
+        ],
+        "59": [
+          "BLUE",
+          "BLUE"
+        ]
+      },
+      "export_downscaled_classes_same": true,
+      "per_frame_mean_abs_rgb_diff": {
+        "0": 1.807,
+        "19": 1.842,
+        "20": 2.172,
+        "25": 2.154,
+        "39": 2.053,
+        "40": 1.0,
+        "44": 1.0,
+        "45": 1.218,
+        "50": 1.218,
+        "54": 1.218,
+        "55": 1.0,
+        "59": 1.0
+      },
+      "max_mean_diff": 2.172,
+      "conclusion": "same composition semantics for sampled legal 3-layer transform scene; export is full1280x720; numeric differences expected from H264/YUV420/resampling, not bit-exact"
+    }
+  },
+  "existing_test_results": {
+    "relevant_commands": "pytest tests/test_project_compiler.py tests/test_clip_transform_compiler.py tests/test_clip_transform_validation.py tests/test_clip_transform_worker_acceptance.py -q",
+    "result": "25 passed in 17.47s",
+    "coverage": "compile info track order; three-layer full-frame priority/gap/trim; synthetic black; trims; deterministic render; transform positions/fallback/sequential clips; validation constraints; real preview worker transform PNG; real export worker h264 semantic match at320x180; monitor audio unaffected; full-resolution canonical export dims/audio.",
+    "baseline_reference": "G7.6 full baseline 184 passed in80.30s, frontend47; no product/test changes in G8.0 audit so not rerun"
+  },
+  "risks_and_gaps": [
+    "No opacity/alpha blending. Legal composition is opaque full-frame layer or an opaque rectangle cutout (affine) over an opaque lower layer. No crossfade/fade.",
+    "Only one nonidentity transformed clip per frame; multiple simultaneous PiPs rejected transform_overlap.",
+    "Transformed clip requires immediate lower enabled video track cover full interval; cannot place a PiP over a gap until lower track is filled.",
+    "No Native UI transform editing controls; core setClipTransform exists but user cannot author PiP from native window yet.",
+    "More than 3 video tracks not exercised; compiler seems to loop arbitrary enabled_video and actual export path no3-track planner cap, but no claim beyond3 without test.",
+    "Preview/export consistency verified on legal sampled frames; H264/YUV420/resampling produce small numeric differences; not bit-exact; not exhaustive codec/frame fidelity.",
+    "No rotation/skew/off-canvas crop/arbitrary alpha masks; only normalized in-canvas rect transforms.",
+    "Sequence.transitions are reserved ignored no-op; no real transitions/crossfades."
+  ],
+  "minimal_real_editing_scene_recommendation": {
+    "scene": "两层画中画：V1全屏底片 + V2右上角（或四分之一）小窗。只使用一个非identity ClipTransform（x/y/width/height）；V1在V2整个区间完整覆盖。",
+    "why": "fits all canonical validation rules; core MLT preview and export already semantically support it; real user-facing PiP is achievable without opacity or multiple transforms.",
+    "implementation_scope_next": [
+      "Expose a minimal Native UI entry for selected video clip's normalized x/y/width/height via existing Host setClipTransform command (or a minimal preset/fields); keep it single-clip, no multi-select.",
+      "Keep lower-track coverage errors visible: show transform_lower_layer_not_opaque / transform_overlap from Host and on validation do not mutate.",
+      "Preview+Export verification with V2 PiP over V1 full; verify boundary samples and saved/reopened transform persists; compare exported frames to preview semantics.",
+      "Do not include opacity, multiple PiP overlays, transitions, audio controls in this first slice."
+    ],
+    "non_goals_now": [
+      "opacity/alpha blending",
+      "multi simultaneous transforms",
+      "crossfades",
+      ">3 track expansion",
+      "N3/N5/N6 cleanup"
+    ]
+  },
+  "evidence_files": [
+    "m2_g8.0_composition_probe.log",
+    "m2_g8.0_relevant_tests.log"
+  ],
+  "user_untracked_files_untouched": [
+    "samples/phase12/g71-hands-on.project.json",
+    "samples/phase12/g71-hands-on.project.json.autosave.json",
+    "samples/phase12/g72-try.project.json",
+    "samples/phase12/g72-try.project.json.autosave.json",
+    "samples/phase12/g73-try.project.json",
+    "samples/phase12/g74-try.project.json",
+    "samples/phase12/my-first-edit.project.json",
+    "samples/phase12/my-first-edit.project.json.autosave.json",
+    "samples/phase12/native-spike-try.project.json",
+    "samples/phase12/native-spike-try.project.json.autosave.json"
+  ]
+}

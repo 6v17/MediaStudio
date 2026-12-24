@@ -1,0 +1,34 @@
+== A. canonical unmodified phase12 layering (preview 320x180) ==
+LAYER {"frame": 0, "center": "BASE", "corner": "BASE", "center_rgb": [6, 57, 92], "corner_rgb": [6, 48, 82]}
+LAYER {"frame": 29, "center": "BASE", "corner": "BASE", "center_rgb": [5, 46, 78], "corner_rgb": [5, 40, 67]}
+LAYER {"frame": 30, "center": "BLUE", "corner": "BLUE", "center_rgb": [31, 111, 234], "corner_rgb": [31, 111, 234]}
+LAYER {"frame": 59, "center": "BLUE", "corner": "BLUE", "center_rgb": [31, 111, 234], "corner_rgb": [31, 111, 234]}
+LAYER {"frame": 60, "center": "GREEN", "corner": "GREEN", "center_rgb": [47, 160, 67], "corner_rgb": [47, 160, 67]}
+LAYER {"frame": 119, "center": "GREEN", "corner": "GREEN", "center_rgb": [47, 160, 67], "corner_rgb": [47, 160, 67]}
+LAYER {"frame": 120, "center": "BLUE", "corner": "BLUE", "center_rgb": [31, 111, 234], "corner_rgb": [31, 111, 234]}
+LAYER {"frame": 149, "center": "BLUE", "corner": "BLUE", "center_rgb": [31, 111, 234], "corner_rgb": [31, 111, 234]}
+LAYER {"frame": 150, "center": "BASE", "corner": "BASE", "center_rgb": [24, 83, 126], "corner_rgb": [9, 72, 105]}
+LAYER {"frame": 239, "center": "BASE", "corner": "BASE", "center_rgb": [5, 46, 78], "corner_rgb": [5, 40, 67]}
+== B. trim + gap playback semantics ==
+GAP_IDENTITY [[0, "BLUE"], [29, "BLUE"], [30, "BASE"], [59, "BASE"], [60, "GREEN"], [75, "GREEN"], [90, "GREEN"], [119, "GREEN"], [120, "BASE"], [149, "BASE"], [150, "BASE"], [239, "BASE"]]
+GAP_TRANSFORM_VALIDATION {"code": "transform_lower_layer_not_opaque", "message": "Project validation failed:\n  - transform_lower_layer_not_opaque: sequences[0].tracks[2].clips[0].transform requires immediately lower enabled video track 'track_v2' to cover [60,120) completely"}
+OVERLAP_TRANSFORM_VALIDATION {"code": "transform_overlap", "message": "Project validation failed:\n  - transform_overlap: sequences[0].tracks[2].clips[0].transform interval [60,120) overlaps sequences[0].tracks[1].clips[0].transform interval [30,150); at most one nonidentity transformed Clip may be active per frame"}
+== C. transform position/scale and opacity schema ==
+TRANSFORM_FIELDS ['x', 'y', 'width', 'height']
+OPACITY_SCHEMA {"type": "ProjectFormatError", "message": "clip.transform: unknown field(s): opacity"}
+V2_QUARTER {"frame": 30, "center": "BLUE", "corner": "BASE", "center_rgb": [31, 111, 234], "corner_rgb": [5, 40, 67]}
+V2_QUARTER {"frame": 45, "center": "BLUE", "corner": "BASE", "center_rgb": [31, 111, 234], "corner_rgb": [4, 36, 61]}
+V2_QUARTER {"frame": 59, "center": "BLUE", "corner": "BASE", "center_rgb": [31, 111, 234], "corner_rgb": [4, 33, 55]}
+V2_QUARTER {"frame": 60, "center": "GREEN", "corner": "GREEN", "center_rgb": [47, 160, 67], "corner_rgb": [47, 160, 67]}
+V2_QUARTER_BBOX {"x_min": 80, "x_max": 239, "y_min": 45, "y_max": 134, "count": 14400}
+V2_QUARTER_ALPHA {"min": 255, "max": 255}
+V3_QUARTER {"frame": 75, "center": "GREEN", "corner": "BLUE", "center_rgb": [47, 160, 67], "corner_rgb": [31, 111, 234]}
+V1_QUARTER {"frame": 0, "center": "BASE", "corner": "BLACK"}
+== D. full-resolution 1280x720 derived transform project: direct preview vs export_worker ==
+EXPORT_PROJECT {"sequence_width": 1280, "sequence_height": 720, "duration_frames": 60, "video_tracks": ["track_v1", "track_v2", "track_v3"]}
+EXPORT_RUN {"returncode": 0, "elapsed_s": 1.72, "status_state": null, "status_stage": "done", "total_frames": 60, "has_audio": true, "size_bytes": 163129}
+EXPORT_VIDEO_STREAM {"width": 1280, "height": 720, "codec": "h264", "nb_frames": "60", "r_frame_rate": "30/1"}
+EXPORT_COMPARE {"frames": [0, 19, 20, 25, 39, 40, 44, 45, 50, 54, 55, 59], "preview_classes": {"0": ["BASE", "BASE"], "19": ["BASE", "BASE"], "20": ["BLUE", "BASE"], "25": ["BLUE", "BASE"], "39": ["BLUE", "BASE"], "40": ["BLUE", "BLUE"], "44": ["BLUE", "BLUE"], "45": ["GREEN", "BLUE"], "50": ["GREEN", "BLUE"], "54": ["GREEN", "BLUE"], "55": ["BLUE", "BLUE"], "59": ["BLUE", "BLUE"]}, "export_downscaled_classes": {"0": ["BASE", "BASE"], "19": ["BASE", "BASE"], "20": ["BLUE", "BASE"], "25": ["BLUE", "BASE"], "39": ["BLUE", "BASE"], "40": ["BLUE", "BLUE"], "44": ["BLUE", "BLUE"], "45": ["GREEN", "BLUE"], "50": ["GREEN", "BLUE"], "54": ["GREEN", "BLUE"], "55": ["BLUE", "BLUE"], "59": ["BLUE", "BLUE"]}, "per_frame_mean_abs_rgb_diff": {"0": 1.807, "19": 1.842, "20": 2.172, "25": 2.154, "39": 2.053, "40": 1.0, "44": 1.0, "45": 1.218, "50": 1.218, "54": 1.218, "55": 1.0, "59": 1.0}, "max_mean_diff": 2.172, "all_classes_match": true}
+== E. 4th video layer / unsupported-feature checks (static model) ==
+TRANSFORM_WITH_OPACITY_STATIC ClipTransform dataclass fields only x,y,width,height; compiler rect string format always ends :100.000000%
+G80_DONE
