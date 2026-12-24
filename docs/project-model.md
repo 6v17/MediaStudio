@@ -293,3 +293,8 @@ UI 仍尚未暴露 transform。
 编辑，走既有 `setClipTransform` 权威命令、Undo/Redo、保存重载和真实 Preview；
 并有 normalized/编辑顺序提示与 Reset Transform 按钮；未做 Canvas 拖拽，
 schema/MLT 图未变。
+
+**G6.5 更新**：前端支持 Ctrl/Cmd-click 多选与严格共同 delta 组拖动（不换轨、
+不group snapping）；后端 `moveClips` 一个命令一个候选/一次revision/一次Undo。
+多选时显示数量/轨道数/总时长/时间范围摘要并隐藏单Clip Inspector；碰撞等
+blocked预览不提交、不部分移动。selection仍是前端临时状态，不在Project schema。
