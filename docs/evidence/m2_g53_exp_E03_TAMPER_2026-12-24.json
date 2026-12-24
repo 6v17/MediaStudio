@@ -1,0 +1,2238 @@
+{
+  "schema": "mediastudio.g53.experiment.v1",
+  "experiment_id": "E03",
+  "gap_ids": [
+    "G53-03"
+  ],
+  "artifact_manifest_sha256": "263bc4ad65dc1a222d44ebe5f82e04b1e748b1da3db2b42d19daab731e1b4434",
+  "condition": "tamper",
+  "runner_account": "pcm-runner",
+  "environment": {
+    "replica": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica",
+    "data_root": "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004",
+    "work_dir": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g53_7_work",
+    "runner_account": "pcm-runner",
+    "runner_domain": "LIUV17",
+    "probe_pid": 7024,
+    "whoami": "liuv17\\pcm-runner",
+    "probe_token": {
+      "integrity_sid": "S-1-16-8192"
+    },
+    "replica_manifest_stage_artifact_expected": "263bc4ad65dc1a222d44ebe5f82e04b1e748b1da3db2b42d19daab731e1b4434"
+  },
+  "instrumentation": {
+    "production_code_modified": false,
+    "runtime_closure_verify_wrapper": true,
+    "pcm_worker_launch_wrappers": true,
+    "subprocess_popen_wrapper": true,
+    "worker_verbose_flag_added_by_harness": true,
+    "worker_lease_copy_before_cleanup": true,
+    "owner_grant_after_last_verify": true,
+    "worker_suspended_before_first_import": false,
+    "bootstrap_functions": {
+      "FFProbeLaunch": "FFProbeLaunch",
+      "RuntimeClosure": "RuntimeClosure"
+    }
+  },
+  "failure": null,
+  "acl_snapshot_before": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica liuv17\\pcm-runner:(OI)(CI)(RX)\n                                                              NT AUTHORITY\\SYSTEM:(OI)(CI)(F)\n                                                              BUILTIN\\Administrators:(OI)(CI)(F)\n                                                              liuv17\\liuwe:(OI)(CI)(F)\n                                                              Mandatory Label\\Medium Mandatory Level:(NW)\n\n�ѳɹ����� 1 ���ļ�; ���� 0 ���ļ�ʱʧ��\n",
+  "closure": {
+    "manifest_sha256": "a261374e9a684e05b32bf182909ecb18ba30badb30948ee3c0629f51f585c0ad",
+    "file_count": 5382,
+    "total_bytes": 1493520123,
+    "capture_s": 13.105
+  },
+  "target": {
+    "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin\\ffplay.exe",
+    "replacement_source": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin\\ffprobe.exe",
+    "original_sha256": "caf78df19f40fc8002d455d0b33006b8bab11f04470dda7e34b36b9ee64531c2",
+    "replacement_source_sha256": "afe05347caaabe479b3c4eae71992b6ec1e11c57266a1d665deb0f9fe9847208"
+  },
+  "authorize": {
+    "allowed": true,
+    "denial": null
+  },
+  "playback": {
+    "request_exception": null,
+    "saw_playing": true,
+    "controller_state": "failed",
+    "active_epochs": 0,
+    "activity": "IDLE",
+    "lifecycle": "OPEN",
+    "terminal_kind": "failed",
+    "terminal_cleanup_confirmed": true,
+    "permit_released": true,
+    "cleanup_failed": false,
+    "worker_pid": 20420,
+    "ffplay_pid": 29800,
+    "ffplay_returncode": 1,
+    "handle_closed": true,
+    "lease_removed": true,
+    "handle_result": {
+      "state": "cancelled",
+      "outcome": "cancelled_by_caller",
+      "worker_returncode": 0,
+      "worker_cleanup_verified": false,
+      "expected_pcm_bytes": 192000,
+      "delivered_pcm_bytes": 192000,
+      "consumed_pcm_bytes": 65536
+    },
+    "terminal": {
+      "token": 1,
+      "kind": "failed",
+      "frame": 0,
+      "cleanup_confirmed": true,
+      "cleanup": {
+        "ffplay": {
+          "confirmed": true,
+          "present": true,
+          "returncode": 1,
+          "errors": []
+        },
+        "handle": {
+          "confirmed": true,
+          "closed": true,
+          "result": {
+            "worker_exited": true,
+            "worker_returncode": 0,
+            "reader_exited": true,
+            "pipe_closed": true,
+            "lease_cleanup_ok": true,
+            "cleanup_error": null,
+            "worker_cleanup_verified": false,
+            "outcome": "cancelled_by_caller",
+            "state": "cancelled"
+          },
+          "stop_error": null,
+          "close_error": null
+        }
+      },
+      "retried": false,
+      "cleanup_attempt": 1,
+      "error_type": "BrokenPipeError",
+      "message": "[Errno 32] Broken pipe"
+    },
+    "lifecycle_after_revoke": "CLOSED"
+  },
+  "processes": [
+    {
+      "kind": "ffprobe",
+      "pid": 28508,
+      "ppid": 7024,
+      "exe": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin\\ffprobe.exe",
+      "command": [
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin\\ffprobe.exe",
+        "-v",
+        "error",
+        "-show_streams",
+        "-show_format",
+        "-of",
+        "json",
+        "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\temp\\g52_tone.wav"
+      ],
+      "cwd": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin",
+      "token": {
+        "integrity_sid": "S-1-16-8192"
+      },
+      "popen_returned_monotonic_ms": 22268.612,
+      "modules": {
+        "pid": 28508,
+        "kind": "ffprobe",
+        "samples": 8,
+        "errors": [
+          "first_error=18",
+          "snapshot_error=299"
+        ],
+        "module_count": 41,
+        "modules": [
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin\\ffprobe.exe",
+            "expected_class": "install_closure",
+            "sha256": "afe05347caaabe479b3c4eae71992b6ec1e11c57266a1d665deb0f9fe9847208"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\AVICAP32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "6621060a21003cada115d3ec62784b804ae1ab7d39961a3facc3b133386f70aa"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\AVRT.dll",
+            "expected_class": "os_trusted",
+            "sha256": "f5459fd157a2e9d5bb662fe0628ccea726ea7c7b9b5296bb3b22990dfebc26a8"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\CFGMGR32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "2c6ffd5c4969b22247b6cabd02de320f8ff674f1e589831181b0dd3b3a723817"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\CRYPTBASE.DLL",
+            "expected_class": "os_trusted",
+            "sha256": "40d40726b56dc36594a5f66aa6e768bcb8a0606dec64b70a4a17f40063091ebf"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\DWrite.dll",
+            "expected_class": "os_trusted",
+            "sha256": "1dfa4fd2e2ff56ba8941faea2d9f8320fb12664335d01ce71ee801feaef80135"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\IPHLPAPI.DLL",
+            "expected_class": "os_trusted",
+            "sha256": "75c96c32969e9e1c13590287a63fb124af734bf4984fcb545cbc95523405cb2b"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\MSIMG32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "13ab4db46bde0441d7ebfd3de2748194b2c72d8993113b2572fb5bd0f785e4fe"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\MSVFW32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "2c6ba0cb7802e1372e3b88e632e101698bea9cab5b4c4f2063c2384e407a5100"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\NTASN1.dll",
+            "expected_class": "os_trusted",
+            "sha256": "04a37b3d847944b0086c330195d3ffa84c6178125684740254d4a964551977e5"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\WINMM.dll",
+            "expected_class": "os_trusted",
+            "sha256": "cd0c643cbd7e7a782c45e327be7247fb70901b67cf71e54adada277815656342"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\bcrypt.dll",
+            "expected_class": "os_trusted",
+            "sha256": "638ec208fb1d03a22c4e9c7eab077354ddee9322b8cf8b92a3b4eb40da974949"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\d2d1.dll",
+            "expected_class": "os_trusted",
+            "sha256": "de04b8df9038f2e1b1378c623be59f7c724e3467901522ad772f1705b8b2357f"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\ncrypt.dll",
+            "expected_class": "os_trusted",
+            "sha256": "467352569ade3a4d22ba41ae997de20135b03332981ccdabe369a1c569c7888c"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\ntdll.dll",
+            "expected_class": "os_trusted",
+            "sha256": "7506e16aad8457c41b51983d98eb7fedf58b3f9a0cf006bc4702d83637adf0e6"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\profapi.dll",
+            "expected_class": "os_trusted",
+            "sha256": "c7a137075aa1c7d8773cab2e62517adc4a4e48408bc171ecdd33387861e75dbe"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\vulkan-1.dll",
+            "expected_class": "os_trusted",
+            "sha256": "8ab43629581e9f9ed20126f07b40e45315529a087198e36346818f68250bf02a"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\windows.storage.dll",
+            "expected_class": "os_trusted",
+            "sha256": "548ea605a0321f4500e1266eced4b9de115f475b14449530f967e7aea640f3d4"
+          },
+          {
+            "path": "C:\\Windows\\System32\\ADVAPI32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "0b8c3a5f8af0ff25eb8b21a08222e7987d3c3fff1da05dba85297972a82991f6"
+          },
+          {
+            "path": "C:\\Windows\\System32\\CRYPT32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "48b06f94ba5b2614ceb1573d72fc71d00a97db79e1d24ce3e1c6e395f2f7bc10"
+          },
+          {
+            "path": "C:\\Windows\\System32\\GDI32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "772c73e294a4c5f5e0d4146288af95287a85c074d3aee3fa9f320dc010d7dbfe"
+          },
+          {
+            "path": "C:\\Windows\\System32\\IMM32.DLL",
+            "expected_class": "os_trusted",
+            "sha256": "a0a5953dbe06dc43af9bc617139bf2cfe1c3976403f9682ee8d8d470a94a2364"
+          },
+          {
+            "path": "C:\\Windows\\System32\\KERNEL32.DLL",
+            "expected_class": "os_trusted",
+            "sha256": "4851a2b1b4feda8c7ed37d2fae1452bc16cfee8b302268898793f162bb39466f"
+          },
+          {
+            "path": "C:\\Windows\\System32\\KERNELBASE.dll",
+            "expected_class": "os_trusted",
+            "sha256": "fdc5194a65b53456e86d50a1d287f2f3687ba3ccda787bd6d4344cf5c479a1e5"
+          },
+          {
+            "path": "C:\\Windows\\System32\\OLEAUT32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "3b1e3a9338a0d56dff16ad80423654eb6d63d16f0672666d5f7de6a90b7b1e86"
+          },
+          {
+            "path": "C:\\Windows\\System32\\RPCRT4.dll",
+            "expected_class": "os_trusted",
+            "sha256": "ef2659839f09392846c24488d498f6cf0da8a34db433f07fc7e374d46f16f538"
+          },
+          {
+            "path": "C:\\Windows\\System32\\SHCORE.dll",
+            "expected_class": "os_trusted",
+            "sha256": "65133bf3b5b68460d1e074d8e04350bf8e68e3f1c660f62d717d8b2f04ef8684"
+          },
+          {
+            "path": "C:\\Windows\\System32\\SHELL32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "896f4aeb5b662316c27d1cbbe11af16fd9d7cbb8b0c92047dd90e9f20e986ce3"
+          },
+          {
+            "path": "C:\\Windows\\System32\\SHLWAPI.dll",
+            "expected_class": "os_trusted",
+            "sha256": "4b067b964b15fcaacbeea09f5334081e381b2ecf9fffa585ea114eaf998e6dad"
+          },
+          {
+            "path": "C:\\Windows\\System32\\USER32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "9e95e83a4877d9729d120f2305e34869e44c5ca6157c50bbeaa246dd345f2263"
+          },
+          {
+            "path": "C:\\Windows\\System32\\WS2_32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "6ace654983133a117277e790766251e1afafc480888d1071377debbe8dc00f65"
+          },
+          {
+            "path": "C:\\Windows\\System32\\bcryptPrimitives.dll",
+            "expected_class": "os_trusted",
+            "sha256": "83eee5bd532db3fcfdad1ac7482a8175acead5a7726e9307fe756f146ff57384"
+          },
+          {
+            "path": "C:\\Windows\\System32\\combase.dll",
+            "expected_class": "os_trusted",
+            "sha256": "760ac8db83a3c80bdb488068a9fe487b1446018748c5f1f8f740b4486e22bb2c"
+          },
+          {
+            "path": "C:\\Windows\\System32\\gdi32full.dll",
+            "expected_class": "os_trusted",
+            "sha256": "dac9c548bdfd23a0e6b8150869c4868a94484f25c9fb3459efda80cb1b8a01a3"
+          },
+          {
+            "path": "C:\\Windows\\System32\\msvcp_win.dll",
+            "expected_class": "os_trusted",
+            "sha256": "d22385d1f536586558bccd7bdbe5e1360fee2ced0d2f49d1b2187c0a182e61bc"
+          },
+          {
+            "path": "C:\\Windows\\System32\\msvcrt.dll",
+            "expected_class": "os_trusted",
+            "sha256": "e045e776fe219818f50793ceb5024cb020f3e6a04c04d97a7712e4117025e9d9"
+          },
+          {
+            "path": "C:\\Windows\\System32\\ole32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "2509fd10b84cb83c840dc4c6fdc146665a78b274ab84d334b0c70ebc32ec6d19"
+          },
+          {
+            "path": "C:\\Windows\\System32\\sechost.dll",
+            "expected_class": "os_trusted",
+            "sha256": "491d49236344977589ab79614220671124b56d98dd8167a5335180d32e1d4d9f"
+          },
+          {
+            "path": "C:\\Windows\\System32\\ucrtbase.dll",
+            "expected_class": "os_trusted",
+            "sha256": "451c810612d344d6727d165bf859ac11b5519cd0b771d6adbad38abea30d06a2"
+          },
+          {
+            "path": "C:\\Windows\\System32\\win32u.dll",
+            "expected_class": "os_trusted",
+            "sha256": "afe2fc25fe61706bc77d41d3e77aecaa3a40f561a4281a8abed70eba3c9cd245"
+          },
+          {
+            "path": "C:\\Windows\\WinSxS\\amd64_microsoft.windows.common-controls_6595b64144ccf1df_5.82.26100.8328_none_87eede957a2ccddd\\COMCTL32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "67e04b3a6650430ba7b57ce01180d7a8f2e06fb04570f4c26b511e6cb05b1761"
+          }
+        ],
+        "runner_writable_modules": [],
+        "other_modules": []
+      }
+    },
+    {
+      "kind": "worker",
+      "pid": 20420,
+      "ppid": 7024,
+      "exe": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\python\\python.exe",
+      "command": [
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\python\\python.exe",
+        "-I",
+        "-B",
+        "-u",
+        "-v",
+        "-m",
+        "mediastudio.engines.mlt.pcm_stream_worker",
+        "--lease",
+        "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\temp\\mediastudio-pcm-h5q6ks25"
+      ],
+      "cwd": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica",
+      "token": {
+        "integrity_sid": "S-1-16-8192"
+      },
+      "popen_returned_monotonic_ms": 44320.29,
+      "modules": {
+        "pid": 20420,
+        "kind": "worker",
+        "samples": 891,
+        "errors": [
+          "first_error=18",
+          "snapshot_error=24",
+          "snapshot_error=24",
+          "snapshot_error=24",
+          "snapshot_error=24",
+          "snapshot_error=24",
+          "snapshot_error=24",
+          "snapshot_error=24",
+          "snapshot_error=24",
+          "snapshot_error=24",
+          "snapshot_error=299",
+          "snapshot_error=299",
+          "snapshot_error=299"
+        ],
+        "module_count": 207,
+        "modules": [
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\python\\DLLs\\_bz2.pyd",
+            "expected_class": "install_closure",
+            "sha256": "00b8ca9a338d2b47285c9e56d6d893db2a999b47216756f18439997fb80a56e3"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\python\\DLLs\\_ctypes.pyd",
+            "expected_class": "install_closure",
+            "sha256": "c148292328f0aab7863af82f54f613961e7cb95b7215f7a81cafaf45bd4c42b7"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\python\\DLLs\\_decimal.pyd",
+            "expected_class": "install_closure",
+            "sha256": "980a63f2b39cf16910f44384398e25f24482346a482addb00de42555b17d4278"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\python\\DLLs\\_hashlib.pyd",
+            "expected_class": "install_closure",
+            "sha256": "87dd0c858620287454fd6d31d52b6a48eddbb2a08e09e8b2d9fdb0b92200d766"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\python\\DLLs\\_lzma.pyd",
+            "expected_class": "install_closure",
+            "sha256": "f5e01b516c2c23035f7703e23569dec26c5616c05a929b2580ae474a5c6722c5"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\python\\DLLs\\_queue.pyd",
+            "expected_class": "install_closure",
+            "sha256": "3f8e7e6aa13b417acc78b63434fb1144e6319a010a9fc376c54d6e69b638fe4c"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\python\\DLLs\\_uuid.pyd",
+            "expected_class": "install_closure",
+            "sha256": "e6aa7f1637e211251c9d6f467203b2b6d85e5bc2d901699f2a55af637fa89250"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\python\\DLLs\\libcrypto-3.dll",
+            "expected_class": "install_closure",
+            "sha256": "05fe080eab7fc535c51e10c1bd76a2f3e6217f9c91a25034774588881c3f99de"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\python\\DLLs\\libffi-8.dll",
+            "expected_class": "install_closure",
+            "sha256": "eff52743773eb550fcc6ce3efc37c85724502233b6b002a35496d828bd7b280a"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\python\\VCRUNTIME140.dll",
+            "expected_class": "install_closure",
+            "sha256": "4d292623516f65c80482081e62d5dadb759dc16e851de5db24c3cbb57b87db83"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\python\\VCRUNTIME140_1.dll",
+            "expected_class": "install_closure",
+            "sha256": "a113f192195f245f17389e6ecbed8005990bcb2476ddad33f7c4c6c86327afe5"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\python\\python.exe",
+            "expected_class": "install_closure",
+            "sha256": "5f7b89a612c9b8af1d6456cdfcd1dbe5ca630849e79aebced9bee9a6694952ec"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\python\\python3.DLL",
+            "expected_class": "install_closure",
+            "sha256": "db84bc052cfb121fe4db36242ba5f1d2c031b600ef5d8d752cf25b7c02b6bac6"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\python\\python311.dll",
+            "expected_class": "install_closure",
+            "sha256": "0817a2a657a24c0d5fbb60df56960f42fc66b3039d522ec952dab83e2d869364"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\avcodec-63.dll",
+            "expected_class": "install_closure",
+            "sha256": "0c4d20986f5b913a879760dca390e3362b9824f0377072c3533adcdb0dbfa105"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\avdevice-63.dll",
+            "expected_class": "install_closure",
+            "sha256": "82fc2e384a324d185291eee3cb0107813e6fc30afae2953b3fc2d0b827353704"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\avfilter-12.dll",
+            "expected_class": "install_closure",
+            "sha256": "521b91fb1aca3a6d5f857e83a93fa41aa04344d29a1101ee160f0a733b956498"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\avformat-63.dll",
+            "expected_class": "install_closure",
+            "sha256": "b11a5fac1b0e06fa15ad2e8821382e844f6427a50ac376c1df67d0b717d2cf1c"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\avutil-61.dll",
+            "expected_class": "install_closure",
+            "sha256": "8b31886141fc5a73070e2caab5a99ad176f64ca5b34cf80097e4901b5adccc3e"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\ggml-1.dll",
+            "expected_class": "install_closure",
+            "sha256": "9c162bed400026837b892d0baa18de46ae67c66342235fb5733201a9f9909836"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\ggml-base-1.dll",
+            "expected_class": "install_closure",
+            "sha256": "cec3bcb8ec28f6dc04bc2930e20e1aae279acc68b6d91b2580c8dea23c1b491a"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libLerc.dll",
+            "expected_class": "install_closure",
+            "sha256": "38c23821711894afa4fa25e83b5000dbac0c486a41c1fe1e22da3d314b16a1d4"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libSvtAv1Enc-4.dll",
+            "expected_class": "install_closure",
+            "sha256": "47cce3ebe92893cd5ea12f478d1aff6d250119b26a7a7c13648c25714544b4a0"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libaom.dll",
+            "expected_class": "install_closure",
+            "sha256": "9b2bf9122f924b9ad7f9c2be31133758331fd7a7fd33261a63a6d620b31f1883"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libass-9.dll",
+            "expected_class": "install_closure",
+            "sha256": "cb2b46133b3bd9630384148bd7229e987af9703208d4329fc2215f4170b8dc6b"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libbluray-4.dll",
+            "expected_class": "install_closure",
+            "sha256": "24870a1b32ff8b36cfa94479d802dfabc55a12e7bbde8584606f7e2d44d3c6dd"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libbrotlicommon.dll",
+            "expected_class": "install_closure",
+            "sha256": "6b8455686657435bdc1f254f90fe3b9bb49b89063cb91948e06482f989ed17a7"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libbrotlidec.dll",
+            "expected_class": "install_closure",
+            "sha256": "ae012261a83bb52fc12fc661ac40f5daf87929e28267fe906228ce8bec1b9174"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libbrotlienc.dll",
+            "expected_class": "install_closure",
+            "sha256": "254144311d3ce702d5341d9c21211fd9ed156fb39028be856e48ebbaeab015fc"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libbz2-1.dll",
+            "expected_class": "install_closure",
+            "sha256": "1790bf6473c9d48db14c1f0ee8124142327556d281299ea2a72ee361118ee01a"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libcaca-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "4ab7b69e156b77a76776237ad37054dc9558f18dc2cd4a9c2a4287a8811002b2"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libcairo-2.dll",
+            "expected_class": "install_closure",
+            "sha256": "be391428fd305983f888becae10ebab9d8009637e7805383e822740043e95849"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libcairo-gobject-2.dll",
+            "expected_class": "install_closure",
+            "sha256": "060e586a23bc07d81cf9c9c2a3927dc2d61168fcc89b13601e98afdffffbfeb6"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libcrypto-4-x64.dll",
+            "expected_class": "install_closure",
+            "sha256": "650a87d86fd91240dcb6582837a7c3751ee1500fd101e38fa722547364071f6c"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libdatrie-1.dll",
+            "expected_class": "install_closure",
+            "sha256": "40aee3ae9a62a77454dfe8419fe21b54c54d969e0471c9e817b65d4502a9949f"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libdav1d-7.dll",
+            "expected_class": "install_closure",
+            "sha256": "4f58c005ecc51dd689fca1670ed7fbcc090abc6c424babc30ca3a186e699b960"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libdeflate.dll",
+            "expected_class": "install_closure",
+            "sha256": "b6b66b02993dcf887fdfaed71e04281247f6fea9664d7bbe646e79f3c784b1ac"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libdl.dll",
+            "expected_class": "install_closure",
+            "sha256": "a364701c61370b49f0bed3e62928a92a8d94dcb7d1e5d41520dc8e8ac7c772f3"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libdovi.dll",
+            "expected_class": "install_closure",
+            "sha256": "75988509f0d2166e2060ed548913bd7b34556bc16b3f9a02469de1dd2347a7fb"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libebur128.dll",
+            "expected_class": "install_closure",
+            "sha256": "ad8cd1021990623c2db3588a09334941df15a36cf0fca71b34eb5e066244feef"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libexpat-1.dll",
+            "expected_class": "install_closure",
+            "sha256": "97819cb50d47da017db6eae9b91587ad0a8faedb261d0aaa6863bf7dceee1db5"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libfftw3-3.dll",
+            "expected_class": "install_closure",
+            "sha256": "0d600147b2479b83a5f437d3f8033e3607addb1bbd0c95f522d933564a2c7485"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libfontconfig-1.dll",
+            "expected_class": "install_closure",
+            "sha256": "d3c21c68a989e738e23516c3460f73db7c21e03c9a3a022457a0c49db1b2ea7d"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libfreetype-6.dll",
+            "expected_class": "install_closure",
+            "sha256": "19604dde573cbb8a13053fc231eee99b91cd972e0e9a3e1465f44ad6985e83ee"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libfribidi-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "4c775e98b38991c93affaf71f088306b37fd2c0d94ff8a90c4906db4669746c9"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libgcc_s_seh-1.dll",
+            "expected_class": "install_closure",
+            "sha256": "44f6318f96eb2aaf6e90400bb1178ab6d55b01ae2cf24846d6b30d96e87e89dd"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libgdk_pixbuf-2.0-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "0f51ba434b2080ab14ce5d6b0b890620be3716fa15460d519bf641ca8441dcd0"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libgio-2.0-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "b173be12043c92a6df002b5471113ca33f7aa6bc3e3f0df89b469b7b5e39d1bc"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libglib-2.0-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "9a085f591e979e1bf4d033db434d8b182a3bd392c519f1daa0971f8928e051cd"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libgme.dll",
+            "expected_class": "install_closure",
+            "sha256": "9c5663ee1aaeb6c7c538d3a3485bc8893ba777c1003d9390b45c4f4329d29188"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libgmodule-2.0-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "ca41ce0bd2dd2aa5fa3004ecd072bfb070f17cf399156bbec4e2aa53656c6660"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libgmp-10.dll",
+            "expected_class": "install_closure",
+            "sha256": "657e6dabb425b8a745a4b820c8408c7bc1ef0fc0251b3271d6927c9c36e27897"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libgnutls-30.dll",
+            "expected_class": "install_closure",
+            "sha256": "ef40d38890d4879cb3071520ea5922791eb7f341dda22688a42e639e626ad766"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libgobject-2.0-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "17fc35eff28918a41e69d1fa7387595e2a29fe9a25ad971785c0a960ddfbdb27"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libgomp-1.dll",
+            "expected_class": "install_closure",
+            "sha256": "3de964e7d130009a9c58f70f01698552e3debc0707f0e19d4d1a7d7bec90052e"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libgraphite2.dll",
+            "expected_class": "install_closure",
+            "sha256": "93953e4744bcfce9a7bc439b956544bc213095cb1349c3602a58370f32b25c18"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libgsm.dll",
+            "expected_class": "install_closure",
+            "sha256": "b3446b547f8894bcabf0aa98a78146c60b1cf6dba7ab55e6a726fb3739276bf4"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libharfbuzz-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "b0957f7ea5054bfe026b4b6fea7127c77c6d6222abee6fd2f7d51cfee6bfeb9c"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libhogweed-7.dll",
+            "expected_class": "install_closure",
+            "sha256": "b48e33181b78d715ba310581f4c72376c959854638bf635e1703e5fc1b783498"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libhwy.dll",
+            "expected_class": "install_closure",
+            "sha256": "9ba0ac7bad82c4c88e9bb8d6ca8c6a83877adc1f71cc48590c65b8d26108a41c"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libiconv-2.dll",
+            "expected_class": "install_closure",
+            "sha256": "9824e9f78e76ad513e5ba0d697c60de2fb24a21c20922bc2f918c86998a08cab"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libidn2-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "1103631c9f063083407d05d6baeacd564c774f6803ba54421ee53dfb3e25c1b9"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libintl-8.dll",
+            "expected_class": "install_closure",
+            "sha256": "0e5a178731e6be6d115442a6ade3df7f03265cd1fc4338f8b6f86a8001cbf582"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libjbig-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "d0702c79ed9339846de2020e5923d761f37df91bdc6b927c33601463ab13f930"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libjpeg-8.dll",
+            "expected_class": "install_closure",
+            "sha256": "145477b54db87abb511ab0c6793c607c3e1671e012efd4f4257b8f451f7817cd"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libjxl.dll",
+            "expected_class": "install_closure",
+            "sha256": "660b185250366602e4fec1cdff06255f531024828ee9f803d54f5fac9398ff47"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libjxl_cms.dll",
+            "expected_class": "install_closure",
+            "sha256": "e9f89bef2a785ff168acb3ecc851fc177b08d8902a22bb5ce7eff293729e1e07"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libjxl_threads.dll",
+            "expected_class": "install_closure",
+            "sha256": "63f2629c23632e25c02fa1a6f9f8295dea8e5a564433ebe4724e4ec62cf398c2"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\liblc3-1.dll",
+            "expected_class": "install_closure",
+            "sha256": "970f6d805e215cc17df962c64e21449af3da97e09cb4a14a5f943bbd0e9c0329"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\liblcms2-2.dll",
+            "expected_class": "install_closure",
+            "sha256": "54ce5a43219a39a52eafd10f40180f75b659dda59c40204795d9be13350055a2"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libleancrypto-1.9.dll",
+            "expected_class": "install_closure",
+            "sha256": "f6e49c174662bad39a5197d09f70a9aa64915b61e4506dca75f2f118ab57198a"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\liblzma-5.dll",
+            "expected_class": "install_closure",
+            "sha256": "90c5bf14d5d4effd1539807758553e0cf6cb843ef496f067dba05a216fc9980d"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libmlt-7.dll",
+            "expected_class": "install_closure",
+            "sha256": "1e38d840b004339b0a186d6cbeaa42523fa99be95190c46fc21d04540d745dc7"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libmodplug-1.dll",
+            "expected_class": "install_closure",
+            "sha256": "dd5c7f806b2a706c81746f0ec7f9dc610efd25ff5b357ff2d6ac81844aa577f7"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libmp3lame-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "5aa031caa26fbd87340bd0d60feb298680088a6ba10f617143ea7cf74a13ad0e"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libmpg123-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "26e1e244aaf8b2b0bf0a4693c6ee59272330bd74d15310b364868ceb46f64a60"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libnettle-9.dll",
+            "expected_class": "install_closure",
+            "sha256": "9b9f8bffca94d3cca7d1afb77d9deb0fa34427eaa05f1832037f46bc9e3dc134"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libogg-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "2f102fba6f2a49516be85cb2643f6a9ba394dc5657aedb3ea235b6603c12d3d2"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libopenal-1.dll",
+            "expected_class": "install_closure",
+            "sha256": "cb33f3a9505f38b4a82510bf303547e5e66c525eff591085c752e3d81dfc51cb"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libopencore-amrnb-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "9d36d5661fd002f8889d90e0a53f2c5d693c641c075ef55c26ade85d958d1369"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libopencore-amrwb-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "54341e49eab692d77e0ff8534a40a3cce6d0d58b9cd157ed69c817c4b852bbdb"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libopenjp2-7.dll",
+            "expected_class": "install_closure",
+            "sha256": "94f9507828d391cf96d700d34918114f1c1e03f91dd1243a19275e0435690925"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libopus-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "e747edad6bf02cf5cdcce417b95be3b7ba108f93df1b024778be5d73fa6dae39"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libp11-kit-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "55b2acce88372d68d00e95bde8c6155ec7aac55b4e4a401de38100902666f5c6"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libpango-1.0-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "4923540155c3dd85b32f8f635a2f30d02474e6f73ab6b761ae5ee5f8cc741ea5"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libpangocairo-1.0-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "0742e894085c2a5861ce04ab21bd55d9ba5d52deab0a400400f243bfc2a7fb04"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libpangoft2-1.0-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "6caf2551982be2899a1884529c1bc7215f1c6232096f282fe362fbb4c08e8266"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libpangowin32-1.0-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "95d797946a33f847649499627d17a4fe728a1300b4ab8714571ed5be573500e5"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libpcre2-8-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "941418215175856c45d835207d5b87615a0b6ba1c356b521b4a25eb7b92c67a4"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libpixman-1-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "12e693d94829f013e0bd7c042b30998b20e91ece7b6f4d5f075ddbb58b373c92"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libplacebo-387.dll",
+            "expected_class": "install_closure",
+            "sha256": "ebdc2d898ee396db8f342427f77a0af59b0823f853001eedefc801f05bd791b3"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libpng16-16.dll",
+            "expected_class": "install_closure",
+            "sha256": "28db7a8c6fcc579ce621729d27f1952324cd3a2b4e24da121611bb586346e732"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\librav1e.dll",
+            "expected_class": "install_closure",
+            "sha256": "bc549e2178589f371469d1bd23544859ff118e48218eae2bfca7126654988779"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\librsvg-2-2.dll",
+            "expected_class": "install_closure",
+            "sha256": "417787083873fb6ee8e1bee63b6bbbc240b47f8deae7346fdb8fe3a3ee387f81"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\librtmp-1.dll",
+            "expected_class": "install_closure",
+            "sha256": "f9fecc5ce88e647cdc5960f125a91d9ed2e66f1ff812ee4160da69b0d416e5e2"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libshaderc_shared.dll",
+            "expected_class": "install_closure",
+            "sha256": "9b8531fb116297ecbd0113499c4df4821682f76ccd9381fd4e9e900802ad9a18"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libsharpyuv-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "d29380c7056383f3e7a80bf9e150f0b8c425c1cf2568d1336e88979ddc2307af"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libsoxr.dll",
+            "expected_class": "install_closure",
+            "sha256": "47f6a0fbaa08f7ba38b051de741ebc7a2613bfb3ed276ebbe6fbafb6ee47b445"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libspeex-1.dll",
+            "expected_class": "install_closure",
+            "sha256": "70517dd82e962c0956f0e8d3bb700cd7ecc62b8c08741b35d71f2e95d601621d"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libspirv-cross-c-shared.dll",
+            "expected_class": "install_closure",
+            "sha256": "a800139851d816a992dd2f39362e909674e9eeeeff37df3a40005dbc0c481a1d"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libsrt.dll",
+            "expected_class": "install_closure",
+            "sha256": "bb353ded77b16734b7a3ef937f47d4c792a272b3b081895adcdc2bc9f7e912c4"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libssh.dll",
+            "expected_class": "install_closure",
+            "sha256": "d3c50d4779bdb4d9aafce8f72ee4d15797a9fcd43ab35523513ab87c2720966b"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libstdc++-6.dll",
+            "expected_class": "install_closure",
+            "sha256": "098e4964e3c8179847f7a1c313d2e8020ca12df3f1d18878a417a8f54d41505a"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libtasn1-6.dll",
+            "expected_class": "install_closure",
+            "sha256": "d32d726c2a2068f5f9a9111da399163b288b1e50b5e3cf1a1b26bb02070d97b5"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libthai-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "d8d8b87e9089a811e088f6a01da57c19ed54d2b6613bb85697f1958473f63666"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libtheoradec-2.dll",
+            "expected_class": "install_closure",
+            "sha256": "48340135fe8b243852277a89af5a8f06eccd729792e17197b9a59baeae68a148"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libtheoraenc-2.dll",
+            "expected_class": "install_closure",
+            "sha256": "7a5d446c27846462d5152238377a29654634def737434b2b4af8708f03d25098"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libtiff-6.dll",
+            "expected_class": "install_closure",
+            "sha256": "d047260c3d456f84a2f9cd801d3b57bee0357cade32724caf16006c64c5fe8ff"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libunibreak-7.dll",
+            "expected_class": "install_closure",
+            "sha256": "f1f4bb5b5bb3dbf8d142df3012f13e4b5b0246565496d43718a6f33321e96283"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libunistring-5.dll",
+            "expected_class": "install_closure",
+            "sha256": "dfa746de2174d9471be54dd64c8ac478f981abf434d3c95c0e6b500ef78e63e7"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libva.dll",
+            "expected_class": "install_closure",
+            "sha256": "20591e45edfcbf7f4b5735f9096b19be9796b0f61d1ab041f39d2732357593ae"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libva_win32.dll",
+            "expected_class": "install_closure",
+            "sha256": "2721e9c28099699b6d723d3d56671ca46db21a5bdb9e2c41df516da17d6539b7"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libvidstab.dll",
+            "expected_class": "install_closure",
+            "sha256": "6980084b957f32cf13248d8b0160a698d75e1148f6b35af85f57f559242fb623"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libvorbis-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "d1b40d7f33171ccb8cd2a238bea36c01176c54de5bf22afae332fb33f26a008f"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libvorbisenc-2.dll",
+            "expected_class": "install_closure",
+            "sha256": "971cfa7c8866653aae9760a317dc3838e821f3911d9c6a8a8ef90f4a13de798f"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libvpl-2.dll",
+            "expected_class": "install_closure",
+            "sha256": "88bd6fece68ebad05d3e78581455bb902cc1d3930018931d0830616097e74d73"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libvpx-1.dll",
+            "expected_class": "install_closure",
+            "sha256": "759bb95b0cd6c75bfce910f003b26a2d95ed3c94ef1a20dcfd4c89a0569f2016"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libwebp-7.dll",
+            "expected_class": "install_closure",
+            "sha256": "8dfe40c4e0abc90ddf18f080898987e01253d099b2b2d6daf7db521e55c00446"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libwebpmux-3.dll",
+            "expected_class": "install_closure",
+            "sha256": "9bd85116a22923d648d6b0ad09f21d08df7bd3d8860b24a5b4a6d4ac788b7340"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libwhisper-1.dll",
+            "expected_class": "install_closure",
+            "sha256": "913fd9755a344cbd44cc2e71ea729677c0c17280e2869e817a97eafa3ccc4dce"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libwinpthread-1.dll",
+            "expected_class": "install_closure",
+            "sha256": "8aea76a1541fa76faf73b2c44eeb718dacd988d05c5c6970761a5c4ef94b776c"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libx264-165.dll",
+            "expected_class": "install_closure",
+            "sha256": "a58995b5af6d0fcf5d17f354bfa54bb05d99056ed167eec9c8e86a3a63478ec1"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libx265-224.dll",
+            "expected_class": "install_closure",
+            "sha256": "5759e82d335e3d95f69fdcfcee6f174dab45750b965263d95dae5e1e3018303f"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libxml2-16.dll",
+            "expected_class": "install_closure",
+            "sha256": "2c971559c9bedb5459b35043de25886c9b36fc07536b6d84dfb84d938c46d5a4"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libz-1.dll",
+            "expected_class": "install_closure",
+            "sha256": "95cff90b9096e42749ba2b3394aa33d7d8ad49e02f467b8c4e741c6406bb291d"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libzimg-2.dll",
+            "expected_class": "install_closure",
+            "sha256": "99625f39de8de654a90077362aafaa4e565c97908b39c0e9614562f9dfb57200"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libzstd.dll",
+            "expected_class": "install_closure",
+            "sha256": "c9385b280b42360556b7f343be97615f02ab247a13131fbc5010940da1ed5f42"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\libzvbi-0.dll",
+            "expected_class": "install_closure",
+            "sha256": "8389bdf0a8b482cb6b80e4fe131d49c75779659db3f4afb259f5d6fff0b80e08"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\swresample-7.dll",
+            "expected_class": "install_closure",
+            "sha256": "7fce8bce4199ec6779f45fc89ff29b4711c3c62e666487857fffb74fa6918f82"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\swscale-10.dll",
+            "expected_class": "install_closure",
+            "sha256": "2dc974b5d0cf750930555eb220b7b7b5cf4849632a1ff33f6207d7d774611420"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\xvidcore.dll",
+            "expected_class": "install_closure",
+            "sha256": "5107ab029f4f06a5a360ac769c20a150d4bd1a1922575517b9054768ff219611"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\bin\\zlib1.dll",
+            "expected_class": "install_closure",
+            "sha256": "768ea55978163ba5bbdf311e7d8a4bb88c1c268109a969121a62897f10a40dfe"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\modules\\libmltavformat.dll",
+            "expected_class": "install_closure",
+            "sha256": "07a8d3c7c36a451177627d7831cafa219af84327a13fa33f538ccd5bfcdfb8ad"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\modules\\libmltcore.dll",
+            "expected_class": "install_closure",
+            "sha256": "474f07f0e4df8388042eef650d3d7ef26424ed2cd35262acba322d2db1e4073e"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\mlt-7.42.0\\modules\\libmltplus.dll",
+            "expected_class": "install_closure",
+            "sha256": "0b8f182d1ac6dabec27946aaf738214e6db456dabac95cc38b50ec82653a5a04"
+          },
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\python\\_mlt7.pyd",
+            "expected_class": "install_closure",
+            "sha256": "10f70d3d370810bb37406ade1d99d9cc1a837faa49816b4eca20fff0ec64442e"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\AVICAP32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "6621060a21003cada115d3ec62784b804ae1ab7d39961a3facc3b133386f70aa"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\AVRT.dll",
+            "expected_class": "os_trusted",
+            "sha256": "f5459fd157a2e9d5bb662fe0628ccea726ea7c7b9b5296bb3b22990dfebc26a8"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\CFGMGR32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "2c6ffd5c4969b22247b6cabd02de320f8ff674f1e589831181b0dd3b3a723817"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\CRYPTBASE.DLL",
+            "expected_class": "os_trusted",
+            "sha256": "40d40726b56dc36594a5f66aa6e768bcb8a0606dec64b70a4a17f40063091ebf"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\DNSAPI.dll",
+            "expected_class": "os_trusted",
+            "sha256": "25f2db4e1b757d044f9e4932defdd012244d46dc5e729e1866558867dfb1ec47"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\DSPARSE.dll",
+            "expected_class": "os_trusted",
+            "sha256": "6fcaa77ba57324845af60600a52d930ba76a8e876580a585af3d656620f60f70"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\DWrite.dll",
+            "expected_class": "os_trusted",
+            "sha256": "1dfa4fd2e2ff56ba8941faea2d9f8320fb12664335d01ce71ee801feaef80135"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\IPHLPAPI.DLL",
+            "expected_class": "os_trusted",
+            "sha256": "75c96c32969e9e1c13590287a63fb124af734bf4984fcb545cbc95523405cb2b"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\MSIMG32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "13ab4db46bde0441d7ebfd3de2748194b2c72d8993113b2572fb5bd0f785e4fe"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\MSVFW32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "2c6ba0cb7802e1372e3b88e632e101698bea9cab5b4c4f2063c2384e407a5100"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\NTASN1.dll",
+            "expected_class": "os_trusted",
+            "sha256": "04a37b3d847944b0086c330195d3ffa84c6178125684740254d4a964551977e5"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\USERENV.dll",
+            "expected_class": "os_trusted",
+            "sha256": "5159a51ea327fb87691887a4e2fd1073ee27ca4f89fa32139ddcb0748098b6e4"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\USP10.dll",
+            "expected_class": "os_trusted",
+            "sha256": "23d73fc8824016734847593c0f7767e26d59f99984d8131d45913390d5b7d62b"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\VERSION.dll",
+            "expected_class": "os_trusted",
+            "sha256": "cea99f212af557a9613150c5509631403ed0f05f5d9a06ac42039bd59b40e39a"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\WINMM.dll",
+            "expected_class": "os_trusted",
+            "sha256": "cd0c643cbd7e7a782c45e327be7247fb70901b67cf71e54adada277815656342"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\WSOCK32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "7c6658e8ddb19e10679c13050bc7febc33d190b162b653ebafb0da6e7d292519"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\apphelp.dll",
+            "expected_class": "os_trusted",
+            "sha256": "41b8e3241c7df94f46198523ab21360122217c370b8d421883c3d5cd577368b3"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\bcp47mrm.dll",
+            "expected_class": "os_trusted",
+            "sha256": "e0a1fb9f13447572946bb61ddd1f1baed33d6ac8d0ce1a95c3547abc7ce4b77d"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\bcrypt.dll",
+            "expected_class": "os_trusted",
+            "sha256": "638ec208fb1d03a22c4e9c7eab077354ddee9322b8cf8b92a3b4eb40da974949"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\iertutil.dll",
+            "expected_class": "os_trusted",
+            "sha256": "c3e2436e8a9fe757aa059e8f199233a5cf867518bee735972c954e11f55e9549"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\kernel.appcore.dll",
+            "expected_class": "os_trusted",
+            "sha256": "b681505aac5369dbd8f19a5100254fb4aef8f17bd72aec5ab01e730de3bcea90"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\mrmcorer.dll",
+            "expected_class": "os_trusted",
+            "sha256": "3050c933030a6f9903b348c1174d19aa6dd2c2e1df5f5bfbcab789976351b6d2"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\ncrypt.dll",
+            "expected_class": "os_trusted",
+            "sha256": "467352569ade3a4d22ba41ae997de20135b03332981ccdabe369a1c569c7888c"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\netutils.dll",
+            "expected_class": "os_trusted",
+            "sha256": "71e1eb4a3027cf348d71bfdfebf0ede76d05d521293250d627417f7c2d9478d8"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\ntdll.dll",
+            "expected_class": "os_trusted",
+            "sha256": "7506e16aad8457c41b51983d98eb7fedf58b3f9a0cf006bc4702d83637adf0e6"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\profapi.dll",
+            "expected_class": "os_trusted",
+            "sha256": "c7a137075aa1c7d8773cab2e62517adc4a4e48408bc171ecdd33387861e75dbe"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\srvcli.dll",
+            "expected_class": "os_trusted",
+            "sha256": "6170dddf6a03b2b3e9520e301fb3a06fae7fb4c617b2c7d7cceb2160e829fd4d"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\vulkan-1.dll",
+            "expected_class": "os_trusted",
+            "sha256": "8ab43629581e9f9ed20126f07b40e45315529a087198e36346818f68250bf02a"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\windows.staterepositorycore.dll",
+            "expected_class": "os_trusted",
+            "sha256": "7a58c70a4b168b84a652b60605905295837216ddbfb053b6c9443f3d6c414cd4"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\windows.storage.dll",
+            "expected_class": "os_trusted",
+            "sha256": "548ea605a0321f4500e1266eced4b9de115f475b14449530f967e7aea640f3d4"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\xmllite.dll",
+            "expected_class": "os_trusted",
+            "sha256": "fa7955b5ee4a9cba238b224425a1ed89321e78e5b3687bde979195e052f35434"
+          },
+          {
+            "path": "C:\\Windows\\System32\\ADVAPI32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "0b8c3a5f8af0ff25eb8b21a08222e7987d3c3fff1da05dba85297972a82991f6"
+          },
+          {
+            "path": "C:\\Windows\\System32\\AppXDeploymentClient.dll",
+            "expected_class": "os_trusted",
+            "sha256": "f2aaf51f5783fac72186e1dda7c54107a3cab835b9c3c87ac8979bc40573116d"
+          },
+          {
+            "path": "C:\\Windows\\System32\\CRYPT32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "48b06f94ba5b2614ceb1573d72fc71d00a97db79e1d24ce3e1c6e395f2f7bc10"
+          },
+          {
+            "path": "C:\\Windows\\System32\\GDI32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "772c73e294a4c5f5e0d4146288af95287a85c074d3aee3fa9f320dc010d7dbfe"
+          },
+          {
+            "path": "C:\\Windows\\System32\\IMM32.DLL",
+            "expected_class": "os_trusted",
+            "sha256": "a0a5953dbe06dc43af9bc617139bf2cfe1c3976403f9682ee8d8d470a94a2364"
+          },
+          {
+            "path": "C:\\Windows\\System32\\KERNEL32.DLL",
+            "expected_class": "os_trusted",
+            "sha256": "4851a2b1b4feda8c7ed37d2fae1452bc16cfee8b302268898793f162bb39466f"
+          },
+          {
+            "path": "C:\\Windows\\System32\\KERNELBASE.dll",
+            "expected_class": "os_trusted",
+            "sha256": "fdc5194a65b53456e86d50a1d287f2f3687ba3ccda787bd6d4344cf5c479a1e5"
+          },
+          {
+            "path": "C:\\Windows\\System32\\NSI.dll",
+            "expected_class": "os_trusted",
+            "sha256": "b62a475b9e7d4b406d118f21abc032439dd6c074e42683b8b4896e56016df696"
+          },
+          {
+            "path": "C:\\Windows\\System32\\OLEAUT32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "3b1e3a9338a0d56dff16ad80423654eb6d63d16f0672666d5f7de6a90b7b1e86"
+          },
+          {
+            "path": "C:\\Windows\\System32\\RPCRT4.dll",
+            "expected_class": "os_trusted",
+            "sha256": "ef2659839f09392846c24488d498f6cf0da8a34db433f07fc7e374d46f16f538"
+          },
+          {
+            "path": "C:\\Windows\\System32\\SHCORE.dll",
+            "expected_class": "os_trusted",
+            "sha256": "65133bf3b5b68460d1e074d8e04350bf8e68e3f1c660f62d717d8b2f04ef8684"
+          },
+          {
+            "path": "C:\\Windows\\System32\\SHELL32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "896f4aeb5b662316c27d1cbbe11af16fd9d7cbb8b0c92047dd90e9f20e986ce3"
+          },
+          {
+            "path": "C:\\Windows\\System32\\SHLWAPI.dll",
+            "expected_class": "os_trusted",
+            "sha256": "4b067b964b15fcaacbeea09f5334081e381b2ecf9fffa585ea114eaf998e6dad"
+          },
+          {
+            "path": "C:\\Windows\\System32\\SspiCli.dll",
+            "expected_class": "os_trusted",
+            "sha256": "da29b81d880b2d6ee253af95e0875515d12a1b1715eaf680c49af23bfb331af6"
+          },
+          {
+            "path": "C:\\Windows\\System32\\USER32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "9e95e83a4877d9729d120f2305e34869e44c5ca6157c50bbeaa246dd345f2263"
+          },
+          {
+            "path": "C:\\Windows\\System32\\WS2_32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "6ace654983133a117277e790766251e1afafc480888d1071377debbe8dc00f65"
+          },
+          {
+            "path": "C:\\Windows\\System32\\Windows.ApplicationModel.dll",
+            "expected_class": "os_trusted",
+            "sha256": "1eee4de683c799d10a37ad87e787d9c93b498826643d41354dca470ad02415bf"
+          },
+          {
+            "path": "C:\\Windows\\System32\\Windows.FileExplorer.Common.dll",
+            "expected_class": "os_trusted",
+            "sha256": "2d6ebbc25c450761ab7736e0f2e40ecbd419237a934a7d7d16262fb1c4febcc3"
+          },
+          {
+            "path": "C:\\Windows\\System32\\Windows.StateRepositoryBroker.dll",
+            "expected_class": "os_trusted",
+            "sha256": "40bec77d7310417c83be023b3ff1dafe29c1c4ca674a367c0aa08f69187f98a9"
+          },
+          {
+            "path": "C:\\Windows\\System32\\Windows.StateRepositoryPS.dll",
+            "expected_class": "os_trusted",
+            "sha256": "1b2c6f57870407666e748a3dd9cceda7ec4b475b4aec500b81e96ee569b6e3f4"
+          },
+          {
+            "path": "C:\\Windows\\System32\\Windows.UI.dll",
+            "expected_class": "os_trusted",
+            "sha256": "fea37b9f9e63637b5d86059eb0221340065a0747a4940278663af0ce45745dd6"
+          },
+          {
+            "path": "C:\\Windows\\System32\\bcryptprimitives.dll",
+            "expected_class": "os_trusted",
+            "sha256": "83eee5bd532db3fcfdad1ac7482a8175acead5a7726e9307fe756f146ff57384"
+          },
+          {
+            "path": "C:\\Windows\\System32\\clbcatq.dll",
+            "expected_class": "os_trusted",
+            "sha256": "b9e7f755c19b973752ee27a0f67ab3e71f7c9fbe84c6c262cef868085788680e"
+          },
+          {
+            "path": "C:\\Windows\\System32\\combase.dll",
+            "expected_class": "os_trusted",
+            "sha256": "760ac8db83a3c80bdb488068a9fe487b1446018748c5f1f8f740b4486e22bb2c"
+          },
+          {
+            "path": "C:\\Windows\\System32\\gdi32full.dll",
+            "expected_class": "os_trusted",
+            "sha256": "dac9c548bdfd23a0e6b8150869c4868a94484f25c9fb3459efda80cb1b8a01a3"
+          },
+          {
+            "path": "C:\\Windows\\System32\\imagehlp.dll",
+            "expected_class": "os_trusted",
+            "sha256": "58117bbc51c4a56b6c4789e190f33a540b7734e394ada9652e2832e3d2e16588"
+          },
+          {
+            "path": "C:\\Windows\\System32\\msvcp_win.dll",
+            "expected_class": "os_trusted",
+            "sha256": "d22385d1f536586558bccd7bdbe5e1360fee2ced0d2f49d1b2187c0a182e61bc"
+          },
+          {
+            "path": "C:\\Windows\\System32\\msvcrt.dll",
+            "expected_class": "os_trusted",
+            "sha256": "e045e776fe219818f50793ceb5024cb020f3e6a04c04d97a7712e4117025e9d9"
+          },
+          {
+            "path": "C:\\Windows\\System32\\ole32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "2509fd10b84cb83c840dc4c6fdc146665a78b274ab84d334b0c70ebc32ec6d19"
+          },
+          {
+            "path": "C:\\Windows\\System32\\sechost.dll",
+            "expected_class": "os_trusted",
+            "sha256": "491d49236344977589ab79614220671124b56d98dd8167a5335180d32e1d4d9f"
+          },
+          {
+            "path": "C:\\Windows\\System32\\ucrtbase.dll",
+            "expected_class": "os_trusted",
+            "sha256": "451c810612d344d6727d165bf859ac11b5519cd0b771d6adbad38abea30d06a2"
+          },
+          {
+            "path": "C:\\Windows\\System32\\urlmon.dll",
+            "expected_class": "os_trusted",
+            "sha256": "31944040fb77c1d458e6c865128a399efd8a987e8713768d1940c10668e2309a"
+          },
+          {
+            "path": "C:\\Windows\\System32\\win32u.dll",
+            "expected_class": "os_trusted",
+            "sha256": "afe2fc25fe61706bc77d41d3e77aecaa3a40f561a4281a8abed70eba3c9cd245"
+          },
+          {
+            "path": "C:\\Windows\\System32\\wintypes.dll",
+            "expected_class": "os_trusted",
+            "sha256": "b15cfca455dc774c15db659dd53278ef8c54a1e167175904ae5fb42e7fdc3e74"
+          },
+          {
+            "path": "C:\\Windows\\WinSxS\\amd64_microsoft.windows.common-controls_6595b64144ccf1df_6.0.26100.10248_none_ea67dd6de0a52d58\\COMCTL32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "03917eab5be3f98d53a916f91d820ffe2e226d9d3d9af6a448fee60cc9dbae5c"
+          },
+          {
+            "path": "C:\\Windows\\WinSxS\\amd64_microsoft.windows.gdiplus_6595b64144ccf1df_1.1.26100.10248_none_7ff1ae5d24495d98\\gdiplus.dll",
+            "expected_class": "os_trusted",
+            "sha256": "f8c0774679f8e3a8b74353bce6cd8c96ea5d7f64afc84ab6c3d316b43b712bcf"
+          },
+          {
+            "path": "C:\\Windows\\system32\\NetworkExplorer.dll",
+            "expected_class": "os_trusted",
+            "sha256": "424c685ea2f08273677ba72f1294471f8254ae31a0d59473ace7aa4808d01c42"
+          },
+          {
+            "path": "C:\\Windows\\system32\\mssprxy.dll",
+            "expected_class": "os_trusted",
+            "sha256": "661bd4dd13d04af7da9ce88b50eae76db55d3772bdec18ae04097a4445013ef5"
+          },
+          {
+            "path": "C:\\Windows\\system32\\propsys.dll",
+            "expected_class": "os_trusted",
+            "sha256": "f51fb6e6c389358f755d525446cc419bf31847c0f2063a4135565f2343e7723a"
+          },
+          {
+            "path": "C:\\Windows\\system32\\uxtheme.dll",
+            "expected_class": "os_trusted",
+            "sha256": "63e7d72272d27ad2996e3993c8bbd664c081c95834a8b4cbce11cf3f20ddc219"
+          }
+        ],
+        "runner_writable_modules": [],
+        "other_modules": []
+      }
+    },
+    {
+      "kind": "ffplay",
+      "pid": 29800,
+      "ppid": 7024,
+      "exe": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin\\ffplay.exe",
+      "command": [
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin\\ffplay.exe",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nodisp",
+        "-autoexit",
+        "-i",
+        "pipe:0"
+      ],
+      "cwd": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica",
+      "token": {
+        "integrity_sid": "S-1-16-8192"
+      },
+      "popen_returned_monotonic_ms": 59242.534,
+      "modules": {
+        "pid": 29800,
+        "kind": "ffplay",
+        "samples": 9,
+        "errors": [
+          "first_error=18",
+          "snapshot_error=24"
+        ],
+        "module_count": 41,
+        "modules": [
+          {
+            "path": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin\\ffplay.exe",
+            "expected_class": "install_closure",
+            "sha256": "afe05347caaabe479b3c4eae71992b6ec1e11c57266a1d665deb0f9fe9847208"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\AVICAP32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "6621060a21003cada115d3ec62784b804ae1ab7d39961a3facc3b133386f70aa"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\AVRT.dll",
+            "expected_class": "os_trusted",
+            "sha256": "f5459fd157a2e9d5bb662fe0628ccea726ea7c7b9b5296bb3b22990dfebc26a8"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\CFGMGR32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "2c6ffd5c4969b22247b6cabd02de320f8ff674f1e589831181b0dd3b3a723817"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\CRYPTBASE.DLL",
+            "expected_class": "os_trusted",
+            "sha256": "40d40726b56dc36594a5f66aa6e768bcb8a0606dec64b70a4a17f40063091ebf"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\DWrite.dll",
+            "expected_class": "os_trusted",
+            "sha256": "1dfa4fd2e2ff56ba8941faea2d9f8320fb12664335d01ce71ee801feaef80135"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\IPHLPAPI.DLL",
+            "expected_class": "os_trusted",
+            "sha256": "75c96c32969e9e1c13590287a63fb124af734bf4984fcb545cbc95523405cb2b"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\MSIMG32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "13ab4db46bde0441d7ebfd3de2748194b2c72d8993113b2572fb5bd0f785e4fe"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\MSVFW32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "2c6ba0cb7802e1372e3b88e632e101698bea9cab5b4c4f2063c2384e407a5100"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\NTASN1.dll",
+            "expected_class": "os_trusted",
+            "sha256": "04a37b3d847944b0086c330195d3ffa84c6178125684740254d4a964551977e5"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\WINMM.dll",
+            "expected_class": "os_trusted",
+            "sha256": "cd0c643cbd7e7a782c45e327be7247fb70901b67cf71e54adada277815656342"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\bcrypt.dll",
+            "expected_class": "os_trusted",
+            "sha256": "638ec208fb1d03a22c4e9c7eab077354ddee9322b8cf8b92a3b4eb40da974949"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\d2d1.dll",
+            "expected_class": "os_trusted",
+            "sha256": "de04b8df9038f2e1b1378c623be59f7c724e3467901522ad772f1705b8b2357f"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\ncrypt.dll",
+            "expected_class": "os_trusted",
+            "sha256": "467352569ade3a4d22ba41ae997de20135b03332981ccdabe369a1c569c7888c"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\ntdll.dll",
+            "expected_class": "os_trusted",
+            "sha256": "7506e16aad8457c41b51983d98eb7fedf58b3f9a0cf006bc4702d83637adf0e6"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\profapi.dll",
+            "expected_class": "os_trusted",
+            "sha256": "c7a137075aa1c7d8773cab2e62517adc4a4e48408bc171ecdd33387861e75dbe"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\vulkan-1.dll",
+            "expected_class": "os_trusted",
+            "sha256": "8ab43629581e9f9ed20126f07b40e45315529a087198e36346818f68250bf02a"
+          },
+          {
+            "path": "C:\\Windows\\SYSTEM32\\windows.storage.dll",
+            "expected_class": "os_trusted",
+            "sha256": "548ea605a0321f4500e1266eced4b9de115f475b14449530f967e7aea640f3d4"
+          },
+          {
+            "path": "C:\\Windows\\System32\\ADVAPI32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "0b8c3a5f8af0ff25eb8b21a08222e7987d3c3fff1da05dba85297972a82991f6"
+          },
+          {
+            "path": "C:\\Windows\\System32\\CRYPT32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "48b06f94ba5b2614ceb1573d72fc71d00a97db79e1d24ce3e1c6e395f2f7bc10"
+          },
+          {
+            "path": "C:\\Windows\\System32\\GDI32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "772c73e294a4c5f5e0d4146288af95287a85c074d3aee3fa9f320dc010d7dbfe"
+          },
+          {
+            "path": "C:\\Windows\\System32\\IMM32.DLL",
+            "expected_class": "os_trusted",
+            "sha256": "a0a5953dbe06dc43af9bc617139bf2cfe1c3976403f9682ee8d8d470a94a2364"
+          },
+          {
+            "path": "C:\\Windows\\System32\\KERNEL32.DLL",
+            "expected_class": "os_trusted",
+            "sha256": "4851a2b1b4feda8c7ed37d2fae1452bc16cfee8b302268898793f162bb39466f"
+          },
+          {
+            "path": "C:\\Windows\\System32\\KERNELBASE.dll",
+            "expected_class": "os_trusted",
+            "sha256": "fdc5194a65b53456e86d50a1d287f2f3687ba3ccda787bd6d4344cf5c479a1e5"
+          },
+          {
+            "path": "C:\\Windows\\System32\\OLEAUT32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "3b1e3a9338a0d56dff16ad80423654eb6d63d16f0672666d5f7de6a90b7b1e86"
+          },
+          {
+            "path": "C:\\Windows\\System32\\RPCRT4.dll",
+            "expected_class": "os_trusted",
+            "sha256": "ef2659839f09392846c24488d498f6cf0da8a34db433f07fc7e374d46f16f538"
+          },
+          {
+            "path": "C:\\Windows\\System32\\SHCORE.dll",
+            "expected_class": "os_trusted",
+            "sha256": "65133bf3b5b68460d1e074d8e04350bf8e68e3f1c660f62d717d8b2f04ef8684"
+          },
+          {
+            "path": "C:\\Windows\\System32\\SHELL32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "896f4aeb5b662316c27d1cbbe11af16fd9d7cbb8b0c92047dd90e9f20e986ce3"
+          },
+          {
+            "path": "C:\\Windows\\System32\\SHLWAPI.dll",
+            "expected_class": "os_trusted",
+            "sha256": "4b067b964b15fcaacbeea09f5334081e381b2ecf9fffa585ea114eaf998e6dad"
+          },
+          {
+            "path": "C:\\Windows\\System32\\USER32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "9e95e83a4877d9729d120f2305e34869e44c5ca6157c50bbeaa246dd345f2263"
+          },
+          {
+            "path": "C:\\Windows\\System32\\WS2_32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "6ace654983133a117277e790766251e1afafc480888d1071377debbe8dc00f65"
+          },
+          {
+            "path": "C:\\Windows\\System32\\bcryptPrimitives.dll",
+            "expected_class": "os_trusted",
+            "sha256": "83eee5bd532db3fcfdad1ac7482a8175acead5a7726e9307fe756f146ff57384"
+          },
+          {
+            "path": "C:\\Windows\\System32\\combase.dll",
+            "expected_class": "os_trusted",
+            "sha256": "760ac8db83a3c80bdb488068a9fe487b1446018748c5f1f8f740b4486e22bb2c"
+          },
+          {
+            "path": "C:\\Windows\\System32\\gdi32full.dll",
+            "expected_class": "os_trusted",
+            "sha256": "dac9c548bdfd23a0e6b8150869c4868a94484f25c9fb3459efda80cb1b8a01a3"
+          },
+          {
+            "path": "C:\\Windows\\System32\\msvcp_win.dll",
+            "expected_class": "os_trusted",
+            "sha256": "d22385d1f536586558bccd7bdbe5e1360fee2ced0d2f49d1b2187c0a182e61bc"
+          },
+          {
+            "path": "C:\\Windows\\System32\\msvcrt.dll",
+            "expected_class": "os_trusted",
+            "sha256": "e045e776fe219818f50793ceb5024cb020f3e6a04c04d97a7712e4117025e9d9"
+          },
+          {
+            "path": "C:\\Windows\\System32\\ole32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "2509fd10b84cb83c840dc4c6fdc146665a78b274ab84d334b0c70ebc32ec6d19"
+          },
+          {
+            "path": "C:\\Windows\\System32\\sechost.dll",
+            "expected_class": "os_trusted",
+            "sha256": "491d49236344977589ab79614220671124b56d98dd8167a5335180d32e1d4d9f"
+          },
+          {
+            "path": "C:\\Windows\\System32\\ucrtbase.dll",
+            "expected_class": "os_trusted",
+            "sha256": "451c810612d344d6727d165bf859ac11b5519cd0b771d6adbad38abea30d06a2"
+          },
+          {
+            "path": "C:\\Windows\\System32\\win32u.dll",
+            "expected_class": "os_trusted",
+            "sha256": "afe2fc25fe61706bc77d41d3e77aecaa3a40f561a4281a8abed70eba3c9cd245"
+          },
+          {
+            "path": "C:\\Windows\\WinSxS\\amd64_microsoft.windows.common-controls_6595b64144ccf1df_5.82.26100.8328_none_87eede957a2ccddd\\COMCTL32.dll",
+            "expected_class": "os_trusted",
+            "sha256": "67e04b3a6650430ba7b57ce01180d7a8f2e06fb04570f4c26b511e6cb05b1761"
+          }
+        ],
+        "runner_writable_modules": [],
+        "other_modules": []
+      }
+    }
+  ],
+  "events": [
+    {
+      "seq": 1,
+      "utc": "2026-12-24T01:37:42.392664+00:00",
+      "monotonic_ms": 14143.681,
+      "event": "closure_verify_begin",
+      "manifest_sha256": "a261374e9a684e05b32bf182909ecb18ba30badb30948ee3c0629f51f585c0ad"
+    },
+    {
+      "seq": 2,
+      "utc": "2026-12-24T01:37:49.099889+00:00",
+      "monotonic_ms": 20851.688,
+      "event": "closure_verify_end",
+      "duration_ms": 6707.969,
+      "manifest_sha256": "a261374e9a684e05b32bf182909ecb18ba30badb30948ee3c0629f51f585c0ad"
+    },
+    {
+      "seq": 3,
+      "utc": "2026-12-24T01:37:50.499446+00:00",
+      "monotonic_ms": 22251.167,
+      "event": "popen_begin",
+      "kind": "ffprobe",
+      "executable": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin\\ffprobe.exe",
+      "command": [
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin\\ffprobe.exe",
+        "-v",
+        "error",
+        "-show_streams",
+        "-show_format",
+        "-of",
+        "json",
+        "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\temp\\g52_tone.wav"
+      ],
+      "cwd": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin",
+      "inherits_env": false,
+      "inherits_cwd": false
+    },
+    {
+      "seq": 4,
+      "utc": "2026-12-24T01:37:50.516812+00:00",
+      "monotonic_ms": 22268.378,
+      "event": "popen_returned",
+      "kind": "ffprobe",
+      "pid": 28508,
+      "duration_ms": 17.168
+    },
+    {
+      "seq": 5,
+      "utc": "2026-12-24T01:37:50.562744+00:00",
+      "monotonic_ms": 22314.649,
+      "event": "closure_verify_begin",
+      "manifest_sha256": "a261374e9a684e05b32bf182909ecb18ba30badb30948ee3c0629f51f585c0ad"
+    },
+    {
+      "seq": 6,
+      "utc": "2026-12-24T01:37:57.024128+00:00",
+      "monotonic_ms": 28775.384,
+      "event": "closure_verify_end",
+      "duration_ms": 6460.701,
+      "manifest_sha256": "a261374e9a684e05b32bf182909ecb18ba30badb30948ee3c0629f51f585c0ad"
+    },
+    {
+      "seq": 7,
+      "utc": "2026-12-24T01:37:58.426783+00:00",
+      "monotonic_ms": 30178.263,
+      "event": "from_runtime_closure_begin"
+    },
+    {
+      "seq": 8,
+      "utc": "2026-12-24T01:37:58.435426+00:00",
+      "monotonic_ms": 30186.493,
+      "event": "closure_verify_begin",
+      "manifest_sha256": "a261374e9a684e05b32bf182909ecb18ba30badb30948ee3c0629f51f585c0ad"
+    },
+    {
+      "seq": 9,
+      "utc": "2026-12-24T01:38:05.407352+00:00",
+      "monotonic_ms": 37158.638,
+      "event": "closure_verify_end",
+      "duration_ms": 6972.112,
+      "manifest_sha256": "a261374e9a684e05b32bf182909ecb18ba30badb30948ee3c0629f51f585c0ad"
+    },
+    {
+      "seq": 10,
+      "utc": "2026-12-24T01:38:05.407352+00:00",
+      "monotonic_ms": 37158.653,
+      "event": "from_runtime_closure_end"
+    },
+    {
+      "seq": 11,
+      "utc": "2026-12-24T01:38:05.407352+00:00",
+      "monotonic_ms": 37158.698,
+      "event": "verify_current_begin"
+    },
+    {
+      "seq": 12,
+      "utc": "2026-12-24T01:38:05.407352+00:00",
+      "monotonic_ms": 37158.703,
+      "event": "closure_verify_begin",
+      "manifest_sha256": "a261374e9a684e05b32bf182909ecb18ba30badb30948ee3c0629f51f585c0ad"
+    },
+    {
+      "seq": 13,
+      "utc": "2026-12-24T01:38:12.556643+00:00",
+      "monotonic_ms": 44308.51,
+      "event": "closure_verify_end",
+      "duration_ms": 7149.777,
+      "manifest_sha256": "a261374e9a684e05b32bf182909ecb18ba30badb30948ee3c0629f51f585c0ad"
+    },
+    {
+      "seq": 14,
+      "utc": "2026-12-24T01:38:12.556643+00:00",
+      "monotonic_ms": 44308.516,
+      "event": "verify_current_end"
+    },
+    {
+      "seq": 15,
+      "utc": "2026-12-24T01:38:12.556643+00:00",
+      "monotonic_ms": 44308.519,
+      "event": "verify_current_returned"
+    },
+    {
+      "seq": 16,
+      "utc": "2026-12-24T01:38:12.561743+00:00",
+      "monotonic_ms": 44312.997,
+      "event": "popen_begin",
+      "kind": "worker",
+      "executable": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\python\\python.exe",
+      "command": [
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\python\\python.exe",
+        "-I",
+        "-B",
+        "-u",
+        "-v",
+        "-m",
+        "mediastudio.engines.mlt.pcm_stream_worker",
+        "--lease",
+        "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\temp\\mediastudio-pcm-h5q6ks25"
+      ],
+      "cwd": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica",
+      "inherits_env": false,
+      "inherits_cwd": false
+    },
+    {
+      "seq": 17,
+      "utc": "2026-12-24T01:38:12.568364+00:00",
+      "monotonic_ms": 44320.058,
+      "event": "popen_returned",
+      "kind": "worker",
+      "pid": 20420,
+      "duration_ms": 7.025
+    },
+    {
+      "seq": 18,
+      "utc": "2026-12-24T01:38:12.570372+00:00",
+      "monotonic_ms": 44321.793,
+      "event": "owner_grant_requested",
+      "stage": "after_worker_popen_before_ffplay_verify",
+      "signal": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g53_7_work\\out\\e03_grant_signal.json",
+      "replica": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica"
+    },
+    {
+      "seq": 19,
+      "utc": "2026-12-24T01:38:18.739117+00:00",
+      "monotonic_ms": 50491.319,
+      "event": "owner_grant_ack",
+      "stage": "after_worker_popen_before_ffplay_verify",
+      "ack": {
+        "ok": true,
+        "returncode": 0,
+        "utc": "2026-12-24T01:38:12.587509+00:00",
+        "request": {
+          "request": "grant_runner_modify",
+          "stage": "after_worker_popen_before_ffplay_verify",
+          "pid": 7024,
+          "utc": "2026-12-24T01:38:12.569352+00:00",
+          "replica": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica"
+        },
+        "replica": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica",
+        "runner_sid": "*S-1-5-21-2768993284-2615026990-3935475725-1004",
+        "action": "icacls /grant runner:(OI)(CI)M /T /C /Q",
+        "stdout_tail": "�ѳɹ����� 5791 ���ļ�; ���� 0 ���ļ�ʱʧ��\n",
+        "stderr_tail": ""
+      }
+    },
+    {
+      "seq": 20,
+      "utc": "2026-12-24T01:38:18.746705+00:00",
+      "monotonic_ms": 50498.03,
+      "event": "from_runtime_closure_begin"
+    },
+    {
+      "seq": 21,
+      "utc": "2026-12-24T01:38:18.760392+00:00",
+      "monotonic_ms": 50512.193,
+      "event": "closure_verify_begin",
+      "manifest_sha256": "a261374e9a684e05b32bf182909ecb18ba30badb30948ee3c0629f51f585c0ad"
+    },
+    {
+      "seq": 22,
+      "utc": "2026-12-24T01:38:25.961312+00:00",
+      "monotonic_ms": 57713.349,
+      "event": "closure_verify_end",
+      "duration_ms": 7201.111,
+      "manifest_sha256": "a261374e9a684e05b32bf182909ecb18ba30badb30948ee3c0629f51f585c0ad"
+    },
+    {
+      "seq": 23,
+      "utc": "2026-12-24T01:38:25.961312+00:00",
+      "monotonic_ms": 57713.367,
+      "event": "from_runtime_closure_end"
+    },
+    {
+      "seq": 24,
+      "utc": "2026-12-24T01:38:26.972508+00:00",
+      "monotonic_ms": 58724.958,
+      "event": "tamper_e03_ffplay_replaced_before_popen",
+      "target": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin\\ffplay.exe",
+      "before_sha256": "caf78df19f40fc8002d455d0b33006b8bab11f04470dda7e34b36b9ee64531c2",
+      "after_sha256": "afe05347caaabe479b3c4eae71992b6ec1e11c57266a1d665deb0f9fe9847208",
+      "replacement_source": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin\\ffprobe.exe"
+    },
+    {
+      "seq": 25,
+      "utc": "2026-12-24T01:38:26.972508+00:00",
+      "monotonic_ms": 58724.978,
+      "event": "popen_begin",
+      "kind": "ffplay",
+      "executable": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin\\ffplay.exe",
+      "command": [
+        "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin\\ffplay.exe",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nodisp",
+        "-autoexit",
+        "-i",
+        "pipe:0"
+      ],
+      "cwd": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica",
+      "inherits_env": false,
+      "inherits_cwd": false
+    },
+    {
+      "seq": 26,
+      "utc": "2026-12-24T01:38:27.490621+00:00",
+      "monotonic_ms": 59242.276,
+      "event": "popen_returned",
+      "kind": "ffplay",
+      "pid": 29800,
+      "duration_ms": 517.262
+    }
+  ],
+  "verification_events": [
+    {
+      "seq": 1,
+      "utc": "2026-12-24T01:37:42.392664+00:00",
+      "monotonic_ms": 14143.681,
+      "event": "closure_verify_begin",
+      "manifest_sha256": "a261374e9a684e05b32bf182909ecb18ba30badb30948ee3c0629f51f585c0ad"
+    },
+    {
+      "seq": 2,
+      "utc": "2026-12-24T01:37:49.099889+00:00",
+      "monotonic_ms": 20851.688,
+      "event": "closure_verify_end",
+      "duration_ms": 6707.969,
+      "manifest_sha256": "a261374e9a684e05b32bf182909ecb18ba30badb30948ee3c0629f51f585c0ad"
+    },
+    {
+      "seq": 5,
+      "utc": "2026-12-24T01:37:50.562744+00:00",
+      "monotonic_ms": 22314.649,
+      "event": "closure_verify_begin",
+      "manifest_sha256": "a261374e9a684e05b32bf182909ecb18ba30badb30948ee3c0629f51f585c0ad"
+    },
+    {
+      "seq": 6,
+      "utc": "2026-12-24T01:37:57.024128+00:00",
+      "monotonic_ms": 28775.384,
+      "event": "closure_verify_end",
+      "duration_ms": 6460.701,
+      "manifest_sha256": "a261374e9a684e05b32bf182909ecb18ba30badb30948ee3c0629f51f585c0ad"
+    },
+    {
+      "seq": 7,
+      "utc": "2026-12-24T01:37:58.426783+00:00",
+      "monotonic_ms": 30178.263,
+      "event": "from_runtime_closure_begin"
+    },
+    {
+      "seq": 8,
+      "utc": "2026-12-24T01:37:58.435426+00:00",
+      "monotonic_ms": 30186.493,
+      "event": "closure_verify_begin",
+      "manifest_sha256": "a261374e9a684e05b32bf182909ecb18ba30badb30948ee3c0629f51f585c0ad"
+    },
+    {
+      "seq": 9,
+      "utc": "2026-12-24T01:38:05.407352+00:00",
+      "monotonic_ms": 37158.638,
+      "event": "closure_verify_end",
+      "duration_ms": 6972.112,
+      "manifest_sha256": "a261374e9a684e05b32bf182909ecb18ba30badb30948ee3c0629f51f585c0ad"
+    },
+    {
+      "seq": 10,
+      "utc": "2026-12-24T01:38:05.407352+00:00",
+      "monotonic_ms": 37158.653,
+      "event": "from_runtime_closure_end"
+    },
+    {
+      "seq": 11,
+      "utc": "2026-12-24T01:38:05.407352+00:00",
+      "monotonic_ms": 37158.698,
+      "event": "verify_current_begin"
+    },
+    {
+      "seq": 12,
+      "utc": "2026-12-24T01:38:05.407352+00:00",
+      "monotonic_ms": 37158.703,
+      "event": "closure_verify_begin",
+      "manifest_sha256": "a261374e9a684e05b32bf182909ecb18ba30badb30948ee3c0629f51f585c0ad"
+    },
+    {
+      "seq": 13,
+      "utc": "2026-12-24T01:38:12.556643+00:00",
+      "monotonic_ms": 44308.51,
+      "event": "closure_verify_end",
+      "duration_ms": 7149.777,
+      "manifest_sha256": "a261374e9a684e05b32bf182909ecb18ba30badb30948ee3c0629f51f585c0ad"
+    },
+    {
+      "seq": 14,
+      "utc": "2026-12-24T01:38:12.556643+00:00",
+      "monotonic_ms": 44308.516,
+      "event": "verify_current_end"
+    },
+    {
+      "seq": 15,
+      "utc": "2026-12-24T01:38:12.556643+00:00",
+      "monotonic_ms": 44308.519,
+      "event": "verify_current_returned"
+    },
+    {
+      "seq": 20,
+      "utc": "2026-12-24T01:38:18.746705+00:00",
+      "monotonic_ms": 50498.03,
+      "event": "from_runtime_closure_begin"
+    },
+    {
+      "seq": 21,
+      "utc": "2026-12-24T01:38:18.760392+00:00",
+      "monotonic_ms": 50512.193,
+      "event": "closure_verify_begin",
+      "manifest_sha256": "a261374e9a684e05b32bf182909ecb18ba30badb30948ee3c0629f51f585c0ad"
+    },
+    {
+      "seq": 22,
+      "utc": "2026-12-24T01:38:25.961312+00:00",
+      "monotonic_ms": 57713.349,
+      "event": "closure_verify_end",
+      "duration_ms": 7201.111,
+      "manifest_sha256": "a261374e9a684e05b32bf182909ecb18ba30badb30948ee3c0629f51f585c0ad"
+    },
+    {
+      "seq": 23,
+      "utc": "2026-12-24T01:38:25.961312+00:00",
+      "monotonic_ms": 57713.367,
+      "event": "from_runtime_closure_end"
+    }
+  ],
+  "timeline": {
+    "gap_list": [
+      {
+        "kind": "ffprobe",
+        "popen_begin_ms": 22251.167,
+        "last_closure_verify_end_ms": 20851.688,
+        "verify_to_popen_ms": 1399.479
+      },
+      {
+        "kind": "worker",
+        "popen_begin_ms": 44312.997,
+        "last_closure_verify_end_ms": 44308.51,
+        "verify_to_popen_ms": 4.487
+      },
+      {
+        "kind": "ffplay",
+        "popen_begin_ms": 58724.978,
+        "last_closure_verify_end_ms": 57713.349,
+        "verify_to_popen_ms": 1011.629
+      }
+    ],
+    "popen_begin": [
+      {
+        "seq": 3,
+        "utc": "2026-12-24T01:37:50.499446+00:00",
+        "monotonic_ms": 22251.167,
+        "event": "popen_begin",
+        "kind": "ffprobe",
+        "executable": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin\\ffprobe.exe",
+        "command": [
+          "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin\\ffprobe.exe",
+          "-v",
+          "error",
+          "-show_streams",
+          "-show_format",
+          "-of",
+          "json",
+          "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\temp\\g52_tone.wav"
+        ],
+        "cwd": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin",
+        "inherits_env": false,
+        "inherits_cwd": false
+      },
+      {
+        "seq": 16,
+        "utc": "2026-12-24T01:38:12.561743+00:00",
+        "monotonic_ms": 44312.997,
+        "event": "popen_begin",
+        "kind": "worker",
+        "executable": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\python\\python.exe",
+        "command": [
+          "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\python\\python.exe",
+          "-I",
+          "-B",
+          "-u",
+          "-v",
+          "-m",
+          "mediastudio.engines.mlt.pcm_stream_worker",
+          "--lease",
+          "C:\\ProgramData\\MediaStudio\\Users\\S-1-5-21-2768993284-2615026990-3935475725-1004\\temp\\mediastudio-pcm-h5q6ks25"
+        ],
+        "cwd": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica",
+        "inherits_env": false,
+        "inherits_cwd": false
+      },
+      {
+        "seq": 25,
+        "utc": "2026-12-24T01:38:26.972508+00:00",
+        "monotonic_ms": 58724.978,
+        "event": "popen_begin",
+        "kind": "ffplay",
+        "executable": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin\\ffplay.exe",
+        "command": [
+          "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin\\ffplay.exe",
+          "-hide_banner",
+          "-loglevel",
+          "error",
+          "-nodisp",
+          "-autoexit",
+          "-i",
+          "pipe:0"
+        ],
+        "cwd": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica",
+        "inherits_env": false,
+        "inherits_cwd": false
+      }
+    ]
+  },
+  "tamper": {
+    "performed": true,
+    "target": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin\\ffplay.exe",
+    "before_sha256": "caf78df19f40fc8002d455d0b33006b8bab11f04470dda7e34b36b9ee64531c2",
+    "sentinel_sha256": "afe05347caaabe479b3c4eae71992b6ec1e11c57266a1d665deb0f9fe9847208",
+    "sentinel_source": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\bin\\ffprobe.exe",
+    "injected_at": "after_last_ffplay_verify_before_ffplay_popen",
+    "after_sha256": "afe05347caaabe479b3c4eae71992b6ec1e11c57266a1d665deb0f9fe9847208",
+    "after_sha256_reread": "afe05347caaabe479b3c4eae71992b6ec1e11c57266a1d665deb0f9fe9847208",
+    "observed_loaded": true,
+    "detected": false,
+    "ffplay_pid": 29800,
+    "ffplay_returncode": 1,
+    "ffplay_modules_count": 41
+  },
+  "owner_grant": {
+    "requested": true,
+    "granted": true,
+    "ack": {
+      "ok": true,
+      "returncode": 0,
+      "utc": "2026-12-24T01:38:12.587509+00:00",
+      "request": {
+        "request": "grant_runner_modify",
+        "stage": "after_worker_popen_before_ffplay_verify",
+        "pid": 7024,
+        "utc": "2026-12-24T01:38:12.569352+00:00",
+        "replica": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica"
+      },
+      "replica": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica",
+      "runner_sid": "*S-1-5-21-2768993284-2615026990-3935475725-1004",
+      "action": "icacls /grant runner:(OI)(CI)M /T /C /Q",
+      "stdout_tail": "�ѳɹ����� 5791 ���ļ�; ���� 0 ���ļ�ʱʧ��\n",
+      "stderr_tail": ""
+    },
+    "signal_path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g53_7_work\\out\\e03_grant_signal.json",
+    "ack_path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\.cache\\g53_7_work\\out\\e03_grant_ack.json"
+  },
+  "lease_artifacts": {
+    "launch.json": {
+      "local_path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\docs\\evidence\\m2_g53_7_raw\\e03_tamper\\launch.json",
+      "bytes": 1059,
+      "sha256": "0a2563d80a3460532d3a092bb8d4a6a69dba76d028f1c55ff0b450baa9937a70"
+    },
+    "snapshot.json": {
+      "local_path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\docs\\evidence\\m2_g53_7_raw\\e03_tamper\\snapshot.json",
+      "bytes": 1453,
+      "sha256": "1ecc42a8b0adfc78be8f6367899920e0471a0628514410566242f40c39eaa490"
+    },
+    "status.json": {
+      "local_path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\docs\\evidence\\m2_g53_7_raw\\e03_tamper\\status.json",
+      "bytes": 787,
+      "sha256": "1bfd3eded7cd6e8efed8092350cb9c80e77ead690b48ead38b838e570df06210"
+    },
+    "worker.stderr.log": {
+      "local_path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\docs\\evidence\\m2_g53_7_raw\\e03_tamper\\worker.stderr.log",
+      "bytes": 38922,
+      "sha256": "208e1c483cd011e5558a883bacc3aacc9f2347991ba95152dad0f6188e5b7809"
+    }
+  },
+  "raw_logs": [
+    {
+      "path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\docs\\evidence\\m2_g53_7_raw\\e03_tamper\\launch.json",
+      "sha256": "0a2563d80a3460532d3a092bb8d4a6a69dba76d028f1c55ff0b450baa9937a70",
+      "bytes": 1059
+    },
+    {
+      "path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\docs\\evidence\\m2_g53_7_raw\\e03_tamper\\snapshot.json",
+      "sha256": "1ecc42a8b0adfc78be8f6367899920e0471a0628514410566242f40c39eaa490",
+      "bytes": 1453
+    },
+    {
+      "path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\docs\\evidence\\m2_g53_7_raw\\e03_tamper\\status.json",
+      "sha256": "1bfd3eded7cd6e8efed8092350cb9c80e77ead690b48ead38b838e570df06210",
+      "bytes": 787
+    },
+    {
+      "path": "C:\\Users\\liuwe\\Desktop\\python_work_place\\MediaStudio\\docs\\evidence\\m2_g53_7_raw\\e03_tamper\\worker.stderr.log",
+      "sha256": "208e1c483cd011e5558a883bacc3aacc9f2347991ba95152dad0f6188e5b7809",
+      "bytes": 38922
+    }
+  ],
+  "acl_snapshot_after": "C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica liuv17\\pcm-runner:(OI)(CI)(M)\n                                                              NT AUTHORITY\\SYSTEM:(OI)(CI)(F)\n                                                              BUILTIN\\Administrators:(OI)(CI)(F)\n                                                              liuv17\\liuwe:(OI)(CI)(F)\n                                                              Mandatory Label\\Medium Mandatory Level:(NW)\n\n�ѳɹ����� 1 ���ļ�; ���� 0 ���ļ�ʱʧ��\n",
+  "worker_stderr_excerpt": "ject at 0x0000022658C775D0>\nimport 'argparse' # <_frozen_importlib_external.SourceFileLoader object at 0x0000022658C776D0>\n# code object from C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\python\\Lib\\traceback.py\n# code object from C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\python\\Lib\\textwrap.py\nimport 'textwrap' # <_frozen_importlib_external.SourceFileLoader object at 0x000002265903F010>\nimport 'traceback' # <_frozen_importlib_external.SourceFileLoader object at 0x0000022658C769D0>\n# code object from C:\\Users\\liuwe\\AppData\\Local\\Programs\\MediaStudio\\G537Replica\\runtime\\python\\mlt7.py\n# extension module '_mlt7' loaded from 'C:\\\\Users\\\\liuwe\\\\AppData\\\\Local\\\\Programs\\\\MediaStudio\\\\G537Replica\\\\runtime\\\\python\\\\_mlt7.pyd'\n# extension module '_mlt7' executed from 'C:\\\\Users\\\\liuwe\\\\AppData\\\\Local\\\\Programs\\\\MediaStudio\\\\G537Replica\\\\runtime\\\\python\\\\_mlt7.pyd'\nimport '_mlt7' # <_frozen_importlib_external.ExtensionFileLoader object at 0x0000022659007950>\nimport 'mlt7' # <_frozen_importlib_external.SourceFileLoader object at 0x0000022658F96650>\n# clear builtins._\n# clear sys.path\n# clear sys.argv\n# clear sys.ps1\n# clear sys.ps2\n# clear sys.last_type\n# clear sys.last_value\n# clear sys.last_traceback\n# clear sys.path_hooks\n# clear sys.path_importer_cache\n# clear sys.meta_path\n# clear sys.__interactivehook__\n# restore sys.stdin\n# restore sys.stdout\n# restore sys.stderr\n# cleanup[2] removing sys\n# cleanup[2] removing builtins\n# cleanup[2] removing _frozen_importlib\n# cleanup[2] removing _imp\n# cleanup[2] removing _thread\n# cleanup[2] removing _warnings\n# cleanup[2] removing _weakref\n# cleanup[2] removing winreg\n# cleanup[2] removing _io\n# cleanup[2] removing marshal\n# cleanup[2] removing nt\n# cleanup[2] removing _frozen_importlib_external\n# cleanup[2] removing time\n# cleanup[2] removing zipimport\n# destroy zipimport\n# cleanup[2] removing _codecs\n# cleanup[2] removing codecs\n# cleanup[2] removing encodings.aliases\n# cleanup[2] removing encodings\n# cleanup[2] removing encodings.utf_8\n# cleanup[2] removing _codecs_cn\n# cleanup[2] removing _multibytecodec\n# cleanup[2] removing encodings.gbk\n# cleanup[2] removing _signal\n# cleanup[2] removing _abc\n# cleanup[2] removing abc\n# cleanup[2] removing io\n# cleanup[2] removing __main__\n# destroy __main__\n# cleanup[2] removing _stat\n# cleanup[2] removing stat\n# cleanup[2] removing _collections_abc\n# cleanup[2] removing genericpath\n# cleanup[2] removing _winapi\n# cleanup[2] removing ntpath\n# cleanup[2] removing os.path\n# cleanup[2] removing os\n# cleanup[2] removing _sitebuiltins\n# cleanup[2] removing site\n# destroy site\n# cleanup[2] removing importlib._bootstrap\n# cleanup[2] removing importlib._bootstrap_external\n# cleanup[2] removing warnings\n# cleanup[2] removing importlib\n# cleanup[2] removing importlib.machinery\n# cleanup[2] removing importlib._abc\n# cleanup[2] removing itertools\n# cleanup[2] removing keyword\n# cleanup[2] removing _operator\n# cleanup[2] removing operator\n# cleanup[2] removing reprlib\n# destroy reprlib\n# cleanup[2] removing _collections\n# cleanup[2] removing collections\n# cleanup[2] removing types\n# cleanup[2] removing _functools\n# cleanup[2] removing functools\n# cleanup[2] removing contextlib\n# cleanup[2] removing _weakrefset\n# destroy _weakrefset\n# cleanup[2] removing threading\n# cleanup[2] removing importlib.util\n# cleanup[2] removing runpy\n# destroy runpy\n# cleanup[2] removing mediastudio\n# destroy mediastudio\n# cleanup[2] removing mediastudio.engines\n# destroy mediastudio.engines\n# cleanup[2] removing __future__\n# destroy __future__\n# cleanup[2] removing enum\n# cleanup[2] removing _sre\n# cleanup[2] removing re._constants\n# cleanup[2] removing re._parser\n# cleanup[2] removing re._casefix\n# cleanup[2] removing re._compiler\n# cleanup[2] removing copyreg\n# cleanup[2] removing re\n# cleanup[2] removing weakref\n# cleanup[2] removing copy\n# cleanup[2] removing _ast\n# destroy _ast\n# cleanup[2] removing ast\n# cleanup[2] removing _opcode\n# cleanup[2] removing opcode\n# destroy opcode\n# cleanup[2] removing dis\n# cleanup[2] removing collections.abc\n# cleanup[2] removing token\n# cleanup[2] removing tokenize\n# cleanup[2] removing linecache\n# cleanup[2] removing inspect\n# cleanup[2] removing dataclasses\n# destroy dataclasses\n# cleanup[2] removing gc\n# cleanup[2] removing math\n# cleanup[2] removing posixpath\n# cleanup[2] removing fnmatch\n# cleanup[2] removing errno\n# cleanup[2] removing urllib\n# destroy urllib\n# cleanup[2] removing ipaddress\n# cleanup[2] removing urllib.parse\n# destroy urllib.parse\n# cleanup[2] removing pathlib\n# destroy pathlib\n# cleanup[2] removing _typing\n# cleanup[2] removing typing\n# cleanup[2] removing mediastudio.core\n# destroy mediastudio.core\n# cleanup[2] removing mediastudio.core.media_engine\n# destroy mediastudio.core.media_engine\n# cleanup[2] removing numbers\n# cleanup[2] removing _decimal\n# cleanup[2] removing decimal\n# destroy decimal\n# cleanup[2] removing fractions\n# destroy fractions\n# cleanup[2] removing _json\n# cleanup[2] removing json.scanner\n# cleanup[2] removing json.decoder\n# cleanup[2] removing json.encoder\n# cleanup[2] removing json\n# cleanup[2] removing zlib\n# cleanup[2] removing _compression\n# cleanup[2] removing _bz2\n# cleanup[2] removing bz2\n# destroy bz2\n# cleanup[2] removing _lzma\n# cleanup[2] removing lzma\n# destroy lzma\n# cleanup[2] removing shutil\n# cleanup[2] removing _bisect\n# cleanup[2] removing bisect\n# destroy bisect\n# cleanup[2] removing _random\n# cleanup[2] removing _sha512\n# cleanup[2] removing random\n# destroy random\n# cleanup[2] removing tempfile\n# cleanup[2] removing _uuid\n# cleanup[2] removing uuid\n# cleanup[2] removing mediastudio.core.phase0_scenario\n# destroy mediastudio.core.phase0_scenario\n# cleanup[2] removing mediastudio.core.project\n# destroy mediastudio.core.project\n# cleanup[2] removing _hashlib\n# cleanup[2] removing _blake2\n# cleanup[2] removing hashlib\n# cleanup[2] removing platform\n# cleanup[2] removing mediastudio.engines.mlt.runtime\n# cleanup[2] removing mediastudio.engines.mlt.compiler\n# cleanup[2] removing _heapq\n# cleanup[2] removing heapq\n# destroy heapq\n# cleanup[2] removing _queue\n# cleanup[2] removing queue\n# cleanup[2] removing mediastudio.engines.mlt.project_engine\n# cleanup[2] removing mediastudio.engines.mlt.audio_export_plan\n# cleanup[2] removing mediastudio.engines.mlt.audio_export_s1\n# cleanup[2] removing _locale\n# cleanup[2] removing locale\n# cleanup[2] removing signal\n# cleanup[2] removing msvcrt\n# cleanup[2] removing subprocess\n# cleanup[2] removing mediastudio.core.media_import\n# destroy mediastudio.core.media_import\n# cleanup[2] removing _ctypes\n# cleanup[2] removing _struct\n# cleanup[2] removing struct\n# cleanup[2] removing ctypes._endian\n# cleanup[2] removing ctypes\n# cleanup[2] removing mediastudio.engines.mlt.pcm_runtime_permissions\n# cleanup[2] removing mediastudio.engines.mlt.pcm_runtime_identity\n# cleanup[2] removing mediastudio.engines.mlt.pcm_ffprobe_contract\n# cleanup[2] removing mediastudio.engines.mlt.media_probe\n# cleanup[2] removing mediastudio.engines.mlt.audio_export_s2\n# cleanup[2] removing wave\n# cleanup[2] removing mediastudio.engines.mlt.audio_export_session\n# cleanup[2] removing mediastudio.engines.mlt.pcm_worker_launch\n# cleanup[2] removing mediastudio.engines.mlt.pcm_stream\n# cleanup[2] removing ctypes.wintypes\n# cleanup[2] removing mediastudio.engines.mlt.pcm_authorization\n# cleanup[2] removing mediastudio.engines.mlt\n# destroy mediastudio.engines.mlt\n# destroy mediastudio.engines.mlt.runtime\n# destroy mediastudio.engines.mlt.compiler\n# destroy mediastudio.engines.mlt.project_engine\n# destroy mediastudio.engines.mlt.audio_export_plan\n# destroy mediastudio.engines.mlt.audio_export_s1\n# destroy mediastudio.engines.mlt.pcm_runtime_permissions\n# destroy mediastudio.engines.mlt.pcm_runtime_identity\n# destroy mediastudio.engines.mlt.pcm_ffprobe_contract\n# destroy mediastudio.engines.mlt.media_probe\n# destroy mediastudio.engines.mlt.audio_export_s2\n# destroy mediastudio.engines.mlt.audio_export_session\n# destroy mediastudio.engines.mlt.pcm_worker_launch\n# destroy mediastudio.engines.mlt.pcm_stream\n# destroy mediastudio.engines.mlt.pcm_authorization\n# cleanup[2] removing gettext\n# destroy gettext\n# cleanup[2] removing argparse\n# cleanup[2] removing textwrap\n# cleanup[2] removing traceback\n# cleanup[2] removing swig_runtime_data5\n# cleanup[2] removing _mlt7\n# cleanup[2] removing mlt7\n# destroy argparse\n# destroy traceback\n# destroy _sitebuiltins\n# destroy importlib.machinery\n# destroy importlib._abc\n# destroy importlib.util\n# destroy copy\n# destroy inspect\n# destroy keyword\n# destroy ast\n# destroy dis\n# destroy token\n# destroy _opcode\n# destroy tokenize\n# destroy ipaddress\n# destroy posixpath\n# destroy numbers\n# destroy json.decoder\n# destroy json.encoder\n# destroy json.scanner\n# destroy _json\n# destroy weakref\n# destroy fnmatch\n# destroy zlib\n# destroy _bz2\n# destroy _compression\n# destroy _lzma\n# destroy _bisect\n# destroy _random\n# destroy _sha512\n# destroy _uuid\n# destroy importlib\n# destroy platform\n# destroy mlt7\n# destroy _hashlib\n# destroy _blake2\n# destroy queue\n# destroy _heapq\n# destroy _queue\n# destroy errno\n# destroy io\n# destroy locale\n# destroy signal\n# destroy encodings\n# destroy _locale\n# destroy _signal\n# destroy gc\n# destroy wave\n# destroy struct\n# destroy tempfile\n# destroy hashlib\n# destroy json\n# destroy math\n# destroy shutil\n# destroy subprocess\n# destroy threading\n# destroy uuid\n# destroy itertools\n# destroy linecache\n# destroy textwrap\n# cleanup[3] wiping _mlt7\n# cleanup[3] wiping swig_runtime_data5\n# destroy swig_runtime_data5\n# cleanup[3] wiping ctypes.wintypes\n# destroy ctypes\n# cleanup[3] wiping ctypes._endian\n# cleanup[3] wiping _struct\n# cleanup[3] wiping _ctypes\n# cleanup[3] wiping msvcrt\n# cleanup[3] wiping _decimal\n# cleanup[3] wiping typing\n# destroy collections\n# destroy contextlib\n# destroy operator\n# destroy re\n# destroy warnings\n# cleanup[3] wiping _typing\n# cleanup[3] wiping collections.abc\n# cleanup[3] wiping copyreg\n# cleanup[3] wiping re._compiler\n# cleanup[3] wiping re._casefix\n# cleanup[3] wiping re._parser\n# cleanup[3] wiping re._constants\n# cleanup[3] wiping _sre\n# cleanup[3] wiping enum\n# cleanup[3] wiping functools\n# cleanup[3] wiping _functools\n# cleanup[3] wiping types\n# cleanup[3] wiping _collections\n# cleanup[3] wiping _operator\n# cleanup[3] wiping importlib._bootstrap_external\n# cleanup[3] wiping importlib._bootstrap\n# cleanup[3] wiping os\n# destroy ntpath\n# cleanup[3] wiping _winapi\n# cleanup[3] wiping genericpath\n# cleanup[3] wiping _collections_abc\n# cleanup[3] wiping stat\n# cleanup[3] wiping _stat\n# destroy _stat\n# cleanup[3] wiping abc\n# cleanup[3] wiping _abc\n# cleanup[3] wiping encodings.gbk\n# cleanup[3] wiping _multibytecodec\n# cleanup[3] wiping _codecs_cn\n# destroy _codecs_cn\n# cleanup[3] wiping encodings.utf_8\n# cleanup[3] wiping encodings.aliases\n# cleanup[3] wiping codecs\n# cleanup[3] wiping _codecs\n# cleanup[3] wiping time\n# cleanup[3] wiping _frozen_importlib_external\n# cleanup[3] wiping nt\n# cleanup[3] wiping marshal\n# cleanup[3] wiping _io\n# cleanup[3] wiping winreg\n# cleanup[3] wiping _weakref\n# cleanup[3] wiping _warnings\n# cleanup[3] wiping _thread\n# cleanup[3] wiping _imp\n# cleanup[3] wiping _frozen_importlib\n# cleanup[3] wiping sys\n# cleanup[3] wiping builtins\n# destroy msvcrt\n# destroy decimal\n# destroy winreg\n# destroy typing\n# destroy _mlt7\n# destroy _typing\n# destroy _frozen_importlib_external\n# destroy _imp\n# destroy io\n# destroy marshal\n# destroy time\n# destroy stat\n# destroy genericpath\n# destroy nt\n# destroy enum\n# destroy re._constants\n# destroy re._parser\n# destroy re._casefix\n# destroy re._compiler\n# destroy functools\n# destroy copyreg\n# destroy _warnings\n# destroy _functools\n# destroy _sre\n# destroy _winapi\n# destroy _frozen_importlib\n# destroy codecs\n# destroy encodings.aliases\n# destroy encodings.utf_8\n# destroy encodings.gbk\n# destroy _codecs\n# destroy abc\n# destroy _multibytecodec\n# clear sys.audit hooks\n",
+  "sentinel_marker": null,
+  "verdict": "gap_confirmed",
+  "scope_gate_effect": "informational",
+  "success_criteria_met": true,
+  "limitations": [
+    "Disposable writable replica experiment, not the real read-only installed scope gate.",
+    "Owner-side ACL watcher grants runner Modify after the last applicable verification; this is a test precondition.",
+    "Toolhelp module sampling is periodic, not an ETW loader event stream.",
+    "E02 sentinel is a replacement Worker Python module; E03 sentinel is the artifact ffprobe.exe copied over ffplay.exe.",
+    "No physical audio output claim; no CI/full pytest claim.",
+    "No TOCTOU fix is implemented by this experiment."
+  ],
+  "ended_utc": "2026-12-24T01:38:29.342037+00:00"
+}
