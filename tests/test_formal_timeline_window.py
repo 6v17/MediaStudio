@@ -10,7 +10,7 @@ import time
 from PySide6.QtCore import QEventLoop, QTimer
 from PySide6.QtGui import QImage
 
-from mediastudio.core.project import Project
+from mediastudio.core.project import ClipTransform, Project
 from mediastudio.ui.timeline_window import TimelineWindow
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +52,7 @@ def _js(window: TimelineWindow, code: str) -> object:
 
 _STAGE_STATE = """JSON.stringify((()=>{const s=document.querySelector('.timeline-stage');const d=s?.dataset||{};return {ready:d.ready||'',selected:d.selectedClip||'',pending:d.pending||'',px:Number(d.pxPerFrame||0),scrollFrame:Number(d.scrollFrame||0)};})())"""
 _INSPECTOR_STATE = """JSON.stringify((()=>{const e=document.querySelector('[data-testid="clip-inspector"]');if(!e)return null;const v=n=>e.querySelector('[data-testid="clip-property-'+n+'"]')?.value??null;return {timelineStart:v('timeline-start'),sourceIn:v('source-in'),sourceOut:v('source-out'),alert:e.querySelector('[role="alert"]')?.textContent||''};})())"""
+_TRANSFORM_INSPECTOR_STATE = """JSON.stringify((()=>{const e=document.querySelector('[data-testid="clip-inspector"]');if(!e)return null;const v=n=>e.querySelector('[data-testid="clip-property-transform-'+n+'"]')?.value??null;const x=e.querySelector('[data-testid="clip-property-transform-x"]');return {x:v('x'),y:v('y'),width:v('width'),height:v('height'),step:x?.getAttribute('step')||'',inputMode:x?.getAttribute('inputmode')||'',min:x?.getAttribute('min')||'',max:x?.getAttribute('max')||'',disabled:!!x?.disabled,invalid:x?.getAttribute('aria-invalid')||'',alert:e.querySelector('[role="alert"]')?.textContent||''};})())"""
 
 
 def _stage(window: TimelineWindow) -> dict:
@@ -60,6 +61,10 @@ def _stage(window: TimelineWindow) -> dict:
 
 def _inspector(window: TimelineWindow) -> dict | None:
     return json.loads(_js(window, _INSPECTOR_STATE) or "null")
+
+
+def _transform_inspector(window: TimelineWindow) -> dict | None:
+    return json.loads(_js(window, _TRANSFORM_INSPECTOR_STATE) or "null")
 
 
 def _preview_rgb(window: TimelineWindow) -> tuple[int, int, int]:
@@ -178,6 +183,115 @@ def test_react_clip_inspector_numeric_edits_are_authoritative_and_undoable(qapp,
         _wait(lambda: (_inspector(window) or {}).get("sourceOut") == "120",
               "ClipInspector displays Undo restored source_out")
         assert host.current_snapshot["history"]["undo_depth"] == 2
+    finally:
+        window.close(); _pump(250)
+
+
+def test_react_transform_inspector_numeric_fields_are_authoritative_undoable_and_persisted(
+        qapp, tmp_path: Path, phase12_project: Project) -> None:
+    project_path = tmp_path / "transform-inspector.project.json"
+    project = deepcopy(phase12_project)
+    project.save(project_path)
+    window = TimelineWindow(project, base_dir=BASE, project_path=project_path, playhead_frame=45, preview_width=320)
+    host = window.host
+
+    def clip() -> object:
+        return next(c for s in host._project.sequences for t in s.tracks for c in t.clips if c.id == "clip_v2")
+
+    def preview_pixel(fx: float, fy: float) -> tuple[int, int, int]:
+        payload = json.loads(window.host.getPreview())
+        image = QImage.fromData(base64.b64decode(payload["data_url"].split(",", 1)[1]), "PNG")
+        color = image.pixelColor(int((image.width() - 1) * fx), int((image.height() - 1) * fy))
+        return color.red(), color.green(), color.blue()
+
+    try:
+        window.show()
+        _wait(lambda: _dom(window).get("connection") == "connected" and _stage(window).get("ready") == "true",
+              "React timeline ready for transform inspector")
+        _wait(lambda: _dom(window).get("previewFrame") == "45" and int(_dom(window).get("previewAccepted", "0") or 0) >= 1,
+              "initial preview at frame45")
+        initial_center = preview_pixel(0.5, 0.5)
+        initial_corner = preview_pixel(0.12, 0.12)
+        assert initial_center[2] > 200 and initial_corner[2] > 200  # V2 blue covers full frame before transform
+        # Reuse the real canvas pointer path to select V2 Blue at frame 45
+        # (V3 has not started yet, so the transformed V2 is visible).
+        _js(window, """(()=>{const s=document.querySelector('.timeline-stage'),r=s.getBoundingClientRect(),d=s.dataset;const x=232+(45-Number(d.scrollFrame))*Number(d.pxPerFrame),y=138;const fire=t=>s.dispatchEvent(new PointerEvent(t,{bubbles:true,cancelable:true,clientX:r.left+x,clientY:r.top+y,pointerId:64,pointerType:'mouse',isPrimary:true,button:0,buttons:t==='pointerup'?0:1}));fire('pointerdown');fire('pointerup');return true;})()""")
+        _wait(lambda: _stage(window).get("selected") == "clip_v2" and _transform_inspector(window) is not None,
+              "ClipInspector transform fields appear after clip selection")
+        state = _transform_inspector(window)
+        assert state == {
+            "x": "0", "y": "0", "width": "1", "height": "1",
+            "step": "any", "inputMode": "decimal", "min": "0", "max": "1",
+            "disabled": False, "invalid": "", "alert": "",
+        }, state
+        assert clip().transform.to_dict() == {"x": 0.0, "y": 0.0, "width": 1.0, "height": 1.0}
+
+        for field, value, x, y, width, height, revision in [
+            ("transform-width", "0.5", "0", "0", "0.5", "1", 2),
+            ("transform-x", "0.25", "0.25", "0", "0.5", "1", 3),
+            ("transform-height", "0.5", "0.25", "0", "0.5", "0.5", 4),
+            ("transform-y", "0.25", "0.25", "0.25", "0.5", "0.5", 5),
+        ]:
+            _set_inspector(window, field, value)
+            _wait(lambda r=revision: host.current_snapshot["revision"] == r and _stage(window).get("pending") == "false",
+                  f"transform inspector {field} commit revision {revision}")
+            assert clip().transform.to_dict() == {"x": float(x), "y": float(y), "width": float(width), "height": float(height)}
+            _wait(lambda: (_transform_inspector(window) or {}).get(field.removeprefix("transform-")) == value,
+                  f"transform inspector displays committed {field}")
+        assert (_transform_inspector(window) or {})["x"] == "0.25"
+        _wait(lambda: _dom(window).get("previewGeneration") == "5" and int(_dom(window).get("previewAccepted", "0") or 0) >= 5
+              and host._formal_displayed_count >= 5, "formal preview caught up after transform inspector edits")
+        # V2 blue is now a quarter-size rectangle over V1 base: center blue, corner no longer blue.
+        assert preview_pixel(0.5, 0.5)[2] > 200
+        final_corner = preview_pixel(0.12, 0.12)
+        assert final_corner != initial_corner and final_corner[2] < initial_corner[2] - 50, (initial_corner, final_corner)
+
+        # Out-of-canvas edit is rejected inline and does not reach Host state.
+        before_json = host._project.to_json()
+        _set_inspector(window, "transform-x", "0.8")
+        _wait(lambda: "x + width must be at most 1" in ((_transform_inspector(window) or {}).get("alert") or ""),
+              "out-of-canvas transform inline alert")
+        state = _transform_inspector(window)
+        assert state and state["invalid"] == "true" and state["x"] == "0.8"
+        assert host.current_snapshot["revision"] == 5 and clip().transform.x == 0.25
+        assert host._project.to_json() == before_json
+        _set_inspector(window, "transform-x", "0.25")
+        _wait(lambda: (_transform_inspector(window) or {}).get("alert") == "" and (_transform_inspector(window) or {}).get("invalid") == "",
+              "valid transform value clears inline alert")
+        assert host.current_snapshot["revision"] == 5
+
+        # Real React Undo/Redo buttons use the existing authoritative history chain.
+        def history_button_enabled(prefix: str) -> bool:
+            state = json.loads(_js(window, """JSON.stringify((()=>{const b=document.querySelector('button[aria-label^="%s"]');return b?{disabled:b.disabled}:null;})())""" % prefix) or "null")
+            return state == {"disabled": False}
+
+        _wait(lambda: _dom(window).get("revision") == "5" and history_button_enabled("Undo"),
+              "Undo button enabled after transform edits")
+        _js(window, """document.querySelector('button[aria-label^="Undo"]')?.click();true""")
+        _wait(lambda: host.current_snapshot["revision"] == 6 and _stage(window).get("pending") == "false"
+              and clip().transform.to_dict() == {"x": 0.25, "y": 0.0, "width": 0.5, "height": 0.5},
+              "Undo reverts the last transform edit (y only)")
+        _wait(lambda: (_transform_inspector(window) or {}).get("y") == "0", "inspector shows Undo-restored y")
+        _wait(lambda: _dom(window).get("previewGeneration") == "6" and int(_dom(window).get("previewAccepted", "0") or 0) >= 6
+              and host._formal_displayed_count >= 6, "formal preview caught up after Undo")
+        _wait(lambda: _dom(window).get("revision") == "6" and history_button_enabled("Redo"),
+              "Redo button enabled after Undo")
+        _js(window, """document.querySelector('button[aria-label^="Redo"]')?.click();true""")
+        _wait(lambda: host.current_snapshot["revision"] == 7 and _stage(window).get("pending") == "false"
+              and clip().transform.to_dict() == {"x": 0.25, "y": 0.25, "width": 0.5, "height": 0.5},
+              "Redo restores the transform edit")
+        _wait(lambda: (_transform_inspector(window) or {}).get("y") == "0.25", "inspector shows Redo-restored y")
+        assert host.current_snapshot["history"]["undo_depth"] == 4 and host.current_snapshot["history"]["redo_depth"] == 0
+
+        _wait(lambda: _dom(window).get("previewGeneration") == "7" and int(_dom(window).get("previewAccepted", "0") or 0) >= 7
+              and host._formal_displayed_count >= 7, "formal preview caught up after undo/redo")
+        _wait(lambda: _stage(window).get("pending") == "false", "formal host idle before save")
+        saved = json.loads(host.saveProject())
+        assert saved["ok"] and not saved.get("deferred"), saved
+        reloaded = Project.load(project_path, check_files=False)
+        reloaded_clip = next(c for s in reloaded.sequences for t in s.tracks for c in t.clips if c.id == "clip_v2")
+        assert reloaded_clip.transform == ClipTransform(x=0.25, y=0.25, width=0.5, height=0.5)
+        assert host.current_snapshot["revision"] == 7
     finally:
         window.close(); _pump(250)
 

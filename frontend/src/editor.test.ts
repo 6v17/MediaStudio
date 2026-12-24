@@ -3,7 +3,7 @@ import raw from "./fixtures/demoSnapshot.json";
 import { parseTimelineSnapshot } from "./model";
 import {
   applyClipEdit, createEditorState, editorReducer, editorSnapshot, locateClip,
-  numericClipEdit, validateAddClip,
+  numericClipEdit, validateAddClip, validateClipTransform,
   type EditorState,
 } from "./editor";
 
@@ -393,5 +393,97 @@ describe("G6.4 ClipTransform schema data preservation", () => {
     expect(locateClip(split, state.sequenceId, "clip_v2")!.clip.transform).toEqual(original.transform);
     expect(locateClip(split, state.sequenceId, "clip_v2_right_transform")!.clip.transform).toEqual(original.transform);
     expect(locateClip(split, state.sequenceId, "clip_v2_right_transform")!.clip.transform).not.toBe(original.transform);
+  });
+});
+
+describe("G6.4d.4 transform inspector numeric editing", () => {
+  const quarter = { x: 0.25, y: 0.25, width: 0.5, height: 0.5 };
+
+  it("parses legacy missing transform as identity and preserves a supplied transform", () => {
+    const legacy = parseTimelineSnapshot(raw);
+    expect(locateClip(legacy.project, legacy.sequence_id, "clip_v2")!.clip.transform)
+      .toEqual({ x: 0, y: 0, width: 1, height: 1 });
+    const supplied: any = JSON.parse(JSON.stringify(raw));
+    supplied.project.sequences[0].tracks[1].clips[0].transform = quarter;
+    const parsed = parseTimelineSnapshot(supplied);
+    expect(locateClip(parsed.project, parsed.sequence_id, "clip_v2")!.clip.transform).toEqual(quarter);
+  });
+
+  it("maps x/y/width/height to setClipTransform without changing frame fields", () => {
+    const state = fresh();
+    const clip = clipById(state, "clip_v2");
+    expect(clip.transform).toEqual({ x: 0, y: 0, width: 1, height: 1 });
+    expect(numericClipEdit(clip, "x", 0.25, 240).ok).toBe(false);
+    const width = numericClipEdit(clip, "width", 0.5, 240);
+    expect(width).toEqual({
+      ok: true,
+      edit: { type: "setClipTransform", clipId: "clip_v2", transform: { x: 0, y: 0, width: 0.5, height: 1 } },
+    });
+    if (!width.ok || !width.edit) throw new Error("expected width edit");
+    const widthProject = applyClipEdit(state.project, state.sequenceId, width.edit);
+    const widthClip = locateClip(widthProject, state.sequenceId, "clip_v2")!.clip;
+    const x = numericClipEdit(widthClip, "x", 0.25, 240);
+    if (!x.ok || !x.edit) throw new Error("expected x edit");
+    const xProject = applyClipEdit(widthProject, state.sequenceId, x.edit);
+    const xClip = locateClip(xProject, state.sequenceId, "clip_v2")!.clip;
+    const h = numericClipEdit(xClip, "height", 0.5, 240);
+    if (!h.ok || !h.edit) throw new Error("expected height edit");
+    const hProject = applyClipEdit(xProject, state.sequenceId, h.edit);
+    const hClip = locateClip(hProject, state.sequenceId, "clip_v2")!.clip;
+    const y = numericClipEdit(hClip, "y", 0.25, 240);
+    if (!y.ok || !y.edit) throw new Error("expected y edit");
+    const final = locateClip(applyClipEdit(hProject, state.sequenceId, y.edit), state.sequenceId, "clip_v2")!.clip;
+    expect(final.transform).toEqual(quarter);
+    expect([final.timeline_start, final.source_in, final.source_out]).toEqual([30, 0, 120]);
+  });
+
+  it("accepts exact in-canvas float boundaries and returns no-op for unchanged values", () => {
+    const state = fresh();
+    const clip = clipById(state, "clip_v2");
+    const full = { ...clip, transform: { x: 0, y: 0, width: 1, height: 1 } };
+    expect(validateClipTransform(full.transform)).toEqual({ ok: true });
+    expect(numericClipEdit(full, "x", 0, 240)).toEqual({ ok: true, edit: null });
+    const edge = { ...clip, transform: { x: 0.75, y: 0.5, width: 0.25, height: 0.5 } };
+    expect(validateClipTransform(edge.transform)).toEqual({ ok: true });
+    expect(numericClipEdit(edge, "width", 0.25, 240)).toEqual({ ok: true, edit: null });
+  });
+
+  it("rejects nonfinite/negative/zero/out-of-canvas values before commit", () => {
+    const state = fresh();
+    const clip = clipById(state, "clip_v2");
+    for (const [field, value] of [
+      ["x", -0.01], ["y", -0.01], ["width", 0], ["height", 0],
+      ["width", 1.2], ["height", 1.2], ["x", 0.6], ["y", 0.6],
+      ["width", Number.NaN], ["height", Number.POSITIVE_INFINITY],
+    ] as const) {
+      const candidate = { ...clip, transform: { ...quarter } };
+      const result = numericClipEdit(candidate, field, value, 240);
+      expect(result.ok).toBe(false);
+    }
+    expect(numericClipEdit({ ...clip, transform: { x: 0.25, y: 0.25, width: 0.5, height: 0.5 } }, "width", 0.76, 240).ok).toBe(false);
+    expect(numericClipEdit({ ...clip, transform: { x: 0.25, y: 0.25, width: 0.5, height: 0.5 } }, "height", 0.76, 240).ok).toBe(false);
+    expect(numericClipEdit(clip, "x", Number.NaN, 240).ok).toBe(false);
+  });
+
+  it("supports setClipTransform preview, cancel, undo, redo, and locked no-op", () => {
+    let state = fresh();
+    const edit = { type: "setClipTransform" as const, clipId: "clip_v2", transform: quarter };
+    const preview = editorReducer(state, { type: "previewClipEdit", edit });
+    expect(clipById(preview, "clip_v2").transform).toEqual(quarter);
+    expect(clipById(editorReducer(preview, { type: "cancelClipEdit" }), "clip_v2").transform)
+      .toEqual({ x: 0, y: 0, width: 1, height: 1 });
+    state = apply(state, edit);
+    expect(clipById(state, "clip_v2").transform).toEqual(quarter);
+    expect(state.past).toHaveLength(1);
+    state = editorReducer(state, { type: "undo" });
+    expect(clipById(state, "clip_v2").transform).toEqual({ x: 0, y: 0, width: 1, height: 1 });
+    state = editorReducer(state, { type: "redo" });
+    expect(clipById(state, "clip_v2").transform).toEqual(quarter);
+    const locked = structuredClone(state.project);
+    locked.sequences[0].tracks.find((track) => track.id === "track_v2")!.locked = true;
+    expect(applyClipEdit(locked, state.sequenceId, { type: "setClipTransform", clipId: "clip_v2", transform: { ...quarter, x: 0.3 } }))
+      .toBe(locked);
+    expect(applyClipEdit(state.project, state.sequenceId, { type: "setClipTransform", clipId: "clip_v2", transform: quarter }))
+      .toBe(state.project);
   });
 });

@@ -3,6 +3,7 @@ import { addTrackCommand, cancelExport, chooseMediaFiles, connectWebChannel, cre
 import { AssetLibrary } from "./AssetLibrary";
 import demoRaw from "./fixtures/demoSnapshot.json";
 import {
+  IDENTITY_CLIP_TRANSFORM,
   deriveTimeline,
   parsePreview,
   parseTimelineSnapshot,
@@ -37,6 +38,53 @@ function statusCopy(status: BridgeStatus): { title: string; subtitle: string; to
 
 type ClipInspectorDraft = Record<NumericClipField, string>;
 
+const EMPTY_INSPECTOR_DRAFT: ClipInspectorDraft = {
+  timelineStart: "", sourceIn: "", sourceOut: "", x: "", y: "", width: "", height: "",
+};
+
+type InspectorFieldDef = {
+  field: NumericClipField;
+  label: string;
+  testId: string;
+  hint: string;
+  ariaLabel: string;
+  mode: "frames" | "normalized";
+};
+
+const INSPECTOR_FRAME_FIELDS: InspectorFieldDef[] = [
+  { field: "timelineStart", label: "TIMELINE START", testId: "clip-property-timeline-start", hint: "Move the clip on the timeline without changing source in/out.", ariaLabel: "Clip timeline start (frames)", mode: "frames" },
+  { field: "sourceIn", label: "SOURCE IN", testId: "clip-property-source-in", hint: "Trim the left edge: timeline start moves with source in; timeline end stays fixed.", ariaLabel: "Clip source in (frames)", mode: "frames" },
+  { field: "sourceOut", label: "SOURCE OUT", testId: "clip-property-source-out", hint: "Trim the right edge: timeline end moves; timeline start stays fixed.", ariaLabel: "Clip source out (frames)", mode: "frames" },
+];
+
+const INSPECTOR_TRANSFORM_FIELDS: InspectorFieldDef[] = [
+  { field: "x", label: "X", testId: "clip-property-transform-x", hint: "Normalized left position on the Sequence canvas (0 to 1 top-left origin).", ariaLabel: "Clip transform x position (normalized 0 to 1)", mode: "normalized" },
+  { field: "y", label: "Y", testId: "clip-property-transform-y", hint: "Normalized top position on the Sequence canvas (0 to 1 top-left origin).", ariaLabel: "Clip transform y position (normalized 0 to 1)", mode: "normalized" },
+  { field: "width", label: "WIDTH", testId: "clip-property-transform-width", hint: "Normalized width on the Sequence canvas; X + width must be at most 1.", ariaLabel: "Clip transform width (normalized 0 to 1)", mode: "normalized" },
+  { field: "height", label: "HEIGHT", testId: "clip-property-transform-height", hint: "Normalized height on the Sequence canvas; Y + height must be at most 1.", ariaLabel: "Clip transform height (normalized 0 to 1)", mode: "normalized" },
+];
+
+function inspectorFieldValue(clip: ClipView, field: NumericClipField): number {
+  if (field === "timelineStart") return clip.timeline_start;
+  if (field === "sourceIn") return clip.source_in;
+  if (field === "sourceOut") return clip.source_out;
+  return (clip.transform ?? IDENTITY_CLIP_TRANSFORM)[field];
+}
+
+function inspectorDraftFor(clip: ClipView | null): ClipInspectorDraft {
+  if (!clip) return { ...EMPTY_INSPECTOR_DRAFT };
+  const transform = clip.transform ?? IDENTITY_CLIP_TRANSFORM;
+  return {
+    timelineStart: String(clip.timeline_start),
+    sourceIn: String(clip.source_in),
+    sourceOut: String(clip.source_out),
+    x: String(transform.x),
+    y: String(transform.y),
+    width: String(transform.width),
+    height: String(transform.height),
+  };
+}
+
 function ClipInspector({ clip, assetDurationFrames, fpsNum, fpsDen, disabled, locked, onCommit }: {
   clip: ClipView | null;
   assetDurationFrames: number;
@@ -46,26 +94,15 @@ function ClipInspector({ clip, assetDurationFrames, fpsNum, fpsDen, disabled, lo
   locked: boolean;
   onCommit: (edit: ClipEdit) => void;
 }) {
-  const [draft, setDraft] = useState<ClipInspectorDraft>({ timelineStart: "", sourceIn: "", sourceOut: "" });
+  const [draft, setDraft] = useState<ClipInspectorDraft>({ ...EMPTY_INSPECTOR_DRAFT });
   const [error, setError] = useState("");
   useEffect(() => {
-    if (!clip) { setDraft({ timelineStart: "", sourceIn: "", sourceOut: "" }); setError(""); return; }
-    setDraft({
-      timelineStart: String(clip.timeline_start),
-      sourceIn: String(clip.source_in),
-      sourceOut: String(clip.source_out),
-    });
+    setDraft(inspectorDraftFor(clip));
     setError("");
-  }, [clip?.id, clip?.timeline_start, clip?.source_in, clip?.source_out]);
+  }, [clip?.id, clip?.timeline_start, clip?.source_in, clip?.source_out, clip?.transform?.x, clip?.transform?.y, clip?.transform?.width, clip?.transform?.height]);
   if (!clip) return null;
-  const fields: { field: NumericClipField; label: string; testId: string; hint: string }[] = [
-    { field: "timelineStart", label: "TIMELINE START", testId: "clip-property-timeline-start", hint: "Move the clip on the timeline without changing source in/out." },
-    { field: "sourceIn", label: "SOURCE IN", testId: "clip-property-source-in", hint: "Trim the left edge: timeline start moves with source in; timeline end stays fixed." },
-    { field: "sourceOut", label: "SOURCE OUT", testId: "clip-property-source-out", hint: "Trim the right edge: timeline end moves; timeline start stays fixed." },
-  ];
   const syncDraft = (field: NumericClipField) => {
-    const value = field === "timelineStart" ? clip.timeline_start : field === "sourceIn" ? clip.source_in : clip.source_out;
-    setDraft((current) => ({ ...current, [field]: String(value) }));
+    setDraft((current) => ({ ...current, [field]: String(inspectorFieldValue(clip, field)) }));
   };
   const apply = (field: NumericClipField) => {
     if (disabled || locked) return;
@@ -77,6 +114,30 @@ function ClipInspector({ clip, assetDurationFrames, fpsNum, fpsDen, disabled, lo
     if (!result.edit) { syncDraft(field); return; }
     onCommit(result.edit);
   };
+  const renderField = ({ field, label, testId, hint, ariaLabel, mode }: InspectorFieldDef) => (
+    <label key={field} className="clip-inspector-field">
+      <span>{label}</span>
+      <input
+        type="number"
+        inputMode={mode === "frames" ? "numeric" : "decimal"}
+        step={mode === "frames" ? 1 : "any"}
+        min={0}
+        max={mode === "normalized" ? 1 : undefined}
+        value={draft[field]}
+        disabled={disabled || locked}
+        aria-label={ariaLabel}
+        title={hint}
+        aria-invalid={error ? true : undefined}
+        data-testid={testId}
+        onChange={(event) => { setDraft((current) => ({ ...current, [field]: event.target.value })); setError(""); }}
+        onBlur={() => apply(field)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); }
+          else if (event.key === "Escape") { event.preventDefault(); syncDraft(field); setError(""); }
+        }}
+      />
+    </label>
+  );
   return (
     <section className={`clip-inspector ${locked ? "is-locked" : ""}`} data-testid="clip-inspector" aria-label="Selected clip numeric properties">
       <div className="clip-inspector-head">
@@ -84,29 +145,11 @@ function ClipInspector({ clip, assetDurationFrames, fpsNum, fpsDen, disabled, lo
         <span className="clip-inspector-name" title={clip.name || clip.assetName || clip.id}>{clip.name || clip.assetName || clip.id}</span>
       </div>
       <div className="clip-inspector-fields">
-        {fields.map(({ field, label, testId, hint }) => (
-          <label key={field} className="clip-inspector-field">
-            <span>{label}</span>
-            <input
-              type="number"
-              inputMode="numeric"
-              step={1}
-              min={0}
-              value={draft[field]}
-              disabled={disabled || locked}
-              aria-label={`Clip ${label.toLowerCase()} (frames)`}
-              title={hint}
-              aria-invalid={error ? true : undefined}
-              data-testid={testId}
-              onChange={(event) => { setDraft((current) => ({ ...current, [field]: event.target.value })); setError(""); }}
-              onBlur={() => apply(field)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); }
-                else if (event.key === "Escape") { event.preventDefault(); syncDraft(field); setError(""); }
-              }}
-            />
-          </label>
-        ))}
+        {INSPECTOR_FRAME_FIELDS.map(renderField)}
+      </div>
+      <span className="eyebrow clip-inspector-group-label">TRANSFORM · NORMALIZED 0–1</span>
+      <div className="clip-inspector-fields clip-inspector-transform-fields">
+        {INSPECTOR_TRANSFORM_FIELDS.map(renderField)}
       </div>
       <div className="clip-inspector-foot">
         {error
@@ -114,7 +157,7 @@ function ClipInspector({ clip, assetDurationFrames, fpsNum, fpsDen, disabled, lo
           : locked
             ? <span className="clip-inspector-lock">TRACK LOCKED · unlock the track to edit</span>
             : <span>end f{clip.timelineEnd} · {clip.durationFrames} frames · {fpsNum}/{fpsDen} fps</span>}
-        <small>integers · Enter / blur applies</small>
+        <small>frames int · transform decimal · Enter / blur applies</small>
       </div>
     </section>
   );

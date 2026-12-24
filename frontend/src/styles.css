@@ -267,6 +267,8 @@ button { color: inherit; }
 .clip-inspector-head .eyebrow { font-size: 8px; letter-spacing: 1.2px; color: #8bb6e6; white-space: nowrap; }
 .clip-inspector-name { font-size: 10px; font-weight: 600; color: #dcecff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .clip-inspector-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.clip-inspector-group-label { display: block; margin-top: 6px; color: #86a8cc; font-size: 7.5px; line-height: 1; letter-spacing: 0.85px; }
+.clip-inspector-transform-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 4px; }
 .clip-inspector-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; color: #7f9bbd; font-size: 7.5px; font-weight: 700; letter-spacing: 0.75px; }
 .clip-inspector-field input { width: 100%; min-width: 0; height: 25px; box-sizing: border-box; padding: 0 6px; border: 1px solid rgba(125, 170, 220, 0.28); border-radius: 5px; background: rgba(5, 13, 25, 0.65); color: #f0f7ff; font-family: "Cascadia Code", Consolas, monospace; font-size: 11px; outline: none; }
 .clip-inspector-field input:focus { border-color: rgba(128, 190, 250, 0.75); box-shadow: 0 0 0 1px rgba(100, 165, 235, 0.18); }

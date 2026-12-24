@@ -35,6 +35,8 @@ export interface ClipTransform {
   height: number;
 }
 
+export const IDENTITY_CLIP_TRANSFORM: ClipTransform = { x: 0, y: 0, width: 1, height: 1 };
+
 export interface Clip {
   id: string;
   name: string;
@@ -227,6 +229,10 @@ function int(value: unknown, path: string): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value)) throw new Error(`${path}: expected safe integer`);
   return value;
 }
+function finiteNumber(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`${path}: expected a finite number`);
+  return value;
+}
 function rate(value: unknown, path: string): FrameRate {
   const o = object(value, path);
   const parsed = { num: int(o.num, `${path}.num`), den: int(o.den, `${path}.den`) };
@@ -250,12 +256,22 @@ function parseAsset(value: unknown, path: string): MediaAsset {
   };
 }
 
+function parseClipTransform(value: unknown, path: string): ClipTransform {
+  if (value === undefined) return { ...IDENTITY_CLIP_TRANSFORM };
+  const t = object(value, path);
+  return {
+    x: finiteNumber(t.x, `${path}.x`), y: finiteNumber(t.y, `${path}.y`),
+    width: finiteNumber(t.width, `${path}.width`), height: finiteNumber(t.height, `${path}.height`),
+  };
+}
+
 function parseClip(value: unknown, path: string): Clip {
   const o = object(value, path);
   return {
     id: str(o.id, `${path}.id`), name: optionalString(o.name, `${path}.name`), asset_id: str(o.asset_id, `${path}.asset_id`),
     timeline_start: int(o.timeline_start, `${path}.timeline_start`),
     source_in: int(o.source_in, `${path}.source_in`), source_out: int(o.source_out, `${path}.source_out`),
+    transform: parseClipTransform(o.transform, `${path}.transform`),
   };
 }
 

@@ -1,8 +1,6 @@
 /** Phase 1.3.2 pure editing commands + reducer over a LOCAL canonical Project copy.
  * Nothing here touches MLT, Qt or the Python snapshot; writeback is Phase 1.3.3. */
-import type { CanonicalProject, Clip, ClipTransform, Sequence, TimelineSnapshot, Track } from "./model";
-
-const IDENTITY_CLIP_TRANSFORM: ClipTransform = { x: 0, y: 0, width: 1, height: 1 };
+import { IDENTITY_CLIP_TRANSFORM, type CanonicalProject, type Clip, type ClipTransform, type Sequence, type TimelineSnapshot, type Track } from "./model";
 
 export type ClipEdit =
   | { type: "moveClip"; clipId: string; timelineStart: number }
@@ -10,7 +8,8 @@ export type ClipEdit =
   | { type: "trimClipEnd"; clipId: string; timelineEnd: number }
   | { type: "deleteClip"; clipId: string; mode?: "lift" | "ripple" }
   | { type: "splitClip"; clipId: string; atFrame: number; newClipId: string }
-  | { type: "addClip"; assetId: string; trackId: string; timelineStart: number; newClipId: string };
+  | { type: "addClip"; assetId: string; trackId: string; timelineStart: number; newClipId: string }
+  | { type: "setClipTransform"; clipId: string; transform: ClipTransform };
 
 export type EditorState = {
   project: CanonicalProject;
@@ -93,7 +92,27 @@ export function validateAddClip(project: CanonicalProject, sequenceId: string, a
   return { ok: true };
 }
 
-export type NumericClipField = "timelineStart" | "sourceIn" | "sourceOut";
+export type NumericClipField = "timelineStart" | "sourceIn" | "sourceOut" | "x" | "y" | "width" | "height";
+
+export const TRANSFORM_EDGE_EPSILON = 1e-12;
+
+export type ClipTransformValidation = { ok: true } | { ok: false; message: string };
+
+export function validateClipTransform(transform: ClipTransform): ClipTransformValidation {
+  const { x, y, width, height } = transform;
+  if ([x, y, width, height].some((value) => typeof value !== "number" || !Number.isFinite(value))) {
+    return { ok: false, message: "Transform values must be finite numbers." };
+  }
+  if (x < 0) return { ok: false, message: "Transform x must be at least 0." };
+  if (y < 0) return { ok: false, message: "Transform y must be at least 0." };
+  if (width <= 0) return { ok: false, message: "Transform width must be greater than 0." };
+  if (height <= 0) return { ok: false, message: "Transform height must be greater than 0." };
+  if (width > 1 + TRANSFORM_EDGE_EPSILON) return { ok: false, message: "Transform width must be at most 1." };
+  if (height > 1 + TRANSFORM_EDGE_EPSILON) return { ok: false, message: "Transform height must be at most 1." };
+  if (x + width > 1 + TRANSFORM_EDGE_EPSILON) return { ok: false, message: "Transform x + width must be at most 1." };
+  if (y + height > 1 + TRANSFORM_EDGE_EPSILON) return { ok: false, message: "Transform y + height must be at most 1." };
+  return { ok: true };
+}
 
 export type NumericClipEditResult =
   | { ok: true; edit: ClipEdit | null; message?: string }
@@ -103,32 +122,41 @@ export type NumericClipEditResult =
  * timelineStart moves the clip; sourceIn/sourceOut trim their respective edges using
  * the current reducer/server semantics (the opposite edge stays fixed). */
 export function numericClipEdit(
-  clip: Pick<Clip, "id" | "timeline_start" | "source_in" | "source_out">,
+  clip: Pick<Clip, "id" | "timeline_start" | "source_in" | "source_out" | "transform">,
   field: NumericClipField,
   value: number,
   assetDurationFrames: number,
 ): NumericClipEditResult {
-  if (!Number.isInteger(value) || value < 0) {
-    return { ok: false, message: "Frames must be non-negative integers." };
+  if (field === "timelineStart" || field === "sourceIn" || field === "sourceOut") {
+    if (!Number.isInteger(value) || value < 0) {
+      return { ok: false, message: "Frames must be non-negative integers." };
+    }
+    if (field === "timelineStart") {
+      if (value === clip.timeline_start) return { ok: true, edit: null };
+      return { ok: true, edit: { type: "moveClip", clipId: clip.id, timelineStart: value } };
+    }
+    if (field === "sourceIn") {
+      if (value === clip.source_in) return { ok: true, edit: null };
+      if (value >= clip.source_out) return { ok: false, message: "Source in must be before source out." };
+      const timelineStart = clip.timeline_start + (value - clip.source_in);
+      if (timelineStart < 0) return { ok: false, message: "Source in needs a non-negative timeline start." };
+      return { ok: true, edit: { type: "trimClipStart", clipId: clip.id, timelineStart } };
+    }
+    if (value === clip.source_out) return { ok: true, edit: null };
+    if (value <= clip.source_in) return { ok: false, message: "Source out must be after source in." };
+    if (value > assetDurationFrames) return { ok: false, message: `Source out cannot exceed the asset duration (${assetDurationFrames} frames).` };
+    return {
+      ok: true,
+      edit: { type: "trimClipEnd", clipId: clip.id, timelineEnd: clip.timeline_start + (value - clip.source_in) },
+    };
   }
-  if (field === "timelineStart") {
-    if (value === clip.timeline_start) return { ok: true, edit: null };
-    return { ok: true, edit: { type: "moveClip", clipId: clip.id, timelineStart: value } };
-  }
-  if (field === "sourceIn") {
-    if (value === clip.source_in) return { ok: true, edit: null };
-    if (value >= clip.source_out) return { ok: false, message: "Source in must be before source out." };
-    const timelineStart = clip.timeline_start + (value - clip.source_in);
-    if (timelineStart < 0) return { ok: false, message: "Source in needs a non-negative timeline start." };
-    return { ok: true, edit: { type: "trimClipStart", clipId: clip.id, timelineStart } };
-  }
-  if (value === clip.source_out) return { ok: true, edit: null };
-  if (value <= clip.source_in) return { ok: false, message: "Source out must be after source in." };
-  if (value > assetDurationFrames) return { ok: false, message: `Source out cannot exceed the asset duration (${assetDurationFrames} frames).` };
-  return {
-    ok: true,
-    edit: { type: "trimClipEnd", clipId: clip.id, timelineEnd: clip.timeline_start + (value - clip.source_in) },
-  };
+  if (!Number.isFinite(value)) return { ok: false, message: "Transform values must be finite numbers." };
+  const current = clip.transform ?? { ...IDENTITY_CLIP_TRANSFORM };
+  const next: ClipTransform = { ...current, [field]: value };
+  const validation = validateClipTransform(next);
+  if (!validation.ok) return validation;
+  if (next[field] === current[field]) return { ok: true, edit: null };
+  return { ok: true, edit: { type: "setClipTransform", clipId: clip.id, transform: next } };
 }
 
 /** A dragged clip may only land where it fits without overlap. Snap to the
@@ -175,6 +203,15 @@ export function applyClipEdit(project: CanonicalProject, sequenceId: string, edi
   const targetTrack = sequenceOf(nextProject, sequenceId).tracks.find((candidate) => candidate.id === track.id)!;
   const targetClip = targetTrack.clips[ci];
 
+  if (edit.type === "setClipTransform") {
+    const validation = validateClipTransform(edit.transform);
+    if (!validation.ok) return project;
+    const current = clip.transform ?? IDENTITY_CLIP_TRANSFORM;
+    if (current.x === edit.transform.x && current.y === edit.transform.y
+        && current.width === edit.transform.width && current.height === edit.transform.height) return project;
+    targetClip.transform = { ...edit.transform };
+    return nextProject;
+  }
   if (edit.type === "deleteClip") {
     if (edit.mode !== undefined && edit.mode !== "lift" && edit.mode !== "ripple") return project;
     const duration = oldEnd - oldStart;
