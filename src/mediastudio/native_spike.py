@@ -642,7 +642,19 @@ class NativeSpikeWindow(QMainWindow):
         self.footer_status.setStyleSheet("color: #a8c8e8;")
         footer.addWidget(self.revision_label); footer.addWidget(self.playhead_label)
         footer.addWidget(self.footer_status, 1)
-        hint = QLabel("ruler: seek · drag clip: move · drag edges: trim · wheel: scroll · Shift+wheel: pan · Ctrl+wheel: zoom")
+        self.undo_button = QPushButton("Undo")
+        self.undo_button.setToolTip("Undo the last edit using Host history")
+        self.undo_button.clicked.connect(self._request_undo)
+        self.redo_button = QPushButton("Redo")
+        self.redo_button.setToolTip("Redo the next edit using Host history")
+        self.redo_button.clicked.connect(self._request_redo)
+        self.delete_button = QPushButton("Delete Clip")
+        self.delete_button.setToolTip("Delete the selected clip (lift; no ripple)")
+        self.delete_button.clicked.connect(self._request_delete)
+        footer.addWidget(self.undo_button)
+        footer.addWidget(self.redo_button)
+        footer.addWidget(self.delete_button)
+        hint = QLabel("ruler seek · drag move · edges trim · wheel scroll · Shift pan · Ctrl zoom")
         hint.setStyleSheet("color: #6e8aa9; font-size: 9pt;")
         footer.addWidget(hint)
         self.fit_button = QPushButton("Fit")
@@ -665,6 +677,7 @@ class NativeSpikeWindow(QMainWindow):
             self.selection_label.setText(f"Selected: {clip_id}")
         else:
             self.selection_label.setText("Selected: —")
+        self._update_clip_actions()
 
     def _on_drag_started(self, clip_id: str) -> None:
         self._cancel_notice = None
@@ -725,6 +738,14 @@ class NativeSpikeWindow(QMainWindow):
         importing = self._is_importing()
         self.import_button.setEnabled(self._pending_edit is None and not importing)
         self._refresh_asset_placements()
+        self._update_clip_actions()
+
+    def _update_clip_actions(self) -> None:
+        history = self._snapshot.get("history") or {}
+        blocked = self._pending_edit is not None or self._is_importing()
+        self.undo_button.setEnabled(not blocked and bool(history.get("can_undo")))
+        self.redo_button.setEnabled(not blocked and bool(history.get("can_redo")))
+        self.delete_button.setEnabled(not blocked and self.timeline.selected_clip_id is not None)
 
     def _is_importing(self) -> bool:
         return bool((getattr(self, "last_import_status", {}) or {}).get("state") == "probing")
@@ -1052,6 +1073,84 @@ class NativeSpikeWindow(QMainWindow):
             self._set_status("Trim no change (clamped to the current boundary)", "info")
         self._update_controls()
 
+    def _request_delete(self) -> None:
+        if self._pending_edit is not None:
+            self._set_status("Wait for the current edit transaction", "pending")
+            return
+        if self._is_importing():
+            self._set_status("Wait for import probing to finish", "pending")
+            return
+        clip_id = self.timeline.selected_clip_id
+        if not clip_id:
+            self._set_status("Select a clip to delete", "error")
+            return
+        self._cancel_notice = None
+        command = {
+            "type": "deleteClip", "clipId": clip_id, "mode": "lift",
+            "base_revision": int(self._snapshot.get("revision", 0)),
+            "playhead_frame": int(self._snapshot.get("playhead_frame", 0)),
+        }
+        try:
+            reply = json.loads(self.host.applyClipEdit(json.dumps(command)))
+        except Exception as exc:
+            self._set_status(f"Delete failed: {exc}", "error")
+            return
+        if not reply.get("ok"):
+            self._set_status(f"Delete rejected: {reply.get('code')}: {reply.get('message', '')}", "error")
+            return
+        if reply.get("pending"):
+            self._begin_pending(reply, "deleteClip", clip_id=clip_id)
+            self._set_status(f"Deleting {clip_id} · waiting for authoritative commit…", "pending")
+            return
+        snapshot = reply.get("snapshot")
+        if snapshot is not None:
+            self._apply_snapshot(snapshot)
+        if reply.get("changed"):
+            self._set_status(f"Deleted {clip_id} · rev {self._snapshot.get('revision', '?')}", "ok")
+        else:
+            self._set_status("Delete no change", "info")
+        self._update_controls()
+
+    def _request_history(self, redo: bool) -> None:
+        label = "Redo" if redo else "Undo"
+        if self._pending_edit is not None:
+            self._set_status("Wait for the current edit transaction", "pending")
+            return
+        if self._is_importing():
+            self._set_status("Wait for import probing to finish", "pending")
+            return
+        self._cancel_notice = None
+        payload = json.dumps({
+            "base_revision": int(self._snapshot.get("revision", 0)),
+            "playhead_frame": int(self._snapshot.get("playhead_frame", 0)),
+        })
+        try:
+            reply = json.loads(self.host.redo(payload) if redo else self.host.undo(payload))
+        except Exception as exc:
+            self._set_status(f"{label} failed: {exc}", "error")
+            return
+        if not reply.get("ok"):
+            self._set_status(f"{label} rejected: {reply.get('code')}: {reply.get('message', '')}", "error")
+            return
+        if reply.get("pending"):
+            self._begin_pending(reply, "redo" if redo else "undo")
+            self._set_status(f"{label} · waiting for authoritative commit…", "pending")
+            return
+        snapshot = reply.get("snapshot")
+        if snapshot is not None:
+            self._apply_snapshot(snapshot)
+        if reply.get("changed"):
+            self._set_status(f"{label} committed · rev {self._snapshot.get('revision', '?')}", "ok")
+        else:
+            self._set_status(f"{label} no change", "info")
+        self._update_controls()
+
+    def _request_undo(self) -> None:
+        self._request_history(False)
+
+    def _request_redo(self) -> None:
+        self._request_history(True)
+
     def _on_project_command_completed(self, raw: str) -> None:
         try:
             event = json.loads(raw)
@@ -1092,12 +1191,22 @@ class NativeSpikeWindow(QMainWindow):
                     self._set_status(
                         f"Trimmed {clip_id} {edge} → f{boundary} · rev {snapshot.get('revision', '?')}", "ok"
                     )
+                elif action == "deleteClip":
+                    self._set_status(
+                        f"Deleted {pending.get('clip_id', '')} → rev {snapshot.get('revision', '?')}", "ok"
+                    )
+                elif action in ("undo", "redo"):
+                    self._set_status(
+                        f"{'Undo' if action == 'undo' else 'Redo'} committed → rev {snapshot.get('revision', '?')}",
+                        "ok",
+                    )
                 else:
                     self._set_status(f"Edit committed · rev {snapshot.get('revision', '?')}", "ok")
             except Exception as exc:
                 self._set_status(f"Edit committed but refresh failed: {exc}", "error")
         else:
-            label = ("Trim" if action in ("trimClipStart", "trimClipEnd")
+            label = ("Delete" if action == "deleteClip" else "Undo" if action == "undo"
+                     else "Redo" if action == "redo" else "Trim" if action in ("trimClipStart", "trimClipEnd")
                      else "Add" if action == "addClip" else "Move" if action == "moveClip" else "Edit")
             self._set_status(f"{label} rejected: {event.get('code', 'transaction_failed')}: {event.get('message', '')}", "error")
         self._update_controls()

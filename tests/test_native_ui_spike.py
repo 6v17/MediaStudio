@@ -596,3 +596,117 @@ def test_native_spike_trim_host_rejection_clears_pending_and_keeps_clip(
     finally:
         window.close()
         QApplication.processEvents()
+
+
+def test_native_spike_delete_undo_redo_history_buttons_pending_and_preview(
+        qapp, phase12_project: Project, tmp_path: Path) -> None:
+    window = NativeSpikeWindow(deepcopy(phase12_project), base_dir=BASE, project_path=tmp_path / "native-g72-history.project.json",
+                               playhead_frame=75, preview_width=320)
+    timeline = window.timeline
+    try:
+        window.show()
+        _wait(lambda: timeline.width() > 500 and window.preview_image is not None, "native delete/history window ready")
+        assert not window.undo_button.isEnabled() and not window.redo_button.isEnabled()
+        assert not window.delete_button.isEnabled()
+        assert window.preview_image.pixelColor(160, 90).name() == "#2fa043"
+        rev0 = window.host.current_snapshot["revision"]
+        rect = timeline.clip_rect("clip_v3")
+        _click(timeline, rect.center())
+        assert timeline.selected_clip_id == "clip_v3"
+        assert window.delete_button.isEnabled()
+        assert not window.undo_button.isEnabled() and not window.redo_button.isEnabled()
+
+        # Delete selected clip (lift): pending is synchronous; seek is ignored, selection clears on commit.
+        window.delete_button.click()
+        assert window.pending_action == "deleteClip" and timeline.is_busy
+        assert not window.delete_button.isEnabled() and not window.undo_button.isEnabled() and not window.redo_button.isEnabled()
+        _click(timeline, QPointF(HEADER_W + 150 * timeline.px_per_frame, 10))
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == rev0 + 1
+              and not timeline.is_busy and _host_idle(window), "native deleteClip committed")
+        assert window._snapshot["playhead_frame"] == 75
+        assert "clip_v3" not in {c["id"] for s in window._snapshot["project"]["sequences"]
+                                  for t in s["tracks"] for c in t["clips"]}
+        assert timeline.selected_clip_id is None and not window.delete_button.isEnabled()
+        assert window.undo_button.isEnabled() and not window.redo_button.isEnabled()
+        assert "Deleted clip_v3" in window.footer_status.text()
+        _wait(lambda: (window._preview_payload or {}).get("ticket", {}).get("revision") == rev0 + 1
+              and window.preview_image is not None
+              and window.preview_image.pixelColor(160, 90).name() == "#1f6fea",
+              "preview after delete shows clip_v2 blue")
+
+        # Undo restores clip_v3 and its real preview; selection is not part of Host history.
+        window.undo_button.click()
+        assert window.pending_action == "undo" and timeline.is_busy
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == rev0 + 2
+              and not timeline.is_busy and _host_idle(window), "native undo committed")
+        restored = _clip(window._snapshot, "clip_v3")
+        assert (restored["timeline_start"], restored["source_in"], restored["source_out"]) == (60, 0, 60)
+        assert timeline.selected_clip_id is None
+        assert not window.undo_button.isEnabled() and window.redo_button.isEnabled()
+        assert not window.delete_button.isEnabled()
+        assert "Undo committed" in window.footer_status.text()
+        _wait(lambda: (window._preview_payload or {}).get("ticket", {}).get("revision") == rev0 + 2
+              and window.preview_image is not None
+              and window.preview_image.pixelColor(160, 90).name() == "#2fa043",
+              "preview after undo restores green clip_v3")
+
+        # Redo deletes it again and updates history/preview/buttons.
+        window.redo_button.click()
+        assert window.pending_action == "redo" and timeline.is_busy
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == rev0 + 3
+              and not timeline.is_busy and _host_idle(window), "native redo committed")
+        assert "clip_v3" not in {c["id"] for s in window._snapshot["project"]["sequences"]
+                                  for t in s["tracks"] for c in t["clips"]}
+        assert window.undo_button.isEnabled() and not window.redo_button.isEnabled()
+        assert timeline.selected_clip_id is None
+        assert "Redo committed" in window.footer_status.text()
+        _wait(lambda: (window._preview_payload or {}).get("ticket", {}).get("revision") == rev0 + 3
+              and window.preview_image is not None
+              and window.preview_image.pixelColor(160, 90).name() == "#1f6fea",
+              "preview after redo hides clip_v3")
+
+        # Undo again: real clip is present and selectable again.
+        window.undo_button.click()
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == rev0 + 4
+              and not timeline.is_busy and _host_idle(window), "native second undo committed")
+        _click(timeline, timeline.clip_rect("clip_v3").center())
+        assert timeline.selected_clip_id == "clip_v3" and window.delete_button.isEnabled()
+    finally:
+        window.close()
+        QApplication.processEvents()
+
+
+def test_native_spike_delete_host_rejection_keeps_clip_and_retry_works(
+        qapp, phase12_project: Project, tmp_path: Path) -> None:
+    window = NativeSpikeWindow(deepcopy(phase12_project), base_dir=BASE, project_path=tmp_path / "native-g72-delete-reject.project.json",
+                               playhead_frame=75, preview_width=320)
+    timeline = window.timeline
+    try:
+        window.show()
+        _wait(lambda: timeline.width() > 500 and window.preview_image is not None, "native delete rejection window ready")
+        rev0 = window.host.current_snapshot["revision"]
+        _click(timeline, timeline.clip_rect("clip_v2").center())
+        assert timeline.selected_clip_id == "clip_v2" and window.delete_button.isEnabled()
+        host_track = next(t for s in window.host._project.sequences for t in s.tracks if t.id == "track_v2")
+        host_track.locked = True
+        window.delete_button.click()
+        QApplication.processEvents()
+        assert window._pending_edit is None and not timeline.is_busy and timeline.ghost is None
+        assert window.footer_status.text().startswith("Delete rejected: track_locked")
+        assert window.host.current_snapshot["revision"] == rev0
+        assert _clip(window._snapshot, "clip_v2")["timeline_start"] == 30
+        assert timeline.selected_clip_id == "clip_v2" and window.delete_button.isEnabled()
+        assert not window.undo_button.isEnabled() and not window.redo_button.isEnabled()
+
+        host_track.locked = False
+        window.delete_button.click()
+        assert window.pending_action == "deleteClip" and timeline.is_busy
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == rev0 + 1
+              and not timeline.is_busy and _host_idle(window), "retry delete after Host rejection")
+        assert "clip_v2" not in {c["id"] for s in window._snapshot["project"]["sequences"]
+                                  for t in s["tracks"] for c in t["clips"]}
+        assert timeline.selected_clip_id is None and not window.delete_button.isEnabled()
+        assert window.undo_button.isEnabled() and not window.redo_button.isEnabled()
+    finally:
+        window.close()
+        QApplication.processEvents()
