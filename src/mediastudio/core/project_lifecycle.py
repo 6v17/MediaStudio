@@ -99,6 +99,27 @@ def set_track_locked(project: Project, sequence_id: str, track_id: str,
     return draft, True
 
 
+def set_track_enabled(project: Project, sequence_id: str, track_id: str,
+                      enabled: object) -> tuple[Project, bool]:
+    """Set the authoritative media-presentation enabled flag (idempotent)."""
+    if not isinstance(enabled, bool):
+        raise ProjectLifecycleError("invalid_command", "enabled must be a boolean")
+    sequence = next((s for s in project.sequences if s.id == sequence_id), None)
+    if sequence is None:
+        raise ProjectLifecycleError("unknown_sequence", f"unknown sequence {sequence_id!r}")
+    track = next((t for t in sequence.tracks if t.id == track_id), None)
+    if track is None:
+        raise ProjectLifecycleError("unknown_track", f"unknown track {track_id!r}")
+    if track.enabled == enabled:
+        return project, False
+    draft = deepcopy(project)
+    draft_sequence = next(s for s in draft.sequences if s.id == sequence_id)
+    draft_track = next(t for t in draft_sequence.tracks if t.id == track_id)
+    draft_track.enabled = enabled
+    draft.validate()
+    return draft, True
+
+
 def remove_track(project: Project, sequence_id: str, track_id: str) -> Project:
     draft = deepcopy(project)
     sequence = next((s for s in draft.sequences if s.id == sequence_id), None)

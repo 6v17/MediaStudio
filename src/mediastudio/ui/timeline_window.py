@@ -41,7 +41,7 @@ from ..core.project import Project
 from ..core.editing import EditCommandError, apply_clip_edit
 from ..core.media_import import import_media
 from ..core.media_library import MediaLibraryError, missing_media_assets, relink_media_asset, remove_media_asset, resolve_asset_path
-from ..core.project_lifecycle import ProjectLifecycleError, activate_sequence, add_track, create_blank_project, create_sequence, remove_track, set_track_locked
+from ..core.project_lifecycle import ProjectLifecycleError, activate_sequence, add_track, create_blank_project, create_sequence, remove_track, set_track_enabled, set_track_locked
 from ..engines.mlt.media_thumbnails import ThumbnailError, generate_thumbnail, thumbnail_cache_dir, thumbnail_data_url, thumbnail_path
 from ..engines.mlt.media_probe import probe_media
 from ..engines.mlt.compiler import MltProjectCompiler, MltProjectSession
@@ -1601,6 +1601,37 @@ class TimelineHost(QObject):
                     kind="set_track_locked", candidate=candidate, undo=undo, redo=[],
                     playhead_frame=self._playhead_frame,
                     extras={"track_id": payload.get("track_id"), "locked": payload.get("locked")},
+                )
+            if not self._commit_transaction(candidate, undo, [], self._playhead_frame):
+                return _json({"ok": False, "code": "preview_failed", "message": self.preview_error or "preview failed"})
+            return _json({"ok": True, "changed": True, "revision": self._revision, "snapshot": self._snapshot})
+        except Exception as exc:
+            return _json({"ok": False, "code": getattr(exc, "code", "track_failed"),
+                          "revision": self._revision, "message": str(exc)})
+
+    @Slot(str, result=str)
+    def setTrackEnabled(self, raw: str) -> str:
+        try:
+            if self._preview_pipeline == "formal":
+                blocked = self._formal_busy_json() or self._formal_unavailable_json()
+                if blocked is not None:
+                    return blocked
+            if self._import_busy:
+                return _json({"ok": False, "code": "import_in_progress"})
+            payload = json.loads(raw)
+            if not isinstance(payload, dict) or payload.get("base_revision") != self._revision:
+                return _json({"ok": False, "code": "stale_revision", "revision": self._revision})
+            self._pause_playback()
+            candidate, changed = set_track_enabled(
+                self._project, self._sequence_id, payload.get("track_id"), payload.get("enabled"))
+            if not changed:
+                return _json({"ok": True, "changed": False, "revision": self._revision, "snapshot": self._snapshot})
+            undo = [*self._undo_stack, deepcopy(self._project)][-100:]
+            if self._preview_pipeline == "formal":
+                return self._formal_propose(
+                    kind="set_track_enabled", candidate=candidate, undo=undo, redo=[],
+                    playhead_frame=self._playhead_frame,
+                    extras={"track_id": payload.get("track_id"), "enabled": payload.get("enabled")},
                 )
             if not self._commit_transaction(candidate, undo, [], self._playhead_frame):
                 return _json({"ok": False, "code": "preview_failed", "message": self.preview_error or "preview failed"})
