@@ -227,7 +227,7 @@ _EXPECTED_FIELDS: dict[type, tuple[str, ...]] = {
     FrameRate: ("num", "den"),
     Sequence: ("name", "frame_rate", "width", "height", "audio_sample_rate", "tracks", "transitions", "id"),
     Track: ("kind", "id", "name", "clips", "enabled", "locked"),
-    Clip: ("asset_id", "timeline_start", "source_in", "source_out", "name", "id"),
+    Clip: ("asset_id", "timeline_start", "source_in", "source_out", "name", "id", "transform"),
     MediaAsset: ("id", "name", "path", "duration_frames", "frame_rate", "width", "height", "has_audio", "kind"),
     Transition: ("from_clip_id", "to_clip_id", "kind", "duration_frames", "id"),
 }
