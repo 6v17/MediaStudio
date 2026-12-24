@@ -1,0 +1,3 @@
+STATUS probing applying True adopted False counts {'imported': 1, 'duplicate': 0, 'rejected': 0}
+ASSETS 1 snapshot_assets 1 snapshot_rev 2 window_total_frames 0 import_button_enabled False add_enabled False
+FOOTER Import complete �� 0 imported, 0 duplicate status_lines ['Import complete �� 0 imported, 0 duplicate']

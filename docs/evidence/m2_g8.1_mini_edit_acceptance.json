@@ -1,0 +1,512 @@
+{
+  "schema": "mediastudio.g8.1.native-pip.mini-edit.hands-on.v1",
+  "date": "2026-12-24",
+  "title": "G8.1 实战：32s PiP Mini Edit",
+  "status": "completed and exported with existing native features; no product code changes in this hands-on round",
+  "product_changes": [],
+  "deliverables": {
+    "mp4": {
+      "path": "exports/g81-pip-mini-edit/g81-pip-mini-edit.mp4",
+      "bytes": 4151262,
+      "sha256": "7f624aea4a5d1786c79780a6c4f90c4efe85a648f4cfc25eab647da876a87d9e"
+    },
+    "project": {
+      "path": "exports/g81-pip-mini-edit/g81-pip-mini-edit.project.json",
+      "bytes": 6908,
+      "sha256": "1e42a67622aa9bbdba9a41eb31b4cf5eda1fb05ceb5b79512d1c85cbc8a661b0"
+    },
+    "poster": {
+      "path": "exports/g81-pip-mini-edit/g81-pip-mini-edit-poster.png",
+      "bytes": 109120,
+      "sha256": "40126132da2bb5cb8b8748414065f367797bd61a85f15e802b12d560d58a5c0a"
+    },
+    "editing_ui": {
+      "path": "exports/g81-pip-mini-edit/pip-final-ui.png",
+      "bytes": 101693,
+      "sha256": "61778e573f435ea457aab35ea30273545029cdb986d78bae4c4fd0cc72f5f432"
+    },
+    "preview_14s": {
+      "path": "exports/g81-pip-mini-edit/pip-preview-420.png",
+      "bytes": 28091,
+      "sha256": "7cba5c6bd3056ef20d30678a578555094a0227b08fd19dc832e00d3cce67ed83"
+    },
+    "session_json": {
+      "path": "exports/g81-pip-mini-edit/edit_session.json",
+      "bytes": 9899,
+      "sha256": "03b88d0e98298afd5482d59bd916ee5620a46fce8644801811af13999f33799c"
+    },
+    "assets": {
+      "base_24s.mp4": {
+        "path": "exports/g81-pip-mini-edit/assets/base_24s.mp4",
+        "bytes": 2605514,
+        "sha256": "abd4983fe24c94698c2f638b2c049ce8e1d13f430e86019442aeca2c9d97e809"
+      },
+      "pip_8s.mp4": {
+        "path": "exports/g81-pip-mini-edit/assets/pip_8s.mp4",
+        "bytes": 286851,
+        "sha256": "199c6f0755b0b6c2163d5e75adf891461a78dce70b9beb7ebef59478b6478dab"
+      },
+      "audio_24s.wav": {
+        "path": "exports/g81-pip-mini-edit/assets/audio_24s.wav",
+        "bytes": 4599886,
+        "sha256": "41dece8b9df27ec3770735fe1126b8f089486ef445057922175eafb315b82928"
+      }
+    }
+  },
+  "output_summary": {
+    "duration_seconds": 32.0,
+    "frames": 960,
+    "fps": 30,
+    "video": "H264 1280x720",
+    "audio": "AAC 48000Hz stereo",
+    "size_bytes": 4151262,
+    "sha256": "7f624aea4a5d1786c79780a6c4f90c4efe85a648f4cfc25eab647da876a87d9e",
+    "export_status": "export_worker state done; total_frames960; has_audio true",
+    "export_wait_seconds_approx": 12.15
+  },
+  "storyboard": {
+    "0-8s": "original phase12 intro (V1 base / V2 blue / V3 green; original A1/A2 tones)",
+    "8-32s": "V1 appended base_24s full-screen (three 8s loops of V1 Base); A1 appended audio_24s tone bed at f240 (719 frames)",
+    "12-18s": "V2 pip_8s clip trimmed to 6s (f360..540), PiP window at normalized x=.60,y=.06,w=.36,h=.36 (right-top with margins); source aspect stays16:9",
+    "visual_notes": "At t=14s the exported frame shows dark base with a warm orange/pink gradient PiP at top-right; both test-card timestamps visible. It is a functional demo, not a polished narrative edit."
+  },
+  "editing_session": {
+    "journal": "docs/evidence/m2_g8.1_mini_edit_session.json/log",
+    "elapsed_seconds_from_start_to_export_done": 26.768,
+    "steps": [
+      {
+        "event": "base_project",
+        "note": "copied phase12 project; all original asset paths absolute; original clips kept as intro"
+      },
+      {
+        "event": "import",
+        "state": "done",
+        "counts": {
+          "imported": 3,
+          "duplicate": 0,
+          "rejected": 0
+        }
+      },
+      {
+        "event": "append base_24s",
+        "result": "V1 @ f240, duration720, rev3, total frames240->960"
+      },
+      {
+        "event": "fit after append",
+        "ppf_before": 4.433333333333334,
+        "ppf_after": 1.1083333333333334,
+        "reason": "fit_mode true but ppf did not recalc when duration changed; manual Fit clicked"
+      },
+      {
+        "event": "seek f240",
+        "result": "paused seek rev5"
+      },
+      {
+        "event": "Add at Playhead audio_24s",
+        "result": "A1 @ f240, duration719, rev5"
+      },
+      {
+        "event": "Add at Playhead pip_8s",
+        "result": "V2 @ f240, duration240, rev6"
+      },
+      {
+        "event": "trim right edge",
+        "result": "start240/source_in0/source_out180 (8s->6s), rev7"
+      },
+      {
+        "event": "move body",
+        "result": "timeline_start240->360, source range0..180, rev8"
+      },
+      {
+        "event": "seek f420",
+        "result": "paused set_playhead_frame rev9; preview frame420"
+      },
+      {
+        "event": "PiP Quarter preset",
+        "result": "transform (.5,0,.5,.5), rev10; preview becomes base + top-right quarter PiP"
+      },
+      {
+        "event": "preview resize ghost",
+        "ghost": [
+          0.5,
+          0.0,
+          0.36,
+          0.36
+        ],
+        "host_revision_during_ghost": 10
+      },
+      {
+        "event": "preview resize commit",
+        "result": "transform (.5,0,.36,.36), rev11"
+      },
+      {
+        "event": "preview move ghost",
+        "ghost": [
+          0.6,
+          0.06,
+          0.36,
+          0.36
+        ],
+        "host_revision_during_ghost": 11
+      },
+      {
+        "event": "preview move commit",
+        "result": "final transform (.60,.06,.36,.36), rev12"
+      },
+      {
+        "event": "save",
+        "result": "dirty false; footer Saved g81-pip-mini-edit.project.json rev12"
+      },
+      {
+        "event": "reopen",
+        "result": "Project.load + new NativeSpikeWindow at f420; same project, transform/clip persisted; history cleared"
+      },
+      {
+        "event": "preview play sample",
+        "state": "playing",
+        "frame": 434,
+        "preview_frame": 432,
+        "note": "audioMonitor was cold; wait from reopen to playing about 11.7s"
+      },
+      {
+        "event": "pause",
+        "frame": 434
+      },
+      {
+        "event": "export",
+        "state": "done",
+        "total_frames": 960,
+        "has_audio": true,
+        "size_bytes": 4151262
+      }
+    ],
+    "preview_samples_at_420": {
+      "before_pip_apply": {
+        "inside": [
+          230,
+          108,
+          116
+        ],
+        "center": [
+          255,
+          138,
+          87
+        ],
+        "left_base": [
+          255,
+          142,
+          89
+        ]
+      },
+      "after_quarter": {
+        "inside": [
+          255,
+          131,
+          86
+        ],
+        "center": [
+          12,
+          80,
+          109
+        ],
+        "left_base": [
+          9,
+          67,
+          100
+        ]
+      },
+      "after_final": {
+        "inside": [
+          255,
+          139,
+          87
+        ],
+        "center": [
+          12,
+          80,
+          109
+        ],
+        "left_base": [
+          9,
+          67,
+          100
+        ]
+      },
+      "after_reopen": {
+        "inside": [
+          255,
+          139,
+          87
+        ],
+        "center": [
+          12,
+          80,
+          109
+        ],
+        "left_base": [
+          9,
+          67,
+          100
+        ]
+      },
+      "during_play_frame432": {
+        "inside": [
+          203,
+          93,
+          151
+        ],
+        "center": [
+          10,
+          70,
+          104
+        ],
+        "left_base": [
+          8,
+          59,
+          94
+        ]
+      }
+    }
+  },
+  "export_verification": {
+    "schema": "mediastudio.g8.1.mini-edit.export-verification.v1",
+    "file": "exports/g81-pip-mini-edit/g81-pip-mini-edit.mp4",
+    "ffprobe": {
+      "duration_seconds": 32.0,
+      "size_bytes": 4151262,
+      "video": {
+        "codec": "h264",
+        "width": 1280,
+        "height": 720,
+        "fps": "30/1",
+        "nb_frames": "960"
+      },
+      "audio": {
+        "codec": "aac",
+        "sample_rate": "48000",
+        "channels": 2,
+        "nb_frames": "1501"
+      }
+    },
+    "sampled_frames": {
+      "0": {
+        "inside": [
+          5,
+          48,
+          82
+        ],
+        "center": [
+          4,
+          56,
+          90
+        ],
+        "left_base": [
+          5,
+          49,
+          84
+        ],
+        "max_channel_diff_inside_vs_center": 8
+      },
+      "239": {
+        "inside": [
+          3,
+          41,
+          69
+        ],
+        "center": [
+          4,
+          45,
+          76
+        ],
+        "left_base": [
+          4,
+          41,
+          69
+        ],
+        "max_channel_diff_inside_vs_center": 7
+      },
+      "359": {
+        "inside": [
+          31,
+          39,
+          95
+        ],
+        "center": [
+          53,
+          53,
+          139
+        ],
+        "left_base": [
+          52,
+          51,
+          140
+        ],
+        "max_channel_diff_inside_vs_center": 44
+      },
+      "360": {
+        "inside": [
+          124,
+          48,
+          242
+        ],
+        "center": [
+          49,
+          55,
+          137
+        ],
+        "left_base": [
+          51,
+          54,
+          139
+        ],
+        "max_channel_diff_inside_vs_center": 105
+      },
+      "420": {
+        "inside": [
+          253,
+          138,
+          86
+        ],
+        "center": [
+          10,
+          79,
+          108
+        ],
+        "left_base": [
+          8,
+          67,
+          98
+        ],
+        "max_channel_diff_inside_vs_center": 243
+      },
+      "539": {
+        "inside": [
+          59,
+          123,
+          226
+        ],
+        "center": [
+          3,
+          38,
+          65
+        ],
+        "left_base": [
+          4,
+          39,
+          66
+        ],
+        "max_channel_diff_inside_vs_center": 161
+      },
+      "540": {
+        "inside": [
+          5,
+          49,
+          84
+        ],
+        "center": [
+          3,
+          35,
+          61
+        ],
+        "left_base": [
+          3,
+          38,
+          65
+        ],
+        "max_channel_diff_inside_vs_center": 23
+      },
+      "959": {
+        "inside": [
+          3,
+          41,
+          69
+        ],
+        "center": [
+          4,
+          45,
+          76
+        ],
+        "left_base": [
+          4,
+          41,
+          69
+        ],
+        "max_channel_diff_inside_vs_center": 7
+      }
+    },
+    "sampling": {
+      "image_for_frame": "ffmpeg select frame -> scale=320:180:flags=bicubic -> rgb24",
+      "inside_pip_normalized": [
+        0.78,
+        0.24
+      ],
+      "center_base_normalized": [
+        0.5,
+        0.5
+      ],
+      "left_base_normalized": [
+        0.4,
+        0.15
+      ],
+      "interpretation": "max channel difference inside-vs-center: small/base-like at f0,239,359,540,959 (<=44); large when PiP visible at f360,420,539 (105,243,161). Thus V2 PiP is visible only during trimmed/moved clip [360,540)."
+    },
+    "native_preview_vs_export_frame420": {
+      "comparison": "reopened Native preview 320x180 PNG vs ffmpeg-decoded f420 downscaled 320x180",
+      "mean_abs_rgb_diff": 2.619,
+      "max_abs_channel_diff": 163,
+      "note": "mean difference small; single-channel max occurs around sharp text/edge pixels after H264/YUV420/resampling"
+    },
+    "poster": "exports/g81-pip-mini-edit/g81-pip-mini-edit-poster.png",
+    "poster_extracted_from": "exported MP4 frame 420 (t=14s), native1280x720"
+  },
+  "friction_findings": [
+    {
+      "severity": "HIGH — blocks new-project editing flow",
+      "title": "Import into a brand-new empty project stays in probing/applying",
+      "observation": "Fresh create_blank_project (+V2 track) saved; importing one video: after3s last_import_status {state:'probing',completed:1,total:1,applying:true,adopted:false,counts.imported:1}; snapshot_assets1/rev2, coordinator idle; footer 'Import complete → 0 imported'; import_button disabled and all edit controls blocked (_is_importing true). Original 3-asset attempt: completed3/3, applying true for >90s. Workaround: start from existing phase12 project (preview session exists), then import succeeded done/imported3.",
+      "next_priority": "Fix import formal completion state for zero-frame candidate; this is the first thing to repair before New Project can feel usable.",
+      "evidence": "docs/evidence/m2_g8.1_mini_edit_empty_import_probe.log"
+    },
+    {
+      "severity": "MEDIUM — friction on reshaping a longer edit",
+      "title": "Fit mode does not re-fit when content duration grows; manual Fit needed",
+      "observation": "After Append extended total frame count 240→960 while fit_mode remained true, ppf stayed4.4333 (only old range visible); clicking Fit changed ppf to1.1083 and showed full timeline. G7.6 auto-refit covers window resize, not timeline content-duration change.",
+      "next_priority": "When fit_mode true, refit on content duration change (or at least after Append/Add outside visible range)."
+    },
+    {
+      "severity": "MEDIUM — latency",
+      "title": "First Play after reopen waits about11.7s on Audio preparing for this24s multi-audio project",
+      "observation": "Journal: reopen/preview at t2.9s; play reaches state playing at t14.6s (≈11.7s). G7.4's cold1.8s was short; with24s mix/extra original audio it is noticeably long; playback thereafter advanced.",
+      "next_priority": "Show progress/allow cancel or cache reuse; don't enlarge audio architecture yet."
+    },
+    {
+      "severity": "HIGH — workflow gap for handing off a finished cut",
+      "title": "Native UI has no Export button; export required Host API",
+      "observation": "Native window top actions: Import/Save/Play/PiP Quarter only. This work called reopened.host.exportMp4At(...) from script, then polled export status. User cannot finish and export from the native window yet.",
+      "next_priority": "Expose a minimal Export button/status using existing export flow; no Worker changes needed."
+    },
+    {
+      "severity": "MEDIUM — ordering constraint users must learn",
+      "title": "Time-line moves after PiP transform can be rejected by lower-layer coverage",
+      "observation": "Observed earlier when moving transformed V3 too far (V2 coverage30..150). In this session trim+move were deliberately done before PiP Quarter; then PiP drag only changes rectangle and stayed valid. A user who stylizes first and retimes later may hit transform_lower_layer_not_opaque/transform_overlap.",
+      "next_priority": "UX messaging or guided resolution later; do not silently bypass Host validation."
+    },
+    {
+      "severity": "LOW — discoverability",
+      "title": "No visible cue that ruler click is seek; red playhead is not draggable; no scrubbing",
+      "observation": "User previously expected a scrub playhead. Current ruler click works for point seeks; no continuous drag/scrub."
+    }
+  ],
+  "positive_observations": [
+    "G8.1 PiP Quarter preset and preview drag/resize worked in the real edit; no extra attempts needed once gesture coordinates were correct.",
+    "Ghost drag kept Host revision unchanged until release; pending/commit/guard behavior behaved as tested.",
+    "Save/reopen preserved the 0.60/0.06/0.36/0.36 PiP transform, trimmed clip f360..540, V1 extension and audio clips.",
+    "Export produced playable H264/AAC32s; PiP visible only f360..539 and returns to base at f540; preview/export frame420 mean RGB diff2.619.",
+    "No product code changed for this hands-on validation."
+  ],
+  "deliverable_notes": [
+    "Deliverables are in exports/g81-pip-mini-edit (gitignored build outputs, not committed).",
+    "The base_24s and audio_24s assets were generated from repo samples with ffmpeg (v1_base×3, a1_blue_440 audio×3) and imported through Native/Host import.",
+    "The piece is a functional PiP demo built from test-card sample clips; not a polished narrative video."
+  ]
+}
