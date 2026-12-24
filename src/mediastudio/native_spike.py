@@ -68,6 +68,7 @@ class NativeTimelineWidget(QWidget):
         self._snapshot: dict = {}
         self._selected_clip_id: str | None = None
         self._busy = False
+        self._edit_locked = False
         self._px_per_frame = 4.0
         self._scroll_frame = 0.0
         self._scroll_y = 0.0
@@ -100,6 +101,10 @@ class NativeTimelineWidget(QWidget):
     @property
     def is_busy(self) -> bool:
         return self._busy
+
+    @property
+    def is_edit_locked(self) -> bool:
+        return self._edit_locked
 
     @property
     def is_dragging(self) -> bool:
@@ -222,6 +227,23 @@ class NativeTimelineWidget(QWidget):
             self._drag = None
             self.update()
 
+    def set_edit_locked(self, locked: bool) -> None:
+        locked = bool(locked)
+        if locked == self._edit_locked:
+            return
+        self._edit_locked = locked
+        if self._edit_locked and self._drag:
+            self._drag = None
+        self.update()
+
+    def set_playhead_frame(self, frame: int) -> None:
+        """Lightweight view-only playhead update (no snapshot/list rebuild)."""
+        frame = max(0, int(frame))
+        if int(self._snapshot.get("playhead_frame", -1)) == frame:
+            return
+        self._snapshot = {**self._snapshot, "playhead_frame": frame}
+        self.update()
+
     def select_clip(self, clip_id: str | None) -> None:
         if clip_id is not None and self.clip_rect(clip_id) is None:
             clip_id = None
@@ -284,7 +306,7 @@ class NativeTimelineWidget(QWidget):
         clip, row = hit
         self.select_clip(clip.get("id"))
         self.setFocus(Qt.FocusReason.MouseFocusReason)
-        if self._busy or row["track"].get("locked"):
+        if self._busy or self._edit_locked or row["track"].get("locked"):
             self._drag = None
         else:
             start = int(clip.get("timeline_start", 0))
@@ -511,7 +533,7 @@ class NativeTimelineWidget(QWidget):
 
 
 class NativeSpikeWindow(QMainWindow):
-    """Native window: import, asset add/append, ruler seek, ghost move/trim, preview."""
+    """Native window: import, add/append, ghost move/trim, delete, undo/redo, save, play/pause, preview."""
 
     def __init__(self, project: Project, *, base_dir: str | Path | None = None,
                  project_path: str | Path | None = None, playhead_frame: int = 0,
@@ -531,6 +553,9 @@ class NativeSpikeWindow(QMainWindow):
         self._preview_payload: dict | None = None
         self._pending_edit: dict | None = None
         self._save_in_flight = False
+        self._playback: dict = json.loads(self.host.getPlayback())
+        self._audio_monitor: dict = json.loads(self.host.getAudioMonitorStatus())
+        self._playback_waiting = False
         self._selected_asset_id: str | None = None
         self._playhead_plan: dict | None = None
         self._append_plan: dict | None = None
@@ -541,8 +566,11 @@ class NativeSpikeWindow(QMainWindow):
         self.host.previewChanged.connect(self._on_preview_changed)
         self.host.projectCommandCompleted.connect(self._on_project_command_completed)
         self.host.mediaImportChanged.connect(self._on_media_import_changed)
+        self.host.playbackChanged.connect(self._on_playback_changed)
+        self.host.audioMonitorChanged.connect(self._on_audio_monitor_changed)
         self._apply_snapshot(self._snapshot)
         self._refresh_import_status()
+        self._refresh_audio_monitor_status()
         self._refresh_preview_from_host()
         self._initialized = True
 
@@ -600,15 +628,22 @@ class NativeSpikeWindow(QMainWindow):
         self.import_status_label = QLabel("No import running")
         self.import_status_label.setStyleSheet("color: #8fb0d1;")
         info_col.addWidget(self.import_status_label)
+        self.audio_status_label = QLabel("Audio: idle")
+        self.audio_status_label.setStyleSheet("color: #8fb0d1; font-size: 9pt;")
+        info_col.addWidget(self.audio_status_label)
         self.import_button = QPushButton("Import media…")
         self.import_button.setToolTip("Choose media files; probing and import use the existing Host worker")
         self.import_button.clicked.connect(self.choose_import_files)
         self.save_button = QPushButton("Save Project")
         self.save_button.setToolTip("Save the authoritative Host Project to its current file")
         self.save_button.clicked.connect(self._request_save)
+        self.play_button = QPushButton("Play")
+        self.play_button.setToolTip("Play/pause with the existing Host playback and preview")
+        self.play_button.clicked.connect(self._request_playback_toggle)
         project_actions = QHBoxLayout(); project_actions.setSpacing(6)
         project_actions.addWidget(self.import_button)
         project_actions.addWidget(self.save_button)
+        project_actions.addWidget(self.play_button)
         project_actions.addStretch()
         info_col.addLayout(project_actions)
         self.asset_list = QListWidget()
@@ -744,7 +779,7 @@ class NativeSpikeWindow(QMainWindow):
 
     def _update_controls(self) -> None:
         importing = self._is_importing()
-        blocked = self._pending_edit is not None or importing or self._save_in_flight
+        blocked = self._edit_controls_blocked()
         self.import_button.setEnabled(not blocked)
         persistence = self._snapshot.get("persistence") or {}
         save_available = bool(persistence.get("save_available"))
@@ -753,18 +788,185 @@ class NativeSpikeWindow(QMainWindow):
             f"Save the authoritative Host Project to {persistence.get('file_name')}" if save_available
             else "No project path; Save As is not part of G7.3"
         )
+        self.timeline.set_edit_locked(self._is_playback_active())
+        play_blocked = self._pending_edit is not None or importing or self._save_in_flight
+        if self._playback_waiting:
+            self.play_button.setText("Preparing…")
+            self.play_button.setEnabled(False)
+            self.play_button.setToolTip("Preparing audio through the existing Host Monitor")
+        elif self._playback.get("state") == "playing":
+            self.play_button.setText("Pause")
+            self.play_button.setEnabled(not play_blocked)
+            self.play_button.setToolTip("Pause playback at the current frame")
+        else:
+            self.play_button.setText("Play")
+            self.play_button.setEnabled(not play_blocked)
+            self.play_button.setToolTip("Play from the current playhead using Host playback and preview")
         self._refresh_asset_placements()
         self._update_clip_actions()
 
     def _update_clip_actions(self) -> None:
         history = self._snapshot.get("history") or {}
-        blocked = self._pending_edit is not None or self._is_importing() or self._save_in_flight
+        blocked = self._edit_controls_blocked()
         self.undo_button.setEnabled(not blocked and bool(history.get("can_undo")))
         self.redo_button.setEnabled(not blocked and bool(history.get("can_redo")))
         self.delete_button.setEnabled(not blocked and self.timeline.selected_clip_id is not None)
 
     def _is_importing(self) -> bool:
         return bool((getattr(self, "last_import_status", {}) or {}).get("state") == "probing")
+
+    # ---- playback (G7.4) -------------------------------------------------
+    def _is_playback_active(self) -> bool:
+        return self._playback.get("state") == "playing" or self._playback_waiting
+
+    def _edit_controls_blocked(self) -> bool:
+        return (self._pending_edit is not None or self._is_importing()
+                or self._save_in_flight or self._is_playback_active())
+
+    def _apply_playback_view(self, playback: dict) -> None:
+        try:
+            frame = int(playback.get("frame", self._snapshot.get("playhead_frame", 0)))
+            revision = int(playback.get("revision", self._snapshot.get("revision", 0)))
+        except (TypeError, ValueError):
+            return
+        if revision != int(self._snapshot.get("revision", -1)):
+            return
+        self._snapshot = {**self._snapshot, "playhead_frame": frame}
+        self.timeline.set_playhead_frame(frame)
+        self.playhead_label.setText(f"playhead f{frame} / {self.timeline.total_frames()}f")
+
+    def _on_playback_changed(self, raw: str) -> None:
+        try:
+            playback = json.loads(raw)
+        except Exception:
+            return
+        if not isinstance(playback, dict):
+            return
+        previous_state = str(self._playback.get("state", "paused"))
+        new_state = str(playback.get("state", previous_state))
+        was_waiting = self._playback_waiting
+        self._playback = playback
+        if new_state in ("playing", "paused"):
+            self._playback_waiting = False
+        self._apply_playback_view(playback)
+        frame = playback.get("frame", self._snapshot.get("playhead_frame", 0))
+        state_changed = new_state != previous_state
+        if state_changed:
+            if new_state == "playing":
+                if (self._audio_monitor or {}).get("state") == "error":
+                    self._set_status(f"Playing from f{frame} · audio error — video only", "error")
+                else:
+                    self._set_status(f"Playing from f{frame}", "ok")
+            elif new_state == "paused":
+                self._set_status(f"Paused at f{frame}", "info")
+        # Per-tick path above only touches playhead view/label. Full control/snapshot
+        # refresh happens only on a state transition (or pending-audio clear).
+        if state_changed or was_waiting:
+            self._update_controls()
+
+    def _refresh_audio_monitor_status(self) -> None:
+        try:
+            self._on_audio_monitor_changed(self.host.getAudioMonitorStatus())
+        except Exception:
+            pass
+
+    def _on_audio_monitor_changed(self, raw: str) -> None:
+        try:
+            payload = json.loads(raw)
+        except Exception:
+            return
+        if not isinstance(payload, dict):
+            return
+        self._audio_monitor = payload
+        state = str(payload.get("state") or "unknown")
+        message = str(payload.get("message") or "").replace("\n", " ").strip()
+        short = message if len(message) <= 140 else message[:137] + "…"
+        if state == "preparing":
+            text = "Audio: preparing…"
+        elif state == "ready":
+            text = "Audio: ready"
+        elif state == "playing":
+            text = "Audio: playing"
+        elif state == "silent":
+            text = "Audio: silent — video only" + (f" ({short})" if short else "")
+        elif state == "unavailable":
+            text = "Audio unavailable — video plays silently" + (f" ({short})" if short else "")
+        elif state == "error":
+            text = "Audio error: " + (short or "mixdown failed")
+        elif state == "idle":
+            text = "Audio: idle"
+        else:
+            text = f"Audio: {state}" + (f" — {short}" if short else "")
+        self.audio_status_label.setText(text)
+        self.audio_status_label.setToolTip(message or text)
+        colour = "#ff9ba5" if state == "error" else "#ffd36e" if state in ("preparing", "unavailable") else "#8fb0d1"
+        self.audio_status_label.setStyleSheet(f"color: {colour}; font-size: 9pt;")
+        if state == "error":
+            self._set_status(f"Audio error: {short or 'mixdown failed'} — video continues silently", "error")
+
+    def _request_playback_toggle(self) -> None:
+        if self._pending_edit is not None or self._save_in_flight or self._is_importing():
+            self._set_status("Wait for the current operation before playback", "pending")
+            return
+        if self._playback_waiting:
+            return
+        self._request_playback_action("pause" if self._playback.get("state") == "playing" else "play")
+
+    def _request_playback_action(self, action: str) -> None:
+        self._cancel_notice = None
+        try:
+            reply = json.loads(self.host.playbackCommand(json.dumps({"action": action})))
+        except Exception as exc:
+            self._set_status(f"Playback failed: {exc}", "error")
+            return
+        if not reply.get("ok"):
+            self._set_status(
+                f"Playback failed: {reply.get('code', 'playback_failed')}: {reply.get('message', '')}", "error"
+            )
+            try:
+                self._playback = json.loads(self.host.getPlayback())
+            except Exception:
+                pass
+            self._update_controls()
+            return
+        playback = reply.get("playback")
+        if isinstance(playback, dict):
+            self._playback = playback
+            self._apply_playback_view(playback)
+        if action == "play" and reply.get("audio_pending"):
+            self._playback_waiting = True
+            self._set_status("Preparing audio playback…", "pending")
+        elif action == "pause":
+            self._playback_waiting = False
+            self._set_status(f"Paused at f{self._playback.get('frame', 0)}", "info")
+        elif self._playback.get("state") == "playing":
+            self._playback_waiting = False
+            if (self._audio_monitor or {}).get("state") == "error":
+                self._set_status(f"Playing from f{self._playback.get('frame', 0)} · audio error — video only", "error")
+            else:
+                self._set_status(f"Playing from f{self._playback.get('frame', 0)}", "ok")
+        self._update_controls()
+
+    def _request_playback_seek(self, frame: int) -> None:
+        try:
+            reply = json.loads(self.host.playbackCommand(json.dumps({"action": "seek", "frame": int(frame)})))
+        except Exception as exc:
+            self._set_status(f"Seek failed: {exc}", "error")
+            return
+        if not reply.get("ok"):
+            self._set_status(
+                f"Seek failed: {reply.get('code', 'playback_failed')}: {reply.get('message', '')}", "error"
+            )
+            return
+        playback = reply.get("playback")
+        if isinstance(playback, dict):
+            self._playback = playback
+            self._apply_playback_view(playback)
+        self._set_status(
+            f"Playhead -> f{self._playback.get('frame', frame)} · playing · rev {self._snapshot.get('revision', '?')}",
+            "info",
+        )
+        self._update_controls()
 
     # ---- asset placement (G7.0) ------------------------------------------
     def _on_asset_selection_changed(self, current: QListWidgetItem | None,
@@ -815,7 +1017,7 @@ class NativeSpikeWindow(QMainWindow):
         self.asset_placement_label.setText(
             f"{target('Playhead', self._playhead_plan)}  ·  {target('Append', self._append_plan)}"
         )
-        blocked = self._pending_edit is not None or self._is_importing() or self._save_in_flight
+        blocked = self._edit_controls_blocked()
         self.add_at_playhead_button.setEnabled(not blocked and bool(self._playhead_plan.get("ok")))
         self.append_button.setEnabled(not blocked and bool(self._append_plan.get("ok")))
         self.add_at_playhead_button.setToolTip(
@@ -841,6 +1043,12 @@ class NativeSpikeWindow(QMainWindow):
         if self._is_importing():
             self._set_status("Seek ignored: import probing in progress", "pending")
             return
+        if self._playback_waiting:
+            self._set_status("Seek ignored: audio playback is preparing", "pending")
+            return
+        if self._playback.get("state") == "playing":
+            self._request_playback_seek(int(frame))
+            return
         before = int(self._snapshot.get("revision", 0))
         try:
             self.host.set_playhead_frame(int(frame))
@@ -862,6 +1070,9 @@ class NativeSpikeWindow(QMainWindow):
             return
         if self._is_importing():
             self._set_status("Wait for import probing to finish", "pending")
+            return
+        if self._is_playback_active():
+            self._set_status("Pause playback before editing", "pending")
             return
         asset_id = self._selected_asset_id
         if not asset_id:
@@ -928,6 +1139,9 @@ class NativeSpikeWindow(QMainWindow):
     def import_paths(self, paths: list[str] | tuple[str, ...]) -> None:
         if self._pending_edit is not None:
             self._set_status("Wait for the current edit transaction before importing", "pending")
+            return
+        if self._is_playback_active():
+            self._set_status("Pause playback before importing", "pending")
             return
         self._cancel_notice = None
         payload = json.dumps({"paths": [str(Path(p).expanduser().resolve()) for p in paths]})
@@ -1010,6 +1224,9 @@ class NativeSpikeWindow(QMainWindow):
         if self._is_importing():
             self._set_status("Wait for import probing to finish before saving", "pending")
             return
+        if self._is_playback_active():
+            self._set_status("Pause playback before saving", "pending")
+            return
         persistence = self._snapshot.get("persistence") or {}
         if not persistence.get("save_available"):
             self._set_status("Save failed: no_project_path (Save As is not part of G7.3)", "error")
@@ -1060,6 +1277,8 @@ class NativeSpikeWindow(QMainWindow):
     def _request_move(self, request: object) -> None:
         if not isinstance(request, dict) or self._pending_edit is not None:
             return
+        if self._is_playback_active():
+            return
         self._cancel_notice = None
         clip_id = str(request.get("clipId", ""))
         try:
@@ -1103,6 +1322,8 @@ class NativeSpikeWindow(QMainWindow):
 
     def _request_trim(self, request: object) -> None:
         if not isinstance(request, dict) or self._pending_edit is not None:
+            return
+        if self._is_playback_active():
             return
         edge = request.get("edge")
         if edge not in ("start", "end"):
@@ -1152,6 +1373,9 @@ class NativeSpikeWindow(QMainWindow):
         if self._is_importing():
             self._set_status("Wait for import probing to finish", "pending")
             return
+        if self._is_playback_active():
+            self._set_status("Pause playback before editing", "pending")
+            return
         clip_id = self.timeline.selected_clip_id
         if not clip_id:
             self._set_status("Select a clip to delete", "error")
@@ -1190,6 +1414,9 @@ class NativeSpikeWindow(QMainWindow):
             return
         if self._is_importing():
             self._set_status("Wait for import probing to finish", "pending")
+            return
+        if self._is_playback_active():
+            self._set_status("Pause playback before editing", "pending")
             return
         self._cancel_notice = None
         payload = json.dumps({

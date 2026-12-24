@@ -2091,16 +2091,20 @@ class TimelineHost(QObject):
                         else:
                             self._monitor_status_set("ready", duration_seconds=status.get("duration_seconds"), wav_path=str(output))
                     elif rc == 0 and status.get("stage") == "silent":
+                        pending_play = self._monitor_pending_play
                         self._monitor_pending_play = False
                         self._monitor_status_set("silent", message=status.get("reason"))
-                        if self._monitor_pending_play:
+                        if pending_play and self._playback_state != "playing":
                             self._begin_video_playback()
                     else:
+                        pending_play = self._monitor_pending_play
                         self._monitor_pending_play = False
                         message = status.get("message") or f"audio mixdown worker exited with {rc}"
                         if stderr_detail:
                             message += f" | stderr: {stderr_detail}"
                         self._monitor_status_set("error", message=message)
+                        if pending_play and self._playback_state != "playing":
+                            self._begin_video_playback()
         proc = self._monitor_proc
         if proc is not None and proc.poll() is not None:
             rc = proc.returncode; key = self._monitor_proc_key

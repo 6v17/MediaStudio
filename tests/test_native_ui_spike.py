@@ -3,6 +3,7 @@ from __future__ import annotations
 from copy import deepcopy
 import json
 from pathlib import Path
+import sys
 import time
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QTimer, Qt
@@ -11,6 +12,7 @@ from PySide6.QtWidgets import QApplication
 
 from mediastudio.core.project import ClipTransform, Project
 from mediastudio.native_spike import HEADER_W, NativeSpikeWindow, NativeTimelineWidget
+import mediastudio.ui.timeline_window as timeline_window_module
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -869,5 +871,292 @@ def test_native_spike_save_failure_reports_error_and_retry_saves(
         assert window.host.current_snapshot["persistence"]["dirty"] is False
         assert window.host.current_snapshot["persistence"]["file_name"] == "g73-save-failure.project.json"
     finally:
+        window.close()
+        QApplication.processEvents()
+
+
+def _fake_monitor_worker_popen(real_popen, mode: str):
+    """Intercept only the legacy Monitor worker subprocess; pass all other Popen calls through."""
+
+    def fake(command, *args, **kwargs):
+        if not any("monitor_worker" in str(part) for part in command):
+            return real_popen(command, *args, **kwargs)
+        status_path = command[command.index("--status") + 1]
+        if mode == "silent":
+            payload = {"stage": "silent", "reason": "synthetic silent monitor worker"}
+            exit_code = 0
+        else:
+            payload = {"stage": "failed", "message": "synthetic monitor failure"}
+            exit_code = 1
+        code = (
+            "import json,sys\nfrom pathlib import Path\n"
+            f"Path({str(status_path)!r}).write_text(json.dumps({payload!r}),encoding='utf-8')\n"
+            f"sys.exit({exit_code})\n"
+        )
+        return real_popen([sys.executable, "-c", code], *args, **kwargs)
+
+    return fake
+
+
+def test_native_spike_play_pause_cold_warm_seek_natural_end_and_lightweight_playhead(
+        qapp, phase12_project: Project, tmp_path: Path) -> None:
+    project_path = tmp_path / "g74-playback.project.json"
+    window = NativeSpikeWindow(deepcopy(phase12_project), base_dir=BASE, project_path=project_path,
+                               playhead_frame=75, preview_width=320)
+    timeline = window.timeline
+    try:
+        window.show()
+        _wait(lambda: timeline.width() > 500 and window.preview_image is not None, "native playback window ready")
+        assert window.play_button.text() == "Play" and window.play_button.isEnabled()
+        assert not timeline.is_edit_locked and timeline.is_busy is False
+        rev0 = window.host.current_snapshot["revision"]
+        apply_calls: list[int] = []
+        original_apply = window._apply_snapshot
+
+        def counting_apply(snapshot: dict) -> None:
+            apply_calls.append(int(snapshot.get("revision", 0)))
+            original_apply(snapshot)
+
+        window._apply_snapshot = counting_apply
+        assert json.loads(window.host.getAudioMonitorStatus()).get("state") in ("idle", "ready")
+
+        # Cold cache: the play reply is audio_pending and Host remains paused while Monitor prepares.
+        window.play_button.click()
+        assert window._playback_waiting is True
+        assert window._playback["state"] == "paused"
+        assert window.play_button.text() == "Preparing…" and not window.play_button.isEnabled()
+        assert "Preparing" in window.footer_status.text()
+        assert timeline.is_edit_locked
+        assert not window.import_button.isEnabled() and not window.save_button.isEnabled()
+        _wait(lambda: window._playback.get("state") == "playing" and not window._playback_waiting,
+              "cold-cache playback reaches playing", 30)
+        assert window.play_button.text() == "Pause" and window.play_button.isEnabled()
+        assert timeline.is_edit_locked
+        _wait(lambda: int(json.loads(window.host.getPlayback())["frame"]) >= 75 + 6,
+              "playing frames advance", 5)
+        frame = int(json.loads(window.host.getPlayback())["frame"])
+        assert window._playback["frame"] == frame
+        assert window._snapshot["playhead_frame"] == frame
+        assert timeline._snapshot["playhead_frame"] == frame
+        assert f"f{frame}" in window.playhead_label.text()
+        _wait(lambda: int((window._preview_payload or {}).get("frame", 0)) > 75,
+              "preview changes during playback", 5)
+        assert window.preview_image is not None
+        assert window.host.current_snapshot["revision"] == rev0
+        assert apply_calls == []  # playback ticks touched only the lightweight playhead view
+
+        # Pause freezes the Host clock; no new tick and the paused-frame preview settles.
+        window.play_button.click()
+        paused = json.loads(window.host.getPlayback())
+        assert window._playback["state"] == "paused" and not window._playback_waiting
+        assert window.play_button.text() == "Play" and window.play_button.isEnabled()
+        assert not timeline.is_edit_locked
+        assert window.save_button.isEnabled() and window.import_button.isEnabled()
+        frozen = int(paused["frame"])
+        assert window._snapshot["playhead_frame"] == frozen
+        _wait(lambda: int((window._preview_payload or {}).get("frame", -1)) == frozen,
+              "paused frame preview settles", 5)
+        _pump(220)
+        assert int(json.loads(window.host.getPlayback())["frame"]) == frozen
+        assert apply_calls == []
+
+        # Warm cache: no audio_pending; Play returns state=playing immediately.
+        window.play_button.click()
+        assert window._playback["state"] == "playing"
+        assert not window._playback_waiting and window.play_button.text() != "Preparing…"
+        assert window.play_button.text() == "Pause"
+        _wait(lambda: int(json.loads(window.host.getPlayback())["frame"]) >= frozen + 3,
+              "warm resume advances frames", 5)
+
+        # Playing ruler seek must use playbackCommand seek: revision unchanged, Monitor resync.
+        rev_before_seek = window.host.current_snapshot["revision"]
+        _click(timeline, QPointF(HEADER_W + 150 * timeline.px_per_frame, 10))
+        assert window._playback["state"] == "playing"
+        assert window.host.current_snapshot["revision"] == rev_before_seek
+        assert window.host._monitor_proc_frame == 150
+        now = json.loads(window.host.getPlayback())
+        assert 150 <= int(now["frame"]) < 165
+        assert window._playback["frame"] == int(now["frame"])
+        assert window._snapshot["playhead_frame"] == int(now["frame"])
+        _wait(lambda: int((window._preview_payload or {}).get("frame", -1)) >= 150,
+              "preview follows playback seek", 5)
+        assert apply_calls == []
+
+        # Seek near the tail through the same playing path; Host naturally pauses at total-1.
+        _click(timeline, QPointF(HEADER_W + 235 * timeline.px_per_frame, 10))
+        assert window._playback["state"] == "playing"
+        _wait(lambda: window._playback.get("state") == "paused" and window._playback.get("frame") == 239,
+              "natural end pauses at last frame", 8)
+        assert window.play_button.text() == "Play" and not timeline.is_edit_locked
+        assert window.save_button.isEnabled() and window.import_button.isEnabled()
+        _wait(lambda: int((window._preview_payload or {}).get("frame", -1)) == 239,
+              "natural end preview settles at last frame", 5)
+        assert window.host.current_snapshot["revision"] == rev_before_seek
+
+        # Play at last frame rewinds to0 in Host and resumes through the existing playback path.
+        window.play_button.click()
+        assert window._playback["state"] == "playing"
+        _wait(lambda: window._playback.get("state") == "playing"
+              and int(window._playback.get("frame", 240)) < 20, "tail Play rewinds to start", 5)
+        assert window.host.current_snapshot["revision"] == rev_before_seek
+        window.play_button.click()
+        assert window._playback["state"] == "paused"
+        assert apply_calls == []
+    finally:
+        window.close()
+        QApplication.processEvents()
+
+
+def test_native_spike_playback_blocks_edit_save_import_and_drag_until_pause(
+        qapp, phase12_project: Project, tmp_path: Path) -> None:
+    project = deepcopy(phase12_project)
+    for seq in project.sequences:
+        for track in seq.tracks:
+            if track.kind == "audio":
+                track.clips = []
+    window = NativeSpikeWindow(project, base_dir=BASE, project_path=tmp_path / "g74-blocks.project.json",
+                               playhead_frame=75, preview_width=320)
+    timeline = window.timeline
+    try:
+        window.show()
+        _wait(lambda: timeline.width() > 500 and window.preview_image is not None, "native playback constraints window ready")
+        # Build real history: move, move, undo => both Undo and Redo available.
+        window._request_move({"clipId": "clip_v2", "timelineStart": 40})
+        _wait(lambda: window.host.current_snapshot["revision"] == 2 and window._pending_edit is None
+              and _host_idle(window), "constraint setup move 1")
+        window._request_move({"clipId": "clip_v2", "timelineStart": 50})
+        _wait(lambda: window.host.current_snapshot["revision"] == 3 and window._pending_edit is None
+              and _host_idle(window), "constraint setup move 2")
+        window.undo_button.click()
+        _wait(lambda: window.host.current_snapshot["revision"] == 4 and window._pending_edit is None
+              and _host_idle(window), "constraint setup undo")
+        _wait(lambda: window.undo_button.isEnabled() and window.redo_button.isEnabled(), "undo and redo available")
+        # Seek while paused keeps the existing set_playhead_frame/revision contract; opens space for Add.
+        window._request_seek(180)
+        _wait(lambda: window.host.current_snapshot["revision"] == 5 and window._snapshot["playhead_frame"] == 180,
+              "paused seek for placement")
+        # Select a free-space placement asset so Add/Append are meaningfully enabled before playback.
+        placement_ready = False
+        for row in range(window.asset_list.count()):
+            window.asset_list.setCurrentRow(row)
+            QApplication.processEvents()
+            if window.add_at_playhead_button.isEnabled() or window.append_button.isEnabled():
+                placement_ready = True
+                break
+        assert placement_ready
+        _click(timeline, timeline.clip_rect("clip_v2").center())
+        assert timeline.selected_clip_id == "clip_v2"
+        before = {
+            "delete": window.delete_button.isEnabled(), "undo": window.undo_button.isEnabled(),
+            "redo": window.redo_button.isEnabled(), "save": window.save_button.isEnabled(),
+            "import": window.import_button.isEnabled(), "add": window.add_at_playhead_button.isEnabled(),
+            "append": window.append_button.isEnabled(),
+        }
+        assert before["delete"] and before["undo"] and before["redo"] and before["save"] and before["import"]
+        assert before["add"] or before["append"]
+        rev_before = window.host.current_snapshot["revision"]
+
+        # Video-only copy: Monitor says silent and Host begins video immediately without audio wait.
+        window.play_button.click()
+        assert window._playback["state"] == "playing" and not window._playback_waiting
+        assert window.play_button.text() == "Pause" and window.play_button.isEnabled()
+        assert timeline.is_edit_locked
+        for name, button in {
+            "delete": window.delete_button, "undo": window.undo_button, "redo": window.redo_button,
+            "save": window.save_button, "import": window.import_button,
+            "add": window.add_at_playhead_button, "append": window.append_button,
+        }.items():
+            assert not button.isEnabled(), f"{name} must be disabled while playing"
+
+        # Drag/Trim gesture during playback never enters ghost/drag state.
+        rect = timeline.clip_rect("clip_v2")
+        start = rect.center(); dx = 20 * timeline.px_per_frame
+        _mouse(timeline, QEvent.Type.MouseButtonPress, start, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        _mouse(timeline, QEvent.Type.MouseMove, QPointF(start.x() + dx, start.y()),
+               Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        assert timeline.ghost is None
+        _mouse(timeline, QEvent.Type.MouseButtonRelease, QPointF(start.x() + dx, start.y()),
+               Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        assert window._pending_edit is None
+
+        # Direct requests are defense-in-depth rejected too; the Host authority is unchanged.
+        window._request_delete()
+        assert "Pause playback" in window.footer_status.text()
+        window._request_save()
+        assert "Pause playback" in window.footer_status.text()
+        assert window._pending_edit is None and window._save_in_flight is False
+        assert window.host.current_snapshot["revision"] == rev_before
+        window.play_button.click()
+        assert window._playback["state"] == "paused" and not timeline.is_edit_locked
+        assert window.play_button.text() == "Play"
+        # Pause restores the same controls (selection may have changed to clip_v2 during the blocked press).
+        for name, button in {
+            "delete": window.delete_button, "undo": window.undo_button, "redo": window.redo_button,
+            "save": window.save_button, "import": window.import_button,
+            "add": window.add_at_playhead_button, "append": window.append_button,
+        }.items():
+            if name in ("delete", "add", "append") and not button.isEnabled():
+                # Add/Append placement plan is playhead-sensitive while playback advanced; only assert
+                # controls that were enabled before remain recovered once paused and selected.
+                continue
+            assert button.isEnabled(), f"{name} should be enabled again after pause"
+        assert window.host.current_snapshot["revision"] == rev_before
+    finally:
+        window.close()
+        QApplication.processEvents()
+
+
+def test_native_spike_monitor_async_silent_and_error_fall_back_then_real_play_recovers(
+        qapp, phase12_project: Project, tmp_path: Path, monkeypatch) -> None:
+    window = NativeSpikeWindow(deepcopy(phase12_project), base_dir=BASE,
+                               project_path=tmp_path / "g74-monitor-failure.project.json",
+                               playhead_frame=75, preview_width=320)
+    real_popen = timeline_window_module.subprocess.Popen
+    try:
+        window.show()
+        _wait(lambda: window.timeline.width() > 500 and window.preview_image is not None, "monitor failure window ready")
+
+        # Async worker result stage=silent must not leave the requested Play waiting forever.
+        monkeypatch.setattr(timeline_window_module.subprocess, "Popen",
+                            _fake_monitor_worker_popen(real_popen, "silent"))
+        window.play_button.click()
+        assert window._playback_waiting is True and window.play_button.text() == "Preparing…"
+        _wait(lambda: window._playback.get("state") == "playing" and not window._playback_waiting,
+              "silent Monitor result falls back to video playback", 5)
+        assert json.loads(window.host.getAudioMonitorStatus()).get("state") == "silent"
+        assert "silent" in window.audio_status_label.text()
+        assert window.play_button.text() == "Pause"
+        window.play_button.click()
+        assert window._playback["state"] == "paused"
+
+        # Async worker failure must surface error, not hang preparing, and must not fake authority.
+        monkeypatch.setattr(timeline_window_module.subprocess, "Popen",
+                            _fake_monitor_worker_popen(real_popen, "error"))
+        window.play_button.click()
+        assert window._playback_waiting is True and window.play_button.text() == "Preparing…"
+        _wait(lambda: window._playback.get("state") == "playing" and not window._playback_waiting,
+              "failed Monitor result falls back to video playback", 5)
+        error_status = json.loads(window.host.getAudioMonitorStatus())
+        assert error_status.get("state") == "error" and "synthetic monitor failure" in error_status.get("message", "")
+        assert "Audio error" in window.audio_status_label.text()
+        assert "synthetic monitor failure" in window.audio_status_label.text()
+        assert window.play_button.text() == "Pause"
+        assert "audio error" in window.footer_status.text()
+        window.play_button.click()
+        assert window._playback["state"] == "paused"
+
+        # Restore the real Monitor worker: Play retries successfully (no UI-side fake player state).
+        monkeypatch.setattr(timeline_window_module.subprocess, "Popen", real_popen)
+        window.play_button.click()
+        _wait(lambda: window._playback.get("state") == "playing" and not window._playback_waiting,
+              "real Monitor retry reaches playing", 30)
+        _wait(lambda: json.loads(window.host.getAudioMonitorStatus()).get("state") in ("playing", "ready"),
+              "real Monitor audio ready after retry", 5)
+        assert "Audio error" not in window.audio_status_label.text()
+        assert window.play_button.text() == "Pause"
+        window.play_button.click()
+        assert window._playback["state"] == "paused"
+    finally:
+        monkeypatch.setattr(timeline_window_module.subprocess, "Popen", real_popen)
         window.close()
         QApplication.processEvents()
