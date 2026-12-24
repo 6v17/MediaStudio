@@ -33,6 +33,7 @@ PYTEST_TARGETS = [
     "tests/test_clip_transform_compiler.py",
     "tests/test_clip_transform_worker_acceptance.py",
     "tests/test_move_clips_command.py",
+    "tests/test_edit_workflow_acceptance.py",
     "tests/test_runtime.py",
     "tests/test_mlt_consumer_lifecycle.py",
     "tests/test_timeline_snapshot.py",
@@ -63,6 +64,7 @@ FEATURE_COVERAGE = {
     "clip_transform_worker_acceptance": "test_clip_transform_worker_acceptance.py",
     "move_clips_authoritative_command": "test_move_clips_command.py",
     "clip_multiselect_group_move": "editor.test.ts, test_move_clips_command.py, test_formal_timeline_window.py",
+    "real_edit_workflow_acceptance": "test_edit_workflow_acceptance.py, test_desktop_import.py, test_desktop_export.py",
     "runtime_affine_dependency": "test_runtime.py",
     "mlt_consumer_stop_before_swig_delete": "test_mlt_consumer_lifecycle.py",
 }
