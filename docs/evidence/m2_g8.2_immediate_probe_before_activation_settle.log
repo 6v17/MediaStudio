@@ -1,0 +1,4 @@
+AT_DONE done True None coord committed activation_pending 1 pending dict_keys([]) buttons True True True
+AFTER_SELECT True True False None False
+AFTER_CLICK coord committed pending_edit None footer Add rejected: preview_switching: preview transaction state does not allow this command
+AFTER_1S rev 2 was 2 pending None footer Add rejected: preview_switching: preview transaction state does not allow this command clips 0 preview False

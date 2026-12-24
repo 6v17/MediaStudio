@@ -1,0 +1,3 @@
+AT_DONE done True None {'imported': 1, 'duplicate': 0, 'rejected': 0} coord idle activation_pending None pending [] buttons True True True
+AFTER_SELECT True True False
+IMMEDIATE_ADD_OK rev 3 footer Added v1_base \u2192 V1 @ f0 \xb7 rev 3 preview False

@@ -1,0 +1,1510 @@
+{
+  "schema": "mediastudio.g8.2.native-empty-import-lifecycle.acceptance.v1",
+  "date": "2026-12-24",
+  "title": "G8.2 Native empty-project import lifecycle audit and minimal fix",
+  "status": "root cause traced before fix; minimal Host state-lifecycle patch implemented; targeted9 and full baseline196 passed",
+  "commits": {
+    "implementation_tests": "f08870c35957b66ce9645cf93e0127171dddffe6",
+    "baseline_manifest_inclusion": "0aab995a3699c66420626356ddc5a65b048f3a22",
+    "commit_messages": [
+      "fix(ui): G8.2 complete native imports from an empty project",
+      "test(g8.2): include empty import lifecycle suite in baseline"
+    ]
+  },
+  "scope": {
+    "product_file_changed": "src/mediastudio/ui/timeline_window.py (47 insertions / 7 deletions)",
+    "tests_added": "tests/test_g82_empty_import_lifecycle.py (9 tests)",
+    "baseline_manifest_changed": "scripts/verify_g6_0_baseline.py: added new suite to PYTEST_TARGETS and coverage map",
+    "not_changed": [
+      "Import Worker",
+      "Preview Worker",
+      "PreviewSessionCoordinator/protocol",
+      "Project/Asset models",
+      "MLT Compiler",
+      "Export Worker",
+      "audio architecture",
+      "React",
+      "schema/revision contract"
+    ],
+    "no_timeout_force_unlock": true,
+    "no_ui_busy_flag_masking": true
+  },
+  "root_cause": {
+    "summary": "For total_frames==0, _formal_propose calls PreviewSessionCoordinator.commit_without_preview, which invokes the commit handler and emits transactionFinished synchronously inside the call. Host completion popped the operation meta and published done/adopted/counts while still inside _formal_propose. After returning, _formal_propose saw the op missing from _formal_pending, re-added the already-finished meta, and returned pending=false. _poll_import ignored pending=false, unconditionally overwrote import_status with probing/applying/adopted=false, emitted it, and returned. No later transactionFinished existed, so coordinator/Asset/revision had committed but import_status stayed applying forever and the Native UI stayed blocked on _is_importing().",
+    "pre_fix_trace_in_order_from_m2_g8.2_audit_trace_before": [
+      "mediaImportChanged probing completed0 total1",
+      "mediaImportChanged probing completed1 total1",
+      "formal_propose.enter: coord idle/rev1, host assets0/rev1",
+      "inside formal_propose: mediaImportChanged done adopted=true revision2 (counts absent yet)",
+      "inside formal_propose: projectCommandCompleted ok status=committed kind=import op1 rev2 changed=true",
+      "formal_propose.return: ok=true accepted=true pending=false status=pending_activation; coord committed rev2 activation_pending=1; host rev2/assets1; import done adopted=true; _formal_pending=[1]",
+      "back in _poll_import: mediaImportChanged probing applying=true adopted=false counts={imported:1,duplicate:0,rejected:0} revision=2",
+      "after_pump1500ms: coord idle rev2 activation_pending=None; host rev2/assets1; import probing applying=true adopted=false revision2; _formal_pending=[1]"
+    ],
+    "phase12_control_trace": "With total>0, _formal_propose calls propose_transaction -> ok pending=true and meta stays pending=[1]; later Worker validation completion emits committed and the old poller sets probing/applying before asynchronous completion. It did not take the synchronous commit_without_preview path.",
+    "missing_transition": "Host poller never honored the synchronous-completion pending=false result; it overwrote the already-finalized status and left a stale pending meta. Asset adoption and coordinator state were already correct — this was not an Asset/snapshot bug and not a reason to forcibly clear busy.",
+    "second_boundary_found_by_acceptance": "After fixing only the synchronous-completion overwrite, trace showed done was emitted at transactionFinished while coordinator was still committed/activation_pending=1. In that micro-window buttons were enabled; an immediate Add was rejected by Host as preview_switching. A delayed probe m2_g8.2_immediate_probe_before_activation_settle shows exactly that. Therefore final import done is now published only when the matching sessionActivated/deactivation acknowledgement has settled the formal context; no UI-only unlock hack."
+  },
+  "minimal_fix": [
+    {
+      "where": "_formal_propose",
+      "what": "Only register _formal_pending meta when result.pending is true. A synchronously completed commit_without_preview operation has already been popped by completion and is not re-registered as pending."
+    },
+    {
+      "where": "_poll_import formal accepted branch",
+      "what": "If accepted.ok and accepted.pending is false, return: commit_without_preview already fired transactionFinished and finalized/emitted state. Never re-enter probing/applying or overwrite done."
+    },
+    {
+      "where": "_finish_import_status helper",
+      "what": "One terminal finalizer sets done/failed, adopted, revision, counts; removes applying; clears _import_busy/_import_thread/_import_completion_waiting; emits mediaImportChanged."
+    },
+    {
+      "where": "_on_formal_transaction_finished import branch",
+      "what": "On committed import with activation_pending=true, remember operation_id+counts in _import_completion_waiting and keep status probing/busy until activation settles. Rejected/non-activating commits finalize failed or done immediately."
+    },
+    {
+      "where": "_on_formal_session_activated",
+      "what": "If the activated operation matches the waiting import, finalize done/adopted=true/counts before returning; coordinator becomes idle immediately after this signal, so done now means controls are actually usable."
+    },
+    {
+      "where": "_on_formal_worker_error and close",
+      "what": "If worker error happens after import commit while waiting for activation, finalize committed/adopted=true to avoid stuck import_busy; close clears the waiting marker. No forged done on pre-commit failure."
+    }
+  ],
+  "acceptance_scenarios": {
+    "1_empty_single_video": {
+      "test": "test_g82_empty_project_single_video_import_reaches_terminal_done",
+      "final": {
+        "state": "done",
+        "completed": 1,
+        "total": 1,
+        "adopted": true,
+        "counts": {
+          "imported": 1,
+          "duplicate": 0,
+          "rejected": 0
+        },
+        "revision": 2
+      },
+      "assets": [
+        {
+          "id": "asset_9a5e5b756899457da82a5f3ffbaa6670",
+          "name": "v1_base",
+          "kind": "video",
+          "duration_frames": 240
+        }
+      ],
+      "preview": {
+        "coordinator_state": "idle",
+        "has_active_session": false,
+        "native_preview_image": false
+      }
+    },
+    "2_empty_multiple_videos": {
+      "test": "test_g82_empty_project_multiple_video_import_is_single_adopted_transaction",
+      "final": {
+        "state": "done",
+        "completed": 2,
+        "total": 2,
+        "adopted": true,
+        "counts": {
+          "imported": 2,
+          "duplicate": 0,
+          "rejected": 0
+        },
+        "revision": 2
+      },
+      "assets": [
+        {
+          "id": "asset_2228d21a961a4f5aab66143120758812",
+          "name": "v1_base",
+          "kind": "video",
+          "duration_frames": 240
+        },
+        {
+          "id": "asset_df87da5d197b40c18b0c60ec57f6a7ea",
+          "name": "v2_pip",
+          "kind": "video",
+          "duration_frames": 240
+        }
+      ]
+    },
+    "3_empty_mixed_video_audio": {
+      "test": "test_g82_empty_project_mixed_video_audio_import_reaches_terminal_done",
+      "final": {
+        "state": "done",
+        "completed": 2,
+        "total": 2,
+        "adopted": true,
+        "counts": {
+          "imported": 2,
+          "duplicate": 0,
+          "rejected": 0
+        },
+        "revision": 2
+      },
+      "assets": [
+        {
+          "id": "asset_3babec960c4c4354a2515c47b25a56b9",
+          "name": "v2_pip",
+          "kind": "video",
+          "duration_frames": 240
+        },
+        {
+          "id": "asset_f00004fd31fd408c81cb035e403c87e0",
+          "name": "g82-tone",
+          "kind": "audio",
+          "duration_frames": 30
+        }
+      ]
+    },
+    "4_existing_content_import_async_path": {
+      "test": "test_g82_existing_content_project_import_stays_async_done_and_preview_works",
+      "final": {
+        "state": "done",
+        "completed": 1,
+        "total": 1,
+        "adopted": true,
+        "counts": {
+          "imported": 1,
+          "duplicate": 0,
+          "rejected": 0
+        },
+        "revision": 2
+      },
+      "preview": {
+        "coordinator_state": "idle",
+        "has_active_session": true,
+        "native_preview_image": true
+      },
+      "note": "uses new v2_pip only because v1_base same path is already in phase12 and is correctly reported duplicate; original clips unchanged and preview frame75 same after rev2"
+    },
+    "5_duplicate_material": {
+      "batch": {
+        "state": "done",
+        "completed": 2,
+        "total": 2,
+        "adopted": true,
+        "counts": {
+          "imported": 1,
+          "duplicate": 1,
+          "rejected": 0
+        },
+        "revision": 2
+      },
+      "same_path_reimport": {
+        "state": "done",
+        "completed": 1,
+        "total": 1,
+        "adopted": false,
+        "counts": {
+          "imported": 0,
+          "duplicate": 1,
+          "rejected": 0
+        },
+        "revision": 2
+      },
+      "note": "batch imported1+duplicate1 adopts rev2; separate reimport done/adopted=false duplicate1 rev stays2 undo depth stays1"
+    },
+    "6_failed_then_retry": {
+      "missing_path_rejected": {
+        "state": "done",
+        "completed": 1,
+        "total": 1,
+        "adopted": false,
+        "counts": {
+          "imported": 0,
+          "duplicate": 0,
+          "rejected": 1
+        },
+        "revision": 1
+      },
+      "retry_after_rejected": {
+        "state": "done",
+        "completed": 1,
+        "total": 1,
+        "adopted": true,
+        "counts": {
+          "imported": 1,
+          "duplicate": 0,
+          "rejected": 0
+        },
+        "revision": 2
+      },
+      "simulated_apply_failure": {
+        "state": "failed",
+        "completed": 1,
+        "total": 1,
+        "adopted": false,
+        "counts": {
+          "imported": 1,
+          "duplicate": 0,
+          "rejected": 0
+        },
+        "revision": 2,
+        "code": "import_apply_failed",
+        "message": "synthetic import apply failure for retry test"
+      },
+      "retry_after_apply_failure": {
+        "state": "done",
+        "completed": 1,
+        "total": 1,
+        "adopted": true,
+        "counts": {
+          "imported": 1,
+          "duplicate": 0,
+          "rejected": 0
+        },
+        "revision": 3
+      },
+      "note": "rejected path is real worker probe rejection; apply-failure case monkeypatches host._formal_propose to return import_apply_failed once (test only, no production hook), then restored and retried via real path. Failed state keeps old assets/rev, busy/thread cleared, buttons unlocked, retry succeeds."
+    },
+    "7_import_done_then_immediate_add_append_save_play": {
+      "record": {
+        "scenario": "empty_then_immediate_add_append_save_play",
+        "transitions": [
+          {
+            "state": "probing",
+            "completed": 0,
+            "total": 2
+          },
+          {
+            "state": "probing",
+            "completed": 1,
+            "total": 2
+          },
+          {
+            "state": "probing",
+            "completed": 2,
+            "total": 2
+          },
+          {
+            "state": "done",
+            "completed": 2,
+            "total": 2,
+            "adopted": true,
+            "counts": {
+              "imported": 2,
+              "duplicate": 0,
+              "rejected": 0
+            },
+            "revision": 2
+          }
+        ],
+        "terminal": {
+          "state": "done",
+          "completed": 2,
+          "total": 2,
+          "adopted": true,
+          "counts": {
+            "imported": 2,
+            "duplicate": 0,
+            "rejected": 0
+          },
+          "revision": 2
+        },
+        "counts": {
+          "imported": 2,
+          "duplicate": 0,
+          "rejected": 0
+        },
+        "assets": [
+          {
+            "id": "asset_cae2e1843af446daa7aa615ea5f05413",
+            "name": "v1_base",
+            "kind": "video",
+            "duration_frames": 240
+          },
+          {
+            "id": "asset_52a36ef6636a406ebcfa84d2302f3d85",
+            "name": "v2_pip",
+            "kind": "video",
+            "duration_frames": 240
+          }
+        ],
+        "revision": 2,
+        "snapshot_asset_count": 2,
+        "preview": {
+          "coordinator_state": "idle",
+          "has_active_session": false,
+          "native_preview_image": false
+        },
+        "ui": {
+          "is_importing": false,
+          "edit_controls_blocked": false,
+          "import_button_enabled": true,
+          "save_button_enabled": true,
+          "play_button_enabled": true
+        },
+        "formal_pending": []
+      },
+      "actions": {
+        "add": "committed rev3",
+        "append": "committed rev4",
+        "save": "dirty false, disk loaded2 assets/2 clips/480f",
+        "play": "playing and advanced, pause restored, revision unchanged4"
+      }
+    },
+    "8_two_consecutive_imports": {
+      "round1": {
+        "state": "done",
+        "completed": 1,
+        "total": 1,
+        "adopted": true,
+        "counts": {
+          "imported": 1,
+          "duplicate": 0,
+          "rejected": 0
+        },
+        "revision": 2
+      },
+      "round2": {
+        "state": "done",
+        "completed": 1,
+        "total": 1,
+        "adopted": true,
+        "counts": {
+          "imported": 1,
+          "duplicate": 0,
+          "rejected": 0
+        },
+        "revision": 3
+      },
+      "transition_lists": [
+        [
+          {
+            "state": "probing",
+            "completed": 0,
+            "total": 1
+          },
+          {
+            "state": "probing",
+            "completed": 1,
+            "total": 1
+          },
+          {
+            "state": "done",
+            "completed": 1,
+            "total": 1,
+            "adopted": true,
+            "counts": {
+              "imported": 1,
+              "duplicate": 0,
+              "rejected": 0
+            },
+            "revision": 2
+          }
+        ],
+        [
+          {
+            "state": "probing",
+            "completed": 0,
+            "total": 1
+          },
+          {
+            "state": "probing",
+            "completed": 1,
+            "total": 1
+          },
+          {
+            "state": "done",
+            "completed": 1,
+            "total": 1,
+            "adopted": true,
+            "counts": {
+              "imported": 1,
+              "duplicate": 0,
+              "rejected": 0
+            },
+            "revision": 3
+          }
+        ]
+      ]
+    }
+  },
+  "scenario_records": [
+    {
+      "scenario": "empty_single_video",
+      "transitions": [
+        {
+          "state": "probing",
+          "completed": 0,
+          "total": 1
+        },
+        {
+          "state": "probing",
+          "completed": 1,
+          "total": 1
+        },
+        {
+          "state": "done",
+          "completed": 1,
+          "total": 1,
+          "adopted": true,
+          "counts": {
+            "imported": 1,
+            "duplicate": 0,
+            "rejected": 0
+          },
+          "revision": 2
+        }
+      ],
+      "terminal": {
+        "state": "done",
+        "completed": 1,
+        "total": 1,
+        "adopted": true,
+        "counts": {
+          "imported": 1,
+          "duplicate": 0,
+          "rejected": 0
+        },
+        "revision": 2
+      },
+      "counts": {
+        "imported": 1,
+        "duplicate": 0,
+        "rejected": 0
+      },
+      "assets": [
+        {
+          "id": "asset_9a5e5b756899457da82a5f3ffbaa6670",
+          "name": "v1_base",
+          "kind": "video",
+          "duration_frames": 240
+        }
+      ],
+      "revision": 2,
+      "snapshot_asset_count": 1,
+      "preview": {
+        "coordinator_state": "idle",
+        "has_active_session": false,
+        "native_preview_image": false
+      },
+      "ui": {
+        "is_importing": false,
+        "edit_controls_blocked": false,
+        "import_button_enabled": true,
+        "save_button_enabled": true,
+        "play_button_enabled": true
+      },
+      "formal_pending": []
+    },
+    {
+      "scenario": "empty_multiple_videos",
+      "transitions": [
+        {
+          "state": "probing",
+          "completed": 0,
+          "total": 2
+        },
+        {
+          "state": "probing",
+          "completed": 1,
+          "total": 2
+        },
+        {
+          "state": "probing",
+          "completed": 2,
+          "total": 2
+        },
+        {
+          "state": "done",
+          "completed": 2,
+          "total": 2,
+          "adopted": true,
+          "counts": {
+            "imported": 2,
+            "duplicate": 0,
+            "rejected": 0
+          },
+          "revision": 2
+        }
+      ],
+      "terminal": {
+        "state": "done",
+        "completed": 2,
+        "total": 2,
+        "adopted": true,
+        "counts": {
+          "imported": 2,
+          "duplicate": 0,
+          "rejected": 0
+        },
+        "revision": 2
+      },
+      "counts": {
+        "imported": 2,
+        "duplicate": 0,
+        "rejected": 0
+      },
+      "assets": [
+        {
+          "id": "asset_2228d21a961a4f5aab66143120758812",
+          "name": "v1_base",
+          "kind": "video",
+          "duration_frames": 240
+        },
+        {
+          "id": "asset_df87da5d197b40c18b0c60ec57f6a7ea",
+          "name": "v2_pip",
+          "kind": "video",
+          "duration_frames": 240
+        }
+      ],
+      "revision": 2,
+      "snapshot_asset_count": 2,
+      "preview": {
+        "coordinator_state": "idle",
+        "has_active_session": false,
+        "native_preview_image": false
+      },
+      "ui": {
+        "is_importing": false,
+        "edit_controls_blocked": false,
+        "import_button_enabled": true,
+        "save_button_enabled": true,
+        "play_button_enabled": true
+      },
+      "formal_pending": []
+    },
+    {
+      "scenario": "empty_mixed_video_audio",
+      "transitions": [
+        {
+          "state": "probing",
+          "completed": 0,
+          "total": 2
+        },
+        {
+          "state": "probing",
+          "completed": 1,
+          "total": 2
+        },
+        {
+          "state": "probing",
+          "completed": 2,
+          "total": 2
+        },
+        {
+          "state": "done",
+          "completed": 2,
+          "total": 2,
+          "adopted": true,
+          "counts": {
+            "imported": 2,
+            "duplicate": 0,
+            "rejected": 0
+          },
+          "revision": 2
+        }
+      ],
+      "terminal": {
+        "state": "done",
+        "completed": 2,
+        "total": 2,
+        "adopted": true,
+        "counts": {
+          "imported": 2,
+          "duplicate": 0,
+          "rejected": 0
+        },
+        "revision": 2
+      },
+      "counts": {
+        "imported": 2,
+        "duplicate": 0,
+        "rejected": 0
+      },
+      "assets": [
+        {
+          "id": "asset_3babec960c4c4354a2515c47b25a56b9",
+          "name": "v2_pip",
+          "kind": "video",
+          "duration_frames": 240
+        },
+        {
+          "id": "asset_f00004fd31fd408c81cb035e403c87e0",
+          "name": "g82-tone",
+          "kind": "audio",
+          "duration_frames": 30
+        }
+      ],
+      "revision": 2,
+      "snapshot_asset_count": 2,
+      "preview": {
+        "coordinator_state": "idle",
+        "has_active_session": false,
+        "native_preview_image": false
+      },
+      "ui": {
+        "is_importing": false,
+        "edit_controls_blocked": false,
+        "import_button_enabled": true,
+        "save_button_enabled": true,
+        "play_button_enabled": true
+      },
+      "formal_pending": []
+    },
+    {
+      "scenario": "existing_content_import",
+      "transitions": [
+        {
+          "state": "probing",
+          "completed": 0,
+          "total": 1
+        },
+        {
+          "state": "probing",
+          "completed": 1,
+          "total": 1
+        },
+        {
+          "state": "probing",
+          "completed": 1,
+          "total": 1,
+          "adopted": false,
+          "applying": true,
+          "counts": {
+            "imported": 1,
+            "duplicate": 0,
+            "rejected": 0
+          },
+          "revision": 1
+        },
+        {
+          "state": "done",
+          "completed": 1,
+          "total": 1,
+          "adopted": true,
+          "counts": {
+            "imported": 1,
+            "duplicate": 0,
+            "rejected": 0
+          },
+          "revision": 2
+        }
+      ],
+      "terminal": {
+        "state": "done",
+        "completed": 1,
+        "total": 1,
+        "adopted": true,
+        "counts": {
+          "imported": 1,
+          "duplicate": 0,
+          "rejected": 0
+        },
+        "revision": 2
+      },
+      "counts": {
+        "imported": 1,
+        "duplicate": 0,
+        "rejected": 0
+      },
+      "assets": [
+        {
+          "id": "asset_v1",
+          "name": "V1 Base",
+          "kind": "video",
+          "duration_frames": 240
+        },
+        {
+          "id": "asset_a1",
+          "name": "Blue 440",
+          "kind": "video",
+          "duration_frames": 240
+        },
+        {
+          "id": "asset_a2",
+          "name": "Green 660",
+          "kind": "video",
+          "duration_frames": 240
+        },
+        {
+          "id": "asset_def80c798ff54200a9bade9d4e6e0de6",
+          "name": "v2_pip",
+          "kind": "video",
+          "duration_frames": 240
+        }
+      ],
+      "revision": 2,
+      "snapshot_asset_count": 4,
+      "preview": {
+        "coordinator_state": "idle",
+        "has_active_session": true,
+        "native_preview_image": true
+      },
+      "ui": {
+        "is_importing": false,
+        "edit_controls_blocked": false,
+        "import_button_enabled": true,
+        "save_button_enabled": true,
+        "play_button_enabled": true
+      },
+      "formal_pending": []
+    },
+    {
+      "scenario": "empty_duplicate_batch",
+      "transitions": [
+        {
+          "state": "probing",
+          "completed": 0,
+          "total": 2
+        },
+        {
+          "state": "probing",
+          "completed": 1,
+          "total": 2
+        },
+        {
+          "state": "probing",
+          "completed": 2,
+          "total": 2
+        },
+        {
+          "state": "done",
+          "completed": 2,
+          "total": 2,
+          "adopted": true,
+          "counts": {
+            "imported": 1,
+            "duplicate": 1,
+            "rejected": 0
+          },
+          "revision": 2
+        }
+      ],
+      "terminal": {
+        "state": "done",
+        "completed": 2,
+        "total": 2,
+        "adopted": true,
+        "counts": {
+          "imported": 1,
+          "duplicate": 1,
+          "rejected": 0
+        },
+        "revision": 2
+      },
+      "counts": {
+        "imported": 1,
+        "duplicate": 1,
+        "rejected": 0
+      },
+      "assets": [
+        {
+          "id": "asset_47f7b400c5644823bc00d31d9b665e6a",
+          "name": "v1_base",
+          "kind": "video",
+          "duration_frames": 240
+        }
+      ],
+      "revision": 2,
+      "snapshot_asset_count": 1,
+      "preview": {
+        "coordinator_state": "idle",
+        "has_active_session": false,
+        "native_preview_image": false
+      },
+      "ui": {
+        "is_importing": false,
+        "edit_controls_blocked": false,
+        "import_button_enabled": true,
+        "save_button_enabled": true,
+        "play_button_enabled": true
+      },
+      "formal_pending": []
+    },
+    {
+      "scenario": "empty_duplicate_reimport",
+      "transitions": [
+        {
+          "state": "probing",
+          "completed": 0,
+          "total": 1
+        },
+        {
+          "state": "probing",
+          "completed": 1,
+          "total": 1
+        },
+        {
+          "state": "done",
+          "completed": 1,
+          "total": 1,
+          "adopted": false,
+          "counts": {
+            "imported": 0,
+            "duplicate": 1,
+            "rejected": 0
+          },
+          "revision": 2
+        }
+      ],
+      "terminal": {
+        "state": "done",
+        "completed": 1,
+        "total": 1,
+        "adopted": false,
+        "counts": {
+          "imported": 0,
+          "duplicate": 1,
+          "rejected": 0
+        },
+        "revision": 2
+      },
+      "counts": {
+        "imported": 0,
+        "duplicate": 1,
+        "rejected": 0
+      },
+      "assets": [
+        {
+          "id": "asset_47f7b400c5644823bc00d31d9b665e6a",
+          "name": "v1_base",
+          "kind": "video",
+          "duration_frames": 240
+        }
+      ],
+      "revision": 2,
+      "snapshot_asset_count": 1,
+      "preview": {
+        "coordinator_state": "idle",
+        "has_active_session": false,
+        "native_preview_image": false
+      },
+      "ui": {
+        "is_importing": false,
+        "edit_controls_blocked": false,
+        "import_button_enabled": true,
+        "save_button_enabled": true,
+        "play_button_enabled": true
+      },
+      "formal_pending": []
+    },
+    {
+      "scenario": "empty_rejected_import",
+      "transitions": [
+        {
+          "state": "probing",
+          "completed": 0,
+          "total": 1
+        },
+        {
+          "state": "probing",
+          "completed": 1,
+          "total": 1
+        },
+        {
+          "state": "done",
+          "completed": 1,
+          "total": 1,
+          "adopted": false,
+          "counts": {
+            "imported": 0,
+            "duplicate": 0,
+            "rejected": 1
+          },
+          "revision": 1
+        }
+      ],
+      "terminal": {
+        "state": "done",
+        "completed": 1,
+        "total": 1,
+        "adopted": false,
+        "counts": {
+          "imported": 0,
+          "duplicate": 0,
+          "rejected": 1
+        },
+        "revision": 1
+      },
+      "counts": {
+        "imported": 0,
+        "duplicate": 0,
+        "rejected": 1
+      },
+      "assets": [],
+      "revision": 1,
+      "snapshot_asset_count": 0,
+      "preview": {
+        "coordinator_state": "idle",
+        "has_active_session": false,
+        "native_preview_image": false
+      },
+      "ui": {
+        "is_importing": false,
+        "edit_controls_blocked": false,
+        "import_button_enabled": true,
+        "save_button_enabled": true,
+        "play_button_enabled": true
+      },
+      "formal_pending": []
+    },
+    {
+      "scenario": "empty_retry_after_rejected",
+      "transitions": [
+        {
+          "state": "probing",
+          "completed": 0,
+          "total": 1
+        },
+        {
+          "state": "probing",
+          "completed": 1,
+          "total": 1
+        },
+        {
+          "state": "done",
+          "completed": 1,
+          "total": 1,
+          "adopted": true,
+          "counts": {
+            "imported": 1,
+            "duplicate": 0,
+            "rejected": 0
+          },
+          "revision": 2
+        }
+      ],
+      "terminal": {
+        "state": "done",
+        "completed": 1,
+        "total": 1,
+        "adopted": true,
+        "counts": {
+          "imported": 1,
+          "duplicate": 0,
+          "rejected": 0
+        },
+        "revision": 2
+      },
+      "counts": {
+        "imported": 1,
+        "duplicate": 0,
+        "rejected": 0
+      },
+      "assets": [
+        {
+          "id": "asset_f88fa2a6d0d44b67a474395e3d745cad",
+          "name": "v1_base",
+          "kind": "video",
+          "duration_frames": 240
+        }
+      ],
+      "revision": 2,
+      "snapshot_asset_count": 1,
+      "preview": {
+        "coordinator_state": "idle",
+        "has_active_session": false,
+        "native_preview_image": false
+      },
+      "ui": {
+        "is_importing": false,
+        "edit_controls_blocked": false,
+        "import_button_enabled": true,
+        "save_button_enabled": true,
+        "play_button_enabled": true
+      },
+      "formal_pending": []
+    },
+    {
+      "scenario": "empty_before_apply_failure",
+      "transitions": [
+        {
+          "state": "probing",
+          "completed": 0,
+          "total": 1
+        },
+        {
+          "state": "probing",
+          "completed": 1,
+          "total": 1
+        },
+        {
+          "state": "done",
+          "completed": 1,
+          "total": 1,
+          "adopted": true,
+          "counts": {
+            "imported": 1,
+            "duplicate": 0,
+            "rejected": 0
+          },
+          "revision": 2
+        }
+      ],
+      "terminal": {
+        "state": "done",
+        "completed": 1,
+        "total": 1,
+        "adopted": true,
+        "counts": {
+          "imported": 1,
+          "duplicate": 0,
+          "rejected": 0
+        },
+        "revision": 2
+      },
+      "counts": {
+        "imported": 1,
+        "duplicate": 0,
+        "rejected": 0
+      },
+      "assets": [
+        {
+          "id": "asset_be6e4a53a1964404b72d997f15409acc",
+          "name": "v1_base",
+          "kind": "video",
+          "duration_frames": 240
+        }
+      ],
+      "revision": 2,
+      "snapshot_asset_count": 1,
+      "preview": {
+        "coordinator_state": "idle",
+        "has_active_session": false,
+        "native_preview_image": false
+      },
+      "ui": {
+        "is_importing": false,
+        "edit_controls_blocked": false,
+        "import_button_enabled": true,
+        "save_button_enabled": true,
+        "play_button_enabled": true
+      },
+      "formal_pending": []
+    },
+    {
+      "scenario": "empty_import_apply_failure",
+      "transitions": [
+        {
+          "state": "probing",
+          "completed": 0,
+          "total": 1
+        },
+        {
+          "state": "probing",
+          "completed": 1,
+          "total": 1
+        },
+        {
+          "state": "failed",
+          "completed": 1,
+          "total": 1,
+          "adopted": false,
+          "counts": {
+            "imported": 1,
+            "duplicate": 0,
+            "rejected": 0
+          },
+          "revision": 2,
+          "code": "import_apply_failed",
+          "message": "synthetic import apply failure for retry test"
+        }
+      ],
+      "terminal": {
+        "state": "failed",
+        "completed": 1,
+        "total": 1,
+        "adopted": false,
+        "counts": {
+          "imported": 1,
+          "duplicate": 0,
+          "rejected": 0
+        },
+        "revision": 2,
+        "code": "import_apply_failed",
+        "message": "synthetic import apply failure for retry test"
+      },
+      "counts": {
+        "imported": 1,
+        "duplicate": 0,
+        "rejected": 0
+      },
+      "assets": [
+        {
+          "id": "asset_be6e4a53a1964404b72d997f15409acc",
+          "name": "v1_base",
+          "kind": "video",
+          "duration_frames": 240
+        }
+      ],
+      "revision": 2,
+      "snapshot_asset_count": 1,
+      "preview": {
+        "coordinator_state": "idle",
+        "has_active_session": false,
+        "native_preview_image": false
+      },
+      "ui": {
+        "is_importing": false,
+        "edit_controls_blocked": false,
+        "import_button_enabled": true,
+        "save_button_enabled": true,
+        "play_button_enabled": true
+      },
+      "formal_pending": []
+    },
+    {
+      "scenario": "empty_retry_after_apply_failure",
+      "transitions": [
+        {
+          "state": "probing",
+          "completed": 0,
+          "total": 1
+        },
+        {
+          "state": "probing",
+          "completed": 1,
+          "total": 1
+        },
+        {
+          "state": "done",
+          "completed": 1,
+          "total": 1,
+          "adopted": true,
+          "counts": {
+            "imported": 1,
+            "duplicate": 0,
+            "rejected": 0
+          },
+          "revision": 3
+        }
+      ],
+      "terminal": {
+        "state": "done",
+        "completed": 1,
+        "total": 1,
+        "adopted": true,
+        "counts": {
+          "imported": 1,
+          "duplicate": 0,
+          "rejected": 0
+        },
+        "revision": 3
+      },
+      "counts": {
+        "imported": 1,
+        "duplicate": 0,
+        "rejected": 0
+      },
+      "assets": [
+        {
+          "id": "asset_be6e4a53a1964404b72d997f15409acc",
+          "name": "v1_base",
+          "kind": "video",
+          "duration_frames": 240
+        },
+        {
+          "id": "asset_7c7b63abc3b54f46baa4692b4e2a79f3",
+          "name": "v2_pip",
+          "kind": "video",
+          "duration_frames": 240
+        }
+      ],
+      "revision": 3,
+      "snapshot_asset_count": 2,
+      "preview": {
+        "coordinator_state": "idle",
+        "has_active_session": false,
+        "native_preview_image": false
+      },
+      "ui": {
+        "is_importing": false,
+        "edit_controls_blocked": false,
+        "import_button_enabled": true,
+        "save_button_enabled": true,
+        "play_button_enabled": true
+      },
+      "formal_pending": []
+    },
+    {
+      "scenario": "empty_then_immediate_add_append_save_play",
+      "transitions": [
+        {
+          "state": "probing",
+          "completed": 0,
+          "total": 2
+        },
+        {
+          "state": "probing",
+          "completed": 1,
+          "total": 2
+        },
+        {
+          "state": "probing",
+          "completed": 2,
+          "total": 2
+        },
+        {
+          "state": "done",
+          "completed": 2,
+          "total": 2,
+          "adopted": true,
+          "counts": {
+            "imported": 2,
+            "duplicate": 0,
+            "rejected": 0
+          },
+          "revision": 2
+        }
+      ],
+      "terminal": {
+        "state": "done",
+        "completed": 2,
+        "total": 2,
+        "adopted": true,
+        "counts": {
+          "imported": 2,
+          "duplicate": 0,
+          "rejected": 0
+        },
+        "revision": 2
+      },
+      "counts": {
+        "imported": 2,
+        "duplicate": 0,
+        "rejected": 0
+      },
+      "assets": [
+        {
+          "id": "asset_cae2e1843af446daa7aa615ea5f05413",
+          "name": "v1_base",
+          "kind": "video",
+          "duration_frames": 240
+        },
+        {
+          "id": "asset_52a36ef6636a406ebcfa84d2302f3d85",
+          "name": "v2_pip",
+          "kind": "video",
+          "duration_frames": 240
+        }
+      ],
+      "revision": 2,
+      "snapshot_asset_count": 2,
+      "preview": {
+        "coordinator_state": "idle",
+        "has_active_session": false,
+        "native_preview_image": false
+      },
+      "ui": {
+        "is_importing": false,
+        "edit_controls_blocked": false,
+        "import_button_enabled": true,
+        "save_button_enabled": true,
+        "play_button_enabled": true
+      },
+      "formal_pending": []
+    },
+    {
+      "scenario": "empty_consecutive_round1",
+      "transitions": [
+        {
+          "state": "probing",
+          "completed": 0,
+          "total": 1
+        },
+        {
+          "state": "probing",
+          "completed": 1,
+          "total": 1
+        },
+        {
+          "state": "done",
+          "completed": 1,
+          "total": 1,
+          "adopted": true,
+          "counts": {
+            "imported": 1,
+            "duplicate": 0,
+            "rejected": 0
+          },
+          "revision": 2
+        }
+      ],
+      "terminal": {
+        "state": "done",
+        "completed": 1,
+        "total": 1,
+        "adopted": true,
+        "counts": {
+          "imported": 1,
+          "duplicate": 0,
+          "rejected": 0
+        },
+        "revision": 2
+      },
+      "counts": {
+        "imported": 1,
+        "duplicate": 0,
+        "rejected": 0
+      },
+      "assets": [
+        {
+          "id": "asset_ac5967915a284e43ab64e514294a99e7",
+          "name": "v1_base",
+          "kind": "video",
+          "duration_frames": 240
+        }
+      ],
+      "revision": 2,
+      "snapshot_asset_count": 1,
+      "preview": {
+        "coordinator_state": "idle",
+        "has_active_session": false,
+        "native_preview_image": false
+      },
+      "ui": {
+        "is_importing": false,
+        "edit_controls_blocked": false,
+        "import_button_enabled": true,
+        "save_button_enabled": true,
+        "play_button_enabled": true
+      },
+      "formal_pending": []
+    },
+    {
+      "scenario": "empty_consecutive_round2",
+      "transitions": [
+        {
+          "state": "probing",
+          "completed": 0,
+          "total": 1
+        },
+        {
+          "state": "probing",
+          "completed": 1,
+          "total": 1
+        },
+        {
+          "state": "done",
+          "completed": 1,
+          "total": 1,
+          "adopted": true,
+          "counts": {
+            "imported": 1,
+            "duplicate": 0,
+            "rejected": 0
+          },
+          "revision": 3
+        }
+      ],
+      "terminal": {
+        "state": "done",
+        "completed": 1,
+        "total": 1,
+        "adopted": true,
+        "counts": {
+          "imported": 1,
+          "duplicate": 0,
+          "rejected": 0
+        },
+        "revision": 3
+      },
+      "counts": {
+        "imported": 1,
+        "duplicate": 0,
+        "rejected": 0
+      },
+      "assets": [
+        {
+          "id": "asset_ac5967915a284e43ab64e514294a99e7",
+          "name": "v1_base",
+          "kind": "video",
+          "duration_frames": 240
+        },
+        {
+          "id": "asset_a973f63ae9b146e7b7111a5b09c7f7d5",
+          "name": "v2_pip",
+          "kind": "video",
+          "duration_frames": 240
+        }
+      ],
+      "revision": 3,
+      "snapshot_asset_count": 2,
+      "preview": {
+        "coordinator_state": "idle",
+        "has_active_session": false,
+        "native_preview_image": false
+      },
+      "ui": {
+        "is_importing": false,
+        "edit_controls_blocked": false,
+        "import_button_enabled": true,
+        "save_button_enabled": true,
+        "play_button_enabled": true
+      },
+      "formal_pending": []
+    }
+  ],
+  "immediate_action_records": [
+    {
+      "add": "committed rev3",
+      "append": "committed rev4",
+      "save": "dirty false, disk loaded2 assets/2 clips/480f",
+      "play": "playing and advanced, pause restored, revision unchanged4"
+    }
+  ],
+  "evidence_records_observed": {
+    "scenario_record_count": 14,
+    "fields_per_record": [
+      "transitions (state/completed/total/counts/revision)",
+      "terminal status",
+      "assets id/name/kind/duration",
+      "snapshot asset count/revision",
+      "coordinator state/has_active_session/native preview",
+      "is_importing/edit_controls_blocked/import,save,play enabled",
+      "formal pending keys"
+    ],
+    "all_terminal_records_have": "state done or failed; adopted true/false as expected; no applying key; counts complete; revision/snapshot consistent; _formal_pending empty; host _import_busy false and thread None; coordinator idle and activation_pending None; Native _is_importing false and controls unblocked"
+  },
+  "tests": {
+    "targeted_command": "pytest tests/test_g82_empty_import_lifecycle.py -q -s",
+    "targeted_result": "9 passed in 2.95s",
+    "targeted_log": "m2_g8.2_targeted.log",
+    "related_regression_first_attempt": "51 passed, 1 failed: existing G81 real export returned failed status; not reproducible in that single test (passed4.78s) and full same52 re-run passed38.32s. Recorded in m2_g8.2_related_first_attempt.log / g81_export_single_rerun.log; not hidden.",
+    "related_regression_retry": "52 passed in 38.32s",
+    "related_log": "m2_g8.2_related_retry.log",
+    "full_baseline": "196 passed in 93.91s (187 previous + 9 new G8.2)",
+    "frontend_vitest": "47 passed",
+    "full_baseline_checks": {
+      "frontend_build": true,
+      "frontend_build_dist_matches_tracked": true,
+      "frontend_vitest": true,
+      "python_baseline_pytest": true
+    },
+    "full_baseline_all_checks_ok": true,
+    "full_baseline_head": "0aab995a3699c66420626356ddc5a65b048f3a22",
+    "baseline_evidence": "m2_g8.2_baseline_acceptance.json",
+    "baseline_manifest_note": "verify_g6_0_baseline.py originally used a fixed test list and omitted the new suite (first run187); added tests/test_g82_empty_import_lifecycle.py to PYTEST_TARGETS + coverage, then reran and got196. Commit0aab995."
+  },
+  "after_fix_evidence": {
+    "audit_trace_before": "m2_g8.2_audit_trace_before.log",
+    "audit_trace_after": "m2_g8.2_audit_trace_after.log",
+    "immediate_probe_before_activation_settle": "m2_g8.2_immediate_probe_before_activation_settle.log",
+    "immediate_probe_after": "m2_g8.2_immediate_probe_after.log",
+    "after_fix_empty_final": "done adopted=true counts imported1, revision2, coordinator idle activation_pending=None, _formal_pending empty; Add immediately after done commits rev3",
+    "phase12_after_fix_final": "async probing with applying=true is still observed, then terminal done with applying removed, adopted=true, counts imported1, revision2, pending empty; existing preview still works"
+  },
+  "user_files": {
+    "count": 12,
+    "untouched": true,
+    "names": [
+      "samples/phase12/g71-hands-on.project.json",
+      "samples/phase12/g71-hands-on.project.json.autosave.json",
+      "samples/phase12/g72-try.project.json",
+      "samples/phase12/g72-try.project.json.autosave.json",
+      "samples/phase12/g73-try.project.json",
+      "samples/phase12/g74-try.project.json",
+      "samples/phase12/g81-try.project.json",
+      "samples/phase12/g81-try.project.json.autosave.json",
+      "samples/phase12/my-first-edit.project.json",
+      "samples/phase12/my-first-edit.project.json.autosave.json",
+      "samples/phase12/native-spike-try.project.json",
+      "samples/phase12/native-spike-try.project.json.autosave.json"
+    ]
+  }
+}
