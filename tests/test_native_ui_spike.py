@@ -34,12 +34,17 @@ def _pump(ms: int) -> None:
         time.sleep(0.005)
 
 
-def _mouse(widget: NativeTimelineWidget, event_type: QEvent.Type, pos: QPointF,
-           button: Qt.MouseButton, buttons: Qt.MouseButton) -> None:
+def _mouse_send(widget: NativeTimelineWidget, event_type: QEvent.Type, pos: QPointF,
+                button: Qt.MouseButton, buttons: Qt.MouseButton) -> None:
     local = QPointF(pos)
     global_pos = widget.mapToGlobal(QPoint(round(local.x()), round(local.y())))
     event = QMouseEvent(event_type, local, QPointF(global_pos), button, buttons, Qt.KeyboardModifier.NoModifier)
     QApplication.sendEvent(widget, event)
+
+
+def _mouse(widget: NativeTimelineWidget, event_type: QEvent.Type, pos: QPointF,
+           button: Qt.MouseButton, buttons: Qt.MouseButton) -> None:
+    _mouse_send(widget, event_type, pos, button, buttons)
     QApplication.processEvents()
 
 
@@ -445,6 +450,149 @@ def test_native_spike_addclip_host_rejection_recovers_without_pending_or_busy(
         assert (added["asset_id"], added["timeline_start"]) == ("asset_a2", 150)
         assert timeline.selected_clip_id == new_id and window.selected_asset_id == "asset_a2"
         assert "Added" in window.footer_status.text()
+    finally:
+        window.close()
+        QApplication.processEvents()
+
+
+def test_native_spike_trim_start_end_ghost_pending_commit_and_seek_guard(
+        qapp, phase12_project: Project, tmp_path: Path) -> None:
+    window = NativeSpikeWindow(deepcopy(phase12_project), base_dir=BASE, project_path=tmp_path / "native-g71-trim.project.json",
+                               playhead_frame=75, preview_width=320)
+    timeline = window.timeline
+    try:
+        window.show()
+        _wait(lambda: timeline.width() > 500 and window.preview_image is not None, "native trim window ready")
+        rev0 = window.host.current_snapshot["revision"]
+        rect = timeline.clip_rect("clip_v2")
+        assert rect is not None
+        left = QPointF(rect.left() + 1.0, rect.center().y())
+        dx = 30 * timeline.px_per_frame
+
+        # Left edge drag: trimClipStart target 60, ghost only until release.
+        _mouse(timeline, QEvent.Type.MouseButtonPress, left, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        _mouse(timeline, QEvent.Type.MouseMove, QPointF(left.x() + dx, left.y()),
+               Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        ghost = timeline.ghost
+        assert ghost is not None and ghost["mode"] == "trimStart" and ghost["target"] == 60
+        assert timeline.selected_clip_id == "clip_v2"
+        assert _clip(window._snapshot, "clip_v2")["timeline_start"] == 30
+        assert window.host.current_snapshot["revision"] == rev0
+        _mouse_send(timeline, QEvent.Type.MouseButtonRelease, QPointF(left.x() + dx, left.y()),
+                    Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        assert window.pending_action == "trimClipStart"
+        assert timeline.is_busy
+        assert not window.add_at_playhead_button.isEnabled() and not window.append_button.isEnabled()
+        # Seek is forbidden during trim pending; target frame 150 must not replace 75.
+        _click(timeline, QPointF(HEADER_W + 150 * timeline.px_per_frame, 10))
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == rev0 + 1
+              and not timeline.is_busy and _host_idle(window), "native trimClipStart committed")
+        assert window._snapshot["playhead_frame"] == 75
+        trimmed = _clip(window._snapshot, "clip_v2")
+        assert (trimmed["timeline_start"], trimmed["source_in"], trimmed["source_out"]) == (60, 30, 120)
+        assert timeline.selected_clip_id == "clip_v2"
+        assert "Trimmed clip_v2 start" in window.footer_status.text()
+        assert timeline.ghost is None
+
+        # Right edge drag: trimClipEnd target 120; source_out becomes 90, duration 60.
+        rect2 = timeline.clip_rect("clip_v2")
+        right = QPointF(rect2.right() - 1.0, rect2.center().y())
+        dx2 = -30 * timeline.px_per_frame
+        _mouse(timeline, QEvent.Type.MouseButtonPress, right, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        _mouse(timeline, QEvent.Type.MouseMove, QPointF(right.x() + dx2, right.y()),
+               Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        ghost2 = timeline.ghost
+        assert ghost2 is not None and ghost2["mode"] == "trimEnd" and ghost2["target"] == 120
+        assert _clip(window._snapshot, "clip_v2")["source_out"] == 120
+        _mouse(timeline, QEvent.Type.MouseButtonRelease, QPointF(right.x() + dx2, right.y()),
+               Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        assert window.pending_action == "trimClipEnd"
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == rev0 + 2
+              and not timeline.is_busy and _host_idle(window), "native trimClipEnd committed")
+        final_clip = _clip(window._snapshot, "clip_v2")
+        assert (final_clip["timeline_start"], final_clip["source_in"], final_clip["source_out"]) == (60, 30, 90)
+        assert "Trimmed clip_v2 end" in window.footer_status.text()
+        _wait(lambda: (window._preview_payload or {}).get("ticket", {}).get("revision") == rev0 + 2,
+              "preview ticket after both trim commits")
+    finally:
+        window.close()
+        QApplication.processEvents()
+
+
+def test_native_spike_trim_boundary_clamps_noop_and_min_duration(qapp, phase12_project: Project,
+                                                                  tmp_path: Path) -> None:
+    window = NativeSpikeWindow(deepcopy(phase12_project), base_dir=BASE, project_path=tmp_path / "native-g71-boundary.project.json",
+                               playhead_frame=75, preview_width=320)
+    timeline = window.timeline
+    try:
+        window.show()
+        _wait(lambda: timeline.width() > 500 and window.preview_image is not None, "native trim boundary window ready")
+        rev0 = window.host.current_snapshot["revision"]
+
+        # Drag left edge left of source_in=0: UI ghost target 0, Host clamps to current start 30 -> no-op.
+        rect = timeline.clip_rect("clip_v2")
+        left = QPointF(rect.left() + 1.0, rect.center().y())
+        dx = -40 * timeline.px_per_frame
+        _mouse(timeline, QEvent.Type.MouseButtonPress, left, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        _mouse(timeline, QEvent.Type.MouseMove, QPointF(left.x() + dx, left.y()),
+               Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        assert timeline.ghost is not None and timeline.ghost["mode"] == "trimStart" and timeline.ghost["target"] == 0
+        _mouse(timeline, QEvent.Type.MouseButtonRelease, QPointF(left.x() + dx, left.y()),
+               Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        QApplication.processEvents()
+        assert window._pending_edit is None and not timeline.is_busy and timeline.ghost is None
+        assert window.host.current_snapshot["revision"] == rev0
+        assert (_clip(window._snapshot, "clip_v2")["timeline_start"], _clip(window._snapshot, "clip_v2")["source_in"]) == (30, 0)
+        assert "Trim no change" in window.footer_status.text()
+
+        # Drag right edge far left: Host clamps duration to 1 frame (timeline end 31).
+        rect = timeline.clip_rect("clip_v2")
+        right = QPointF(rect.right() - 1.0, rect.center().y())
+        dx = -200 * timeline.px_per_frame
+        _mouse(timeline, QEvent.Type.MouseButtonPress, right, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        _mouse(timeline, QEvent.Type.MouseMove, QPointF(right.x() + dx, right.y()),
+               Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        assert timeline.ghost is not None and timeline.ghost["mode"] == "trimEnd" and timeline.ghost["target"] == 31
+        _mouse(timeline, QEvent.Type.MouseButtonRelease, QPointF(right.x() + dx, right.y()),
+               Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        _wait(lambda: window._pending_edit is None and window.host.current_snapshot["revision"] == rev0 + 1
+              and not timeline.is_busy and _host_idle(window), "native trimClipEnd min-duration commit")
+        clipped = _clip(window._snapshot, "clip_v2")
+        assert (clipped["timeline_start"], clipped["source_in"], clipped["source_out"]) == (30, 0, 1)
+        assert clipped["timeline_start"] + clipped["source_out"] - clipped["source_in"] == 31
+        assert "Trimmed clip_v2 end" in window.footer_status.text()
+    finally:
+        window.close()
+        QApplication.processEvents()
+
+
+def test_native_spike_trim_host_rejection_clears_pending_and_keeps_clip(
+        qapp, phase12_project: Project, tmp_path: Path) -> None:
+    window = NativeSpikeWindow(deepcopy(phase12_project), base_dir=BASE, project_path=tmp_path / "native-g71-reject.project.json",
+                               playhead_frame=75, preview_width=320)
+    timeline = window.timeline
+    try:
+        window.show()
+        _wait(lambda: timeline.width() > 500 and window.preview_image is not None, "native trim reject window ready")
+        rev0 = window.host.current_snapshot["revision"]
+        rect = timeline.clip_rect("clip_v2")
+        left = QPointF(rect.left() + 1.0, rect.center().y())
+        dx = 30 * timeline.px_per_frame
+        host_track = next(t for s in window.host._project.sequences for t in s.tracks if t.id == "track_v2")
+        host_track.locked = True  # UI snapshot still says unlocked: Host must reject authoritatively.
+        _mouse(timeline, QEvent.Type.MouseButtonPress, left, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton)
+        _mouse(timeline, QEvent.Type.MouseMove, QPointF(left.x() + dx, left.y()),
+               Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton)
+        assert timeline.ghost is not None and timeline.ghost["mode"] == "trimStart"
+        _mouse(timeline, QEvent.Type.MouseButtonRelease, QPointF(left.x() + dx, left.y()),
+               Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton)
+        QApplication.processEvents()
+        assert window._pending_edit is None and not timeline.is_busy and timeline.ghost is None
+        assert window.footer_status.text().startswith("Trim rejected: track_locked")
+        assert window.host.current_snapshot["revision"] == rev0
+        unchanged = _clip(window._snapshot, "clip_v2")
+        assert (unchanged["timeline_start"], unchanged["source_in"], unchanged["source_out"]) == (30, 0, 120)
+        assert timeline.selected_clip_id == "clip_v2"
     finally:
         window.close()
         QApplication.processEvents()

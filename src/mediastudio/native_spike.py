@@ -40,6 +40,7 @@ VIDEO_H = 58
 AUDIO_H = 46
 ROW_GAP = 6
 CLIP_INSET = 4
+EDGE_HANDLE_PX = 8.0
 MIN_ZOOM = 0.12
 MAX_ZOOM = 24.0
 
@@ -53,6 +54,7 @@ class NativeTimelineWidget(QWidget):
 
     selectionChanged = Signal(object)
     moveRequested = Signal(object)
+    trimRequested = Signal(object)
     seekRequested = Signal(int)
     dragStarted = Signal(str)
     dragCancelled = Signal(str)
@@ -102,6 +104,10 @@ class NativeTimelineWidget(QWidget):
     @property
     def is_dragging(self) -> bool:
         return self._drag is not None
+
+    @property
+    def drag_mode(self) -> str | None:
+        return self._drag.get("mode") if self._drag else None
 
     @property
     def ghost(self) -> dict | None:
@@ -184,6 +190,17 @@ class NativeTimelineWidget(QWidget):
                 if rect.left() <= pos.x() <= rect.right() and rect.top() <= pos.y() <= rect.bottom():
                     return clip, row
         return None
+
+    def _clip_edge_mode(self, clip: dict, row: dict, pos: QPointF) -> str:
+        rect = self._clip_rect(clip, row)
+        if rect.width() < 10:
+            return "move"
+        edge = min(EDGE_HANDLE_PX, max(1.5, rect.width() * 0.24))
+        if pos.x() <= rect.left() + edge:
+            return "trimStart"
+        if pos.x() >= rect.right() - edge:
+            return "trimEnd"
+        return "move"
 
     # ---- state -----------------------------------------------------------
     def set_snapshot(self, snapshot: dict) -> None:
@@ -270,11 +287,13 @@ class NativeTimelineWidget(QWidget):
         if self._busy or row["track"].get("locked"):
             self._drag = None
         else:
+            start = int(clip.get("timeline_start", 0))
+            end = start + self._clip_duration(clip)
+            mode = self._clip_edge_mode(clip, row, event.position())
             self._drag = {
-                "clip_id": clip.get("id"), "track_id": row["track"].get("id"),
-                "start": int(clip.get("timeline_start", 0)),
-                "press_x": event.position().x(), "target": int(clip.get("timeline_start", 0)),
-                "moved": False,
+                "mode": mode, "clip_id": clip.get("id"), "track_id": row["track"].get("id"),
+                "start": start, "end": end, "press_x": event.position().x(),
+                "target": start if mode != "trimEnd" else end, "moved": False,
             }
         self.update()
         event.accept()
@@ -286,7 +305,14 @@ class NativeTimelineWidget(QWidget):
                 self._drag["moved"] = True
                 self.dragStarted.emit(str(self._drag.get("clip_id") or ""))
             if self._drag["moved"]:
-                self._drag["target"] = max(0, self._drag["start"] + int(round(dx / self._px_per_frame)))
+                delta = int(round(dx / self._px_per_frame))
+                mode = self._drag.get("mode", "move")
+                if mode == "trimStart":
+                    self._drag["target"] = max(0, min(self._drag["end"] - 1, self._drag["start"] + delta))
+                elif mode == "trimEnd":
+                    self._drag["target"] = max(self._drag["start"] + 1, self._drag["end"] + delta)
+                else:
+                    self._drag["target"] = max(0, self._drag["start"] + delta)
             self.update()
             event.accept()
             return
@@ -297,8 +323,14 @@ class NativeTimelineWidget(QWidget):
             drag = self._drag
             self._drag = None
             self.update()
-            if drag["moved"] and drag["target"] != drag["start"]:
-                self.moveRequested.emit({"clipId": drag["clip_id"], "timelineStart": drag["target"]})
+            if drag["moved"]:
+                mode = drag.get("mode", "move")
+                if mode == "move" and drag["target"] != drag["start"]:
+                    self.moveRequested.emit({"clipId": drag["clip_id"], "timelineStart": drag["target"]})
+                elif mode == "trimStart" and drag["target"] != drag["start"]:
+                    self.trimRequested.emit({"clipId": drag["clip_id"], "edge": "start", "timelineStart": drag["target"]})
+                elif mode == "trimEnd" and drag["target"] != drag["end"]:
+                    self.trimRequested.emit({"clipId": drag["clip_id"], "edge": "end", "timelineEnd": drag["target"]})
             event.accept()
             return
         super().mouseReleaseEvent(event)
@@ -451,13 +483,23 @@ class NativeTimelineWidget(QWidget):
                 rect = self.clip_rect(ghost["clip_id"])
                 if rect is None:
                     break
-                ghost_rect = QRectF(x, row["y"] + CLIP_INSET, rect.width(), row["height"] - CLIP_INSET * 2)
+                ghost_y = row["y"] + CLIP_INSET
+                ghost_height = row["height"] - CLIP_INSET * 2
+                mode = ghost.get("mode", "move")
+                if mode == "trimStart":
+                    ghost_rect = QRectF(x, ghost_y, max(1.0, rect.right() - x), ghost_height)
+                    label = f"TRIM START → f{ghost['target']}"
+                elif mode == "trimEnd":
+                    ghost_rect = QRectF(rect.x(), ghost_y, max(1.0, x - rect.x()), ghost_height)
+                    label = f"TRIM END → f{ghost['target']}"
+                else:
+                    ghost_rect = QRectF(x, ghost_y, rect.width(), ghost_height)
+                    label = f"DROP → f{ghost['target']}"
                 painter.setPen(QPen(QColor("#8ed3ff"), 1.7, Qt.PenStyle.DashLine))
                 painter.setBrush(QColor(69, 159, 219, 76))
                 painter.drawRoundedRect(ghost_rect, 7, 7)
                 painter.setPen(QColor("#d6f0ff"))
                 painter.setFont(QFont("Segoe UI", 9, QFont.Weight.DemiBold))
-                label = f"DROP → f{ghost['target']}"
                 painter.drawText(ghost_rect.adjusted(8, 2, -8, -2), Qt.AlignmentFlag.AlignCenter, label)
                 break
 
@@ -469,7 +511,7 @@ class NativeTimelineWidget(QWidget):
 
 
 class NativeSpikeWindow(QMainWindow):
-    """Native window: import, asset add/append, ruler seek, ghost move, preview."""
+    """Native window: import, asset add/append, ruler seek, ghost move/trim, preview."""
 
     def __init__(self, project: Project, *, base_dir: str | Path | None = None,
                  project_path: str | Path | None = None, playhead_frame: int = 0,
@@ -587,6 +629,7 @@ class NativeSpikeWindow(QMainWindow):
         self.timeline = NativeTimelineWidget(self)
         self.timeline.selectionChanged.connect(self._on_selection_changed)
         self.timeline.moveRequested.connect(self._request_move)
+        self.timeline.trimRequested.connect(self._request_trim)
         self.timeline.seekRequested.connect(self._request_seek)
         self.timeline.dragStarted.connect(self._on_drag_started)
         self.timeline.dragCancelled.connect(self._on_drag_cancelled)
@@ -599,7 +642,7 @@ class NativeSpikeWindow(QMainWindow):
         self.footer_status.setStyleSheet("color: #a8c8e8;")
         footer.addWidget(self.revision_label); footer.addWidget(self.playhead_label)
         footer.addWidget(self.footer_status, 1)
-        hint = QLabel("ruler: seek · drag clip: ghost → moveClip · wheel: vertical scroll · Shift+wheel: pan · Ctrl+wheel: zoom")
+        hint = QLabel("ruler: seek · drag clip: move · drag edges: trim · wheel: scroll · Shift+wheel: pan · Ctrl+wheel: zoom")
         hint.setStyleSheet("color: #6e8aa9; font-size: 9pt;")
         footer.addWidget(hint)
         self.fit_button = QPushButton("Fit")
@@ -625,7 +668,8 @@ class NativeSpikeWindow(QMainWindow):
 
     def _on_drag_started(self, clip_id: str) -> None:
         self._cancel_notice = None
-        self._set_status(f"Dragging {clip_id}…", "info")
+        verb = "Trimming" if self.timeline.drag_mode in ("trimStart", "trimEnd") else "Dragging"
+        self._set_status(f"{verb} {clip_id}…", "info")
 
     def _on_drag_cancelled(self, reason: str) -> None:
         self._cancel_notice = f"Drag cancelled: {reason}"
@@ -954,6 +998,60 @@ class NativeSpikeWindow(QMainWindow):
         else:
             self._set_status("No change (target maps to the current position)", "info")
 
+    def _clip_in_snapshot(self, snapshot: dict, clip_id: str) -> dict | None:
+        return next((c for s in snapshot["project"]["sequences"] for t in s["tracks"]
+                     for c in t["clips"] if c.get("id") == clip_id), None)
+
+    @staticmethod
+    def _clip_boundary(clip: dict, edge: str) -> int | None:
+        if edge == "start":
+            return clip.get("timeline_start")
+        return clip.get("timeline_start", 0) + clip.get("source_out", 0) - clip.get("source_in", 0)
+
+    def _request_trim(self, request: object) -> None:
+        if not isinstance(request, dict) or self._pending_edit is not None:
+            return
+        edge = request.get("edge")
+        if edge not in ("start", "end"):
+            return
+        clip_id = str(request.get("clipId", ""))
+        field = "timelineStart" if edge == "start" else "timelineEnd"
+        try:
+            target = int(request.get(field))
+        except (TypeError, ValueError):
+            return
+        action = "trimClipStart" if edge == "start" else "trimClipEnd"
+        command = {
+            "type": action, "clipId": clip_id, field: target,
+            "base_revision": int(self._snapshot.get("revision", 0)),
+            "playhead_frame": int(self._snapshot.get("playhead_frame", 0)),
+        }
+        self._cancel_notice = None
+        try:
+            reply = json.loads(self.host.applyClipEdit(json.dumps(command)))
+        except Exception as exc:
+            self._set_status(f"Trim failed: {exc}", "error")
+            return
+        if not reply.get("ok"):
+            self._set_status(f"Trim rejected: {reply.get('code')}: {reply.get('message', '')}", "error")
+            return
+        if reply.get("pending"):
+            self._begin_pending(reply, action, clip_id=clip_id, target=target, edge=edge)
+            self._set_status(f"Trimming {clip_id} {edge} → f{target} · waiting for authoritative commit…", "pending")
+            return
+        snapshot = reply.get("snapshot")
+        if snapshot is not None:
+            self._apply_snapshot(snapshot)
+        if reply.get("changed"):
+            clip = self._clip_in_snapshot(self._snapshot, clip_id)
+            boundary = self._clip_boundary(clip, edge) if clip is not None else None
+            self._set_status(
+                f"Trimmed {clip_id} {edge} → f{boundary} · rev {self._snapshot.get('revision', '?')}", "ok"
+            )
+        else:
+            self._set_status("Trim no change (clamped to the current boundary)", "info")
+        self._update_controls()
+
     def _on_project_command_completed(self, raw: str) -> None:
         try:
             event = json.loads(raw)
@@ -984,12 +1082,23 @@ class NativeSpikeWindow(QMainWindow):
                         f"{pending.get('track_name', '?')} @ f{pending.get('target', '?')} · rev {snapshot.get('revision', '?')}",
                         "ok",
                     )
+                elif action in ("trimClipStart", "trimClipEnd"):
+                    clip_id = str(pending.get("clip_id", ""))
+                    clip = self._clip_in_snapshot(snapshot, clip_id)
+                    if clip is None:
+                        raise ValueError(f"trimmed clip {clip_id} missing from snapshot")
+                    edge = "start" if action == "trimClipStart" else "end"
+                    boundary = self._clip_boundary(clip, edge)
+                    self._set_status(
+                        f"Trimmed {clip_id} {edge} → f{boundary} · rev {snapshot.get('revision', '?')}", "ok"
+                    )
                 else:
                     self._set_status(f"Edit committed · rev {snapshot.get('revision', '?')}", "ok")
             except Exception as exc:
                 self._set_status(f"Edit committed but refresh failed: {exc}", "error")
         else:
-            label = "Add" if action == "addClip" else "Move" if action == "moveClip" else "Edit"
+            label = ("Trim" if action in ("trimClipStart", "trimClipEnd")
+                     else "Add" if action == "addClip" else "Move" if action == "moveClip" else "Edit")
             self._set_status(f"{label} rejected: {event.get('code', 'transaction_failed')}: {event.get('message', '')}", "error")
         self._update_controls()
 
