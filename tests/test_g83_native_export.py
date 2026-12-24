@@ -316,3 +316,25 @@ def test_g83_export_failure_shows_error_unlocks_and_retry_succeeds(qapp, tmp_pat
     finally:
         window.close()
         QApplication.processEvents()
+
+
+def test_g83_repeated_real_native_exports_avoid_worker_status_replace_race(qapp, tmp_path: Path) -> None:
+    window, _path, _ = _make_export_window(tmp_path, frames=30, name="repeat_stability")
+    try:
+        for index in range(20):
+            out = tmp_path / f"repeat-{index:02d}.mp4"
+            reply = window.export_to_path(out)
+            assert reply.get("ok"), (index, reply)
+            final = _wait_export_terminal(window, f"G83 repeated export {index}", 30)
+            assert final["state"] == "done", (index, {k: final.get(k) for k in
+                                                        ("state", "stage", "code", "message", "worker_message", "return_code")})
+            assert out.is_file() and out.stat().st_size > 1000
+            assert window.export_button.isEnabled() and window._is_export_active() is False
+        print("G83_RECORD " + json.dumps({
+            "scenario": "repeated_real_exports", "count": 20, "states": "all done",
+            "revision": window.host.current_snapshot["revision"],
+            "note": "regression for Host status.json read vs Worker os.replace PermissionError race",
+        }), flush=True)
+    finally:
+        window.close()
+        QApplication.processEvents()

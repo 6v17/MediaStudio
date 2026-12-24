@@ -1760,27 +1760,14 @@ class TimelineHost(QObject):
             return
         elapsed = time.perf_counter() - self._export_started
         status_file = self._export_status_file
-        changed = False
-        if status_file is not None and status_file.is_file():
-            try:
-                worker = json.loads(status_file.read_text(encoding="utf-8"))
-                stage = worker.get("stage")
-                if stage in ("compiling", "rendering", "done", "failed"):
-                    if self._export_status.get("stage") != stage:
-                        changed = True
-                        self._export_status["stage"] = stage
-                    for key in ("has_audio", "total_frames", "return_code", "size_bytes"):
-                        if key in worker and self._export_status.get(key) != worker[key]:
-                            self._export_status[key] = worker[key]
-                            changed = True
-                    if stage == "failed":
-                        self._export_status["worker_message"] = worker.get("message")
-            except Exception:
-                pass
         returncode = proc.poll()
         if returncode is None:
             self._export_status["elapsed_seconds"] = round(elapsed, 2)
-            if changed or elapsed - self._export_last_emit >= 0.25:
+            # Do not hold the worker's status.json open while it is running:
+            # on Windows that can make the worker's atomic os.replace fail with
+            # PermissionError and turn a good export into a silent code-1 exit.
+            # The terminal status is read below only after the process exits.
+            if elapsed - self._export_last_emit >= 0.25:
                 self._export_last_emit = time.perf_counter()
                 self.exportChanged.emit(_json(self._export_status))
             return
