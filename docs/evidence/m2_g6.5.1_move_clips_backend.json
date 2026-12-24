@@ -1,0 +1,33 @@
+{
+  "schema": "mediastudio.g6.5.1.move-clips-backend.acceptance.v1",
+  "date": "2026-12-24",
+  "commit": "15bc9060e66687679df5055fe340d3abea92c20e",
+  "scope": "G6.5.1 backend command only; no frontend multiselect UI in this slice",
+  "command": {
+    "type": "moveClips",
+    "clipIds": "list of at least two unique non-empty clip ids in current sequence",
+    "deltaFrames": "integer, negative allowed, 0 no-op"
+  },
+  "semantics": [
+    "strict common delta; no group snapping",
+    "moves timeline_start only; source_in/out/transform/track membership unchanged",
+    "same-track and cross-track horizontal moves; each clip stays on its original track",
+    "any selected locked track -> track_locked for whole batch",
+    "negative target -> invalid_frame",
+    "same-track overlap -> ProjectValidationError clip_overlap (Host reports clip_overlap)",
+    "full Project.validate after sorting affected tracks; transform constraints still authoritative",
+    "one candidate project / one validate per command"
+  ],
+  "tests": {
+    "file": "tests/test_move_clips_command.py",
+    "focused": "8 passed in 1.59s",
+    "full_baseline": "m2_g6.5.1_baseline_acceptance.json: 156 passed in 63.28s, frontend 40 passed, all_checks_ok true",
+    "legacy_host": "one revision2, undo_depth1 -> undo revision3 restores original, redo revision4 restores moved; locked and collision reject without mutation",
+    "formal_host": "one operation/candidate_revision2, kind clip_edit; undo operation2/revision3; redo operation3/revision4; one undo entry"
+  },
+  "not_done": [
+    "G6.5.2 frontend Ctrl/Cmd multi-select, group drag preview/highlight, summary Inspector",
+    "no changes to schema/MLT compiler/worker/preview/render",
+    "no frontend ClipEdit moveClips type yet"
+  ]
+}
