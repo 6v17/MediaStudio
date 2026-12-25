@@ -560,7 +560,15 @@ class SubtitleOverlay:
 
 @dataclass
 class Sequence:
-    """One independent editing timeline with its own rational CFR timebase."""
+    """One independent editing timeline with its own rational CFR timebase.
+
+    ``subtitles`` is a list of burned-in subtitle overlays, bottom to top:
+    list order is the draw order, so a later overlay paints over an earlier
+    one.  A legacy document stores a single overlay object; constructors may
+    pass ``None`` (no subtitles), one overlay, or a list -- all of which
+    normalise to a list.  Serialization keeps the legacy single-object form
+    when exactly one overlay exists, so old documents round-trip byte for byte.
+    """
 
     name: str = "Untitled Sequence"
     frame_rate: FrameRate = field(default_factory=lambda: FrameRate(30, 1))
@@ -569,8 +577,14 @@ class Sequence:
     audio_sample_rate: int = 48_000
     tracks: list[Track] = field(default_factory=list)
     transitions: list[Transition] = field(default_factory=list)
-    subtitles: SubtitleOverlay | None = None
+    subtitles: list[SubtitleOverlay] = field(default_factory=list)
     id: str = field(default_factory=lambda: new_id("sequence"))
+
+    def __post_init__(self) -> None:
+        if self.subtitles is None:                  # type: ignore[unreachable]
+            self.subtitles = []
+        elif isinstance(self.subtitles, SubtitleOverlay):
+            self.subtitles = [self.subtitles]
 
     def get_track(self, track_id: str) -> Track:
         for track in self.tracks:
@@ -609,8 +623,13 @@ class Sequence:
             "tracks": [track.to_dict() for track in self.tracks],
             "transitions": [transition.to_dict() for transition in self.transitions],
         }
-        if self.subtitles is not None:
-            result["subtitles"] = self.subtitles.to_dict()
+        if self.subtitles:
+            # One overlay keeps the legacy single-object form (old documents
+            # round-trip unchanged); several need the list form.
+            result["subtitles"] = (
+                self.subtitles[0].to_dict() if len(self.subtitles) == 1
+                else [overlay.to_dict() for overlay in self.subtitles]
+            )
         return result
 
     @classmethod
@@ -636,9 +655,18 @@ class Sequence:
                 Transition.from_dict(item, f"{path}.transitions[{i}]")
                 for i, item in enumerate(transitions)
             ],
-            subtitles=SubtitleOverlay.from_dict(obj["subtitles"], f"{path}.subtitles")
-            if "subtitles" in obj else None,
+            subtitles=_subtitles_from_json(obj.get("subtitles"), f"{path}.subtitles"),
         )
+
+
+def _subtitles_from_json(data: Any, path: str) -> list[SubtitleOverlay]:
+    """Legacy documents store one overlay object; newer ones store a list."""
+    if data is None:
+        return []
+    if isinstance(data, dict):
+        return [SubtitleOverlay.from_dict(data, path)]
+    items = _expect_list(data, path)
+    return [SubtitleOverlay.from_dict(item, f"{path}[{i}]") for i, item in enumerate(items)]
 
 
 @dataclass
@@ -943,14 +971,17 @@ class Project:
                                 f"{transition.duration_frames} exceeds shorter adjacent clip length {available}",
                             )
                 _add_clip_transform_layout_issues(sequence, s_path, add)
-                if sequence.subtitles is not None:
-                    if not isinstance(sequence.subtitles, SubtitleOverlay):
-                        add("subtitles_invalid", f"{s_path}.subtitles must be a SubtitleOverlay")
+                if sequence.subtitles:
+                    if not isinstance(sequence.subtitles, list) or not all(
+                        isinstance(overlay, SubtitleOverlay) for overlay in sequence.subtitles
+                    ):
+                        add("subtitles_invalid", f"{s_path}.subtitles must be a list of SubtitleOverlay")
                     else:
-                        for message in sequence.subtitles.issues(
-                            f"{s_path}.subtitles", check_files=check_files, base_dir=base_dir
-                        ):
-                            add("subtitles_invalid", message)
+                        for o_index, overlay in enumerate(sequence.subtitles):
+                            for message in overlay.issues(
+                                f"{s_path}.subtitles[{o_index}]", check_files=check_files, base_dir=base_dir
+                            ):
+                                add("subtitles_invalid", message)
 
         if self.active_sequence_id is not None:
             if not isinstance(self.active_sequence_id, str) or self.active_sequence_id not in sequences:

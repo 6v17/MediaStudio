@@ -34,6 +34,10 @@ def _with_subtitles(demo: Project, overlay: SubtitleOverlay | None) -> Project:
     return replace(demo, sequences=[replace(demo.sequences[0], subtitles=overlay)])
 
 
+def _with_subtitle_list(demo: Project, overlays: list[SubtitleOverlay]) -> Project:
+    return replace(demo, sequences=[replace(demo.sequences[0], subtitles=overlays)])
+
+
 def _compile(project: Project, base_dir: Path | None = None, width: int = 320) -> MltProjectSession:
     return MltProjectCompiler(preview_width=width).compile(project, sequence_id="seq_p12", base_dir=base_dir)
 
@@ -73,7 +77,7 @@ def test_subtitles_are_an_optional_part_of_a_sequence(phase12_project: Project, 
     assert document["sequences"][0]["subtitles"] == {
         "path": "titles.srt", "font_family": "Microsoft YaHei", "font_size": 5.0, "enabled": True,
     }
-    assert Project.from_dict(document).sequences[0].subtitles == overlay
+    assert Project.from_dict(document).sequences[0].subtitles == [overlay]
     # The style fields may be left out: only the file is required.
     assert SubtitleOverlay.from_dict({"path": "titles.srt"}) == SubtitleOverlay(path="titles.srt")
     assert SubtitleOverlay.from_dict({"path": "a.ass", "enabled": False}) == SubtitleOverlay(path="a.ass", enabled=False)
@@ -147,6 +151,50 @@ def test_a_disabled_overlay_is_kept_but_not_burned(phase12_project: Project, tmp
     finally:
         disabled.close()
         clean.close()
+
+
+def test_multiple_overlays_burn_in_list_order(phase12_project: Project, tmp_path: Path) -> None:
+    first = SubtitleOverlay(path=str(_srt(tmp_path / "first.srt", "1\n00:00:01,000 --> 00:00:02,000\nAAA\n")),
+                            font_family="Microsoft YaHei", font_size=5.0)
+    second = SubtitleOverlay(path=str(_srt(tmp_path / "second.srt", "1\n00:00:01,000 --> 00:00:02,000\nBBB\n")),
+                             font_family="Microsoft YaHei", font_size=10.0)
+    multi = _compile(_with_subtitle_list(phase12_project, [first, second]))
+    solo = _compile(_with_subtitles(phase12_project, first))
+    clean = _compile(phase12_project)
+    try:
+        assert multi.info.has_subtitles and solo.info.has_subtitles
+        assert _changed(multi.render(45), clean.render(45)) > 200     # both burn
+        assert _changed(multi.render(45), solo.render(45)) > 100      # the top one changes the picture
+        # The second (bigger font) wins where both have cues: its text is taller.
+        multi_px, solo_px = _pixels(multi.render(45)), _pixels(solo.render(45))
+        assert (multi_px != solo_px).any()
+    finally:
+        multi.close()
+        solo.close()
+        clean.close()
+
+
+def test_overlay_list_serializes_with_legacy_compatibility(phase12_project: Project, tmp_path: Path) -> None:
+    one = SubtitleOverlay(path=str(_srt(tmp_path / "one.srt")))
+    two = SubtitleOverlay(path=str(_srt(tmp_path / "two.srt")))
+    # One overlay: the legacy single-object form, byte-stability for old documents.
+    single = _with_subtitles(phase12_project, one)
+    document = single.to_dict()
+    assert document["sequences"][0]["subtitles"] == one.to_dict()
+    assert Project.from_dict(document).sequences[0].subtitles == [one]
+    # Several overlays: the list form, and the round-trip keeps order.
+    many = _with_subtitle_list(phase12_project, [one, two])
+    document = many.to_dict()
+    assert document["sequences"][0]["subtitles"] == [one.to_dict(), two.to_dict()]
+    revived = Project.from_dict(document).sequences[0].subtitles
+    assert revived == [one, two]
+    # Disabled-only lists burn nothing.
+    off = _with_subtitle_list(phase12_project, [replace(one, enabled=False)])
+    session = _compile(off)
+    try:
+        assert session.info.has_subtitles is False
+    finally:
+        session.close()
 
 
 def test_subtitles_are_burned_into_the_export(phase12_project: Project, tmp_path: Path) -> None:

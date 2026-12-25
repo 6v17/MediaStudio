@@ -3,6 +3,7 @@
 from .compiler import (
     CompiledProjectInfo,
     CompiledTrack,
+    DecoderPool,
     MltProjectCompiler,
     MltProjectSession,
     ProjectCompileError,
@@ -16,6 +17,7 @@ __all__ = [
     "runtime_info",
     "CompiledTrack",
     "CompiledProjectInfo",
+    "DecoderPool",
     "MltProjectCompiler",
     "MltProjectSession",
     "ProjectCompileError",

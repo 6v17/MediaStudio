@@ -44,6 +44,7 @@ def main(argv: list[str] | None = None) -> int:
         from .core.export_settings import ExportSettings, ExportSettingsError
         from .core.project import Project
         from .engines.mlt.compiler import MltProjectCompiler
+        from .engines.mlt.hw_encode import probe_hardware_encoders
 
         def reject_settings(exc: ExportSettingsError) -> int:
             _write_status(status, {"stage": "failed", "code": "export_settings_invalid", "message": str(exc),
@@ -51,7 +52,11 @@ def main(argv: list[str] | None = None) -> int:
             return 1
 
         try:
-            settings = ExportSettings.load(args.export_settings) if args.export_settings else None
+            hw_codecs = tuple(probe_hardware_encoders())
+            settings = (
+                ExportSettings.load(args.export_settings, hw_codecs=hw_codecs)
+                if args.export_settings else None
+            )
         except ExportSettingsError as exc:
             return reject_settings(exc)
         project = Project.load(Path(args.snapshot), check_files=False)

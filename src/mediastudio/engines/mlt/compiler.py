@@ -50,10 +50,11 @@ import math
 import os
 from pathlib import Path
 import re
+import threading
 import time
 from typing import Any
 
-from ...core.export_settings import ExportSettings
+from ...core.export_settings import VIDEO_CODECS, ExportSettings
 from ...core.media_engine import FramePacket
 from ...core.project import (
     Clip,
@@ -187,6 +188,8 @@ def _open_decoders(
     needs: dict[tuple[str, str, str], tuple[MediaAsset, Path]],
     threads: int,
     cache_dir: Path,
+    pool: DecoderPool | None,
+    profile_sig: tuple[int, int, int, int],
 ) -> dict[tuple[str, str, str], Any]:
     """Open every decoder the graph needs, several at a time.
 
@@ -196,9 +199,11 @@ def _open_decoders(
     opened it; it only has to be used by one thread at a time, and from here on that
     is the compiling thread.  Image assets open through their cached CFR derivative
     (see :mod:`.still_cache`), so the "file" here is an MP4 like any other.
+    Shared (per-track, per-asset) decoders come from the pool when one is given;
+    per-clip decoders are reopened every compile because they carry filters.
     """
 
-    def open_one(need: tuple[MediaAsset, Path]) -> Any:
+    def open_one(need: tuple[MediaAsset, Path], poolable: bool, slot: tuple[str, str, str]) -> Any:
         asset, path = need
         if asset.kind == "image":
             # Stills render through a cached video so every frame decodes alike.
@@ -206,26 +211,33 @@ def _open_decoders(
                 path = ensure_still_video(asset, cache_dir)
             except StillVideoError as exc:
                 raise ProjectCompileError(f"asset {asset.id!r}: {exc}") from exc
-        if not path.is_file():
-            raise ProjectCompileError(f"asset {asset.id!r} file is missing: {path}")
-        producer = mlt.Producer(profile, str(path))
-        if not producer.is_valid():
-            raise ProjectCompileError(f"MLT cannot open asset {asset.id!r}: {path}")
-        actual_length = int(producer.get_length())
-        if actual_length != asset.duration_frames:
-            raise ProjectCompileError(
-                f"asset {asset.id!r} metadata mismatch: model duration_frames={asset.duration_frames}, "
-                f"MLT reports {actual_length} frames for {path}"
-            )
-        return producer
+        pool_key = slot + (os.path.normcase(str(path)), asset.duration_frames) + profile_sig
+
+        def do_open() -> Any:
+            if not path.is_file():
+                raise ProjectCompileError(f"asset {asset.id!r} file is missing: {path}")
+            producer = mlt.Producer(profile, str(path))
+            if not producer.is_valid():
+                raise ProjectCompileError(f"MLT cannot open asset {asset.id!r}: {path}")
+            actual_length = int(producer.get_length())
+            if actual_length != asset.duration_frames:
+                raise ProjectCompileError(
+                    f"asset {asset.id!r} metadata mismatch: model duration_frames={asset.duration_frames}, "
+                    f"MLT reports {actual_length} frames for {path}"
+                )
+            return producer
+
+        if pool is not None and poolable:
+            return pool.acquire(pool_key, do_open, profile)
+        return do_open()
 
     items = list(needs.items())
     if threads <= 1 or len(items) < 4:
-        return {key: open_one(need) for key, need in items}
+        return {key: open_one(need, key[0] == "", key) for key, need in items}
     results: dict[tuple[str, str, str], Any] = {}
     failure: BaseException | None = None
-    with ThreadPoolExecutor(max_workers=min(threads, len(items))) as pool:
-        futures = [(key, pool.submit(open_one, need)) for key, need in items]
+    with ThreadPoolExecutor(max_workers=min(threads, len(items))) as executor:
+        futures = [(key, executor.submit(open_one, need, key[0] == "", key)) for key, need in items]
         for key, future in futures:
             try:
                 results[key] = future.result()
@@ -236,10 +248,59 @@ def _open_decoders(
         # The decoders that did open are not attached to anything yet; drop the
         # last references deterministically instead of waiting for the GC, so a
         # failed compile never holds asset files (Windows would keep them locked).
+        # Pool-held decoders survive this on purpose: the pool keeps them open
+        # for the next compile, which is exactly what it is for.
         results.clear()
         gc.collect()
         raise failure
     return results
+
+
+class DecoderPool:
+    """Plain asset decoders kept open across compiles.
+
+    Only *shared* decoders are pooled: plain clips of one asset on one track,
+    opened without filters.  Per-clip decoders carry attached filters (volume,
+    fades, affine) and are always reopened.  Every key also carries the graph
+    slot (track and asset), the resolved file path, the asset length and the
+    sequence profile, so a replaced file, changed metadata, different profile
+    or different slot never reuses a stale decoder.
+
+    Thread rule: the pool must be used from one thread at a time -- the
+    compiling/rendering thread, same as a session.  ``MltProjectEngine`` owns
+    one on its worker thread and releases it when the engine closes; files
+    stay open (and locked on Windows) until then.
+    """
+
+    def __init__(self) -> None:
+        self._decoders: dict[tuple[Any, ...], tuple[Any, Any]] = {}
+        self._lock = threading.Lock()
+        # Files actually opened through the pool; reuse is visible as a stable
+        # count across recompiles.  Also handy for diagnostics.
+        self.opens = 0
+
+    def acquire(self, key: tuple[Any, ...], opener: Callable[[], Any], profile: Any) -> Any:
+        """Return the pooled decoder for ``key``, opening it on first use.
+
+        The decoder's profile is retained with it: a producer references its
+        profile internally, and the session that created the profile may close
+        before the pool lets the decoder go.
+        """
+        with self._lock:
+            entry = self._decoders.get(key)
+            if entry is None:
+                entry = (opener(), profile)
+                self._decoders[key] = entry
+                self.opens += 1
+            return entry[0]
+
+    def __len__(self) -> int:
+        return len(self._decoders)
+
+    def release_all(self) -> None:
+        with self._lock:
+            self._decoders.clear()
+        gc.collect()
 
 
 @dataclass(frozen=True)
@@ -442,12 +503,14 @@ class MltProjectSession:
         chosen = settings if settings is not None else ExportSettings()
         properties = {
             "vcodec": chosen.video_codec,
-            "preset": chosen.preset,
-            "crf": str(chosen.crf),
             "pix_fmt": "yuv420p",
             "real_time": "-1",
             "movflags": "+faststart",
         }
+        if chosen.video_codec in VIDEO_CODECS:
+            # preset/crf are libx264/libx265 private options; hardware encoders
+            # take neither (validated in ExportSettings, encoder defaults apply).
+            properties.update({"preset": chosen.preset, "crf": str(chosen.crf)})
         width, height = chosen.output_size(self.info.width, self.info.height)
         if (width, height) != (self.info.width, self.info.height):
             properties.update({"width": str(width), "height": str(height)})
@@ -664,6 +727,7 @@ class MltProjectCompiler:
         layout: RuntimeLayout | None = None,
         open_threads: int | None = None,
         still_cache_dir: str | Path | None = None,
+        decoder_pool: DecoderPool | None = None,
     ) -> None:
         self._preview_width = preview_width
         self._layout = layout
@@ -671,6 +735,9 @@ class MltProjectCompiler:
         self._open_threads = _OPEN_THREADS if open_threads is None else max(1, int(open_threads))
         # Where still-image derivatives are cached; None derives it from base_dir.
         self._still_cache_dir = Path(still_cache_dir) if still_cache_dir is not None else None
+        # Shared plain decoders kept open across compiles (engine-owned); None
+        # opens everything fresh and closes it with the session as before.
+        self._decoder_pool = decoder_pool
 
     def _select_sequence(self, project: Project, sequence_id: str | None) -> Sequence:
         if sequence_id is not None:
@@ -756,7 +823,8 @@ class MltProjectCompiler:
                     asset = assets_by_id[clip.asset_id]
                     needs[key] = (asset, self._asset_path(asset, base_dir))
         cache_dir = self._still_cache_dir or default_still_cache_dir(base_dir)
-        opened = _open_decoders(mlt, profile, needs, self._open_threads, cache_dir)
+        profile_sig = (sequence.frame_rate.num, sequence.frame_rate.den, sequence.width, sequence.height)
+        opened = _open_decoders(mlt, profile, needs, self._open_threads, cache_dir, self._decoder_pool, profile_sig)
         decoders_opened = len(opened)
         owned.extend(opened[key] for key in opened)
 
@@ -1021,11 +1089,12 @@ class MltProjectCompiler:
                 tractor.plant_transition(composite, a_track, b_track)
 
         # Subtitles go on the tractor itself, above every track and transition, so
-        # preview and export read the same picture.
-        subtitles = sequence.subtitles
-        has_subtitles = subtitles is not None and subtitles.enabled
-        if subtitles is not None and subtitles.enabled:
-            subtitle_path = Path(subtitles.path).expanduser()
+        # preview and export read the same picture.  List order is the draw order:
+        # a later overlay burns over an earlier one.
+        subtitle_overlays = [overlay for overlay in sequence.subtitles if overlay.enabled]
+        has_subtitles = bool(subtitle_overlays)
+        for overlay in subtitle_overlays:
+            subtitle_path = Path(overlay.path).expanduser()
             if not subtitle_path.is_absolute():
                 subtitle_path = (Path(base_dir) if base_dir is not None else Path.cwd()) / subtitle_path
             subtitle_path = subtitle_path.resolve()
@@ -1034,16 +1103,16 @@ class MltProjectCompiler:
             owned.append(subtitle_filter)
             if not subtitle_filter.is_valid():
                 raise ProjectCompileError(
-                    f"MLT filter {service} is unavailable (needed for the subtitles {subtitles.path!r})"
+                    f"MLT filter {service} is unavailable (needed for the subtitles {overlay.path!r})"
                 )
             properties = {"av.filename": str(subtitle_path)}
-            force_style = _subtitle_force_style(subtitles, subtitle_path)
+            force_style = _subtitle_force_style(overlay, subtitle_path)
             if force_style:
                 properties["av.force_style"] = force_style
             for key, value in properties.items():
                 if subtitle_filter.set(key, value) != 0:
                     raise ProjectCompileError(
-                        f"MLT filter {service} rejected property {key} for the subtitles {subtitles.path!r}"
+                        f"MLT filter {service} rejected property {key} for the subtitles {overlay.path!r}"
                     )
             if tractor.attach(subtitle_filter) != 0:
                 raise ProjectCompileError("could not attach the subtitle filter to the composition")

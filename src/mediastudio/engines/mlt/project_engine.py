@@ -22,7 +22,7 @@ from typing import Any
 from ...core.export_settings import ExportSettings
 from ...core.media_engine import ExportResult, FramePacket, PlaybackState
 from ...core.project import Project
-from .compiler import CompiledProjectInfo, MltProjectCompiler, MltProjectSession
+from .compiler import CompiledProjectInfo, DecoderPool, MltProjectCompiler, MltProjectSession
 from .runtime import RuntimeLayout, initialize_mlt
 
 
@@ -142,7 +142,10 @@ class MltProjectEngine:
         except Exception as exc:
             self._emit_error("MLT initialization failed", exc)
             return
-        compiler = MltProjectCompiler(preview_width=self._preview_width, layout=self._layout)
+        decoder_pool = DecoderPool()
+        compiler = MltProjectCompiler(
+            preview_width=self._preview_width, layout=self._layout, decoder_pool=decoder_pool
+        )
         session: MltProjectSession | None = None
         state = PlaybackState.STOPPED
         position = 0
@@ -309,4 +312,5 @@ class MltProjectEngine:
                     session.close()
                 except Exception:
                     pass
+            decoder_pool.release_all()   # pooled decoders stay open only until the worker exits
             gc.collect()

@@ -43,6 +43,12 @@ class ExportSettings:
     other is derived from it with the sequence's shape.  ``start_frame`` and
     ``end_frame`` select a half-open frame range to export; the default 0/0
     means the whole sequence.  Frame counts are in the sequence's own grid.
+
+    ``hw_codecs`` carries encoder names verified on this machine by
+    ``engines.mlt.hw_encode.probe_hardware_encoders`` (which tries each one in a
+    child process, so a missing encoder can never crash the caller).  A probed
+    hardware encoder may be used as ``video_codec``; ``preset`` and ``crf`` are
+    libx264/libx265 options and must stay at their defaults for it.
     """
 
     video_codec: str = "libx264"
@@ -53,9 +59,20 @@ class ExportSettings:
     height: int = 0
     start_frame: int = 0
     end_frame: int = 0
+    hw_codecs: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        for name, allowed in (("video_codec", VIDEO_CODECS), ("preset", PRESETS)):
+        for name in self.hw_codecs:
+            if not isinstance(name, str) or not name.strip():
+                raise ExportSettingsError(f"hw_codecs entries must be non-empty strings (got {name!r})")
+        if not isinstance(self.video_codec, str) or self.video_codec not in VIDEO_CODECS + tuple(self.hw_codecs):
+            allowed = ", ".join(VIDEO_CODECS + tuple(self.hw_codecs))
+            raise ExportSettingsError(f"video_codec must be one of {allowed} (got {self.video_codec!r})")
+        if self.video_codec not in VIDEO_CODECS and (self.preset != "veryfast" or self.crf != 20):
+            raise ExportSettingsError(
+                f"preset and crf are libx264/libx265 options; keep their defaults for {self.video_codec!r}"
+            )
+        for name, allowed in (("preset", PRESETS),):
             value = getattr(self, name)
             if not isinstance(value, str) or value not in allowed:
                 raise ExportSettingsError(f"{name} must be one of {', '.join(allowed)} (got {value!r})")
@@ -114,13 +131,15 @@ class ExportSettings:
         }
 
     @classmethod
-    def from_dict(cls, data: Any, path: str = "export_settings") -> "ExportSettings":
+    def from_dict(
+        cls, data: Any, path: str = "export_settings", *, hw_codecs: tuple[str, ...] = ()
+    ) -> "ExportSettings":
         if not isinstance(data, dict):
             raise ExportSettingsError(f"{path}: expected an object, got {type(data).__name__}")
         unknown = sorted(set(data) - {"video_codec", "preset", "crf", "audio_bitrate_kbps", "width", "height", "start_frame", "end_frame"})
         if unknown:
             raise ExportSettingsError(f"{path}: unknown field(s): {', '.join(unknown)}")
-        values: dict[str, Any] = {}
+        values: dict[str, Any] = {"hw_codecs": tuple(hw_codecs)}
         for name, default in (("video_codec", "libx264"), ("preset", "veryfast")):
             value = data.get(name, default)
             if not isinstance(value, str):
@@ -137,14 +156,14 @@ class ExportSettings:
             raise ExportSettingsError(f"{path}: {exc}") from exc
 
     @classmethod
-    def load(cls, path: str | Path) -> "ExportSettings":
+    def load(cls, path: str | Path, *, hw_codecs: tuple[str, ...] = ()) -> "ExportSettings":
         """Read parameters from a JSON file; any problem is reported as ``ExportSettingsError``."""
         file_path = Path(path)
         try:
             data = json.loads(file_path.read_text(encoding="utf-8-sig"))
         except (OSError, ValueError) as exc:
             raise ExportSettingsError(f"{file_path}: cannot read export settings: {exc}") from exc
-        return cls.from_dict(data, path=str(file_path))
+        return cls.from_dict(data, path=str(file_path), hw_codecs=hw_codecs)
 
 
 __all__ = ["CRF_MAX", "PRESETS", "VIDEO_CODECS", "ExportSettings", "ExportSettingsError"]

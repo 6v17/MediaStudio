@@ -24,11 +24,11 @@ engines/mlt/     runtime.py（唯一 import mlt7 的地方）→ compiler.py →
 | 对象 | 要点 |
 |---|---|
 | `Project` | `settings`、`media_assets`、`sequences`、`active_sequence_id`；`to_json()` / `from_dict()` / `load()` / `save()`（原子写） |
-| `Sequence` | 有理数帧率、宽高、采样率、`tracks`，可选的 `subtitles`；`duration_frames` 由轨道上最靠后的片段推出 |
+| `Sequence` | 有理数帧率、宽高、采样率、`tracks`、可选的 `subtitles`（列表，列表顺序即叠放顺序，靠后的画在上层；旧文档的单对象形式仍可读，恰好一份时写出仍保持单对象形式）；`duration_frames` 由轨道上最靠后的片段推出 |
 | `Track` | `kind` 取 `video` 或 `audio`；`enabled`、`locked`；`clips` 按 `timeline_start` 升序且互不重叠 |
 | `Clip` | `asset_id`、`timeline_start`（序列帧坐标）、`source_in` / `source_out`（素材自己的帧坐标，左闭右开）、`transform`、`audio` |
 | `ClipAudio` | 片段在音频轨上的声音：`volume` 是线性增益（1 原样，0 静音，最大 2），`fade_in_frames` / `fade_out_frames` 是从片段两端量起的帧数，两者之和不超过片段长度。默认值不写进 JSON，所以旧文档读进来再写出去一个字节不变。只有音频轨上的片段可以带 |
-| `SubtitleOverlay` | 整条序列烧录的一份字幕：`path`（SRT 或 ASS 文件，UTF-8）、`font_family`、`font_size`（字高占画面高度的百分比，0 表示用文件自己的）、`enabled`。放在 `Sequence.subtitles`，没有字幕时没有这个键 |
+| `SubtitleOverlay` | 烧录的一份字幕：`path`（SRT 或 ASS 文件，UTF-8）、`font_family`、`font_size`（字高占画面高度的百分比，0 表示用文件自己的）、`enabled`。放在 `Sequence.subtitles` 列表里，没有字幕时列表为空、序列化不出这个键 |
 | `MediaAsset` | 稳定 id、路径、原生帧数、原生帧率、宽高、`has_audio`、`kind`（`video` / `audio` / `image`）。`image` 是静帧：没有自己的长度和帧率，`duration_frames` 是导入时在工程网格上分配的时长（默认 5 秒，可给 `import_media(image_duration_frames=…)` 改），宽高是像素尺寸；带旋转元数据的照片按转正后的尺寸记录 |
 | `ClipTransform` | 归一化的位置与缩放；默认是铺满 |
 | `Transition` | 同一条轨道上两个相邻片段（`from_clip_id` 的 `timeline_end` 必须等于 `to_clip_id` 的 `timeline_start`）之间的叠化；时长以较短的片段为上限，0 表示保留不渲染。视频轨渲染为 A/B 卷叠化，音频轨渲染为交叉淡变 |
@@ -55,6 +55,8 @@ engines/mlt/     runtime.py（唯一 import mlt7 的地方）→ compiler.py →
 - `engines.mlt.media_probe.length_on_grid(path, frame_rate) -> int`：MLT 在指定帧网格上数出来的帧数。查完文件就关掉。
 - `core.media_import.asset_on_grid(path, *, frame_rate, duration_frames, width, height, has_audio)`：给“帧率和序列不一样”的视频建素材。MLT 渲染时会换帧率，所以 25 fps 和 29.97 fps 的镜头可以放在同一条 30 fps 时间轴上；这样的素材按序列的帧网格数帧，它的片段的 `source_in` / `source_out` 也是。`duration_frames` 要等于 `length_on_grid` 的结果（`frames_on_grid(duration_seconds, frame_rate)` 按同样的方式取整），编译器不接受对不上的长度。只适用于恒定帧率的文件：实测 MLT 播可变帧率文件时，片段头尾各约 0.3 秒是定格的。
 - `engines.mlt.media_thumbnails.generate_thumbnail(asset, cache_dir, *, ffmpeg=None)`：用系统 `ffmpeg` 取一帧并缓存。
+- `engines.mlt.media_peaks.audio_peaks(path, *, buckets=1000, sample_rate=8000) -> list[float]`：给时间轴波形用。流式解码第一条音频流（单声道 8 kHz），返回 `buckets` 个分桶的线性峰值，1.0 = 满幅；静音段是 0.0，界面要归一化波形可自行除以最大桶。需要 ffprobe / ffmpeg。
+- `engines.mlt.hw_encode.probe_hardware_encoders(*, candidates=…, cache=True) -> frozenset[str]`：安全探测硬件编码器。每个候选在子进程里试编码一小段（`python -m mediastudio.encode_probe`），干净的退出 + 产出文件才算可用——不存在的编码器会**把子进程搞崩**（实测 qsv/amf 段错误），父进程只看作"不可用"。结果按 MLT 运行时版本缓存在临时目录，导出 worker 每次复用。探测到的名字经 `ExportSettings(hw_codecs=…)` 或 `ExportSettings.load(…, hw_codecs=…)` 成为合法的 `video_codec`；`preset`/`crf` 是 libx264/libx265 的私有选项，用硬件编码器时必须保持默认（编码器用自己的默认画质），`export_worker` 已集成探测，`--export-settings` 直接写 `"video_codec": "h264_nvenc"` 即可。
 
 ## 5. 编译：工程 → MLT 图
 
@@ -70,9 +72,9 @@ session = MltProjectCompiler(preview_width=960).compile(project, sequence_id=Non
 2. **黑色背景轨**：长度等于序列，保证空隙处是黑的。
 3. **视频轨按列表顺序自下而上**，`hide=2`（只出画面）。**视频片段自带的声音永远不会被用到**；要一个素材的原声，就把它另外放到一条音频轨上。
 4. 空隙用空片段补；`transform` 不是默认值时，给片段挂 `affine` 滤镜，并在它的时间范围内叠一层 `affine` 合成。没有 `transform` 时，上层轨会整幅盖住下层。
-5. **解码器按“素材 × 轨道”共用**：同一轨道上既没有 `transform` 也没有声音设置的片段共用一个解码器，播放列表为每个片段切片；带 `transform` 或带 `ClipAudio` 的片段单独打开一个。共用不跨轨道，所以同一个文件在一条轨上当画面、另一条轨上当声音时各有各的解码器，不会互相抢位置。搭图之前先算出一共需要哪些解码器，然后几个一起打开（`MltProjectCompiler(open_threads=…)`，默认 8；给 1 就是一个一个开）。**静帧图片走缓存视频**（`engines.mlt.still_cache`）：编译时发现图片没有对应的 CFR 短视频，就用 `ffmpeg -loop 1` 按素材的帧率和分配时长转一份，缓存在 `<base_dir>/.mediastudio-cache/stills/`（`MltProjectCompiler(still_cache_dir=…)` 可改），键是路径 + 大小/mtime + 帧率 + 时长 + 配方版本；之后编译直接命中缓存。这样静帧的每一帧解码结果一致（MLT 直接挂图片的两条转换路径会让片段首帧闪烁），且共用解码器、transform、导出对静帧和视频一视同仁。需要本机有 ffmpeg。
+5. **解码器按“素材 × 轨道”共用**：同一轨道上既没有 `transform` 也没有声音设置的片段共用一个解码器，播放列表为每个片段切片；带 `transform` 或带 `ClipAudio` 的片段单独打开一个。共用不跨轨道，所以同一个文件在一条轨上当画面、另一条轨上当声音时各有各的解码器，不会互相抢位置。搭图之前先算出一共需要哪些解码器，然后几个一起打开（`MltProjectCompiler(open_threads=…)`，默认 8；给 1 就是一个一个开）。**跨编译复用**：给编译器一个 `DecoderPool`（`MltProjectEngine` 自带一个），普通共用解码器在会话关闭后留在池里，下次编译直接复用，不再重新打开文件；池的键包含轨道 × 素材、解析后的路径、素材帧数、序列 profile，文件被替换、元数据变化、序列参数变化都不会误用旧解码器，带滤镜的每片段解码器永远重新打开。池由一个线程使用（引擎的工作线程），文件一直占用到 `release_all()`——引擎关闭时自动释放。**静帧图片走缓存视频**（`engines.mlt.still_cache`）：编译时发现图片没有对应的 CFR 短视频，就用 `ffmpeg -loop 1` 按素材的帧率和分配时长转一份，缓存在 `<base_dir>/.mediastudio-cache/stills/`（`MltProjectCompiler(still_cache_dir=…)` 可改），键是路径 + 大小/mtime + 帧率 + 时长 + 配方版本；之后编译直接命中缓存。这样静帧的每一帧解码结果一致（MLT 直接挂图片的两条转换路径会让片段首帧闪烁），且共用解码器、transform、导出对静帧和视频一视同仁。需要本机有 ffmpeg。
 6. **片段的声音**：音频轨上带 `ClipAudio` 的片段挂 ffmpeg 的 `volume` 和 `afade`（MLT 的 `avfilter.*`）。淡变的时间按片段在轨道上的位置换算，所以直接跳到淡变中间读到的电平和顺序播到那里一样。
-7. **字幕**：`Sequence.subtitles` 启用时，在 tractor 上挂 `avfilter.subtitles`（SRT）或 `avfilter.ass`（ASS）。tractor 在所有轨道和转场之上，所以预览、`read_next` 和导出读到的画面都带字幕；没有台词的时间段画面逐字节不变。`font_size` 按字幕脚本的行数换算成 libass 的字号（SRT 和没写 `PlayResY` 的 ASS 按 288 行），同一个工程导出成多大自然而然是同一个比例。字体取自系统，运行时不带字体，找不到指定的字体时用默认字体。
+7. **字幕**：`Sequence.subtitles` 里每个启用的 `SubtitleOverlay` 在 tractor 上挂一个 `avfilter.subtitles`（SRT）或 `avfilter.ass`（ASS）滤镜，按列表顺序叠放，靠后的画在上层。tractor 在所有轨道和转场之上，所以预览、`read_next` 和导出读到的画面都带字幕；没有台词的时间段画面逐字节不变。`font_size` 按字幕脚本的行数换算成 libass 的字号（SRT 和没写 `PlayResY` 的 ASS 按 288 行），同一个工程导出成多大自然而然是同一个比例。字体取自系统，运行时不带字体，找不到指定的字体时用默认字体。
 8. `Transition` 渲染：时长 > 0 的 `dissolve` 把所在轨道拆成 A/B 两条播放列表——片段按轨道顺序交替上卷，带入场转场的片段在自己的卷上提前 `duration_frames` 开始，与非重叠区另一卷的空隙正好互补，程序总时长不变。重叠区 `[T-d, T)` 上，视频挂 `luma` 转场（无 luma 图即直交叉叠化），音频给两个片段各挂一段互补的 `afade` 并都汇入混音总线。时长为 0 的转场保留不渲染（进 `ignored_transition_ids`），其余 kind 编译时报错；禁用/空轨道上的转场不渲染。渲染了的转场列在 `CompiledProjectInfo.rendered_transition_ids`，拆卷后的第二条 MLT 轨道下标在 `CompiledTrack.mlt_track_index_b`。
 
 `session.info` 是一份可序列化的图说明（`CompiledProjectInfo`）：宽高、帧率、总帧数、每条轨对应的 MLT 下标、是否有声音、是否烧了字幕（`has_subtitles`）、实际打开了多少个解码器（`decoders_opened`）。
@@ -101,7 +103,7 @@ session = MltProjectCompiler(preview_width=960).compile(project, sequence_id=Non
 
 | 字段 | 默认 | 含义 |
 |---|---|---|
-| `video_codec` | `libx264` | `libx264`（H.264）或 `libx265`（H.265），只这两个 |
+| `video_codec` | `libx264` | `libx264`（H.264）或 `libx265`（H.265），只这两个；或经 `hw_codecs` 传入的、本机探测可用的硬件编码器（如 `h264_nvenc`） |
 | `preset` | `veryfast` | x264 / x265 的预设名，从 ultrafast 到 placebo |
 | `crf` | `20` | 画质，0 最好，51 最差 |
 | `audio_bitrate_kbps` | `192` | AAC 码率，16–1024；没有音轨时不用 |
@@ -183,12 +185,12 @@ python -m mediastudio.monitor_worker  --snapshot P --base-dir D --sequence-id S 
 
 - **视频片段的原声不会自动带上**，需要在音频轨上再放一份。
 - **可变帧率素材不接受**（MLT 播它时片段头尾各有约 0.3 秒是定格的），要先转成恒定帧率。帧率和序列不同的恒定帧率素材可以用 `asset_on_grid` 放上来（见第 4 节）。
-- **没有硬件解码。** 运行时里编译进了 D3D11VA / CUDA / NVDEC / QSV，但给解码器设了 `hwdec` 之后并不生效，速度和软件解码一样。4K HEVC 只能软件解码（预览约 17 帧/秒），要代理。
+- **没有硬件解码。** 运行时里编译进了 D3D11VA / CUDA / NVDEC / QSV，但给解码器设了 `hwdec` 之后并不生效，速度和软件解码一样。4K HEVC 只能软件解码（预览约 17 帧/秒），要代理。**硬件编码已支持**：`probe_hardware_encoders` 在子进程里逐个试，崩掉的（qsv/amf）自动排除，探测到的（如 NVENC）可直接用于导出。
 - **导出只有 H.264 / H.265 + AAC 的 MP4。** H.265 在 MP4 里的标签是 `hev1`（这版 MLT 不接受改标签的设置），Apple 自带的播放器要的是 `hvc1`。硬件编码器没有开放：这台机器上 NVENC 能用，但机器上没有的编码器（实测 qsv、amf）会让进程崩溃，没法在基座里判断有没有。
-- **字幕只有整条序列的一份文件**，不随轨道启停，也不分轨。只认 UTF-8 的 SRT / ASS；GBK 编码的字幕不会自动转码。样式只开放字体和字号，颜色、描边、位置写在 ASS 文件里。字体取自系统，换一台机器没有这个字体就回落到默认字体。
+- **字幕按 `Sequence.subtitles` 列表整组烧录**，每条可单独启停，但样式仍只开放字体和字号，颜色、描边、位置写在 ASS 文件里；只认 UTF-8 的 SRT / ASS，GBK 编码的字幕不会自动转码。字体取自系统，换一台机器没有这个字体就回落到默认字体。
 - **淡变是线性的**，按帧数给；两个淡变之和不能超过片段长度，裁切时它们会让位（见第 3 节）。
 - **`MltProjectEngine` 按墙上的时钟发帧**，不按音频设备的时钟；长时间播放时两边会慢慢漂移，要精确同步的调用方应该自己用 `seek` + `read_next` 搭。
 
 `monitor_worker`（整条混音写成 WAV）还留着，给只要一个声音文件的场合用；实时播放不需要它了。
 
-计划中：硬件编码的安全探测；多轨字幕与字幕轨道的启停；更多转场种类（wipe、slide 等，目前只有 dissolve）；解码器在不同次编译之间复用（现在每重新编译一次都会把文件重新打开一遍）。
+计划中：更多转场种类（wipe、slide 等，目前只有 dissolve）；硬件编码器的画质参数映射（目前用编码器默认画质）；逐条字幕的样式与时间轴移动。
