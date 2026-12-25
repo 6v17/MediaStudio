@@ -1,4 +1,4 @@
-"""Phase 1.3.3 authoritative edit commands for a canonical Project."""
+"""Edit commands for a Project."""
 from __future__ import annotations
 from copy import deepcopy
 from dataclasses import replace
@@ -287,6 +287,6 @@ def apply_clip_edit(project: Project, sequence_id: str, command: Mapping[str, An
             return project, False
         clip.source_out = clip.source_in + (end - old_start)
         _retract_fade(clip, "end", old_end - end)
-    # Re-run full canonical invariants; a failed apply never leaves this function.
+    # Re-run every invariant; a failed apply never leaves this function.
     draft.validate()
     return draft, True

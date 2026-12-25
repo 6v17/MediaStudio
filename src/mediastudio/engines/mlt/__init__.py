@@ -1,4 +1,4 @@
-"""MLT runtime discovery, the canonical project compiler and the headless project engine."""
+"""MLT runtime discovery, the project compiler and the headless project engine."""
 
 from .compiler import (
     CompiledProjectInfo,

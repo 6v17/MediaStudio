@@ -28,7 +28,7 @@ def overlay_video() -> Path:
 
 @pytest.fixture
 def phase12_project(repo_root: Path):
-    """Canonical multi-video + two-audio-track project on real A/V fixtures."""
+    """Multi-video, two-audio-track project on real A/V fixtures."""
 
     from mediastudio.core.project import (
         Clip,
@@ -56,7 +56,7 @@ def phase12_project(repo_root: Path):
         duration_frames=240, frame_rate=fps, width=320, height=180, has_audio=True,
     )
     sequence = Sequence(
-        id="seq_p12", name="Phase 1.2 Multi-track", frame_rate=fps, width=1280, height=720,
+        id="seq_p12", name="Multi-track", frame_rate=fps, width=1280, height=720,
         audio_sample_rate=48_000,
         tracks=[
             Track(id="track_v1", name="V1", kind=TrackKind.VIDEO,
@@ -72,7 +72,7 @@ def phase12_project(repo_root: Path):
         ],
     )
     return Project(
-        id="project_p12", name="Phase 1.2 Multi-track",
+        id="project_p12", name="Multi-track",
         settings=ProjectSettings(width=1280, height=720, frame_rate=fps, audio_sample_rate=48_000),
         media_assets=[v1, a1, a2], sequences=[sequence], active_sequence_id="seq_p12",
     )

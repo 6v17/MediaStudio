@@ -1,4 +1,4 @@
-"""G6.4b: frozen minimal ClipTransform schema, migration, and edit preservation."""
+"""The ClipTransform schema, and that edits keep it."""
 from __future__ import annotations
 
 from copy import deepcopy

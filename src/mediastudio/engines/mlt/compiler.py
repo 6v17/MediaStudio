@@ -1,7 +1,7 @@
-"""Compile the canonical editing Project/Sequence model into an MLT graph.
+"""Compile the editing Project/Sequence model into an MLT graph.
 
-This is the Phase 1.2 bridge from ``core.project`` (the JSON source of truth)
-to MLT.  It intentionally supports only the canonical CFR MVP:
+This is the bridge from ``core.project`` (the JSON source of truth) to MLT.
+What it builds:
 
 * video tracks are opaque layers; later video tracks in ``Sequence.tracks``
   are on top.  Missing/disabled layers reveal the next active layer below and
@@ -27,13 +27,12 @@ to MLT.  It intentionally supports only the canonical CFR MVP:
 * a Sequence's ``SubtitleOverlay`` burns one SRT or ASS file into the picture
   with ``avfilter.subtitles`` / ``avfilter.ass``, attached to the tractor so
   it sits above every track, in preview and in export alike;
-* canonical ``Transition`` descriptors are still reserved and ignored by
-  rendering.  Cut-only Phase 1.2 does not claim transition effects.
-* G6.4d adds the narrow-slice ClipTransform graph: per-Clip producer
-  ``filter affine`` plus clip-scoped identity ``transition affine`` over the
-  previous enabled video track (or background).  The graph is enabled by the
-  default compiler path after G6.4d.1/d.2 acceptance; the validator remains
-  authoritative for transform plans.
+* a non-identity ``ClipTransform`` gets a ``filter affine`` of its own plus a
+  clip-scoped identity ``transition affine`` that composites the clip over the
+  previous enabled video track (or the black background);
+* a ``Transition`` of kind ``dissolve`` renders as a cross-fade between two
+  adjacent clips of one track: the track becomes an A/B roll pair and both
+  rolls go over the top of the layer below.
 
 Every object is owned by one caller/worker thread, the side-by-side opening
 above being the one exception.  No UI code should touch the MLT handles in
@@ -72,7 +71,7 @@ from .still_cache import StillVideoError, ensure_still_video, still_cache_dir as
 
 
 class ProjectCompileError(RuntimeError):
-    """The canonical project cannot be compiled to a usable MLT graph."""
+    """The project cannot be compiled to a usable MLT graph."""
 
 
 def _clip_transform_rect_string(transform: Any) -> str:
@@ -398,7 +397,7 @@ class _PreparedTrack:
 
 
 class MltProjectSession:
-    """A compiled, single-thread-owned MLT graph for one canonical Sequence."""
+    """A compiled, single-thread-owned MLT graph for one Sequence."""
 
     def __init__(
         self,
@@ -549,7 +548,7 @@ class MltProjectSession:
         *,
         progress: Callable[[int, int], bool | None] | None = None,
     ) -> int:
-        """Render the canonical composition to an MP4 file.
+        """Render the sequence to an MP4 file.
 
         ``settings`` picks the encoder (H.264 by default), quality, picture size,
         audio bitrate and the half-open frame range to export (the default 0/0
@@ -566,7 +565,7 @@ class MltProjectSession:
             raise RuntimeError("MLT project session is closed")
         out = Path(output_path).expanduser().resolve()
         if out.suffix.lower() != ".mp4":
-            raise ProjectCompileError("Phase 1.2 canonical export supports .mp4 only")
+            raise ProjectCompileError("export supports .mp4 only")
         chosen = settings if settings is not None else ExportSettings()
         total = self.info.total_frames
         start = chosen.start_frame
@@ -627,7 +626,7 @@ class MltProjectSession:
         except ProjectCompileError:
             raise
         except Exception as exc:
-            raise ProjectCompileError(f"canonical MLT export failed: {exc}") from exc
+            raise ProjectCompileError(f"MLT export failed: {exc}") from exc
         finally:
             # mlt_consumer_run() returns after the consumer reports stopped, but
             # the native handle can still be torn down by its worker thread.
@@ -717,7 +716,7 @@ class MltProjectSession:
         except ProjectCompileError:
             raise
         except Exception as exc:
-            raise ProjectCompileError(f"canonical MLT monitor audio export failed: {exc}") from exc
+            raise ProjectCompileError(f"MLT monitor audio export failed: {exc}") from exc
         finally:
             if consumer is not None:
                 try:
@@ -744,7 +743,7 @@ class MltProjectSession:
 
 
 class MltProjectCompiler:
-    """Build :class:`MltProjectSession` objects from canonical project JSON."""
+    """Build :class:`MltProjectSession` objects from project JSON."""
 
     def __init__(
         self,
@@ -1024,7 +1023,7 @@ class MltProjectCompiler:
             raise ProjectCompileError("could not add the MLT black background track")
         mlt_index += 1
 
-        # Canonical order == bottom-to-top layer order. Higher MLT index wins.
+        # Track order == bottom-to-top layer order. Higher MLT index wins.
         video_layers: list[list[int]] = []
         for track in enabled_video:
             plan = plans.get(track.id)
@@ -1075,10 +1074,10 @@ class MltProjectCompiler:
                         raise ProjectCompileError(f"MLT luma transition rejected property {key}")
                 tractor.plant_transition(luma, indices[0], indices[1])
 
-        # G6.4d.1 narrow-slice graph: per-Clip affine filter (attached above) plus
+        # Per-clip affine filter (attached above) plus
         # a clip-scoped identity affine transition that composites the clip's
         # track over the previous enabled video track (or the black background).
-        # Transition ranges must match the canonical half-open clip interval;
+        # Transition ranges must match the half-open clip interval;
         # MLT `out` is inclusive, hence timeline_end-1.  A/B-roll pairs composite
         # as one layer: both rolls go over the top of the layer below.
         if active_transform_clips:
@@ -1147,7 +1146,7 @@ class MltProjectCompiler:
         actual_frames = int(tractor.get_playtime())
         if actual_frames != total_frames:
             raise ProjectCompileError(
-                f"compiled MLT tractor playtime {actual_frames} != canonical duration_frames {total_frames}"
+                f"compiled MLT tractor playtime {actual_frames} != sequence duration_frames {total_frames}"
             )
 
         preview_width = min(sequence.width, self._preview_width)

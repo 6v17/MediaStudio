@@ -1,4 +1,4 @@
-"""G6.3 stage 3: real MLT media semantics for Track.enabled."""
+"""What Track.enabled does to real MLT playback."""
 from __future__ import annotations
 
 from copy import deepcopy

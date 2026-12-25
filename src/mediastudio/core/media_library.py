@@ -1,4 +1,4 @@
-"""Phase 1.7.3 canonical media library commands (no filesystem deletion)."""
+"""Media library commands; they never delete a file."""
 from __future__ import annotations
 from copy import deepcopy
 from dataclasses import replace

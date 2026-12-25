@@ -34,7 +34,7 @@ def test_blank_project_sequence_track_pure_commands_and_protection(phase12_proje
         remove_track(phase12_project, "seq_p12", "track_v3")
     assert inuse.value.code == "track_not_empty" and "1 clip" in str(inuse.value)
     assert phase12_project == before
-    # New empty sequence skeleton survives canonical JSON round-trip.
+    # New empty sequence skeleton survives a JSON round-trip.
     out = create_blank_project("Roundtrip")
     text = json.dumps(out.to_dict())
     loaded = Project.from_dict(json.loads(text)); loaded.validate()

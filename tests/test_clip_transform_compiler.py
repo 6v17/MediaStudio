@@ -1,4 +1,4 @@
-"""G6.4d.1: canonical compiler narrow-slice affine graph (internal graph opt-in)."""
+"""The compiler's per-clip affine graph for a ClipTransform."""
 from __future__ import annotations
 
 from copy import deepcopy

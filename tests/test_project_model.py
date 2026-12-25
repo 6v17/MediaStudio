@@ -1,4 +1,4 @@
-"""Phase 1.1 contract tests for the canonical, MLT-independent project model."""
+"""Contract tests for the project model, which does not need MLT."""
 
 from __future__ import annotations
 
@@ -90,7 +90,7 @@ def sample_project(primary_video: Path) -> Project:
     )
     return Project(
         id="project_demo",
-        name="Phase 1.1 Demo",
+        name="Demo",
         settings=ProjectSettings(width=1280, height=720, frame_rate=fps, audio_sample_rate=48_000),
         media_assets=[asset_v1, asset_v2],
         sequences=[sequence],
@@ -112,7 +112,7 @@ def test_rational_frame_rate_is_exact_and_normalised() -> None:
             FrameRate(*bad)
 
 
-def test_canonical_project_roundtrip_and_derived_time(sample_project: Project, tmp_path: Path) -> None:
+def test_project_roundtrip_and_derived_time(sample_project: Project, tmp_path: Path) -> None:
     project = sample_project
     assert project.issues() == []
     sequence = project.active_sequence
@@ -315,7 +315,7 @@ def test_model_import_does_not_load_mlt_or_qt() -> None:
     assert result.stdout.strip() == "independent"
 
 
-def test_checked_in_example_is_canonical_and_resolves_its_fixture_files(repo_root: Path) -> None:
+def test_checked_in_example_loads_and_resolves_its_fixture_files(repo_root: Path) -> None:
     path = repo_root / "docs" / "project-model.example.json"
     project = Project.load(path, check_files=True)
     assert project.schema_version == CURRENT_SCHEMA_VERSION

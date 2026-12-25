@@ -1,4 +1,4 @@
-"""Phase 1.2: canonical Project/Sequence -> MLT multi-track graph tests."""
+"""Project/Sequence -> MLT multi-track graph."""
 
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ def compiled(phase12_project: Project):
     session.close()
 
 
-def test_compile_info_maps_canonical_tracks_to_audio_first_mlt_graph(
+def test_compile_info_maps_tracks_to_audio_first_mlt_graph(
     compiled: MltProjectSession,
 ) -> None:
     info = compiled.info
@@ -75,7 +75,7 @@ def test_compile_info_maps_canonical_tracks_to_audio_first_mlt_graph(
     assert info.audio_sample_rate == 48_000 and info.runtime_version == "7.42.0" and info.binding_version == "7.42.0"
     assert info.has_audio and info.audio_track_count == 2
     # Audio buses first (indices 0,1); index 2 is synthetic black background;
-    # canonical video layers follow bottom->top (V1,V2,V3).
+    # video layers follow bottom->top (V1,V2,V3).
     assert [(t.track_id, t.kind, t.mlt_track_index) for t in info.tracks] == [
         ("track_a1", "audio", 0),
         ("track_a2", "audio", 1),
@@ -274,7 +274,7 @@ def _tone_magnitude(window: np.ndarray, frequency: float) -> float:
     return float(spectrum[np.argmin(np.abs(frequencies - frequency))])
 
 
-def test_canonical_export_is_full_h264_aac_with_both_tones_mixed(
+def test_export_is_full_h264_aac_with_both_tones_mixed(
     compiled: MltProjectSession, tmp_path: Path
 ) -> None:
     # Exercise non-monotonic preview pulls before export (including last frame).
@@ -320,7 +320,7 @@ def test_canonical_export_is_full_h264_aac_with_both_tones_mixed(
     assert _ffprobe_json(second)["streams"][0]["codec_type"] == "video"
 
 
-def test_video_only_canonical_export_has_no_audio_stream(
+def test_video_only_export_has_no_audio_stream(
     overlay_video: Path, tmp_path: Path
 ) -> None:
     fps = FrameRate(30, 1)

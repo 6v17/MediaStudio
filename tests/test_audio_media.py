@@ -16,7 +16,7 @@ def _make_tone(tmp_path: Path, seconds: float = 1.5) -> Path:
     return wav
 
 
-def test_audio_only_probe_import_canonical_json_and_relink(tmp_path: Path) -> None:
+def test_audio_only_probe_import_json_and_relink(tmp_path: Path) -> None:
     wav = _make_tone(tmp_path)
     probed = probe_media(wav)
     assert probed.kind == "audio" and probed.supported and probed.audio_codec == "pcm_s16le" and probed.audio_sample_rate == 44100 and probed.audio_channels == 1

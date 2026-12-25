@@ -1,5 +1,5 @@
 """Real metadata probe: ffprobe classifies streams, MLT verifies the native frame
-grid used by the canonical compiler."""
+grid used by the compiler."""
 from __future__ import annotations
 from fractions import Fraction
 import json

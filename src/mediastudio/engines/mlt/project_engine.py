@@ -1,6 +1,6 @@
-"""Thread-owning playback/export engine for the canonical Phase 1.2 Project.
+"""Thread-owning playback/export engine for a Project.
 
-The engine compiles canonical ``Project/Sequence`` through
+The engine compiles ``Project/Sequence`` through
 ``MltProjectCompiler`` and renders its multi-track graph.
 
 Preview playback is video-frame pulling (RGBA).  With ``with_audio=True`` every
@@ -110,7 +110,7 @@ class MltProjectEngine:
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout=20.0)
             if thread.is_alive():
-                raise TimeoutError("canonical MLT worker did not stop within 20 seconds")
+                raise TimeoutError("MLT worker did not stop within 20 seconds")
 
     def _submit(self, name: str, *args: Any) -> None:
         with self._lifecycle_lock:
@@ -230,7 +230,7 @@ class MltProjectEngine:
                         emit_state(PlaybackState.PAUSED)
                     except Exception as exc:
                         session = None
-                        self._emit_error("Canonical project compile failed", exc)
+                        self._emit_error("Project compile failed", exc)
                         emit_state(PlaybackState.STOPPED)
                     continue
 
@@ -305,7 +305,7 @@ class MltProjectEngine:
                 else:
                     self._emit_error("Unknown engine command", RuntimeError(name))
         except Exception as exc:
-            self._emit_error("Canonical MLT worker failed", exc)
+            self._emit_error("MLT worker failed", exc)
         finally:
             if session is not None:
                 try:

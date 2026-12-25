@@ -1,4 +1,4 @@
-"""Phase 1.7.1 — media probing contract and canonical Project asset import.
+"""Media probing contract and Project asset import.
 
 MediaAsset remains a library reference; no Clip or timeline state is created
 by importing. Probe implementations are injected so this module stays pure.
@@ -119,7 +119,7 @@ def import_media(
     id_factory: Callable[[], str] | None = None,
     image_duration_frames: int | None = None,
 ) -> MediaImportReport:
-    """Probe files and add supported MediaAssets to a canonical Project copy.
+    """Probe files and add supported MediaAssets to a copy of the Project.
 
     Missing/unsupported files are reported individually and do not abort valid
     siblings. No clips, tracks, playhead or selection are created.  Still images
@@ -181,7 +181,7 @@ def import_media(
             continue
         if not result.supported:
             code = "unsupported_vfr" if result.variable_frame_rate else f"unsupported_{result.kind}"
-            items.append(ImportItem(str(resolved), "rejected", code, result.reason or "media type is not supported by canonical MediaAsset v1", probe=result))
+            items.append(ImportItem(str(resolved), "rejected", code, result.reason or "media type is not supported by a MediaAsset", probe=result))
             continue
         if result.kind == "audio":
             if result.duration_seconds is None or result.duration_seconds <= 0:

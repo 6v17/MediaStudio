@@ -1,4 +1,4 @@
-"""G6.2 (first slice): authoritative Track.locked edit-permission semantics."""
+"""Track.locked decides which edits are allowed."""
 from __future__ import annotations
 
 from copy import deepcopy

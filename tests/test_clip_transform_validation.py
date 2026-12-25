@@ -1,4 +1,4 @@
-"""G6.4c: authoritative narrow-transform validation, command semantics, fail-closed gate."""
+"""ClipTransform validation and the command that sets it."""
 from __future__ import annotations
 
 from copy import deepcopy

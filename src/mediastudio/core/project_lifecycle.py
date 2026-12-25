@@ -1,4 +1,4 @@
-"""Phase 1.7.5 canonical project/sequence/track skeleton commands."""
+"""Project, sequence and track skeleton commands."""
 from __future__ import annotations
 from copy import deepcopy
 from .project import FrameRate, Project, ProjectSettings, Sequence, Track, TrackKind, new_id

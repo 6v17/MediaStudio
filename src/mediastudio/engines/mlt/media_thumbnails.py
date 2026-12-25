@@ -1,4 +1,4 @@
-"""Phase 1.7.3 FFmpeg representative-frame thumbnails with stable disk cache."""
+"""FFmpeg representative-frame thumbnails with a stable disk cache."""
 from __future__ import annotations
 import base64
 from hashlib import sha256

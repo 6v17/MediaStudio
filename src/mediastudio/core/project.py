@@ -1,12 +1,12 @@
-"""Canonical MediaStudio editing-project model (Phase 1.1).
+"""MediaStudio editing-project model.
 
 The JSON document represented by these dataclasses is the project source of
 truth.  This module uses only the Python standard library: it never imports
 MLT, Qt, or a renderer.  MLT will consume a compiled view of this model; its
 XML is not stored here.
 
-Time rules (v1 / CFR MVP)
--------------------------
+Time rules
+----------
 * Every position and duration is an integer frame count.  No float seconds or
   millisecond timestamps are persisted.
 * Each :class:`Sequence` owns a rational :class:`FrameRate` and dimensions.
@@ -14,11 +14,11 @@ Time rules (v1 / CFR MVP)
 * A clip's ``timeline_start`` is a zero-based Sequence frame.  Its
   ``source_in`` / ``source_out`` are zero-based **asset-native** frames, with
   ``source_out`` exclusive.
-* All ranges are half-open ``[start, end)``.  The MVP requires every referenced
-  asset to be CFR and to have the same rational frame rate as the Sequence.
-  Only under that invariant does one source frame equal one timeline frame;
-  the two coordinate axes are nevertheless distinct fields with distinct
-  meanings.  VFR, mixed-rate conform and retiming are future schema work.
+* All ranges are half-open ``[start, end)``.  Every referenced asset is declared
+  on the Sequence's frame grid, so one source frame is one timeline frame; the
+  two coordinate axes are nevertheless distinct fields with distinct meanings.
+  A file of another constant frame rate is put on that grid with
+  ``media_import.asset_on_grid``; a variable-frame-rate file is refused.
 """
 
 from __future__ import annotations
@@ -360,7 +360,7 @@ class Clip:
 
     @property
     def timeline_end(self) -> int:
-        """Exclusive end in Sequence frames (MVP 1:1 CFR mapping)."""
+        """Exclusive end in Sequence frames."""
 
         return self.timeline_start + self.source_duration_frames
 
@@ -649,7 +649,7 @@ class Sequence:
 
 @dataclass
 class Project:
-    """Canonical editable project: settings, media library and sequences."""
+    """Editable project: settings, media library and sequences."""
 
     name: str = "Untitled Project"
     settings: ProjectSettings = field(default_factory=ProjectSettings)
@@ -840,7 +840,7 @@ class Project:
                                     "frame_rate_mismatch",
                                     f"{c_path} uses asset {asset.id!r} at {asset.frame_rate}; "
                                     f"sequence {sequence.id!r} is {sequence.frame_rate}. "
-                                    "v1 CFR MVP requires equal rational frame rates (no conform/retiming yet)",
+                                    "asset frame rate must equal the sequence's; a file of another frame rate goes on the sequence's grid (asset_on_grid)",
                                 )
                         if asset is not None and track.kind is TrackKind.AUDIO and not asset.has_audio:
                             add(

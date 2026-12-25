@@ -1,4 +1,4 @@
-"""G6.3 stage 1: authoritative Track.enabled command and transaction semantics."""
+"""The Track.enabled command and its transaction semantics."""
 from __future__ import annotations
 
 import json

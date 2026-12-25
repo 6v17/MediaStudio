@@ -1,4 +1,4 @@
-"""Phase 1.2: asynchronous playback/Seek/export of canonical Projects."""
+"""Asynchronous playback, seeking and export of Projects."""
 
 from __future__ import annotations
 
@@ -212,7 +212,7 @@ def test_engine_reports_compile_error_and_recovers_with_valid_project(
     try:
         engine.start(invalid)
         rec.wait(lambda: bool(rec.errors) and bool(rec.states) and rec.states[-1][0] == PlaybackState.STOPPED)
-        assert "canonical project compile failed" in rec.errors[0].lower()
+        assert "project compile failed" in rec.errors[0].lower()
         assert "no clips" in rec.errors[0]
         assert rec.states[-1][0] == PlaybackState.STOPPED
         assert engine.worker_alive  # error must not kill the worker thread
