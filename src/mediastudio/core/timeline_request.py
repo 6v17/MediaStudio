@@ -181,7 +181,9 @@ def build_project(
     ``probe`` classifies a file and ``grid_length`` says how many frames MLT
     counts for it on the grid.  Each shot keeps its length in seconds, rounded
     to the nearest frame; shots that follow each other without a gap share the
-    boundary frame, so rounding never opens a black frame between them.
+    boundary frame, so rounding never opens a black frame between them.  The
+    shots decide how long the timeline is: a sound is cut where the last shot
+    ends, and one that starts after it is refused.
     Subtitles are written to ``work_dir/subtitles.srt``.
     """
     if not request.shots:
@@ -270,6 +272,7 @@ def build_project(
     for index, sound in enumerate(request.sounds):
         by_track.setdefault(sound.track, []).append((index, sound))
     sound_tracks: list[Track] = []
+    picture_end = picture[-1].timeline_end
     for track in sorted(by_track):
         clips: list[Clip] = []
         for index, sound in sorted(by_track[track], key=lambda item: (item[1].at, item[0])):
@@ -277,6 +280,11 @@ def build_project(
             if not info.has_audio:
                 raise TimelineRequestError("no_sound", f"sounds[{index}] {sound.path!r} has no audio")
             start = _frame(sound.at, rate)
+            if start >= picture_end:
+                raise TimelineRequestError(
+                    "sound_beyond_picture",
+                    f"sounds[{index}] {sound.path!r} starts at or after the last shot ends ({sound.at} s)",
+                )
             if clips and start < clips[-1].timeline_end:
                 raise TimelineRequestError(
                     "sounds_overlap", f"sounds[{index}] {sound.path!r} starts before the sound before it ends on audio track {track}"
@@ -287,7 +295,8 @@ def build_project(
                     "source_range_beyond_file", f"sounds[{index}] {sound.path!r}: source_in is past the end of the file"
                 )
             length = asset.duration_frames - source_in if sound.source_out == 0 else _frame(sound.source_out - sound.source_in, rate)
-            length = min(max(length, 1), asset.duration_frames - source_in)
+            # Rounding the start and the length on their own can reach a frame past the picture; the picture wins.
+            length = min(max(length, 1), asset.duration_frames - source_in, picture_end - start)
             fade_in = min(_frame(sound.fade_in, rate), length)
             fade_out = min(_frame(sound.fade_out, rate), length - fade_in)
             clips.append(Clip(id=f"a{track}_{index}", name=Path(sound.path).name, asset_id=asset.id,

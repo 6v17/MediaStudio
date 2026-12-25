@@ -153,6 +153,17 @@ def test_fades_give_way_when_the_piece_is_shorter_than_they_are(tmp_path: Path) 
     assert (clip.source_out - clip.source_in, clip.audio.fade_in_frames, clip.audio.fade_out_frames) == (6, 6, 0)
 
 
+def test_a_sound_is_cut_where_the_picture_ends(tmp_path: Path) -> None:
+    # A quarter of a second in and 1.75 s long both round up at 30 fps: 8 + 53 frames would be one past the picture.
+    _files(tmp_path)
+    document = _request(tmp_path, [(A, 0.0, 1.0, 0.0), (A, 5.0, 6.0, 1.0)],
+                        sounds=[(TONE, 0.25, 0.0, 1.75, 0, 1.0, 0.0, 0.5)])
+    sequence = _build(tmp_path, document, **_plain()).sequences[0]
+    [clip] = sequence.audio_tracks[-1].clips
+    assert _frames([clip]) == [(8, 0, 52)]            # ends on the last shot's last frame
+    assert (clip.audio.fade_out_frames, sequence.duration_frames) == (15, 60)
+
+
 def test_sound_on_different_tracks_may_overlap(tmp_path: Path) -> None:
     _files(tmp_path)
     document = _request(
@@ -190,6 +201,8 @@ def test_cues_become_one_srt_that_the_sequence_burns(tmp_path: Path) -> None:
         ([(A, 0.0, 3.0, 0.0)], [(TONE, 0.0, 9.9, 0.0, 0, 1.0, 0.0, 0.0)], {}, "source_range_beyond_file", "past the end"),
         ([(A, 0.0, 3.0, 0.0)], [(A, 0.0, 0.0, 1.0, 0, 1.0, 0.0, 0.0)], {"probes": {A: _video(A, audio=False)}},
          "no_sound", "has no audio"),
+        ([(A, 0.0, 3.0, 0.0)], [(TONE, 3.0, 0.0, 1.0, 0, 1.0, 0.0, 0.0)], {},
+         "sound_beyond_picture", "at or after the last shot ends"),
         ([(A, 0.0, 1.0, 0.0)], [], {"probes": {A: _video(A, reason="variable frame rate detected")}},
          "unsupported_media", "variable frame rate detected"),
     ],

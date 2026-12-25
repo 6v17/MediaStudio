@@ -148,8 +148,8 @@ python -m mediastudio.timeline_worker --request timeline.json --output out.mp4 -
                                       [--export-settings settings.json]
     st.json: probing → compiling → rendering → done | failed
              failed 的 code 是 timeline_request_invalid（请求文件读不了）、timeline_failed
-             （素材缺失或不支持、范围超出文件、同一轨上重叠）、export_settings_invalid、
-             hw_encoder_unavailable 或 export_failed
+             （素材缺失或不支持、范围超出文件、同一轨上重叠、声音落在画面之后）、
+             export_settings_invalid、hw_encoder_unavailable 或 export_failed
 ```
 
 `--export-settings` 是一个 JSON 文件，字段同 `ExportSettings`，都可以省略，例如 `{"video_codec": "libx265", "height": 1080}`；不给就是默认值。
@@ -181,6 +181,7 @@ python -m mediastudio.timeline_worker --request timeline.json --output out.mp4 -
 - 帧率和画面尺寸取第一个镜头自己的，也可以给 `frame_rate`（`{"num": 30000, "den": 1001}`）、`width`、`height`。其它帧率的恒定帧率文件自动落到这条网格上；可变帧率的文件会被拒绝。
 - 每个镜头的原声放在一条自己的音频轨上（`own_sound: false` 关掉），`sounds` 从它后面起按 `track` 排。声音的 `source_out` 为 0 表示到文件尾；音量和淡变在这里换算成帧。
 - 首尾相接的镜头共用边界那一帧，四舍五入不会在它们中间留出一帧黑场。
+- 画面决定时间轴有多长：声音在最后一个镜头结束的那一帧被截断（起点和长度各自取整时多出来的那一帧也在这里收掉），起点已经在画面之后的声音会被拒绝（`sound_beyond_picture`）。
 - 字幕写成请求旁边的 `subtitles.srt`，烧进画面。
 
 渲染不了的时候状态文件写 `failed`，`message` 里说清楚是哪一条：哪个文件不在、哪个文件是可变帧率、哪一段超出了文件、哪两段在同一轨上重叠。
