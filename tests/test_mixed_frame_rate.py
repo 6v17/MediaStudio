@@ -50,11 +50,17 @@ def media(tmp_path_factory) -> dict[str, Path]:
         )
     # Top half red, bottom half blue, flagged as needing a quarter turn: upright it is red on the left.
     made["rotated"] = root / "rotated.mp4"
+    rotated_base = root / "rotated-base.mp4"
     _ffmpeg(
-        "-noautorotate", "-display_rotation", "90", "-f", "lavfi", "-i", "color=red:s=1920x1080:r=30:d=1",
+        "-f", "lavfi", "-i", "color=red:s=1920x1080:r=30:d=1",
         "-vf", "drawbox=x=0:y=540:w=1920:h=540:color=blue:t=fill,format=yuv420p",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-g", "30", "-t", "1", str(made["rotated"]),
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-g", "30", "-t", "1", str(rotated_base),
     )
+    # Some ffmpeg builds drop -display_rotation when it is attached directly to
+    # a lavfi input.  Put the Display Matrix on the encoded stream in a stream-copy
+    # remux instead, which produces the same rotated MP4 that a camera would write.
+    _ffmpeg("-display_rotation", "90", "-i", str(rotated_base), "-c", "copy", str(made["rotated"]))
+    rotated_base.unlink()
     return made
 
 
