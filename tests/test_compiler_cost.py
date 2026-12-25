@@ -5,16 +5,20 @@ from __future__ import annotations
 
 import copy
 from dataclasses import replace
+import gc
 import os
 from pathlib import Path
 import shutil
 from types import SimpleNamespace
+from typing import Any
+import weakref
 
 import numpy as np
 import pytest
 
 from mediastudio.core.project import Clip, ClipTransform, Project, Track, TrackKind
-from mediastudio.engines.mlt.compiler import MltProjectCompiler, MltProjectSession, ProjectCompileError
+from mediastudio.engines.mlt.compiler import DecoderPool, MltProjectCompiler, MltProjectSession, ProjectCompileError
+from mediastudio.engines.mlt.runtime import initialize_mlt
 
 # (timeline_start, source_in, source_out): sequential on the timeline, but a source
 # range is reused, so a decoder that mixed up entries would be visible.
@@ -157,29 +161,76 @@ def test_a_bad_asset_among_many_is_still_reported(phase12_project: Project) -> N
         MltProjectCompiler(preview_width=320).compile(project)
 
 
-@pytest.mark.skipif(os.name != "nt", reason="Windows keeps an open file from being moved")
-def test_decoders_opened_before_a_batch_failure_are_released(phase12_project: Project, tmp_path: Path) -> None:
-    project = _timeline(phase12_project, per_clip_assets=True)      # eight assets, each with a file of its own
-    copies: list[Path] = []
-    for number, asset in enumerate(project.media_assets[3:]):
-        copies.append(tmp_path / f"clip_{number}.mp4")
-        shutil.copyfile(asset.path, copies[-1])
-        project.media_assets[3 + number] = replace(asset, path=str(copies[-1]))
-    # The model is consistent and says 120 frames, the file has 240: one asset of
-    # the parallel batch fails in the middle, after the others already opened.
-    target = project.media_assets[-1]
-    project.media_assets[-1] = replace(target, duration_frames=120)
-    for track in project.sequences[0].tracks:
-        for index, clip in enumerate(track.clips):
-            if clip.asset_id == target.id:
-                track.clips[index] = replace(clip, source_out=min(clip.source_out, 120))
+def _counting_decoders(monkeypatch: pytest.MonkeyPatch) -> list[weakref.ref]:
+    """From now on, every decoder the compiler opens leaves a weak reference behind."""
+    mlt, _repository = initialize_mlt()
+    made: list[weakref.ref] = []
+
+    class Counted(mlt.Producer):
+        def __init__(self, *args: Any) -> None:
+            super().__init__(*args)
+            made.append(weakref.ref(self))
+
+    monkeypatch.setattr(mlt, "Producer", Counted)
+    return made
+
+
+def _with_a_wrong_length(phase12_project: Project) -> Project:
+    """Eight assets with a file of their own; one of them is described wrongly.
+
+    Audio is compiled first, so the fourth video clip's file is opened last:
+    when files are opened one at a time, the other seven are already open when
+    it fails.  Its clip fits in 120 frames, so the model itself is consistent.
+    """
+    project = _timeline(phase12_project, per_clip_assets=True)
+    project.media_assets[6] = replace(project.media_assets[6], duration_frames=120)
     project.validate()
-    with pytest.raises(ProjectCompileError, match="metadata mismatch"):
-        MltProjectCompiler(preview_width=320).compile(project)
-    for copy in copies:             # every decoder that did open must have been released
-        moved = copy.with_suffix(".moved")
-        os.replace(copy, moved)
-        os.replace(moved, copy)
+    return project
+
+
+def test_decoders_opened_before_a_failed_open_are_released_at_once(
+    phase12_project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Judged by the decoder objects, not by file locks: a decoder that has not read
+    # a frame does not lock its file, so "the file can be moved" would prove nothing.
+    made = _counting_decoders(monkeypatch)
+    project = _with_a_wrong_length(phase12_project)
+    gc.disable()                 # released on the spot, not when the collector next runs
+    try:
+        for open_threads in (None, 1):      # side by side, then one at a time
+            made.clear()
+            with pytest.raises(ProjectCompileError, match="metadata mismatch") as raised:
+                MltProjectCompiler(preview_width=320, open_threads=open_threads).compile(project)
+            assert len(made) == 8           # every one of them was tried
+            assert not any(ref() is not None for ref in made), "the caller still holds the error"
+            del raised
+    finally:
+        gc.enable()
+
+
+def test_a_failed_open_leaves_the_pool_as_it_was(
+    phase12_project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # What the pool holds stays open for the next compile; only the one that failed is let go.
+    made = _counting_decoders(monkeypatch)
+    project = _with_a_wrong_length(phase12_project)
+    pool = DecoderPool()
+    everything: list[weakref.ref] = []
+    gc.disable()
+    try:
+        for open_threads, tried, kept in ((None, 8, 7), (1, 1, 0)):
+            # Second round: the pool is warm, so only the failing file is opened again.
+            made.clear()
+            with pytest.raises(ProjectCompileError, match="metadata mismatch") as raised:
+                MltProjectCompiler(preview_width=320, open_threads=open_threads, decoder_pool=pool).compile(project)
+            everything.extend(made)
+            assert len(made) == tried and pool.opens == len(pool) == 7
+            assert sum(ref() is not None for ref in made) == kept
+            del raised
+    finally:
+        gc.enable()
+    pool.release_all()
+    assert not any(ref() is not None for ref in everything)
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows keeps an open file from being moved")

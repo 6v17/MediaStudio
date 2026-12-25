@@ -182,6 +182,19 @@ def _plan_track_rolls(track: Track, transitions: tuple[Transition, ...]) -> _Tra
     )
 
 
+def _decoder_problem(producer: Any, asset: MediaAsset, path: Path) -> str | None:
+    """Why a freshly opened decoder cannot be used, or ``None`` if it can."""
+    if not producer.is_valid():
+        return f"MLT cannot open asset {asset.id!r}: {path}"
+    actual_length = int(producer.get_length())
+    if actual_length != asset.duration_frames:
+        return (
+            f"asset {asset.id!r} metadata mismatch: model duration_frames={asset.duration_frames}, "
+            f"MLT reports {actual_length} frames for {path}"
+        )
+    return None
+
+
 def _open_decoders(
     mlt: Any,
     profile: Any,
@@ -217,14 +230,12 @@ def _open_decoders(
             if not path.is_file():
                 raise ProjectCompileError(f"asset {asset.id!r} file is missing: {path}")
             producer = mlt.Producer(profile, str(path))
-            if not producer.is_valid():
-                raise ProjectCompileError(f"MLT cannot open asset {asset.id!r}: {path}")
-            actual_length = int(producer.get_length())
-            if actual_length != asset.duration_frames:
-                raise ProjectCompileError(
-                    f"asset {asset.id!r} metadata mismatch: model duration_frames={asset.duration_frames}, "
-                    f"MLT reports {actual_length} frames for {path}"
-                )
+            problem = _decoder_problem(producer, asset, path)
+            if problem is not None:
+                # Let go of it here: the error keeps this frame alive, and the
+                # frame would keep the decoder.
+                producer = None
+                raise ProjectCompileError(problem)
             return producer
 
         if pool is not None and poolable:
@@ -245,13 +256,14 @@ def _open_decoders(
                 if failure is None:          # report the first one, in the order asked
                     failure = exc
     if failure is not None:
-        # The decoders that did open are not attached to anything yet; drop the
-        # last references deterministically instead of waiting for the GC, so a
-        # failed compile never holds asset files (Windows would keep them locked).
-        # Pool-held decoders survive this on purpose: the pool keeps them open
-        # for the next compile, which is exactly what it is for.
+        # The decoders that did open are not attached to anything yet.  Drop the
+        # last references here and now: the error keeps every frame it went
+        # through alive, and those frames hold the decoders until somebody drops
+        # the error or the garbage collector runs.  Decoders the pool keeps stay
+        # open on purpose, for the next compile.
         results.clear()
-        gc.collect()
+        futures.clear()
+        del future
         raise failure
     return results
 
