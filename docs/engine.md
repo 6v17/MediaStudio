@@ -143,6 +143,13 @@ python -m mediastudio.export_worker   --snapshot P --base-dir D --sequence-id S 
 
 python -m mediastudio.monitor_worker  --snapshot P --base-dir D --sequence-id S --output out.wav --status st.json
     st.json: preparing → rendering → done | silent | failed
+
+python -m mediastudio.timeline_worker --request timeline.json --output out.mp4 --status st.json
+                                      [--export-settings settings.json]
+    st.json: probing → compiling → rendering → done | failed
+             failed 的 code 是 timeline_request_invalid（请求文件读不了）、timeline_failed
+             （素材缺失或不支持、范围超出文件、同一轨上重叠）、export_settings_invalid、
+             hw_encoder_unavailable 或 export_failed
 ```
 
 `--export-settings` 是一个 JSON 文件，字段同 `ExportSettings`，都可以省略，例如 `{"video_codec": "libx265", "height": 1080}`；不给就是默认值。
@@ -152,6 +159,31 @@ python -m mediastudio.monitor_worker  --snapshot P --base-dir D --sequence-id S 
 子进程崩溃时，状态文件停在当时的阶段，不会写 `failed`。调用方除了轮询状态文件，还要看子进程的退出码。
 
 这是给另一个进程（比如别的应用）出片的最稳办法：不共享内存，调用方用哪个 Python、带不带界面都无所谓，只要它起得了这个虚拟环境里的解释器。
+
+### 按时间轴请求出片
+
+自己有时间轴的应用不必先学工程模型：把时间轴按秒写成一份请求交给 `timeline_worker`，它自己探测素材、在帧网格上建工程、导出，所有碰 MLT 的步骤都在这一个进程里。请求只有一种写法（`request_version: 1`，每个字段都要给，路径都是绝对路径），定义在 `core/timeline_request.py`：
+
+```json
+{
+  "request_version": 1,
+  "shots": [{"path": "D:/a.mp4", "source_in": 1.0, "source_out": 2.5, "at": 0.0}],
+  "own_sound": true,
+  "sounds": [{"path": "D:/music.wav", "at": 0.5, "source_in": 0.0, "source_out": 0.0,
+              "track": 0, "volume": 0.5, "fade_in": 0.3, "fade_out": 0.5}],
+  "cues": [{"start": 0.2, "end": 1.4, "text": "字幕"}],
+  "font_family": "Microsoft YaHei", "font_size": 5.0,
+  "frame_rate": null, "width": 0, "height": 0
+}
+```
+
+- 时间都是秒。镜头的 `source_in` / `source_out` 是文件里的范围，`at` 是它在时间轴上的位置；镜头之间留空就是黑场。
+- 帧率和画面尺寸取第一个镜头自己的，也可以给 `frame_rate`（`{"num": 30000, "den": 1001}`）、`width`、`height`。其它帧率的恒定帧率文件自动落到这条网格上；可变帧率的文件会被拒绝。
+- 每个镜头的原声放在一条自己的音频轨上（`own_sound: false` 关掉），`sounds` 从它后面起按 `track` 排。声音的 `source_out` 为 0 表示到文件尾；音量和淡变在这里换算成帧。
+- 首尾相接的镜头共用边界那一帧，四舍五入不会在它们中间留出一帧黑场。
+- 字幕写成请求旁边的 `subtitles.srt`，烧进画面。
+
+渲染不了的时候状态文件写 `failed`，`message` 里说清楚是哪一条：哪个文件不在、哪个文件是可变帧率、哪一段超出了文件、哪两段在同一轨上重叠。
 
 ## 9. 实测
 
@@ -169,6 +201,7 @@ python -m mediastudio.monitor_worker  --snapshot P --base-dir D --sequence-id S 
 | `seek` 后到出第一段声音（不取画面） | 4–30 毫秒（示例工程，5 次） |
 | 导出 720p 单层 | 约 6 倍速 |
 | 导出 H.265（libx265，crf 20） | 8 秒的示例工程 2.13 秒，文件 350 KB；同一工程 H.264 是 1.67 秒、634 KB。合成素材画面平坦，真实片源的比例会不同 |
+| `timeline_worker`，两个 2 秒的镜头 + 一段声音 + 一条字幕（1280×720） | 120 帧，子进程从启动到写完约 3 秒（12 月 25 日量） |
 | 带字幕的预览帧（960×540，全程有台词） | `render` 85 帧/秒，`read_next` 83 帧/秒；不带字幕是 88 和 91。慢 4–8% |
 | 整条混音 `export_audio_wav` | 200 秒音频 6.3–6.5 秒（三次）。此前会顺带解码画面，是 24.9 秒。整条写完才出文件 |
 

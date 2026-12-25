@@ -21,6 +21,7 @@ src/mediastudio/
                      media_thumbnails.py
   export_worker.py   无窗口导出子进程
   monitor_worker.py  无窗口混音子进程（整条时间轴 → 一个 WAV）
+  timeline_worker.py 按时间轴请求出片的子进程（秒描述的镜头、声音、字幕 → MP4）
 scripts/             build_mlt7.py（装运行时 + 编绑定 + 门禁）、check_mlt.py、
                      make_fixtures.py、make_phase12_fixtures.py、run_tests.cmd、
                      consumer_demo.py（独立消费者示例：工程 → 取帧 → 导出）
@@ -52,6 +53,8 @@ $env:PYTHONUTF8 = "1"
 ```
 
 `status.json` 依次写入 `compiling`、`rendering`（带 `rendered_frames` / `total_frames`，约 4 次/秒刷新）、`done`（或 `failed`）。编码、画质、尺寸、音频码率、导出范围用 `--export-settings` 给一个 JSON 文件，例如 `{"video_codec": "libx265", "height": 1080, "start_frame": 60, "end_frame": 90}`（范围是左闭右开的序列帧坐标，不给就是整条）；不给就是 H.264（crf 20）+ AAC 192k。子进程崩溃时状态文件会停在当时的阶段，所以除了轮询它，还要看进程的退出码。
+
+自己有时间轴、不想先学工程模型的应用，把时间轴按秒写成一份请求交给 `timeline_worker` 就能出片，见 [docs/engine.md](docs/engine.md) 第 8 节的“按时间轴请求出片”。
 
 ## 现在能做与不能做
 
