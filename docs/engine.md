@@ -72,7 +72,7 @@ session = MltProjectCompiler(preview_width=960).compile(project, sequence_id=Non
 2. **黑色背景轨**：长度等于序列，保证空隙处是黑的。
 3. **视频轨按列表顺序自下而上**，`hide=2`（只出画面）。**视频片段自带的声音永远不会被用到**；要一个素材的原声，就把它另外放到一条音频轨上。
 4. 空隙用空片段补；`transform` 不是默认值时，给片段挂 `affine` 滤镜，并在它的时间范围内叠一层 `affine` 合成。没有 `transform` 时，上层轨会整幅盖住下层。
-5. **解码器按“素材 × 轨道”共用**：同一轨道上既没有 `transform` 也没有声音设置的片段共用一个解码器，播放列表为每个片段切片；带 `transform` 或带 `ClipAudio` 的片段单独打开一个。共用不跨轨道，所以同一个文件在一条轨上当画面、另一条轨上当声音时各有各的解码器，不会互相抢位置。搭图之前先算出一共需要哪些解码器，然后几个一起打开（`MltProjectCompiler(open_threads=…)`，默认 8；给 1 就是一个一个开）。**跨编译复用**：给编译器一个 `DecoderPool`（`MltProjectEngine` 自带一个），普通共用解码器在会话关闭后留在池里，下次编译直接复用，不再重新打开文件；池的键包含轨道 × 素材、解析后的路径、素材帧数、序列 profile，文件被替换、元数据变化、序列参数变化都不会误用旧解码器，带滤镜的每片段解码器永远重新打开。池由一个线程使用（引擎的工作线程），文件一直占用到 `release_all()`——引擎关闭时自动释放。**静帧图片走缓存视频**（`engines.mlt.still_cache`）：编译时发现图片没有对应的 CFR 短视频，就用 `ffmpeg -loop 1` 按素材的帧率和分配时长转一份，缓存在 `<base_dir>/.mediastudio-cache/stills/`（`MltProjectCompiler(still_cache_dir=…)` 可改），键是路径 + 大小/mtime + 帧率 + 时长 + 配方版本；之后编译直接命中缓存。这样静帧的每一帧解码结果一致（MLT 直接挂图片的两条转换路径会让片段首帧闪烁），且共用解码器、transform、导出对静帧和视频一视同仁。需要本机有 ffmpeg。
+5. **解码器按“素材 × 轨道”共用**：同一轨道上既没有 `transform` 也没有声音设置的片段共用一个解码器，播放列表为每个片段切片；带 `transform` 或带 `ClipAudio` 的片段单独打开一个。共用不跨轨道，所以同一个文件在一条轨上当画面、另一条轨上当声音时各有各的解码器，不会互相抢位置。搭图之前先算出一共需要哪些解码器，然后几个一起打开（`MltProjectCompiler(open_threads=…)`，默认 8；给 1 就是一个一个开）。**跨编译复用**：给编译器一个 `DecoderPool`（`MltProjectEngine` 自带一个），普通共用解码器在会话关闭后留在池里，下次编译直接复用，不再重新打开文件；池的键包含轨道 × 素材、解析后的路径、素材帧数、序列 profile，文件被替换、元数据变化、序列参数变化都不会误用旧解码器，带滤镜的每片段解码器永远重新打开。池可以被几个线程同时请求（编译时解码器是一起打开的，开文件不在锁里），但取帧只能在会话的线程里；文件一直占用到 `release_all()`，引擎关闭时自动释放，所以要在没有编译进行时调。**静帧图片走缓存视频**（`engines.mlt.still_cache`）：编译时发现图片没有对应的 CFR 短视频，就用 `ffmpeg -loop 1` 按素材的帧率和分配时长转一份，缓存在 `<base_dir>/.mediastudio-cache/stills/`（`MltProjectCompiler(still_cache_dir=…)` 可改），键是路径 + 大小/mtime + 帧率 + 时长 + 配方版本；之后编译直接命中缓存。这样静帧的每一帧解码结果一致（MLT 直接挂图片的两条转换路径会让片段首帧闪烁），且共用解码器、transform、导出对静帧和视频一视同仁。需要本机有 ffmpeg。
 6. **片段的声音**：音频轨上带 `ClipAudio` 的片段挂 ffmpeg 的 `volume` 和 `afade`（MLT 的 `avfilter.*`）。淡变的时间按片段在轨道上的位置换算，所以直接跳到淡变中间读到的电平和顺序播到那里一样。
 7. **字幕**：`Sequence.subtitles` 里每个启用的 `SubtitleOverlay` 在 tractor 上挂一个 `avfilter.subtitles`（SRT）或 `avfilter.ass`（ASS）滤镜，按列表顺序叠放，靠后的画在上层。tractor 在所有轨道和转场之上，所以预览、`read_next` 和导出读到的画面都带字幕；没有台词的时间段画面逐字节不变。`font_size` 按字幕脚本的行数换算成 libass 的字号（SRT 和没写 `PlayResY` 的 ASS 按 288 行），同一个工程导出成多大自然而然是同一个比例。字体取自系统，运行时不带字体，找不到指定的字体时用默认字体。
 8. `Transition` 渲染：时长 > 0 的 `dissolve` 把所在轨道拆成 A/B 两条播放列表——片段按轨道顺序交替上卷，带入场转场的片段在自己的卷上提前 `duration_frames` 开始，与非重叠区另一卷的空隙正好互补，程序总时长不变。重叠区 `[T-d, T)` 上，视频挂 `luma` 转场（无 luma 图即直交叉叠化），音频给两个片段各挂一段互补的 `afade` 并都汇入混音总线。时长为 0 的转场保留不渲染（进 `ignored_transition_ids`），其余 kind 编译时报错；禁用/空轨道上的转场不渲染。渲染了的转场列在 `CompiledProjectInfo.rendered_transition_ids`，拆卷后的第二条 MLT 轨道下标在 `CompiledTrack.mlt_track_index_b`。
@@ -136,13 +136,18 @@ python -m mediastudio.export_worker   --snapshot P --base-dir D --sequence-id S 
                                       [--export-settings settings.json]
     st.json: compiling → rendering → done | failed
              rendering 阶段带 rendered_frames / total_frames，约 4 次/秒刷新
-             failed 的 code 是 export_settings_invalid（参数文件有问题，还没开始渲染）或 export_failed
+             failed 的 code 是 export_settings_invalid（参数文件有问题，还没开始渲染）、
+             hw_encoder_unavailable（点名了一个在这台机器上用不了的硬件编码器）或 export_failed
 
 python -m mediastudio.monitor_worker  --snapshot P --base-dir D --sequence-id S --output out.wav --status st.json
     st.json: preparing → rendering → done | silent | failed
 ```
 
 `--export-settings` 是一个 JSON 文件，字段同 `ExportSettings`，都可以省略，例如 `{"video_codec": "libx265", "height": 1080}`；不给就是默认值。
+
+只有参数里点名了硬件编码器（`h264_nvenc` 这一类），导出子进程才会去找这台机器上能用的硬件编码器；软件编码（默认，或 `libx264` / `libx265`）不多花这一步。硬件编码器能不能用，是挨个放到子进程里试出来的，结果缓存在 `%TEMP%\mediastudio-hw-encoders.json`，只按 MLT 版本记：换过显卡驱动以后把它删掉。
+
+子进程崩溃时，状态文件停在当时的阶段，不会写 `failed`。调用方除了轮询状态文件，还要看子进程的退出码。
 
 这是给另一个进程（比如别的应用）出片的最稳办法：不共享内存，调用方用哪个 Python、带不带界面都无所谓，只要它起得了这个虚拟环境里的解释器。
 
@@ -154,6 +159,7 @@ python -m mediastudio.monitor_worker  --snapshot P --base-dir D --sequence-id S 
 |---|---|
 | 编译耗时 | 400 个片段（视频、音频各 200）0.045 秒，打开 2 个解码器。此前每个片段各开一次文件时是 2.0 秒 |
 | 编译耗时，60 个片段各用一个文件 | 0.20 秒，打开 120 个解码器；解码器一个一个开时是 0.73 秒。30 个片段 0.11 秒（此前 0.40 秒） |
+| 编译耗时，带解码器池（`MltProjectEngine` 的方式） | 同样 60 个文件，各放一个片段：首次编译 0.11 秒，池热了以后再编译 0.02 秒（12 月 25 日量）。池在持锁时开文件的那一版，首次是 0.38 秒 |
 | 随机跳转后 `render` 一帧（960×540） | 中位 46 毫秒，最差 83 毫秒（30 次） |
 | 连续 `render`（每帧都跳转） | 480×270：81 帧/秒；960×540：73 帧/秒 |
 | 连续 `read_next`，画面和声音一起 | 480×270：81 帧/秒；960×540：73 帧/秒 |
@@ -185,8 +191,8 @@ python -m mediastudio.monitor_worker  --snapshot P --base-dir D --sequence-id S 
 
 - **视频片段的原声不会自动带上**，需要在音频轨上再放一份。
 - **可变帧率素材不接受**（MLT 播它时片段头尾各有约 0.3 秒是定格的），要先转成恒定帧率。帧率和序列不同的恒定帧率素材可以用 `asset_on_grid` 放上来（见第 4 节）。
-- **没有硬件解码。** 运行时里编译进了 D3D11VA / CUDA / NVDEC / QSV，但给解码器设了 `hwdec` 之后并不生效，速度和软件解码一样。4K HEVC 只能软件解码（预览约 17 帧/秒），要代理。**硬件编码已支持**：`probe_hardware_encoders` 在子进程里逐个试，崩掉的（qsv/amf）自动排除，探测到的（如 NVENC）可直接用于导出。
-- **导出只有 H.264 / H.265 + AAC 的 MP4。** H.265 在 MP4 里的标签是 `hev1`（这版 MLT 不接受改标签的设置），Apple 自带的播放器要的是 `hvc1`。硬件编码器没有开放：这台机器上 NVENC 能用，但机器上没有的编码器（实测 qsv、amf）会让进程崩溃，没法在基座里判断有没有。
+- **没有硬件解码。** 运行时里编译进了 D3D11VA / CUDA / NVDEC / QSV，但给解码器设了 `hwdec` 之后并不生效，速度和软件解码一样。4K HEVC 只能软件解码（预览约 17 帧/秒），要代理。**硬件编码可以用**：`engines.mlt.hw_encode.probe_hardware_encoders` 在子进程里挨个试，崩掉的自动排除，试得通的（这台机器上是 NVENC）可以当 `video_codec` 用；结果只按 MLT 版本缓存，换显卡驱动后要删（见第 8 节）。
+- **导出只有 MP4：软件的 H.264 / H.265，或试得通的硬件编码器，加 AAC。** H.265 在 MP4 里的标签是 `hev1`（这版 MLT 不接受改标签的设置），Apple 自带的播放器要的是 `hvc1`。硬件编码器不给设画质和预设，用的是编码器自己的默认值。
 - **字幕按 `Sequence.subtitles` 列表整组烧录**，每条可单独启停，但样式仍只开放字体和字号，颜色、描边、位置写在 ASS 文件里；只认 UTF-8 的 SRT / ASS，GBK 编码的字幕不会自动转码。字体取自系统，换一台机器没有这个字体就回落到默认字体。
 - **淡变是线性的**，按帧数给；两个淡变之和不能超过片段长度，裁切时它们会让位（见第 3 节）。
 - **`MltProjectEngine` 按墙上的时钟发帧**，不按音频设备的时钟；长时间播放时两边会慢慢漂移，要精确同步的调用方应该自己用 `seek` + `read_next` 搭。

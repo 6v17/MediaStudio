@@ -51,7 +51,7 @@ $env:PYTHONUTF8 = "1"
   --output out.mp4 --status status.json
 ```
 
-`status.json` 依次写入 `compiling`、`rendering`（带 `rendered_frames` / `total_frames`，约 4 次/秒刷新）、`done`（或 `failed`）。编码、画质、尺寸、音频码率、导出范围用 `--export-settings` 给一个 JSON 文件，例如 `{"video_codec": "libx265", "height": 1080, "start_frame": 60, "end_frame": 90}`（范围是左闭右开的序列帧坐标，不给就是整条）；不给就是 H.264（crf 20）+ AAC 192k。
+`status.json` 依次写入 `compiling`、`rendering`（带 `rendered_frames` / `total_frames`，约 4 次/秒刷新）、`done`（或 `failed`）。编码、画质、尺寸、音频码率、导出范围用 `--export-settings` 给一个 JSON 文件，例如 `{"video_codec": "libx265", "height": 1080, "start_frame": 60, "end_frame": 90}`（范围是左闭右开的序列帧坐标，不给就是整条）；不给就是 H.264（crf 20）+ AAC 192k。子进程崩溃时状态文件会停在当时的阶段，所以除了轮询它，还要看进程的退出码。
 
 ## 现在能做与不能做
 
