@@ -8,7 +8,11 @@ Run it from any working directory:
 
 ``status.json`` is replaced atomically and goes through the stages
 ``compiling`` → ``rendering`` → ``done`` (or ``failed``), so a caller can poll
-it without blocking and can cancel by terminating this process.
+it without blocking and can cancel by terminating this process.  ``failed``
+carries a ``code``: ``export_settings_invalid`` (the parameters are wrong),
+``hw_encoder_unavailable`` (they name a hardware encoder that does not work on
+this machine) or ``export_failed``.  A crash writes nothing: a caller has to
+look at this process's exit code as well as at the status file.
 ``--export-settings`` names a JSON file with encoder, quality, size and audio
 bitrate (``mediastudio.core.export_settings.ExportSettings``); without it the
 defaults are used.
@@ -44,19 +48,32 @@ def main(argv: list[str] | None = None) -> int:
         from .core.export_settings import ExportSettings, ExportSettingsError
         from .core.project import Project
         from .engines.mlt.compiler import MltProjectCompiler
-        from .engines.mlt.hw_encode import probe_hardware_encoders
+        from .engines.mlt.hw_encode import hardware_encoder_requested, probe_hardware_encoders
 
-        def reject_settings(exc: ExportSettingsError) -> int:
-            _write_status(status, {"stage": "failed", "code": "export_settings_invalid", "message": str(exc),
+        class HardwareEncoderUnavailable(ExportSettingsError):
+            """The parameters name a hardware encoder that does not work on this machine."""
+
+        def reject_settings(exc: ExportSettingsError, code: str = "export_settings_invalid") -> int:
+            _write_status(status, {"stage": "failed", "code": code, "message": str(exc),
                                    "elapsed_seconds": time.perf_counter() - started})
             return 1
 
         try:
-            hw_codecs = tuple(probe_hardware_encoders())
+            # Trying a hardware encoder costs a child process each: look for them
+            # only when the settings actually name one.
+            asked = hardware_encoder_requested(args.export_settings)
+            hw_codecs = tuple(probe_hardware_encoders()) if asked else ()
+            if asked and asked not in hw_codecs:
+                raise HardwareEncoderUnavailable(
+                    f"{args.export_settings}: video_codec {asked!r} did not work on this machine when it was tried; "
+                    "use libx264 or libx265"
+                )
             settings = (
                 ExportSettings.load(args.export_settings, hw_codecs=hw_codecs)
                 if args.export_settings else None
             )
+        except HardwareEncoderUnavailable as exc:
+            return reject_settings(exc, code="hw_encoder_unavailable")
         except ExportSettingsError as exc:
             return reject_settings(exc)
         project = Project.load(Path(args.snapshot), check_files=False)

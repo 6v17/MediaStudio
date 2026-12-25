@@ -20,6 +20,23 @@ from typing import Any
 HW_ENCODERS = ("h264_nvenc", "hevc_nvenc", "h264_qsv", "hevc_qsv", "h264_amf", "hevc_amf")
 
 
+def hardware_encoder_requested(settings_file: str | Path | None) -> str | None:
+    """The hardware encoder an export settings file asks for, if any.
+
+    Trying a hardware encoder costs a child process each, so a caller looks for
+    them only when one is actually named.  Anything else wrong with the file is
+    left to ``ExportSettings.load`` to report.
+    """
+    if settings_file is None:
+        return None
+    try:
+        data = json.loads(Path(settings_file).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+    codec = data.get("video_codec") if isinstance(data, dict) else None
+    return codec if isinstance(codec, str) and codec in HW_ENCODERS else None
+
+
 def _cache_path() -> Path:
     return Path(os.environ.get("TEMP", tempfile.gettempdir())) / "mediastudio-hw-encoders.json"
 
