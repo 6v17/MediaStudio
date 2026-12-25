@@ -3,10 +3,14 @@ from __future__ import annotations
 
 import copy
 from dataclasses import replace
+import gc
 import os
 from pathlib import Path
+import queue
 import shutil
+import threading
 import time
+import weakref
 
 import pytest
 
@@ -115,3 +119,65 @@ def test_engine_releases_pooled_decoders_when_it_closes(phase12_project: Project
     assert not engine.worker_alive
     os.replace(copy_path, tmp_path / "moved.mp4")
     os.replace(tmp_path / "moved.mp4", copy_path)
+
+
+def test_the_pool_lets_decoders_open_side_by_side() -> None:
+    # The compiler opens several decoders at once through the pool, so the pool's
+    # bookkeeping must not turn that back into one at a time.
+    pool = DecoderPool()
+    both_opening = threading.Barrier(2, timeout=10.0)
+    handed_out: queue.Queue = queue.Queue()
+
+    def opener():
+        both_opening.wait()            # returns only once another thread is opening too
+        return object()
+
+    def ask(key: str) -> None:
+        try:
+            handed_out.put(pool.acquire((key,), opener, None))
+        except BaseException as exc:   # tell the test, not the thread's stderr
+            handed_out.put(exc)
+
+    threads = [threading.Thread(target=ask, args=(key,)) for key in ("a", "b")]
+    for thread in threads:
+        thread.start()
+    decoders = [handed_out.get(timeout=30.0) for _ in threads]
+    for thread in threads:
+        thread.join(timeout=30.0)
+    assert not any(isinstance(item, BaseException) for item in decoders), decoders
+    assert decoders[0] is not decoders[1] and len(pool) == pool.opens == 2
+
+
+def test_two_threads_after_one_key_get_one_decoder_and_the_loser_is_dropped() -> None:
+    # Same key asked for from both threads while neither is in the pool yet: one
+    # decoder is kept, and the other never outlives the call that opened it.
+    pool = DecoderPool()
+    both_opening = threading.Barrier(2, timeout=10.0)
+    made: list[weakref.ref] = []
+
+    class Decoder:
+        pass
+
+    def opener():
+        both_opening.wait()
+        decoder = Decoder()
+        made.append(weakref.ref(decoder))
+        return decoder
+
+    handed_out: queue.Queue = queue.Queue()
+    threads = [threading.Thread(target=lambda: handed_out.put(pool.acquire(("same",), opener, None))) for _ in range(2)]
+    gc.disable()                      # the loser has to go by reference count, not when the collector runs
+    try:
+        for thread in threads:
+            thread.start()
+        decoders = [handed_out.get(timeout=30.0) for _ in threads]
+        for thread in threads:
+            thread.join(timeout=30.0)
+        assert decoders[0] is decoders[1]            # one decoder for one key
+        assert len(made) == 2 and pool.opens == 1
+        assert sum(ref() is not None for ref in made) == 1
+    finally:
+        gc.enable()
+    pool.release_all()
+    del decoders                        # the list above is the last reference to the winner
+    assert not any(ref() is not None for ref in made)

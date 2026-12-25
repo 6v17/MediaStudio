@@ -266,10 +266,12 @@ class DecoderPool:
     sequence profile, so a replaced file, changed metadata, different profile
     or different slot never reuses a stale decoder.
 
-    Thread rule: the pool must be used from one thread at a time -- the
-    compiling/rendering thread, same as a session.  ``MltProjectEngine`` owns
-    one on its worker thread and releases it when the engine closes; files
-    stay open (and locked on Windows) until then.
+    Thread rule: a decoder is used by one thread at a time, the session's.  The
+    pool itself may be asked from several threads at once, because the compiler
+    opens decoders side by side; its bookkeeping is locked for that, but a file
+    is never opened under the lock.  ``MltProjectEngine`` owns one on its worker
+    thread and releases it when the engine closes; files stay open (and locked
+    on Windows) until then.  Call ``release_all`` when nothing is compiling.
     """
 
     def __init__(self) -> None:
@@ -282,17 +284,29 @@ class DecoderPool:
     def acquire(self, key: tuple[Any, ...], opener: Callable[[], Any], profile: Any) -> Any:
         """Return the pooled decoder for ``key``, opening it on first use.
 
+        Opening a file is the slow part of compiling and the compiler does it
+        from several threads at once, so it happens outside the lock.
+
         The decoder's profile is retained with it: a producer references its
         profile internally, and the session that created the profile may close
         before the pool lets the decoder go.
         """
         with self._lock:
             entry = self._decoders.get(key)
-            if entry is None:
-                entry = (opener(), profile)
-                self._decoders[key] = entry
+        if entry is None:
+            entry = self._keep(key, opener(), profile)
+        return entry[0]
+
+    def _keep(self, key: tuple[Any, ...], opened: Any, profile: Any) -> tuple[Any, Any]:
+        """Hold ``opened`` for ``key``, unless another thread got there first.
+
+        The loser is dropped on the spot: nothing else refers to it yet.
+        """
+        with self._lock:
+            entry = self._decoders.setdefault(key, (opened, profile))
+            if entry[0] is opened:
                 self.opens += 1
-            return entry[0]
+        return entry
 
     def __len__(self) -> int:
         return len(self._decoders)
