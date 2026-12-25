@@ -1,5 +1,4 @@
 {
-  "schema": "mediastudio.project",
   "schema_version": 1,
   "id": "project_phase11_example",
   "name": "Phase 1.1 Example — Main Cut",
@@ -25,7 +24,8 @@
       },
       "width": 1280,
       "height": 720,
-      "has_audio": false
+      "has_audio": false,
+      "kind": "video"
     },
     {
       "id": "asset_v2",
@@ -38,7 +38,8 @@
       },
       "width": 640,
       "height": 360,
-      "has_audio": false
+      "has_audio": false,
+      "kind": "video"
     },
     {
       "id": "asset_tone440",
@@ -51,7 +52,8 @@
       },
       "width": 320,
       "height": 180,
-      "has_audio": true
+      "has_audio": true,
+      "kind": "video"
     }
   ],
   "sequences": [
@@ -79,7 +81,18 @@
               "asset_id": "asset_v1",
               "timeline_start": 0,
               "source_in": 0,
-              "source_out": 120
+              "source_out": 120,
+              "transform": {
+                "x": 0.0,
+                "y": 0.0,
+                "width": 1.0,
+                "height": 1.0
+              },
+              "audio": {
+                "volume": 1.0,
+                "fade_in_frames": 0,
+                "fade_out_frames": 0
+              }
             },
             {
               "id": "clip_outro",
@@ -87,7 +100,18 @@
               "asset_id": "asset_v2",
               "timeline_start": 120,
               "source_in": 10,
-              "source_out": 130
+              "source_out": 130,
+              "transform": {
+                "x": 0.0,
+                "y": 0.0,
+                "width": 1.0,
+                "height": 1.0
+              },
+              "audio": {
+                "volume": 1.0,
+                "fade_in_frames": 0,
+                "fade_out_frames": 0
+              }
             }
           ]
         },
@@ -104,7 +128,18 @@
               "asset_id": "asset_v2",
               "timeline_start": 30,
               "source_in": 0,
-              "source_out": 90
+              "source_out": 90,
+              "transform": {
+                "x": 0.0,
+                "y": 0.0,
+                "width": 1.0,
+                "height": 1.0
+              },
+              "audio": {
+                "volume": 1.0,
+                "fade_in_frames": 0,
+                "fade_out_frames": 0
+              }
             }
           ]
         },
@@ -122,6 +157,12 @@
               "timeline_start": 0,
               "source_in": 0,
               "source_out": 100,
+              "transform": {
+                "x": 0.0,
+                "y": 0.0,
+                "width": 1.0,
+                "height": 1.0
+              },
               "audio": {
                 "volume": 0.8,
                 "fade_in_frames": 10,
@@ -140,11 +181,14 @@
           "duration_frames": 12
         }
       ],
-      "subtitles": {
-        "path": "titles.zh.srt",
-        "font_family": "Microsoft YaHei",
-        "font_size": 5.0
-      }
+      "subtitles": [
+        {
+          "path": "titles.zh.srt",
+          "font_family": "Microsoft YaHei",
+          "font_size": 5.0,
+          "enabled": true
+        }
+      ]
     }
   ]
 }

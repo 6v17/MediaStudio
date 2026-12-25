@@ -1,5 +1,4 @@
 {
-  "schema": "mediastudio.project",
   "schema_version": 1,
   "id": "project_phase12_demo",
   "name": "Phase 1.2 — canonical multi-track demo",
@@ -25,7 +24,8 @@
       },
       "width": 1280,
       "height": 720,
-      "has_audio": false
+      "has_audio": false,
+      "kind": "video"
     },
     {
       "id": "asset_a1",
@@ -38,7 +38,8 @@
       },
       "width": 320,
       "height": 180,
-      "has_audio": true
+      "has_audio": true,
+      "kind": "video"
     },
     {
       "id": "asset_a2",
@@ -51,7 +52,8 @@
       },
       "width": 320,
       "height": 180,
-      "has_audio": true
+      "has_audio": true,
+      "kind": "video"
     }
   ],
   "sequences": [
@@ -79,7 +81,18 @@
               "asset_id": "asset_v1",
               "timeline_start": 0,
               "source_in": 0,
-              "source_out": 240
+              "source_out": 240,
+              "transform": {
+                "x": 0.0,
+                "y": 0.0,
+                "width": 1.0,
+                "height": 1.0
+              },
+              "audio": {
+                "volume": 1.0,
+                "fade_in_frames": 0,
+                "fade_out_frames": 0
+              }
             }
           ]
         },
@@ -96,7 +109,18 @@
               "asset_id": "asset_a1",
               "timeline_start": 30,
               "source_in": 0,
-              "source_out": 120
+              "source_out": 120,
+              "transform": {
+                "x": 0.0,
+                "y": 0.0,
+                "width": 1.0,
+                "height": 1.0
+              },
+              "audio": {
+                "volume": 1.0,
+                "fade_in_frames": 0,
+                "fade_out_frames": 0
+              }
             }
           ]
         },
@@ -113,7 +137,18 @@
               "asset_id": "asset_a2",
               "timeline_start": 60,
               "source_in": 0,
-              "source_out": 60
+              "source_out": 60,
+              "transform": {
+                "x": 0.0,
+                "y": 0.0,
+                "width": 1.0,
+                "height": 1.0
+              },
+              "audio": {
+                "volume": 1.0,
+                "fade_in_frames": 0,
+                "fade_out_frames": 0
+              }
             }
           ]
         },
@@ -130,7 +165,18 @@
               "asset_id": "asset_a1",
               "timeline_start": 0,
               "source_in": 0,
-              "source_out": 240
+              "source_out": 240,
+              "transform": {
+                "x": 0.0,
+                "y": 0.0,
+                "width": 1.0,
+                "height": 1.0
+              },
+              "audio": {
+                "volume": 1.0,
+                "fade_in_frames": 0,
+                "fade_out_frames": 0
+              }
             }
           ]
         },
@@ -147,12 +193,24 @@
               "asset_id": "asset_a2",
               "timeline_start": 30,
               "source_in": 0,
-              "source_out": 120
+              "source_out": 120,
+              "transform": {
+                "x": 0.0,
+                "y": 0.0,
+                "width": 1.0,
+                "height": 1.0
+              },
+              "audio": {
+                "volume": 1.0,
+                "fade_in_frames": 0,
+                "fade_out_frames": 0
+              }
             }
           ]
         }
       ],
-      "transitions": []
+      "transitions": [],
+      "subtitles": []
     }
   ]
 }

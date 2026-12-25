@@ -23,15 +23,17 @@ engines/mlt/     runtime.py（唯一 import mlt7 的地方）→ compiler.py →
 
 | 对象 | 要点 |
 |---|---|
-| `Project` | `settings`、`media_assets`、`sequences`、`active_sequence_id`；`to_json()` / `from_dict()` / `load()` / `save()`（原子写） |
-| `Sequence` | 有理数帧率、宽高、采样率、`tracks`、可选的 `subtitles`（列表，列表顺序即叠放顺序，靠后的画在上层；旧文档的单对象形式仍可读，恰好一份时写出仍保持单对象形式）；`duration_frames` 由轨道上最靠后的片段推出 |
+| `Project` | `schema_version`、`settings`、`media_assets`、`sequences`、`active_sequence_id`；`to_json()` / `from_dict()` / `load()` / `save()`（原子写） |
+| `Sequence` | 有理数帧率、宽高、采样率、`tracks`、`transitions`、`subtitles`（列表，列表顺序即叠放顺序，靠后的画在上层）；`duration_frames` 由轨道上最靠后的片段推出 |
 | `Track` | `kind` 取 `video` 或 `audio`；`enabled`、`locked`；`clips` 按 `timeline_start` 升序且互不重叠 |
 | `Clip` | `asset_id`、`timeline_start`（序列帧坐标）、`source_in` / `source_out`（素材自己的帧坐标，左闭右开）、`transform`、`audio` |
-| `ClipAudio` | 片段在音频轨上的声音：`volume` 是线性增益（1 原样，0 静音，最大 2），`fade_in_frames` / `fade_out_frames` 是从片段两端量起的帧数，两者之和不超过片段长度。默认值不写进 JSON，所以旧文档读进来再写出去一个字节不变。只有音频轨上的片段可以带 |
-| `SubtitleOverlay` | 烧录的一份字幕：`path`（SRT 或 ASS 文件，UTF-8）、`font_family`、`font_size`（字高占画面高度的百分比，0 表示用文件自己的）、`enabled`。放在 `Sequence.subtitles` 列表里，没有字幕时列表为空、序列化不出这个键 |
+| `ClipAudio` | 片段在音频轨上的声音：`volume` 是线性增益（1 原样，0 静音，最大 2），`fade_in_frames` / `fade_out_frames` 是从片段两端量起的帧数，两者之和不超过片段长度。视频轨上的片段只能是默认值 |
+| `SubtitleOverlay` | 烧录的一份字幕：`path`（SRT 或 ASS 文件，UTF-8）、`font_family`、`font_size`（字高占画面高度的百分比，0 表示用文件自己的）、`enabled`。放在 `Sequence.subtitles` 列表里，没有字幕时是空列表 |
 | `MediaAsset` | 稳定 id、路径、原生帧数、原生帧率、宽高、`has_audio`、`kind`（`video` / `audio` / `image`）。`image` 是静帧：没有自己的长度和帧率，`duration_frames` 是导入时在工程网格上分配的时长（默认 5 秒，可给 `import_media(image_duration_frames=…)` 改），宽高是像素尺寸；带旋转元数据的照片按转正后的尺寸记录 |
 | `ClipTransform` | 归一化的位置与缩放；默认是铺满 |
 | `Transition` | 同一条轨道上两个相邻片段（`from_clip_id` 的 `timeline_end` 必须等于 `to_clip_id` 的 `timeline_start`）之间的叠化；时长以较短的片段为上限，0 表示保留不渲染。视频轨渲染为 A/B 卷叠化，音频轨渲染为交叉淡变 |
+
+文档只有一种写法：每个字段都写出来，读的时候也都要有，缺了或多了都报错；版本号只有 `schema_version` 一个（现在是 1）。在 Python 里建对象时字段有默认值，那是给写程序用的，和文档无关。
 
 时间语义：全部是零基的整数帧，区间一律左闭右开。不变量是每个素材都是恒定帧率，并且帧率与序列相同；只有在这个前提下“一个素材帧等于一个时间轴帧”才成立，但两套坐标始终是不同的字段。违反不变量的素材会被明确拒绝（`unsupported_vfr`、`frame_rate_mismatch`），不会静默处理。
 

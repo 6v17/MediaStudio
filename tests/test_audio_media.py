@@ -25,10 +25,10 @@ def test_audio_only_probe_import_canonical_json_and_relink(tmp_path: Path) -> No
     asset = imported.project.media_assets[0]
     assert (asset.kind, asset.width, asset.height, asset.has_audio, asset.duration_frames) == ("audio", 0, 0, True, 45)
     assert asset.frame_rate == imported.project.settings.frame_rate
-    assert "kind" in asset.to_dict() and asset.to_dict()["kind"] == "audio"
-    # Existing video JSON shape stays byte-for-byte compatible (no kind key required).
-    legacy_video = MediaAsset(id="asset_video", name="V", path="v.mp4", duration_frames=240, frame_rate=FrameRate(30, 1), width=1280, height=720)
-    assert "kind" not in legacy_video.to_dict() and MediaAsset.from_dict(legacy_video.to_dict()) == legacy_video
+    assert asset.to_dict()["kind"] == "audio"
+    # A video asset says so too: no field is left out because it holds the default.
+    video = MediaAsset(id="asset_video", name="V", path="v.mp4", duration_frames=240, frame_rate=FrameRate(30, 1), width=1280, height=720)
+    assert video.to_dict()["kind"] == "video" and MediaAsset.from_dict(video.to_dict()) == video
     path = tmp_path / "audio.project.json"; imported.project.save(path)
     loaded = Project.load(path, check_files=True)
     assert loaded == imported.project and loaded.media_assets[0].to_dict()["kind"] == "audio"

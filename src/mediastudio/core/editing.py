@@ -195,7 +195,7 @@ def apply_clip_edit(project: Project, sequence_id: str, command: Mapping[str, An
         return draft, True
     if kind == "setClipAudio":
         try:
-            audio = ClipAudio.from_dict(command.get("audio"), "audio")
+            audio = clip.audio.with_changes(command.get("audio"), "audio")
         except ProjectFormatError as exc:
             raise EditCommandError("audio_invalid", str(exc)) from exc
         if clip.audio == audio:

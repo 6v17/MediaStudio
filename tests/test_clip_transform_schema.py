@@ -25,19 +25,13 @@ def _clip(project: Project, clip_id: str):
     return next(c for s in project.sequences for t in s.tracks for c in t.clips if c.id == clip_id)
 
 
-def test_old_clip_without_transform_migrates_to_full_frame_identity(phase12_project: Project) -> None:
+def test_a_clip_without_a_transform_is_refused_and_the_sample_clips_fill_the_frame(phase12_project: Project) -> None:
     assert CURRENT_SCHEMA_VERSION == 1
     raw = deepcopy(phase12_project.to_dict())
-    count = 0
-    for sequence in raw["sequences"]:
-        for track in sequence["tracks"]:
-            for clip in track["clips"]:
-                del clip["transform"]
-                count += 1
-    assert count == 5
-    loaded = Project.from_dict(raw)
-    assert all(c.transform == IDENTITY for s in loaded.sequences for t in s.tracks for c in t.clips)
-    assert all("transform" in c.to_dict() for s in loaded.sequences for t in s.tracks for c in t.clips)
+    del raw["sequences"][0]["tracks"][0]["clips"][0]["transform"]
+    with pytest.raises(ProjectFormatError, match=r"clips\[0\]: missing required field.*transform"):
+        Project.from_dict(raw)
+    # The checked-in document says it for every clip: the full frame.
     old_file = Project.load(ROOT / "samples/phase12/phase12_demo.project.json")
     assert all(c.transform == IDENTITY for s in old_file.sequences for t in s.tracks for c in t.clips)
 

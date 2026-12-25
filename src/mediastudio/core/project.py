@@ -31,11 +31,10 @@ import math
 import os
 from pathlib import Path
 import tempfile
-from typing import Any, ClassVar, Mapping
+from typing import Any, Mapping
 import uuid
 
 
-PROJECT_SCHEMA = "mediastudio.project"
 CURRENT_SCHEMA_VERSION = 1
 
 
@@ -168,7 +167,7 @@ class MediaAsset:
         return self.frame_rate.seconds_for_frames(self.duration_frames)
 
     def to_dict(self) -> dict[str, Any]:
-        result = {
+        return {
             "id": self.id,
             "name": self.name,
             "path": self.path,
@@ -177,18 +176,16 @@ class MediaAsset:
             "width": self.width,
             "height": self.height,
             "has_audio": self.has_audio,
+            "kind": self.kind,
         }
-        if self.kind != "video":
-            result["kind"] = self.kind
-        return result
 
     @classmethod
     def from_dict(cls, data: Any, path: str = "media_asset") -> "MediaAsset":
         obj = _expect_mapping(data, path)
         _check_keys(
             obj,
-            {"id", "name", "path", "duration_frames", "frame_rate", "width", "height", "has_audio"},
-            {"kind"},
+            {"id", "name", "path", "duration_frames", "frame_rate", "width", "height", "has_audio", "kind"},
+            set(),
             path,
         )
         return cls(
@@ -200,7 +197,7 @@ class MediaAsset:
             width=_expect_int(obj["width"], f"{path}.width"),
             height=_expect_int(obj["height"], f"{path}.height"),
             has_audio=_expect_bool(obj["has_audio"], f"{path}.has_audio"),
-            kind=_expect_str(obj.get("kind", "video"), f"{path}.kind"),
+            kind=_expect_str(obj["kind"], f"{path}.kind"),
         )
 
 
@@ -284,8 +281,8 @@ class ClipAudio:
 
     ``volume`` is a linear gain: 1.0 leaves the clip as it is, 0 is mute, 2 is
     twice as loud.  The fades are lengths in Sequence frames, measured from the
-    clip's own ends, and together never longer than the clip.  The default is
-    "as it is", which is what every clip had before this type existed.
+    clip's own ends, and together never longer than the clip.  The default
+    leaves the clip as it is.
     """
 
     volume: float = 1.0
@@ -321,12 +318,22 @@ class ClipAudio:
     @classmethod
     def from_dict(cls, data: Any, path: str = "clip.audio") -> "ClipAudio":
         obj = _expect_mapping(data, path)
-        _check_keys(obj, set(), {"volume", "fade_in_frames", "fade_out_frames"}, path)
+        _check_keys(obj, {"volume", "fade_in_frames", "fade_out_frames"}, set(), path)
         return cls(
-            volume=_expect_number(obj.get("volume", 1.0), f"{path}.volume"),
-            fade_in_frames=_expect_int(obj.get("fade_in_frames", 0), f"{path}.fade_in_frames"),
-            fade_out_frames=_expect_int(obj.get("fade_out_frames", 0), f"{path}.fade_out_frames"),
+            volume=_expect_number(obj["volume"], f"{path}.volume"),
+            fade_in_frames=_expect_int(obj["fade_in_frames"], f"{path}.fade_in_frames"),
+            fade_out_frames=_expect_int(obj["fade_out_frames"], f"{path}.fade_out_frames"),
         )
+
+    def with_changes(self, data: Any, path: str = "clip.audio") -> "ClipAudio":
+        """This audio with the fields ``data`` names replaced; the others stay as they are.
+
+        For a command that says only what changes.  A document carries every field
+        and goes through :meth:`from_dict`.
+        """
+        changes = _expect_mapping(data, path)
+        _check_keys(changes, set(), {"volume", "fade_in_frames", "fade_out_frames"}, path)
+        return ClipAudio.from_dict({**self.to_dict(), **changes}, path)
 
 
 @dataclass
@@ -358,7 +365,7 @@ class Clip:
         return self.timeline_start + self.source_duration_frames
 
     def to_dict(self) -> dict[str, Any]:
-        result = {
+        return {
             "id": self.id,
             "name": self.name,
             "asset_id": self.asset_id,
@@ -366,20 +373,16 @@ class Clip:
             "source_in": self.source_in,
             "source_out": self.source_out,
             "transform": self.transform.to_dict(),
+            "audio": self.audio.to_dict(),
         }
-        # Written only when it says something, so documents saved before ClipAudio
-        # existed read back and write out unchanged.
-        if not self.audio.is_default():
-            result["audio"] = self.audio.to_dict()
-        return result
 
     @classmethod
     def from_dict(cls, data: Any, path: str = "clip") -> "Clip":
         obj = _expect_mapping(data, path)
         _check_keys(
             obj,
-            {"id", "name", "asset_id", "timeline_start", "source_in", "source_out"},
-            {"transform", "audio"},
+            {"id", "name", "asset_id", "timeline_start", "source_in", "source_out", "transform", "audio"},
+            set(),
             path,
         )
         return cls(
@@ -389,9 +392,8 @@ class Clip:
             timeline_start=_expect_int(obj["timeline_start"], f"{path}.timeline_start"),
             source_in=_expect_int(obj["source_in"], f"{path}.source_in"),
             source_out=_expect_int(obj["source_out"], f"{path}.source_out"),
-            transform=ClipTransform.from_dict(obj["transform"], f"{path}.transform")
-            if "transform" in obj else ClipTransform(),
-            audio=ClipAudio.from_dict(obj["audio"], f"{path}.audio") if "audio" in obj else ClipAudio(),
+            transform=ClipTransform.from_dict(obj["transform"], f"{path}.transform"),
+            audio=ClipAudio.from_dict(obj["audio"], f"{path}.audio"),
         )
 
 
@@ -549,12 +551,12 @@ class SubtitleOverlay:
     @classmethod
     def from_dict(cls, data: Any, path: str = "sequence.subtitles") -> "SubtitleOverlay":
         obj = _expect_mapping(data, path)
-        _check_keys(obj, {"path"}, {"font_family", "font_size", "enabled"}, path)
+        _check_keys(obj, {"path", "font_family", "font_size", "enabled"}, set(), path)
         return cls(
             path=_expect_str(obj["path"], f"{path}.path"),
-            font_family=_expect_str(obj.get("font_family", ""), f"{path}.font_family", allow_empty=True),
-            font_size=_expect_number(obj.get("font_size", 0.0), f"{path}.font_size"),
-            enabled=_expect_bool(obj.get("enabled", True), f"{path}.enabled"),
+            font_family=_expect_str(obj["font_family"], f"{path}.font_family", allow_empty=True),
+            font_size=_expect_number(obj["font_size"], f"{path}.font_size"),
+            enabled=_expect_bool(obj["enabled"], f"{path}.enabled"),
         )
 
 
@@ -564,10 +566,7 @@ class Sequence:
 
     ``subtitles`` is a list of burned-in subtitle overlays, bottom to top:
     list order is the draw order, so a later overlay paints over an earlier
-    one.  A legacy document stores a single overlay object; constructors may
-    pass ``None`` (no subtitles), one overlay, or a list -- all of which
-    normalise to a list.  Serialization keeps the legacy single-object form
-    when exactly one overlay exists, so old documents round-trip byte for byte.
+    one.
     """
 
     name: str = "Untitled Sequence"
@@ -579,12 +578,6 @@ class Sequence:
     transitions: list[Transition] = field(default_factory=list)
     subtitles: list[SubtitleOverlay] = field(default_factory=list)
     id: str = field(default_factory=lambda: new_id("sequence"))
-
-    def __post_init__(self) -> None:
-        if self.subtitles is None:                  # type: ignore[unreachable]
-            self.subtitles = []
-        elif isinstance(self.subtitles, SubtitleOverlay):
-            self.subtitles = [self.subtitles]
 
     def get_track(self, track_id: str) -> Track:
         for track in self.tracks:
@@ -622,14 +615,8 @@ class Sequence:
             "audio_sample_rate": self.audio_sample_rate,
             "tracks": [track.to_dict() for track in self.tracks],
             "transitions": [transition.to_dict() for transition in self.transitions],
+            "subtitles": [overlay.to_dict() for overlay in self.subtitles],
         }
-        if self.subtitles:
-            # One overlay keeps the legacy single-object form (old documents
-            # round-trip unchanged); several need the list form.
-            result["subtitles"] = (
-                self.subtitles[0].to_dict() if len(self.subtitles) == 1
-                else [overlay.to_dict() for overlay in self.subtitles]
-            )
         return result
 
     @classmethod
@@ -637,12 +624,13 @@ class Sequence:
         obj = _expect_mapping(data, path)
         _check_keys(
             obj,
-            {"id", "name", "frame_rate", "width", "height", "audio_sample_rate", "tracks", "transitions"},
-            {"subtitles"},
+            {"id", "name", "frame_rate", "width", "height", "audio_sample_rate", "tracks", "transitions", "subtitles"},
+            set(),
             path,
         )
         tracks = _expect_list(obj["tracks"], f"{path}.tracks")
         transitions = _expect_list(obj["transitions"], f"{path}.transitions")
+        subtitles = _expect_list(obj["subtitles"], f"{path}.subtitles")
         return cls(
             id=_expect_str(obj["id"], f"{path}.id"),
             name=_expect_str(obj["name"], f"{path}.name"),
@@ -655,18 +643,8 @@ class Sequence:
                 Transition.from_dict(item, f"{path}.transitions[{i}]")
                 for i, item in enumerate(transitions)
             ],
-            subtitles=_subtitles_from_json(obj.get("subtitles"), f"{path}.subtitles"),
+            subtitles=[SubtitleOverlay.from_dict(item, f"{path}.subtitles[{i}]") for i, item in enumerate(subtitles)],
         )
-
-
-def _subtitles_from_json(data: Any, path: str) -> list[SubtitleOverlay]:
-    """Legacy documents store one overlay object; newer ones store a list."""
-    if data is None:
-        return []
-    if isinstance(data, dict):
-        return [SubtitleOverlay.from_dict(data, path)]
-    items = _expect_list(data, path)
-    return [SubtitleOverlay.from_dict(item, f"{path}[{i}]") for i, item in enumerate(items)]
 
 
 @dataclass
@@ -680,7 +658,6 @@ class Project:
     active_sequence_id: str | None = None
     id: str = field(default_factory=lambda: new_id("project"))
     schema_version: int = CURRENT_SCHEMA_VERSION
-    SCHEMA: ClassVar[str] = PROJECT_SCHEMA
 
     def get_asset(self, asset_id: str) -> MediaAsset:
         for asset in self.media_assets:
@@ -996,7 +973,6 @@ class Project:
     # -- stable JSON round-trip -------------------------------------------
     def to_dict(self) -> dict[str, Any]:
         return {
-            "schema": PROJECT_SCHEMA,
             "schema_version": self.schema_version,
             "id": self.id,
             "name": self.name,
@@ -1031,23 +1007,19 @@ class Project:
     @classmethod
     def from_dict(cls, data: Any) -> "Project":
         obj = _expect_mapping(data, "project")
-        if "schema" not in obj:
-            raise ProjectFormatError("project.schema: missing; legacy Phase 0 documents are not canonical Phase 1 projects")
-        if obj["schema"] != PROJECT_SCHEMA:
-            raise ProjectFormatError(f"project.schema: expected {PROJECT_SCHEMA!r}, got {obj['schema']!r}")
-        version = obj.get("schema_version")
+        _check_keys(
+            obj,
+            {"schema_version", "id", "name", "settings", "active_sequence_id", "media_assets", "sequences"},
+            set(),
+            "project",
+        )
+        version = obj["schema_version"]
         if not _is_int(version):
             raise ProjectFormatError("project.schema_version: must be an integer")
         if version != CURRENT_SCHEMA_VERSION:
             raise ProjectFormatError(
                 f"project.schema_version: unsupported version {version}; this build reads {CURRENT_SCHEMA_VERSION}"
             )
-        _check_keys(
-            obj,
-            {"schema", "schema_version", "id", "name", "settings", "active_sequence_id", "media_assets", "sequences"},
-            set(),
-            "project",
-        )
         assets = _expect_list(obj["media_assets"], "project.media_assets")
         sequences = _expect_list(obj["sequences"], "project.sequences")
         active = obj["active_sequence_id"]
@@ -1235,7 +1207,6 @@ def _check_keys(obj: Mapping[str, Any], required: set[str], optional: set[str], 
 
 
 __all__ = [
-    "PROJECT_SCHEMA",
     "CURRENT_SCHEMA_VERSION",
     "FrameRate",
     "TrackKind",

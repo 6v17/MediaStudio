@@ -77,25 +77,34 @@ def _fades(clip: Clip) -> tuple[int, int]:
 
 
 # -- model -------------------------------------------------------------------
-def test_a_clip_without_audio_settings_keeps_the_old_document_shape(phase12_project: Project) -> None:
+def test_every_clip_carries_its_audio_settings_in_a_document(phase12_project: Project) -> None:
     assert ClipAudio().is_default()
-    assert "audio" not in Clip(id="c", asset_id="a", timeline_start=0, source_in=0, source_out=10).to_dict()
+    # A clip without audio settings still says so; no field is left out because it holds the default.
+    plain = Clip(id="c", asset_id="a", timeline_start=0, source_in=0, source_out=10)
+    assert plain.to_dict()["audio"] == {"volume": 1.0, "fade_in_frames": 0, "fade_out_frames": 0}
     document = phase12_project.to_dict()
-    assert all("audio" not in clip for sequence in document["sequences"] for track in sequence["tracks"] for clip in track["clips"])
+    assert all(clip["audio"] == plain.to_dict()["audio"]
+               for sequence in document["sequences"] for track in sequence["tracks"] for clip in track["clips"])
     assert Project.from_dict(document).to_dict() == document
 
 
-def test_clip_audio_round_trips_and_accepts_a_partial_object() -> None:
+def test_clip_audio_round_trips_and_a_command_may_name_only_what_changes() -> None:
     clip = Clip(id="c", asset_id="a", timeline_start=0, source_in=0, source_out=100,
                 audio=ClipAudio(volume=0.5, fade_in_frames=10, fade_out_frames=5))
     assert clip.to_dict()["audio"] == {"volume": 0.5, "fade_in_frames": 10, "fade_out_frames": 5}
     assert Clip.from_dict(clip.to_dict()) == clip
-    bare = {"id": "c", "name": "", "asset_id": "a", "timeline_start": 0, "source_in": 0, "source_out": 100}
-    assert Clip.from_dict({**bare, "audio": {"volume": 0}}).audio == ClipAudio(volume=0.0)
+    # A document carries every field.
+    for field in ("volume", "fade_in_frames", "fade_out_frames"):
+        with pytest.raises(ProjectFormatError, match="missing required"):
+            ClipAudio.from_dict({key: value for key, value in clip.to_dict()["audio"].items() if key != field})
     with pytest.raises(ProjectFormatError, match="unknown field"):
-        ClipAudio.from_dict({"volume": 1, "gain": 2})
+        ClipAudio.from_dict({"volume": 1, "gain": 2, "fade_in_frames": 0, "fade_out_frames": 0})
     with pytest.raises(ProjectFormatError, match="expected an integer"):
-        ClipAudio.from_dict({"fade_in_frames": 1.5})
+        ClipAudio.from_dict({"volume": 1, "fade_in_frames": 1.5, "fade_out_frames": 0})
+    # A command says only what changes; the rest stays as it was.
+    assert clip.audio.with_changes({"volume": 0}) == ClipAudio(volume=0.0, fade_in_frames=10, fade_out_frames=5)
+    with pytest.raises(ProjectFormatError, match="unknown field"):
+        clip.audio.with_changes({"gain": 2})
 
 
 @pytest.mark.parametrize(

@@ -15,8 +15,9 @@ import pytest
 
 from mediastudio.core.project import (
     CURRENT_SCHEMA_VERSION,
-    PROJECT_SCHEMA,
     Clip,
+    ClipAudio,
+    ClipTransform,
     FrameRate,
     MediaAsset,
     Project,
@@ -127,7 +128,9 @@ def test_canonical_project_roundtrip_and_derived_time(sample_project: Project, t
     assert project.get_asset("asset_v1") is project.media_assets[0]
 
     raw = project.to_json()
-    assert '"schema": "mediastudio.project"' in raw
+    assert list(json.loads(raw)) == [
+        "schema_version", "id", "name", "settings", "active_sequence_id", "media_assets", "sequences",
+    ]
     assert raw.lstrip().startswith("{") and "<mlt" not in raw and "<tractor" not in raw
     loaded = Project.from_dict(json.loads(raw))
     assert loaded == project
@@ -182,14 +185,7 @@ def _raw(sample_project: Project) -> dict:
     return copy.deepcopy(sample_project.to_dict())
 
 
-def test_json_format_rejects_legacy_wrong_version_bad_types_and_unknown_fields(sample_project: Project) -> None:
-    # A legacy Phase 0 document must not be mistaken for the canonical model.
-    with pytest.raises(ProjectFormatError, match="legacy Phase 0"):
-        Project.from_dict({"primary": "x.mp4", "schema_version": 1})
-    wrong_schema = _raw(sample_project)
-    wrong_schema["schema"] = "something.else"
-    with pytest.raises(ProjectFormatError, match="project.schema"):
-        Project.from_dict(wrong_schema)
+def test_json_format_rejects_wrong_version_bad_types_and_unknown_fields(sample_project: Project) -> None:
     wrong_version = _raw(sample_project)
     wrong_version["schema_version"] = 2
     with pytest.raises(ProjectFormatError, match="unsupported version 2"):
@@ -206,6 +202,34 @@ def test_json_format_rejects_legacy_wrong_version_bad_types_and_unknown_fields(s
     unknown_field["sequences"][0]["tracks"][0]["clips"][0]["speed"] = 2.0
     with pytest.raises(ProjectFormatError, match="unknown field.*speed"):
         Project.from_dict(unknown_field)
+
+
+def test_a_document_carries_every_field_and_says_its_version_once(sample_project: Project) -> None:
+    document = _raw(sample_project)
+    clip = document["sequences"][0]["tracks"][0]["clips"][0]
+    # A field does not disappear because it holds a default.
+    assert clip["transform"] == ClipTransform().to_dict() and clip["audio"] == ClipAudio().to_dict()
+    assert document["media_assets"][0]["kind"] == "video"
+    assert document["sequences"][0]["subtitles"] == []
+    # Nor may one be left out.
+    at = r"project\.sequences\[0\]\.tracks\[0\]\.clips\[0\]"
+    for field in ("transform", "audio", "name"):
+        without = _raw(sample_project)
+        del without["sequences"][0]["tracks"][0]["clips"][0][field]
+        with pytest.raises(ProjectFormatError, match=at + r": missing required field.*" + field):
+            Project.from_dict(without)
+    for field in ("volume", "fade_in_frames", "fade_out_frames"):
+        without = _raw(sample_project)
+        del without["sequences"][0]["tracks"][0]["clips"][0]["audio"][field]
+        with pytest.raises(ProjectFormatError, match=at + r"\.audio: missing required field.*" + field):
+            Project.from_dict(without)
+    without = _raw(sample_project)
+    del without["media_assets"][0]["kind"]
+    with pytest.raises(ProjectFormatError, match=r"media_assets\[0\]: missing required field.*kind"):
+        Project.from_dict(without)
+    # The version is said once: the second marker documents once carried is an unknown field now.
+    with pytest.raises(ProjectFormatError, match="project: unknown field.*schema"):
+        Project.from_dict({**_raw(sample_project), "schema": "mediastudio.project"})
 def _replace_asset(p: Project, index: int, **changes) -> None:
     p.media_assets[index] = replace(p.media_assets[index], **changes)
 
@@ -277,7 +301,7 @@ def test_model_import_does_not_load_mlt_or_qt() -> None:
     root = Path(__file__).resolve().parents[1]
     code = (
         "import sys; import mediastudio.core.project as p; "
-        "assert p.PROJECT_SCHEMA == 'mediastudio.project'; "
+        "assert p.CURRENT_SCHEMA_VERSION == 1; "
         "assert 'mlt7' not in sys.modules and 'PySide6' not in sys.modules; print('independent')"
     )
     result = subprocess.run(
@@ -295,7 +319,6 @@ def test_checked_in_example_is_canonical_and_resolves_its_fixture_files(repo_roo
     path = repo_root / "docs" / "project-model.example.json"
     project = Project.load(path, check_files=True)
     assert project.schema_version == CURRENT_SCHEMA_VERSION
-    assert project.to_dict()["schema"] == PROJECT_SCHEMA
     sequence = project.active_sequence
     assert sequence is not None
     assert sequence.id == "sequence_main" and sequence.duration_frames == 240
