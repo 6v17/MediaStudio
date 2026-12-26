@@ -164,12 +164,14 @@ python -m mediastudio.timeline_worker --request timeline.json --output out.mp4 -
 
 ### 按时间轴请求出片
 
-自己有时间轴的应用不必先学工程模型：把时间轴按秒写成一份请求交给 `timeline_worker`，它自己探测素材、在帧网格上建工程、导出，所有碰 MLT 的步骤都在这一个进程里。请求只有一种写法（`request_version: 1`，每个字段都要给，路径都是绝对路径），定义在 `core/timeline_request.py`：
+自己有时间轴的应用不必先学工程模型：把时间轴按秒写成一份请求交给 `timeline_worker`，它自己探测素材、在帧网格上建工程、导出，所有碰 MLT 的步骤都在这一个进程里。请求只有一种写法（`request_version: 2`，`1` 的写法照读，只是镜头不能带 `track` / `rect`；每个字段都要给，路径都是绝对路径），定义在 `core/timeline_request.py`：
 
 ```json
 {
-  "request_version": 1,
-  "shots": [{"path": "D:/a.mp4", "source_in": 1.0, "source_out": 2.5, "at": 0.0}],
+  "request_version": 2,
+  "shots": [{"path": "D:/a.mp4", "source_in": 1.0, "source_out": 2.5, "at": 0.0},
+            {"path": "D:/cam.mp4", "source_in": 0.0, "source_out": 30.0, "at": 5.0, "track": 1,
+             "rect": {"x": 0.5, "y": 0.0, "width": 0.5, "height": 0.5}}],
   "own_sound": true,
   "sounds": [{"path": "D:/music.wav", "at": 0.5, "source_in": 0.0, "source_out": 0.0,
               "track": 0, "volume": 0.5, "fade_in": 0.3, "fade_out": 0.5}],
@@ -182,11 +184,12 @@ python -m mediastudio.timeline_worker --request timeline.json --output out.mp4 -
 - 时间都是秒。镜头的 `source_in` / `source_out` 是文件里的范围，`at` 是它在时间轴上的位置；镜头之间留空就是黑场。
 - 帧率和画面尺寸取第一个镜头自己的，也可以给 `frame_rate`（`{"num": 30000, "den": 1001}`）、`width`、`height`。其它帧率的恒定帧率文件自动落到这条网格上；看起来可变帧率的文件也照常收，表现见第 2 节“时间语义”。
 - 每个镜头的原声放在一条自己的音频轨上（`own_sound: false` 关掉），`sounds` 从它后面起按 `track` 排。声音的 `source_out` 为 0 表示到文件尾；音量和淡变在这里换算成帧。
+- 镜头的 `track` 是 0（不给就是 0）时在画面轨上；`track` 大于 0 的镜头叠在画面上面，每个轨号一条视频轨，数字大的在上。它只出画面不出声，按 `at` 放，同一条轨上不能重叠；给了 `rect`（`x`、`y`、`width`、`height`，都是画面宽高的比例，不能超出画面）就缩进那个矩形，不给就铺满、盖住下面的画面。它和声音一样在画面结束处被截断，起点已经在画面之后的会被拒绝（`overlay_beyond_picture`）；音频文件不能当叠加镜头（`overlay_not_video`）。
 - 首尾相接的镜头共用边界那一帧，四舍五入不会在它们中间留出一帧黑场。
 - 画面决定时间轴有多长：声音在最后一个镜头结束的那一帧被截断（起点和长度各自取整时多出来的那一帧也在这里收掉），起点已经在画面之后的声音会被拒绝（`sound_beyond_picture`）。
 - 字幕写成请求旁边的 `subtitles.srt`，烧进画面。
 
-渲染不了的时候状态文件写 `failed`，`message` 里说清楚是哪一条：哪个文件不在、哪个文件读不出可用的帧率或画面尺寸、哪一段超出了文件、哪两段在同一轨上重叠。
+渲染不了的时候状态文件写 `failed`，`message` 里说清楚是哪一条：哪个文件不在、哪个文件读不出可用的帧率或画面尺寸、哪一段超出了文件、哪两段在同一轨上重叠、哪个叠加镜头已经落在画面结束之后。
 
 ## 9. 实测
 

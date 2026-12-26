@@ -10,8 +10,10 @@ from pathlib import Path
 import pytest
 
 from mediastudio.core.media_import import MediaProbe
-from mediastudio.core.project import FrameRate, ProjectFormatError, SubtitleOverlay, TrackKind
-from mediastudio.core.timeline_request import TimelineRequest, TimelineRequestError, build_project, load_request
+from mediastudio.core.project import ClipTransform, FrameRate, ProjectFormatError, SubtitleOverlay, TrackKind
+from mediastudio.core.timeline_request import (
+    REQUEST_VERSION, TimelineRequest, TimelineRequestError, build_project, load_request,
+)
 
 A, B, TONE = "A.mp4", "B.mp4", "tone.wav"
 
@@ -35,7 +37,7 @@ def _request(tmp_path: Path, shots, *, sounds=(), cues=(), **given) -> dict:
         return str(tmp_path / path)
 
     document = {
-        "request_version": 1,
+        "request_version": REQUEST_VERSION,
         "shots": [{"path": named(path), "source_in": source_in, "source_out": source_out, "at": at}
                   for path, source_in, source_out, at in shots],
         "own_sound": True,
@@ -176,6 +178,86 @@ def test_sound_on_different_tracks_may_overlap(tmp_path: Path) -> None:
     ]
 
 
+def _over(document: dict, tmp_path: Path, path: str, source_in: float, source_out: float, at: float,
+          track: int, rect: dict | None = None) -> None:
+    """Lay a shot over the picture, as the document says it."""
+    shot = {"path": str(tmp_path / path), "source_in": source_in, "source_out": source_out, "at": at, "track": track}
+    if rect is not None:
+        shot["rect"] = rect
+    document["shots"].append(shot)
+
+
+def test_shots_above_the_picture_get_a_video_track_each_and_end_with_the_picture(tmp_path: Path) -> None:
+    _files(tmp_path)
+    document = _request(tmp_path, [(A, 0.0, 2.0, 0.0), (A, 2.0, 4.0, 2.0)])
+    _over(document, tmp_path, A, 1.0, 9.0, 1.0, 1)                                     # 8 s asked for: cut at 4 s
+    _over(document, tmp_path, B, 0.0, 2.0, 0.5, 2, {"x": 0.5, "y": 0.0, "width": 0.5, "height": 0.5})
+    _over(document, tmp_path, B, 3.0, 4.0, 3.6, 2, None)                                # after it, on the same track
+    sequence = _build(tmp_path, document, **_plain()).sequences[0]
+    picture, first, second, own, *_ = sequence.tracks
+    assert [track.id for track in sequence.tracks] == ["v", "over1", "over2", "own"]
+    assert _frames(first.clips) == [(30, 30, 120)]
+    assert first.clips[0].transform == ClipTransform()                                  # the whole picture
+    assert _frames(second.clips) == [(15, 0, 60), (108, 90, 102)]                       # the second is cut at 4 s
+    assert [clip.transform for clip in second.clips] == [ClipTransform(0.5, 0.0, 0.5, 0.5), ClipTransform()]
+    assert _frames(own.clips) == [(0, 0, 60), (60, 60, 120)]                            # only the picture brings sound
+    assert _frames(picture.clips) == [(0, 0, 60), (60, 60, 120)]
+
+
+@pytest.mark.parametrize(
+    ("over", "code", "words"),
+    [
+        ([(B, 0.0, 1.0, 4.0, 1, None)], "overlay_beyond_picture", "on track 1 starts at or after the last shot ends"),
+        ([(B, 0.0, 1.0, 0.5, 1, None), (B, 2.0, 3.0, 0.75, 1, None)], "shots_overlap", "on track 1"),
+        ([(TONE, 0.0, 1.0, 0.5, 1, None)], "overlay_not_video", "has no picture"),
+    ],
+)
+def test_what_a_shot_above_the_picture_cannot_do_says_which_rule_it_broke(
+    tmp_path: Path, over: list, code: str, words: str
+) -> None:
+    _files(tmp_path)
+    document = _request(tmp_path, [(A, 0.0, 2.0, 0.0)])
+    for path, source_in, source_out, at, track, rect in over:
+        _over(document, tmp_path, path, source_in, source_out, at, track, rect)
+    with pytest.raises(TimelineRequestError) as raised:
+        _build(tmp_path, document, **_plain())
+    assert raised.value.code == code and words in str(raised.value)
+
+
+def test_without_a_shot_on_the_picture_track_there_is_no_timeline(tmp_path: Path) -> None:
+    _files(tmp_path)
+    document = _request(tmp_path, [(A, 0.0, 2.0, 0.0)])
+    document["shots"][0]["track"] = 1
+    with pytest.raises(TimelineRequestError) as raised:
+        _build(tmp_path, document, **_plain())
+    assert raised.value.code == "no_shots"
+
+
+def test_a_shot_says_its_track_and_its_place_and_an_old_document_still_reads(tmp_path: Path) -> None:
+    _files(tmp_path)
+    document = _request(tmp_path, [(A, 0.0, 1.0, 0.0), (B, 0.0, 1.0, 1.0)])
+    shot = TimelineRequest.from_dict(document).shots[1]
+    assert (shot.track, shot.rect) == (0, None)                                         # absent: the picture, whole
+    above = {**document["shots"][1], "track": 2, "rect": {"x": 0.5, "y": 0.5, "width": 0.25, "height": 0.25}}
+    shot = TimelineRequest.from_dict({**document, "shots": [document["shots"][0], above]}).shots[1]
+    assert (shot.track, shot.rect) == (2, ClipTransform(0.5, 0.5, 0.25, 0.25))
+
+    old = {**document, "request_version": 1, "shots": document["shots"][:1]}
+    assert TimelineRequest.from_dict(old).shots[0].track == 0
+    with pytest.raises(ProjectFormatError, match=r"shots\[0\]: unknown field.*track"):
+        TimelineRequest.from_dict({**old, "shots": [{**old["shots"][0], "track": 1}]})
+
+    with pytest.raises(ProjectFormatError, match=r"shots\[1\]\.track: must be a non-negative integer, got -1"):
+        TimelineRequest.from_dict({**document, "shots": [document["shots"][0], {**above, "track": -1}]})
+    for rect, words in (
+        ({"x": 0.6, "y": 0.0, "width": 0.5, "height": 0.5}, r"x \+ width must be <= 1"),
+        ({"x": 0.0, "y": 0.0, "width": 0.0, "height": 0.5}, "width: must be > 0"),
+        ({"x": 0.0, "y": 0.0, "width": "half", "height": 0.5}, "width"),
+    ):
+        with pytest.raises(ProjectFormatError, match=rf"shots\[1\]\.rect.*{words}"):
+            TimelineRequest.from_dict({**document, "shots": [document["shots"][0], {**above, "rect": rect}]})
+
+
 def test_cues_become_one_srt_that_the_sequence_burns(tmp_path: Path) -> None:
     _files(tmp_path)
     cues = [(1.6, 4.3, "Second\nline"), (0.2, 1.4, "第一句"), (5.0, 6.0, "   ")]
@@ -237,8 +319,8 @@ def test_the_request_has_one_form(tmp_path: Path) -> None:
         TimelineRequest.from_dict({**document, "shots": [{**document["shots"][0], "speed": 2}]})
     with pytest.raises(ProjectFormatError, match="shots\\[0\\]\\.path: must be an absolute path"):
         TimelineRequest.from_dict({**document, "shots": [{**document["shots"][0], "path": "A.mp4"}]})
-    with pytest.raises(ProjectFormatError, match="request.request_version: unsupported version 2"):
-        TimelineRequest.from_dict({**document, "request_version": 2})
+    with pytest.raises(ProjectFormatError, match="request.request_version: unsupported version 3"):
+        TimelineRequest.from_dict({**document, "request_version": 3})
     with pytest.raises(ProjectFormatError, match=r"cues\[0\]: end must be after start"):
         TimelineRequest.from_dict({**document, "cues": [{"start": 2.0, "end": 1.0, "text": "x"}]})
 

@@ -19,6 +19,7 @@ from .project import (
     CLIP_VOLUME_MAX,
     Clip,
     ClipAudio,
+    ClipTransform,
     FrameRate,
     MediaAsset,
     Project,
@@ -30,7 +31,9 @@ from .project import (
     TrackKind,
 )
 
-REQUEST_VERSION = 1
+REQUEST_VERSION = 2
+# Version 1 had no shot above the picture track; a document of that version still reads.
+READS_REQUEST_VERSIONS = (1, REQUEST_VERSION)
 # Two shots are one cut when the second starts exactly when the first ends.
 _CONTIGUOUS_SECONDS = 1e-6
 
@@ -45,12 +48,20 @@ class TimelineRequestError(ValueError):
 
 @dataclass(frozen=True)
 class TimelineShot:
-    """A range of one video file, placed on the timeline at ``at`` seconds."""
+    """A range of one video file, placed on the timeline at ``at`` seconds.
+
+    ``track`` 0 is the picture track the timeline is cut on.  A shot on a higher
+    track is laid over it for its own time, silently, in ``rect`` (its place and
+    size as fractions of the picture) or over the whole picture while ``rect``
+    is ``None``.  Tracks are counted from the bottom: 1 lies over 0, 2 over 1.
+    """
 
     path: str
     source_in: float
     source_out: float
     at: float
+    track: int = 0
+    rect: ClipTransform | None = None
 
 
 @dataclass(frozen=True)
@@ -83,7 +94,8 @@ class TimelineRequest:
     Every shot brings its own sound on a track of its own unless ``own_sound``
     is off; the sounds then start at audio track 0, otherwise at track 1.
     ``font_size`` is the letter height as a percentage of the picture height;
-    0 leaves it to the renderer.
+    0 leaves it to the renderer.  Shots above track 0 are laid over the
+    picture (``TimelineShot``).
     """
 
     shots: tuple[TimelineShot, ...]
@@ -103,19 +115,23 @@ class TimelineRequest:
             ("request_version", "shots", "own_sound", "sounds", "cues", "font_family", "font_size", "frame_rate", "width", "height"),
             path,
         )
-        if obj["request_version"] != REQUEST_VERSION:
+        version = obj["request_version"]
+        if version not in READS_REQUEST_VERSIONS:
             raise ProjectFormatError(
-                f"{path}.request_version: unsupported version {obj['request_version']!r}; this build reads {REQUEST_VERSION}"
+                f"{path}.request_version: unsupported version {version!r}; this build reads {REQUEST_VERSION}"
             )
+        above = ("track", "rect") if version >= 2 else ()
         shots = []
         for index, item in enumerate(_list(obj["shots"], f"{path}.shots")):
             at = f"{path}.shots[{index}]"
-            fields = _fields(item, ("path", "source_in", "source_out", "at"), at)
+            fields = _fields(item, ("path", "source_in", "source_out", "at"), at, optional=above)
             shots.append(TimelineShot(
                 path=_path(fields["path"], f"{at}.path"),
                 source_in=_seconds(fields["source_in"], f"{at}.source_in"),
                 source_out=_seconds(fields["source_out"], f"{at}.source_out"),
                 at=_seconds(fields["at"], f"{at}.at"),
+                track=_count(fields["track"], f"{at}.track") if fields.get("track") is not None else 0,
+                rect=_rect(fields["rect"], f"{at}.rect") if fields.get("rect") is not None else None,
             ))
         sounds = []
         for index, item in enumerate(_list(obj["sounds"], f"{path}.sounds")):
@@ -184,10 +200,13 @@ def build_project(
     boundary frame, so rounding never opens a black frame between them.  The
     shots decide how long the timeline is: a sound is cut where the last shot
     ends, and one that starts after it is refused.
-    Subtitles are written to ``work_dir/subtitles.srt``.
+    A shot above track 0 is laid over the picture on a video track of its own
+    and is cut where the picture ends, like a sound.  Subtitles are written to
+    ``work_dir/subtitles.srt``.
     """
-    if not request.shots:
-        raise TimelineRequestError("no_shots", "the timeline has no shots")
+    picture_shots = [index for index, shot in enumerate(request.shots) if shot.track == 0]
+    if not picture_shots:
+        raise TimelineRequestError("no_shots", "the timeline has no shots on track 0")
     for index, shot in enumerate(request.shots):
         if shot.source_out <= shot.source_in:
             raise TimelineRequestError(
@@ -218,8 +237,9 @@ def build_project(
             raise TimelineRequestError("unsupported_media", f"{label}: {file}: {info.reason or 'not a supported media file'}")
         return info
 
-    # The first shot sets the grid when the request does not.
-    first = usable(look_at(request.shots[0].path, "shots[0]"), request.shots[0].path, "shots[0]")
+    # The first shot of the picture sets the grid when the request does not.
+    lead = picture_shots[0]
+    first = usable(look_at(request.shots[lead].path, f"shots[{lead}]"), request.shots[lead].path, f"shots[{lead}]")
     rate = request.frame_rate or first.frame_rate or FrameRate(30, 1)
 
     def media(file: str, label: str) -> tuple[MediaProbe, MediaAsset]:
@@ -242,7 +262,7 @@ def build_project(
         return assets[file]
 
     starts = [_frame(shot.at, rate) for shot in request.shots]
-    order = sorted(range(len(request.shots)), key=lambda index: (starts[index], index))
+    order = sorted(picture_shots, key=lambda index: (starts[index], index))
     picture: list[Clip] = []
     own: list[Clip] = []
     for position, index in enumerate(order):
@@ -304,6 +324,40 @@ def build_project(
                               audio=ClipAudio(volume=sound.volume, fade_in_frames=fade_in, fade_out_frames=fade_out)))
         sound_tracks.append(Track(id=f"a{track}", name=f"Audio {track + 1}", kind=TrackKind.AUDIO, clips=clips))
 
+    over: dict[int, list[tuple[int, TimelineShot]]] = {}
+    for index, shot in enumerate(request.shots):
+        if shot.track:
+            over.setdefault(shot.track, []).append((index, shot))
+    over_tracks: list[Track] = []
+    for track in sorted(over):
+        clips: list[Clip] = []
+        for index, shot in sorted(over[track], key=lambda item: (item[1].at, item[0])):
+            info, asset = media(shot.path, f"shots[{index}]")
+            if info.kind == "audio":
+                raise TimelineRequestError(
+                    "overlay_not_video", f"shots[{index}] {shot.path!r} on track {track} has no picture")
+            start = _frame(shot.at, rate)
+            if start >= picture_end:
+                raise TimelineRequestError(
+                    "overlay_beyond_picture",
+                    f"shots[{index}] {shot.path!r} on track {track} starts at or after the last shot ends ({shot.at} s)",
+                )
+            if clips and start < clips[-1].timeline_end:
+                raise TimelineRequestError(
+                    "shots_overlap", f"shots[{index}] {shot.path!r} on track {track} starts before the shot before it ends"
+                )
+            source_in = _frame(shot.source_in, rate)
+            if source_in >= asset.duration_frames:
+                raise TimelineRequestError(
+                    "source_range_beyond_file", f"shots[{index}] {shot.path!r}: source_in is past the end of the file"
+                )
+            length = _frame(shot.source_out - shot.source_in, rate)
+            length = min(max(length, 1), asset.duration_frames - source_in, picture_end - start)
+            clips.append(Clip(id=f"v{index}", name=Path(shot.path).name, asset_id=asset.id, timeline_start=start,
+                              source_in=source_in, source_out=source_in + length,
+                              transform=shot.rect or ClipTransform()))
+        over_tracks.append(Track(id=f"over{track}", name=f"Video {track + 1}", kind=TrackKind.VIDEO, clips=clips))
+
     lines: list[str] = []
     for number, cue in enumerate(sorted(request.cues, key=lambda cue: cue.start), start=1):
         if cue.text.strip():
@@ -316,8 +370,10 @@ def build_project(
 
     width, height = request.width or first.width, request.height or first.height
     if width <= 0 or height <= 0:
-        raise TimelineRequestError("no_size", f"shots[0] {request.shots[0].path!r} has no usable picture size; give width and height")
-    tracks = [Track(id="v", name="Video", kind=TrackKind.VIDEO, clips=picture)]
+        raise TimelineRequestError("no_size", f"shots[{lead}] {request.shots[lead].path!r} has no usable picture size; give width and height")
+    tracks = [Track(id="v", name="Video", kind=TrackKind.VIDEO, clips=picture), *over_tracks]
+
+    # Shots above the picture: one video track per track number, the lower ones first.
     if request.own_sound and own:
         tracks.append(Track(id="own", name="Original sound", kind=TrackKind.AUDIO, clips=own))
     tracks += sound_tracks
@@ -341,16 +397,24 @@ def _srt_time(seconds: float) -> str:
     return f"{hours:02d}:{minutes:02d}:{secs:02d},{millis:03d}"
 
 
-def _fields(data: Any, names: tuple[str, ...], path: str) -> dict[str, Any]:
+def _fields(data: Any, names: tuple[str, ...], path: str, optional: tuple[str, ...] = ()) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ProjectFormatError(f"{path}: expected an object, got {type(data).__name__}")
     missing = sorted(set(names) - set(data))
-    unknown = sorted(set(data) - set(names))
+    unknown = sorted(set(data) - set(names) - set(optional))
     if missing:
         raise ProjectFormatError(f"{path}: missing required field(s): {', '.join(missing)}")
     if unknown:
         raise ProjectFormatError(f"{path}: unknown field(s): {', '.join(unknown)}")
     return data
+
+
+def _rect(value: Any, path: str) -> ClipTransform:
+    """Where a shot lies on the picture: fractions of its width and height, never outside it."""
+    rect = ClipTransform.from_dict(value, path)
+    for issue in rect.issues(path):
+        raise ProjectFormatError(issue)
+    return rect
 
 
 def _list(value: Any, path: str) -> list[Any]:

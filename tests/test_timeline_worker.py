@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 
+import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -84,7 +85,7 @@ def test_export_settings_reach_the_encoder(repo_root: Path, tmp_path: Path) -> N
     ("change", "code", "words"),
     [
         (lambda document: document.pop("cues"), "timeline_request_invalid", "missing required field.*cues"),
-        (lambda document: document.update(request_version=2), "timeline_request_invalid", "unsupported version 2"),
+        (lambda document: document.update(request_version=3), "timeline_request_invalid", "unsupported version 3"),
         (lambda document: document["shots"][0].update(path="v1_base.mp4"), "timeline_request_invalid", "absolute path"),
         (lambda document: document.update(shots=[]), "timeline_failed", "no shots"),
         (lambda document: document["shots"][1].update(at=1.0), "timeline_failed", "before the shot before it ends"),
@@ -109,3 +110,35 @@ def test_a_file_that_is_not_there_fails_the_timeline(repo_root: Path, tmp_path: 
     exit_code, report, _output = _run(tmp_path, document, name="missing")
     assert exit_code == 1 and report["stage"] == "failed"
     assert report["code"] == "timeline_failed" and "nowhere.mp4 does not exist" in report["message"]
+
+
+def _rgb_frame(path: Path, number: int, size: tuple[int, int]) -> np.ndarray:
+    """One frame of a video as RGB, scaled to ``size``."""
+    raw = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(path), "-vf", rf"select=eq(n\,{number}),scale={size[0]}:{size[1]}",
+         "-vframes", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+        capture_output=True, check=True,
+    ).stdout
+    return np.frombuffer(raw, dtype=np.uint8).reshape(size[1], size[0], 3).astype(int)
+
+
+def test_a_shot_above_the_picture_is_laid_over_it_in_the_mp4(repo_root: Path, tmp_path: Path) -> None:
+    if not (shutil.which("ffprobe") and shutil.which("ffmpeg")):
+        pytest.skip("ffmpeg and ffprobe are required")
+    samples = repo_root / "samples"
+    document = _request(samples)
+    document["request_version"] = 2
+    document["shots"] = [
+        {"path": str(samples / "v1_base.mp4"), "source_in": 0.0, "source_out": 2.0, "at": 0.0},
+        {"path": str(samples / "v2_pip.mp4"), "source_in": 0.0, "source_out": 2.0, "at": 0.5, "track": 1,
+         "rect": {"x": 0.5, "y": 0.0, "width": 0.5, "height": 0.5}},
+    ]
+    code, report, output = _run(tmp_path, document)
+    assert code == 0, report
+    assert report["stage"] == "done" and report["total_frames"] == 60
+    frame = _rgb_frame(output, 45, (1280, 720))                 # 1.5 s: both on screen
+    small = _rgb_frame(samples / "v2_pip.mp4", 30, (640, 360))  # the overlay at 1.0 s of itself
+    below = _rgb_frame(samples / "v1_base.mp4", 45, (1280, 720))
+    # Clear of the small picture's edges: it fills the top right quarter, the bottom track shows elsewhere.
+    assert np.abs(frame[40:320, 720:1240] - small[40:320, 80:600]).mean() < 24
+    assert np.abs(frame[400:680, 40:560] - below[400:680, 40:560]).mean() < 24
