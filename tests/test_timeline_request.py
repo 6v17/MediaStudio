@@ -242,6 +242,44 @@ def test_a_sound_past_the_picture_extends_the_timeline(tmp_path: Path) -> None:
     assert sequence.duration_frames == 240                                              # 8 s: the sound decides the end
 
 
+def test_a_shot_above_the_picture_may_bring_its_own_sound(tmp_path: Path) -> None:
+    _files(tmp_path)
+    document = _request(tmp_path, [(A, 0.0, 2.0, 0.0)])
+    _over(document, tmp_path, B, 0.0, 1.0, 0.5, 1)                       # asks for its sound
+    document["shots"][-1]["sound"] = True
+    _over(document, tmp_path, A, 0.0, 1.0, 0.5, 2)                       # does not: silent
+    sequence = _build(tmp_path, document, **_plain()).sequences[0]
+    assert [track.id for track in sequence.tracks] == ["v", "over1", "over2", "own", "over1own"]
+    sound = sequence.tracks[-1]
+    assert (sound.kind, _frames(sound.clips)) == (TrackKind.AUDIO, [(15, 0, 30)])
+    assert (sound.clips[0].id, sound.clips[0].name) == ("ov1", B)
+    # It is not mixed into the picture's own sound track.
+    assert _frames(sequence.tracks[3].clips) == [(0, 0, 60)]
+
+
+def test_a_shot_above_with_sound_over_a_file_without_sound_stays_silent(tmp_path: Path) -> None:
+    _files(tmp_path)
+    document = _request(tmp_path, [(A, 0.0, 2.0, 0.0)])
+    _over(document, tmp_path, B, 0.0, 1.0, 0.5, 1)
+    document["shots"][-1]["sound"] = True
+    probes = {B: _video(B, fps=(25, 1), frames=125, size=(1280, 720), audio=False)}
+    sequence = _build(tmp_path, document, **_plain(probes)).sequences[0]
+    assert [track.id for track in sequence.tracks] == ["v", "over1", "own"]
+
+
+def test_sound_on_a_shot_above_is_read_only_from_request_version_three(tmp_path: Path) -> None:
+    _files(tmp_path)
+    document = _request(tmp_path, [(A, 0.0, 1.0, 0.0), (B, 0.0, 1.0, 1.0)])
+    shot = {**document["shots"][1], "track": 1, "sound": True}
+    parsed = TimelineRequest.from_dict({**document, "shots": [document["shots"][0], shot]}).shots[1]
+    assert parsed.sound is True
+    older = {**document, "request_version": 2, "shots": [document["shots"][0], shot]}
+    with pytest.raises(ProjectFormatError, match=r"shots\[1\]: unknown field.*sound"):
+        TimelineRequest.from_dict(older)
+    with pytest.raises(ProjectFormatError, match=r"shots\[1\]\.sound: expected true or false"):
+        TimelineRequest.from_dict({**document, "shots": [document["shots"][0], {**shot, "sound": "yes"}]})
+
+
 def test_without_a_shot_on_the_picture_track_there_is_no_timeline(tmp_path: Path) -> None:
     _files(tmp_path)
     document = _request(tmp_path, [(A, 0.0, 2.0, 0.0)])
@@ -335,8 +373,8 @@ def test_the_request_has_one_form(tmp_path: Path) -> None:
         TimelineRequest.from_dict({**document, "shots": [{**document["shots"][0], "speed": 2}]})
     with pytest.raises(ProjectFormatError, match="shots\\[0\\]\\.path: must be an absolute path"):
         TimelineRequest.from_dict({**document, "shots": [{**document["shots"][0], "path": "A.mp4"}]})
-    with pytest.raises(ProjectFormatError, match="request.request_version: unsupported version 3"):
-        TimelineRequest.from_dict({**document, "request_version": 3})
+    with pytest.raises(ProjectFormatError, match="request.request_version: unsupported version 4"):
+        TimelineRequest.from_dict({**document, "request_version": 4})
     with pytest.raises(ProjectFormatError, match=r"cues\[0\]: end must be after start"):
         TimelineRequest.from_dict({**document, "cues": [{"start": 2.0, "end": 1.0, "text": "x"}]})
 

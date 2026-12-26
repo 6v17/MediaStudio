@@ -31,9 +31,11 @@ from .project import (
     TrackKind,
 )
 
-REQUEST_VERSION = 2
+# 2 adds shots above the picture (``track``, ``rect``); 3 lets such a shot carry
+# its own sound (``sound``: true).
+REQUEST_VERSION = 3
 # Version 1 had no shot above the picture track; a document of that version still reads.
-READS_REQUEST_VERSIONS = (1, REQUEST_VERSION)
+READS_REQUEST_VERSIONS = (1, 2, REQUEST_VERSION)
 # Two shots are one cut when the second starts exactly when the first ends.
 _CONTIGUOUS_SECONDS = 1e-6
 
@@ -51,9 +53,11 @@ class TimelineShot:
     """A range of one video file, placed on the timeline at ``at`` seconds.
 
     ``track`` 0 is the picture track the timeline is cut on.  A shot on a higher
-    track is laid over it for its own time, silently, in ``rect`` (its place and
-    size as fractions of the picture) or over the whole picture while ``rect``
-    is ``None``.  Tracks are counted from the bottom: 1 lies over 0, 2 over 1.
+    track is laid over it for its own time, in ``rect`` (its place and size as
+    fractions of the picture) or over the whole picture while ``rect`` is
+    ``None``.  Tracks are counted from the bottom: 1 lies over 0, 2 over 1.
+    Such a shot is silent unless ``sound`` is true: then its own sound plays
+    too, on an audio track of its own (a file without sound stays silent).
     """
 
     path: str
@@ -62,6 +66,7 @@ class TimelineShot:
     at: float
     track: int = 0
     rect: ClipTransform | None = None
+    sound: bool = False
 
 
 @dataclass(frozen=True)
@@ -121,10 +126,11 @@ class TimelineRequest:
                 f"{path}.request_version: unsupported version {version!r}; this build reads {REQUEST_VERSION}"
             )
         above = ("track", "rect") if version >= 2 else ()
+        optional = above + (("sound",) if version >= 3 else ())
         shots = []
         for index, item in enumerate(_list(obj["shots"], f"{path}.shots")):
             at = f"{path}.shots[{index}]"
-            fields = _fields(item, ("path", "source_in", "source_out", "at"), at, optional=above)
+            fields = _fields(item, ("path", "source_in", "source_out", "at"), at, optional=optional)
             shots.append(TimelineShot(
                 path=_path(fields["path"], f"{at}.path"),
                 source_in=_seconds(fields["source_in"], f"{at}.source_in"),
@@ -132,6 +138,7 @@ class TimelineRequest:
                 at=_seconds(fields["at"], f"{at}.at"),
                 track=_count(fields["track"], f"{at}.track") if fields.get("track") is not None else 0,
                 rect=_rect(fields["rect"], f"{at}.rect") if fields.get("rect") is not None else None,
+                sound=_flag(fields["sound"], f"{at}.sound") if fields.get("sound") is not None else False,
             ))
         sounds = []
         for index, item in enumerate(_list(obj["sounds"], f"{path}.sounds")):
@@ -201,8 +208,10 @@ def build_project(
     timeline lasts as long as the last thing on any lane: a sound or a shot
     above track 0 may start past the last shot and run as far as it is asked
     to, and the picture under it is black there.
-    A shot above track 0 is laid over the picture on a video track of its own.
-    Subtitles are written to ``work_dir/subtitles.srt``.
+    A shot above track 0 is laid over the picture on a video track of its own;
+    when it asks for its sound and the file has one, that sound sits on an
+    audio track of its own beside the picture's original sound.  Subtitles are
+    written to ``work_dir/subtitles.srt``.
     """
     picture_shots = [index for index, shot in enumerate(request.shots) if shot.track == 0]
     if not picture_shots:
@@ -328,6 +337,7 @@ def build_project(
         if shot.track:
             over.setdefault(shot.track, []).append((index, shot))
     over_tracks: list[Track] = []
+    over_sound: dict[int, list[Clip]] = {}
     for track in sorted(over):
         clips: list[Clip] = []
         for index, shot in sorted(over[track], key=lambda item: (item[1].at, item[0])):
@@ -350,6 +360,12 @@ def build_project(
             clips.append(Clip(id=f"v{index}", name=Path(shot.path).name, asset_id=asset.id, timeline_start=start,
                               source_in=source_in, source_out=source_in + length,
                               transform=shot.rect or ClipTransform()))
+            if shot.sound and info.has_audio:
+                # The shot's own sound, on an audio track of its own: a file without sound stays silent.
+                over_sound.setdefault(track, []).append(Clip(
+                    id=f"ov{index}", name=Path(shot.path).name, asset_id=asset.id,
+                    timeline_start=start, source_in=source_in, source_out=source_in + length,
+                ))
         over_tracks.append(Track(id=f"over{track}", name=f"Video {track + 1}", kind=TrackKind.VIDEO, clips=clips))
 
     lines: list[str] = []
@@ -370,6 +386,10 @@ def build_project(
     # Shots above the picture: one video track per track number, the lower ones first.
     if request.own_sound and own:
         tracks.append(Track(id="own", name="Original sound", kind=TrackKind.AUDIO, clips=own))
+    tracks += [
+        Track(id=f"over{track}own", name=f"Video {track + 1} sound", kind=TrackKind.AUDIO, clips=clips)
+        for track, clips in sorted(over_sound.items()) if clips
+    ]
     tracks += sound_tracks
     sequence = Sequence(id="timeline", name="Timeline", frame_rate=rate, width=width - width % 2, height=height - height % 2,
                         tracks=tracks, subtitles=subtitles)

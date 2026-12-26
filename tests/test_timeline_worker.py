@@ -85,7 +85,7 @@ def test_export_settings_reach_the_encoder(repo_root: Path, tmp_path: Path) -> N
     ("change", "code", "words"),
     [
         (lambda document: document.pop("cues"), "timeline_request_invalid", "missing required field.*cues"),
-        (lambda document: document.update(request_version=3), "timeline_request_invalid", "unsupported version 3"),
+        (lambda document: document.update(request_version=4), "timeline_request_invalid", "unsupported version 4"),
         (lambda document: document["shots"][0].update(path="v1_base.mp4"), "timeline_request_invalid", "absolute path"),
         (lambda document: document.update(shots=[]), "timeline_failed", "no shots"),
         (lambda document: document["shots"][1].update(at=1.0), "timeline_failed", "before the shot before it ends"),
