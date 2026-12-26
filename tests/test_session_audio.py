@@ -58,6 +58,36 @@ def test_samples_for_frame_tracks_a_rational_frame_rate() -> None:
     assert sum(session.samples_for_frame(p) for p in range(30_000, 60_000)) == 1001 * 48_000
 
 
+def test_read_next_takes_the_sample_count_mlt_gives_on_a_fractional_frame(phase12_project: Project) -> None:
+    """29.97 fps: a frame holds 1601.6 samples. MLT rounds a clip's first frame up; samples_for_frame rounds down."""
+    from mediastudio.core.project import FrameRate
+
+    rate = FrameRate(30000, 1001)
+    sound_track = phase12_project.sequences[0].tracks[3]      # the first sound track: its clip starts at frame 0
+    sequence = replace(
+        phase12_project.sequences[0],
+        frame_rate=rate,
+        tracks=[replace(sound_track, clips=sound_track.clips[:1])],
+    )
+    project = replace(
+        phase12_project,
+        settings=replace(phase12_project.settings, frame_rate=rate),
+        media_assets=[replace(asset, frame_rate=rate) for asset in phase12_project.media_assets],
+        sequences=[sequence],
+    )
+    session = _compile(project)
+    try:
+        assert session.samples_for_frame(0) == 1601
+        session.seek(0)
+        packets = _read(session, 12, image=False)
+        counts = [packet.samples for packet in packets]
+        assert counts[0] == 1602                                  # the count MLT itself gives that frame
+        assert set(counts) <= {1601, 1602}
+        assert all(len(packet.pcm) == packet.samples * 4 for packet in packets)
+    finally:
+        session.close()
+
+
 def test_read_next_hands_out_consecutive_frames_with_sound(phase12_project: Project) -> None:
     session = _compile(phase12_project)
     try:

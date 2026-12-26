@@ -90,12 +90,14 @@ session = MltProjectCompiler(preview_width=960).compile(project, sequence_id=Non
 | `render(position, width=None, height=None) -> FramePacket` | 取一帧合成画面，RGBA 字节，默认 `preview_width` 等比 |
 | `seek(position)` | 把流定位到这一帧，接着 `read_next()` 从这里读 |
 | `read_next(width=None, height=None, image=True, audio=True) -> FramePacket` | 按播放顺序取下一帧，不跳转。画面和这一刻的混音出自同一个 MLT 帧，所以是同一瞬间 |
-| `samples_for_frame(position) -> int` | 这一帧带多少个采样点（有理数帧率下各帧不完全相同，取声音前要按它来要） |
+| `samples_for_frame(position) -> int` | 这一帧带多少个采样点（有理数帧率下各帧不完全相同，取声音前要按它来要；MLT 交回的实际数量可能差一个采样，见下） |
 | `export(path, settings=None, progress=None) -> int` | 导出 MP4，编码、画质、尺寸、音频码率、导出范围由 `settings` 决定（见下面“导出参数”），默认 H.264（veryfast，crf 20）+ 有声音时 AAC 192k；先写 `.partial.mp4` 再改名。给了 `progress` 后编码不阻塞，回调收到 `(已渲染帧数, 总帧数)`，返回 `False` 即取消（抛 `ProjectCompileError`，临时文件不留） |
 | `export_audio_wav(path) -> int` | 把整条序列的混音写成一个 16 位立体声 WAV；只解码声音，不解码画面 |
 | `close()` | 按依赖的逆序释放 MLT 对象。取过帧以后，素材文件一直被这个会话占着（Windows 上不能移动、删除、覆盖），`close()` 之后才放开；只打开还没取过帧的不占文件 |
 
 `read_next` 返回的 `FramePacket` 里，`pcm` 是 16 位小端、双声道交织的采样，`sample_rate`、`channels`、`samples` 说明它的格式；只要画面或只要声音时，另一项是 `None`。没有音轨的序列读出来是静音，不报错。播放到最后一帧后 MLT 会自己停住，一直返回那一帧，要继续读得先 `seek`。节奏由调用方掌握。
+
+`samples_for_frame` 按时间轴位置向下取整累计；MLT 计算一个片段的帧是按片段自己的源片位置四舍五入累计的。30 帧/秒、23.976 帧/秒这类每帧采样数不是整数的帧率下（29.97 帧/秒是 1601.6 个采样），片段第一帧可能和 `samples_for_frame` 差一个采样（例如第 927 帧要 1601 个，MLT 给 1602 个），之后每帧最多也只差这一个。`read_next` 接受与预期相差不超过一个采样的结果，`FramePacket.samples` 以 `pcm` 的实际长度为准。
 
 实时播放因此可以这样搭：调用方在自己的线程里循环 `read_next()`，把 `pcm` 交给音频设备，同时显示这一帧的画面，用音频设备的时钟决定什么时候读下一帧。首次出声的延迟只是定位后取一帧的时间，不再和片长有关。
 

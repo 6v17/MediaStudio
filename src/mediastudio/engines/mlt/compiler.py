@@ -519,7 +519,13 @@ class MltProjectSession:
             samples = self.samples_for_frame(position)
             data = frame.get_audio(self.audio_sample_rate, 2, samples)
             expected = samples * 2 * 2
-            if data is None or len(data) != expected:
+            # MLT counts a clip's samples from the clip's own source position and rounds a
+            # fractional frame rate to the nearest sample; samples_for_frame counts from the
+            # timeline's start and rounds down. At 29.97 fps (1601.6 samples a frame) the two
+            # differ by one sample on a clip's first frame, and one sample is all they can
+            # differ by. What MLT hands back is the sound of the frame; FramePacket.samples
+            # follows it.
+            if data is None or len(data) % 4 != 0 or abs(len(data) - expected) > 4:
                 raise RuntimeError(
                     f"MLT returned invalid s16 audio for frame {position}: "
                     f"{0 if data is None else len(data)} != {expected} bytes"
