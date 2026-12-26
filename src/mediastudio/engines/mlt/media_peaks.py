@@ -58,27 +58,46 @@ def audio_peaks(
     buckets: int = 1000,
     sample_rate: int = 8_000,
     ffmpeg: str | None = None,
+    start: float = 0.0,
+    end: float | None = None,
 ) -> list[float]:
     """Per-bucket peak amplitude (linear, 1.0 = full scale) of the first audio stream.
 
-    ``buckets`` divides the file's duration evenly; the returned list has
-    exactly ``buckets`` entries, silent spans included as 0.0.  Decoding is
-    mono at ``sample_rate`` -- enough for a waveform shape at a fraction of
-    the data.
+    ``buckets`` divides the span evenly: the whole file, or ``start`` to
+    ``end`` seconds of it when those are given (a clip cut from a long file
+    gets its own resolution).  The returned list has exactly ``buckets``
+    entries, silent spans included as 0.0.  Decoding is mono at
+    ``sample_rate`` -- enough for a waveform shape at a fraction of the data.
     """
     source = Path(path).expanduser().resolve()
     if not source.is_file():
         raise MediaPeaksError("missing_file", f"{source} does not exist or is not a regular file")
     if isinstance(buckets, bool) or not isinstance(buckets, int) or buckets <= 0:
         raise ValueError(f"buckets must be a positive integer (got {buckets!r})")
-    duration = _duration_seconds(source)
+    start = float(start)
+    if not math.isfinite(start) or start < 0.0:
+        raise ValueError(f"start must be 0 or more (got {start!r})")
+    if end is None:
+        duration = _duration_seconds(source) - start
+        if duration <= 0.0:
+            raise MediaPeaksError("no_duration", f"{source} has no usable audio after {start:g}s")
+    else:
+        end = float(end)
+        if not math.isfinite(end) or end <= start:
+            raise ValueError(f"end must be after start (got {end!r} after {start!r})")
+        duration = end - start
     exe = ffmpeg or shutil.which("ffmpeg")
     if exe is None:
         raise MediaPeaksError("ffmpeg_unavailable", "ffmpeg is required for audio peak extraction")
     bucket_samples = max(1, math.ceil(duration * sample_rate / buckets))
     peaks = [0.0] * buckets
-    command = [
-        exe, "-v", "error", "-i", str(source),
+    command = [exe, "-v", "error"]
+    if start > 0.0:
+        command += ["-ss", f"{start:.6f}"]
+    if end is not None:
+        command += ["-t", f"{duration:.6f}"]
+    command += [
+        "-i", str(source),
         "-map", "a:0", "-vn", "-f", "s16le", "-ac", "1", "-ar", str(sample_rate), "-",
     ]
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)

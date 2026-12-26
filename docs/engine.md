@@ -57,7 +57,7 @@ engines/mlt/     runtime.py（唯一 import mlt7 的地方）→ compiler.py →
 - `engines.mlt.media_probe.length_on_grid(path, frame_rate) -> int`：MLT 在指定帧网格上数出来的帧数。查完文件就关掉。
 - `core.media_import.asset_on_grid(path, *, frame_rate, duration_frames, width, height, has_audio)`：给“帧率和序列不一样”的视频建素材。MLT 渲染时会换帧率，所以 25 fps 和 29.97 fps 的镜头可以放在同一条 30 fps 时间轴上；这样的素材按序列的帧网格数帧，它的片段的 `source_in` / `source_out` 也是。`duration_frames` 要等于 `length_on_grid` 的结果（`frames_on_grid(duration_seconds, frame_rate)` 按同样的方式取整），编译器不接受对不上的长度。只适用于恒定帧率的文件：实测 MLT 播可变帧率文件时，片段头尾各约 0.3 秒是定格的。
 - `engines.mlt.media_thumbnails.generate_thumbnail(asset, cache_dir, *, ffmpeg=None)`：用系统 `ffmpeg` 取一帧并缓存。
-- `engines.mlt.media_peaks.audio_peaks(path, *, buckets=1000, sample_rate=8000) -> list[float]`：给时间轴波形用。流式解码第一条音频流（单声道 8 kHz），返回 `buckets` 个分桶的线性峰值，1.0 = 满幅；静音段是 0.0，界面要归一化波形可自行除以最大桶。需要 ffprobe / ffmpeg。
+- `engines.mlt.media_peaks.audio_peaks(path, *, buckets=1000, sample_rate=8000, start=0.0, end=None) -> list[float]`：给时间轴波形用。流式解码第一条音频流（单声道 8 kHz），返回 `buckets` 个分桶的线性峰值，1.0 = 满幅；静音段是 0.0，界面要归一化波形可自行除以最大桶。`start` / `end` 给定时只解码这一段（从长片里剪出的小片段也有自己的分辨率，不再查文件时长；超出文件的部分是 0）；不给时是整个文件。需要 ffprobe（整个文件时）和 ffmpeg。
 - `engines.mlt.hw_encode.probe_hardware_encoders(*, candidates=…, cache=True) -> frozenset[str]`：安全探测硬件编码器。每个候选在子进程里试编码一小段（`python -m mediastudio.encode_probe`），干净的退出 + 产出文件才算可用——不存在的编码器会**把子进程搞崩**（实测 qsv/amf 段错误），父进程只看作"不可用"。结果按 MLT 运行时版本缓存在临时目录，导出 worker 每次复用。探测到的名字经 `ExportSettings(hw_codecs=…)` 或 `ExportSettings.load(…, hw_codecs=…)` 成为合法的 `video_codec`；`preset`/`crf` 是 libx264/libx265 的私有选项，用硬件编码器时必须保持默认（编码器用自己的默认画质），`export_worker` 已集成探测，`--export-settings` 直接写 `"video_codec": "h264_nvenc"` 即可。
 
 ## 5. 编译：工程 → MLT 图

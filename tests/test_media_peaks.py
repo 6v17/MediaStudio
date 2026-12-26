@@ -45,6 +45,23 @@ def test_peaks_work_on_video_files_and_silent_spans(tmp_path: Path) -> None:
     assert len(video_peaks) == 8 and all(level > 0.02 for level in video_peaks), video_peaks
 
 
+def test_peaks_can_be_asked_for_a_range_of_the_file(tmp_path: Path) -> None:
+    # 3 s: 90% in the first second, 20% in the second, 5% in the third.
+    source = _render(
+        "0.9*sin(2*PI*440*t)*lt(t\\,1)+0.2*sin(2*PI*440*t)*gte(t\\,1)*lt(t\\,2)"
+        "+0.05*sin(2*PI*440*t)*gte(t\\,2):d=3",
+        tmp_path / "three.wav",
+    )
+    middle = audio_peaks(source, buckets=10, start=1.0, end=2.0)
+    assert len(middle) == 10 and all(0.15 < level < 0.25 for level in middle), middle
+    later = audio_peaks(source, buckets=10, start=2.0, end=3.0)
+    assert all(0.03 < level < 0.07 for level in later), later
+    with pytest.raises(ValueError, match="after start"):
+        audio_peaks(source, start=2.0, end=1.0)
+    with pytest.raises(ValueError, match="start must be 0 or more"):
+        audio_peaks(source, start=-1.0)
+
+
 def test_peaks_reject_what_has_no_audio(tmp_path: Path) -> None:
     with pytest.raises(MediaPeaksError, match="does not exist"):
         audio_peaks(tmp_path / "missing.wav")
