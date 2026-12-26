@@ -308,7 +308,13 @@ def build_project(
                 raise TimelineRequestError(
                     "source_range_beyond_file", f"sounds[{index}] {sound.path!r}: source_in is past the end of the file"
                 )
-            length = asset.duration_frames - source_in if sound.source_out == 0 else _frame(sound.source_out - sound.source_in, rate)
+            if sound.source_out == 0:
+                length = asset.duration_frames - source_in
+            else:
+                # The end lands on the frame grid on its own: a sound meant to stop with the picture
+                # stops on the picture's last frame, not one past it from rounding a length.
+                end = _frame(sound.at + (sound.source_out - sound.source_in), rate)
+                length = max(1, end - start)
             length = min(max(length, 1), asset.duration_frames - source_in)
             fade_in = min(_frame(sound.fade_in, rate), length)
             fade_out = min(_frame(sound.fade_out, rate), length - fade_in)
@@ -339,8 +345,8 @@ def build_project(
                 raise TimelineRequestError(
                     "source_range_beyond_file", f"shots[{index}] {shot.path!r}: source_in is past the end of the file"
                 )
-            length = _frame(shot.source_out - shot.source_in, rate)
-            length = min(max(length, 1), asset.duration_frames - source_in)
+            end = _frame(shot.at + (shot.source_out - shot.source_in), rate)
+            length = min(max(max(1, end - start), 1), asset.duration_frames - source_in)
             clips.append(Clip(id=f"v{index}", name=Path(shot.path).name, asset_id=asset.id, timeline_start=start,
                               source_in=source_in, source_out=source_in + length,
                               transform=shot.rect or ClipTransform()))

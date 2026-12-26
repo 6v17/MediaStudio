@@ -156,14 +156,18 @@ def test_fades_give_way_when_the_piece_is_shorter_than_they_are(tmp_path: Path) 
 
 
 def test_a_sound_may_reach_past_the_picture_and_keeps_its_whole_length(tmp_path: Path) -> None:
-    # A quarter of a second in and 1.75 s long: 8 + 53 frames reaches one past the 60-frame picture, and stays.
+    # A quarter of a second in and 1.9 s long: ends at 2.15 s, frame 65, five past the 60-frame picture, and stays.
     _files(tmp_path)
     document = _request(tmp_path, [(A, 0.0, 1.0, 0.0), (A, 5.0, 6.0, 1.0)],
-                        sounds=[(TONE, 0.25, 0.0, 1.75, 0, 1.0, 0.0, 0.5)])
+                        sounds=[(TONE, 0.25, 0.0, 1.9, 0, 1.0, 0.0, 0.5)])
     sequence = _build(tmp_path, document, **_plain()).sequences[0]
     [clip] = sequence.audio_tracks[-1].clips
-    assert _frames([clip]) == [(8, 0, 53)]
-    assert (clip.audio.fade_out_frames, sequence.duration_frames) == (15, 61)
+    assert _frames([clip]) == [(8, 0, 57)]
+    assert (clip.audio.fade_out_frames, sequence.duration_frames) == (15, 65)
+    # One meant to stop with the picture stops on its last frame: 0.25 s in and 1.75 s long ends at 2.0 s.
+    stopped = _request(tmp_path, [(A, 0.0, 2.0, 0.0)], sounds=[(TONE, 0.25, 0.0, 1.75, 0, 1.0, 0.0, 0.5)])
+    ends = _build(tmp_path, stopped, **_plain()).sequences[0]
+    assert _frames(ends.audio_tracks[-1].clips) == [(8, 0, 52)] and ends.duration_frames == 60
 
 
 def test_sound_on_different_tracks_may_overlap(tmp_path: Path) -> None:
