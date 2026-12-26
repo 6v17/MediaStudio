@@ -1060,86 +1060,28 @@ def _valid_transformed_clip_intervals(clip: Clip) -> bool:
     return clip.timeline_start >= 0 and clip.source_out > clip.source_in
 
 
-def _track_covers_interval(track: Track, start: int, end: int) -> bool:
-    cursor = start
-    for clip in sorted((c for c in track.clips if isinstance(c, Clip)), key=lambda c: c.timeline_start):
-        if not all(_is_int(getattr(clip, name)) for name in ("timeline_start", "source_in", "source_out")):
-            continue
-        if clip.timeline_start < 0 or clip.source_out <= clip.source_in:
-            continue
-        clip_start, clip_end = clip.timeline_start, clip.timeline_end
-        if clip_end <= start or clip_start >= end:
-            continue
-        if clip_start > cursor:
-            return False
-        cursor = max(cursor, min(clip_end, end))
-        if cursor >= end:
-            return True
-    return cursor >= end
-
-
 def _add_clip_transform_layout_issues(sequence: Sequence, s_path: str, add) -> None:
-    """Narrow-slice transform plan: one active transform, opaque lower coverage.
+    """Transformed clips are composited track by track (the compiler's layer plan).
 
-    Only enabled video tracks participate in the current composition plan.
-    Nonidentity transform data on a disabled track is retained and ignored
-    here; it is re-evaluated when that track is enabled. Audio-clip transform
-    data is always a type error because audio has no canvas geometry.
+    Any number of video Clips may carry a transform, on one track or several,
+    overlapping in time or not.  A transform on an audio Clip is a type error
+    because audio has no canvas geometry.  Data on a disabled track is retained
+    and ignored here; it is re-evaluated when that track is enabled.
     """
-    transformed: list[tuple[int, int, Track, Clip, str]] = []
-    enabled_video: list[Track] = []
     for t_index, track in enumerate(sequence.tracks):
         if not isinstance(track, Track) or not isinstance(track.clips, list):
             continue
-        if track.kind is TrackKind.AUDIO:
-            if track.enabled is not True:
-                continue
-            for c_index, clip in enumerate(track.clips):
-                if not isinstance(clip, Clip) or not _valid_transformed_clip_intervals(clip):
-                    continue
-                if not clip.transform.is_identity():
-                    add(
-                        "transform_video_only",
-                        f"{s_path}.tracks[{t_index}].clips[{c_index}].transform: "
-                        "only video Clips can carry a nonidentity transform",
-                    )
+        if track.kind is not TrackKind.AUDIO or track.enabled is not True:
             continue
-        if track.kind is not TrackKind.VIDEO:
-            continue
-        if track.enabled is True and track.clips:
-            enabled_video.append(track)
         for c_index, clip in enumerate(track.clips):
             if not isinstance(clip, Clip) or not _valid_transformed_clip_intervals(clip):
                 continue
-            if clip.transform.is_identity():
-                continue
-            transformed.append((t_index, c_index, track, clip, f"{s_path}.tracks[{t_index}].clips[{c_index}]"))
-
-    active = [item for item in transformed if item[2].enabled is True]
-    active_sorted = sorted(active, key=lambda item: (item[3].timeline_start, item[3].timeline_end, item[4]))
-    previous: tuple[int, int, str] | None = None
-    for _t_index, _c_index, _track, clip, path in active_sorted:
-        start, end = clip.timeline_start, clip.timeline_end
-        if previous is not None and start < previous[1]:
-            add(
-                "transform_overlap",
-                f"{path}.transform interval [{start},{end}) overlaps {previous[2]}.transform "
-                f"interval [{previous[0]},{previous[1]}); at most one nonidentity transformed Clip may be active per frame",
-            )
-        if previous is None or end > previous[1]:
-            previous = (start, end, path)
-
-    for _t_index, _c_index, track, clip, path in active:
-        t_index = enabled_video.index(track)
-        if t_index == 0:
-            continue  # bottom video track: opaque black background is the base
-        lower = enabled_video[t_index - 1]
-        if not _track_covers_interval(lower, clip.timeline_start, clip.timeline_end):
-            add(
-                "transform_lower_layer_not_opaque",
-                f"{path}.transform requires immediately lower enabled video track {lower.id!r} "
-                f"to cover [{clip.timeline_start},{clip.timeline_end}) completely",
-            )
+            if not clip.transform.is_identity():
+                add(
+                    "transform_video_only",
+                    f"{s_path}.tracks[{t_index}].clips[{c_index}].transform: "
+                    "only video Clips can carry a nonidentity transform",
+                )
 
 
 def _validate_video_format(

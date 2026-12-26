@@ -123,18 +123,17 @@ def test_move_clips_locked_member_rejects_all_and_disabled_track_is_editable(pha
     moved.validate()
 
 
-def test_move_clips_cannot_bypass_transform_validator(phase12_project: Project) -> None:
+def test_moving_the_lower_track_out_from_under_a_transform_is_allowed(phase12_project: Project) -> None:
     project = deepcopy(phase12_project)
     _clip(project, "clip_v2").transform = ClipTransform(x=0.25, y=0.25, width=0.5, height=0.5)
     project.validate()
-    before = project.to_json()
-    with pytest.raises(ProjectValidationError) as raised:
-        apply_clip_edit(project, "seq_p12", {
-            "type": "moveClips", "clipIds": ["clip_v1", "clip_a1"], "deltaFrames": 100,
-        })
-    assert raised.value.code == "transform_lower_layer_not_opaque"
-    assert project.to_json() == before
-    assert _starts(project, ["clip_v1", "clip_a1"]) == [0, 0]
+    moved, changed = apply_clip_edit(project, "seq_p12", {
+        "type": "moveClips", "clipIds": ["clip_v1", "clip_a1"], "deltaFrames": 100,
+    })
+    assert changed is True
+    assert _starts(moved, ["clip_v2", "clip_a1"]) == [30, 100]
+    moved.validate()
+    assert _starts(project, ["clip_v1", "clip_a1"]) == [0, 0]  # the input is not touched
 
 
 def test_move_clips_delta0_locked_requires_permission_and_unlocked_is_noop(phase12_project: Project) -> None:

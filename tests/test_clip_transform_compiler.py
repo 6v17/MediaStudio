@@ -1,12 +1,13 @@
-"""The compiler's per-clip affine graph for a ClipTransform."""
+"""The compiler's layer graph for ClipTransforms: any number of them, on any tracks."""
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import replace
 import hashlib
 
 import numpy as np
 
-from mediastudio.core.project import Clip, ClipTransform
+from mediastudio.core.project import Clip, ClipTransform, Track, TrackKind, Transition
 from mediastudio.engines.mlt.compiler import MltProjectCompiler
 
 QUARTER = ClipTransform(x=0.25, y=0.25, width=0.5, height=0.5)
@@ -179,3 +180,95 @@ def test_sequential_v2_then_v3_clip_scoped_transitions(phase12_project) -> None:
         _assert_same(session, baseline, [0, 29, 150, 180, 239])
     finally:
         session.close()
+
+def _at(image, y: float, x: float) -> str:
+    h, w = image.shape[:2]
+    return _classify(tuple(int(v) for v in image[int((h - 1) * y), int((w - 1) * x)]))
+
+
+def _corner_mean(image) -> tuple[float, float, float]:
+    h, w = image.shape[:2]
+    patch = image[int(h * 0.04) : int(h * 0.16), int(w * 0.04) : int(w * 0.16), :3].astype(float)
+    return tuple(float(v) for v in patch.mean(axis=(0, 1)))
+
+
+def test_two_transformed_clips_at_once_stack_by_track(phase12_project) -> None:
+    """V2's small picture top right, V3's bottom left, both over V1 and beside each other."""
+    lower = deepcopy(phase12_project)
+    for track_id in ("track_v2", "track_v3"):
+        next(t for t in lower.sequences[0].tracks if t.id == track_id).enabled = False
+    project = deepcopy(phase12_project)
+    _clip(project, "clip_v2").transform = ClipTransform(x=0.5, y=0.0, width=0.5, height=0.5)
+    _clip(project, "clip_v3").transform = ClipTransform(x=0.0, y=0.5, width=0.5, height=0.5)
+    project.validate()
+    reference, session = _compile(lower), _compile(project)
+    try:
+        for frame in (20, 45, 75, 130, 180):   # neither, V2, both, V2, neither (V3 is [60,120))
+            image, below = _rgba(session, frame), _rgba(reference, frame)
+            h, w = image.shape[:2]
+            clear_of_both = (
+                (slice(0, h // 2 - 2), slice(0, w // 2 - 2)),        # top left
+                (slice(h // 2 + 2, h), slice(w // 2 + 2, w)),        # bottom right
+            )
+            for part in clear_of_both:
+                assert np.array_equal(image[part], below[part]), frame   # the bottom track, untouched
+            if 30 <= frame < 150:
+                assert _at(image, 0.25, 0.75) == "BLUE", frame
+            if 60 <= frame < 120:
+                assert _at(image, 0.75, 0.25) == "GREEN", frame
+            _assert_alpha_255(session, [frame])
+        for frame in (20, 180):   # with no small picture on screen, the frame is the plain one
+            assert np.array_equal(_rgba(session, frame), _rgba(reference, frame)), frame
+    finally:
+        session.close()
+        reference.close()
+
+
+def test_a_transform_over_a_gap_in_the_track_below_shows_black(phase12_project) -> None:
+    project = deepcopy(phase12_project)
+    next(t for t in project.sequences[0].tracks if t.id == "track_v1").clips[0].timeline_start = 200
+    _clip(project, "clip_v2").transform = QUARTER
+    project.validate()
+    session = _compile(project)
+    try:
+        assert tuple(_classify(v) for v in _center_corner(session, 45)) == ("BLUE", "BLACK")
+        _assert_alpha_255(session, [30, 45, 149, 150])
+    finally:
+        session.close()
+
+
+def test_a_dissolve_below_a_transformed_clip_still_cross_fades(phase12_project) -> None:
+    """The luma transition takes the upper roll's frames; the layer blends leave those to it."""
+    sequence = phase12_project.sequences[0]
+    tracks = [
+        Track(id="track_dissolve", name="Dissolve", kind=TrackKind.VIDEO, clips=[
+            Clip(id="clip_blue", asset_id="asset_a1", timeline_start=0, source_in=0, source_out=60),
+            Clip(id="clip_green", asset_id="asset_a2", timeline_start=60, source_in=0, source_out=60),
+        ]),
+        Track(id="track_pip", name="PiP", kind=TrackKind.VIDEO, clips=[
+            Clip(id="clip_pip", asset_id="asset_v1", timeline_start=0, source_in=0, source_out=120,
+                 transform=QUARTER),
+        ]),
+    ]
+    project = replace(
+        phase12_project,
+        sequences=[replace(sequence, tracks=tracks, transitions=[
+            Transition(id="tr_dissolve", from_clip_id="clip_blue", to_clip_id="clip_green",
+                       duration_frames=15),
+        ])],
+        active_sequence_id=sequence.id,
+    )
+    project.validate()
+    session = _compile(project)
+    try:
+        blue = _corner_mean(_rgba(session, 30))
+        mid = _corner_mean(_rgba(session, 52))   # inside the overlap [45, 60)
+        green = _corner_mean(_rgba(session, 90))
+        assert blue[2] > 190 and green[2] < 140
+        assert green[2] + 15 < mid[2] < blue[2] - 15
+        for frame in (30, 52, 90):
+            assert _at(_rgba(session, frame), 0.5, 0.5) == "BASE"   # the small picture stays on top
+        _assert_alpha_255(session, [30, 52, 90])
+    finally:
+        session.close()
+

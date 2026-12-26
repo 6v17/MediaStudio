@@ -27,9 +27,13 @@ What it builds:
 * a Sequence's ``SubtitleOverlay`` burns one SRT or ASS file into the picture
   with ``avfilter.subtitles`` / ``avfilter.ass``, attached to the tractor so
   it sits above every track, in preview and in export alike;
-* a non-identity ``ClipTransform`` gets a ``filter affine`` of its own plus a
-  clip-scoped identity ``transition affine`` that composites the clip over the
-  previous enabled video track (or the black background);
+* a non-identity ``ClipTransform`` gets a ``filter affine`` of its own, which
+  scales the clip into its rectangle and leaves the rest of the frame
+  transparent.  While no clip carries a transform the video tracks simply
+  stack; once one does, every video roll gets an always-active identity
+  ``transition affine`` that composites it onto the black background frame,
+  planted bottom track first so that a higher track's picture lands on top.
+  Any number of transformed clips may be on screen at once;
 * a ``Transition`` of kind ``dissolve`` renders as a cross-fade between two
   adjacent clips of one track: the track becomes an A/B roll pair and both
   rolls go over the top of the layer below.
@@ -417,6 +421,17 @@ class MltProjectSession:
         self.audio_sample_rate = audio_sample_rate
         self.closed = False
 
+    def _pulled_frame(self) -> Any:
+        """The tractor's next frame, told to scale the way a consumer would.
+
+        A consumer marks every frame with ``consumer.rescale``.  Frames pulled
+        straight from the tractor carry none, and MLT's transitions then scale
+        with nearest-neighbour, which leaves a downscaled preview jagged.
+        """
+        frame = self._tractor.get_frame()
+        frame.set("consumer.rescale", "bilinear")
+        return frame
+
     def render(
         self,
         position: int,
@@ -433,7 +448,7 @@ class MltProjectSession:
         if w <= 0 or h <= 0:
             raise ValueError("render width/height must be positive")
         self._tractor.seek(pos)
-        frame = self._tractor.get_frame()
+        frame = self._pulled_frame()
         image = frame.get_image(self._mlt.mlt_image_rgba, w, h)
         expected = w * h * 4
         if image is None or len(image) != expected:
@@ -489,7 +504,7 @@ class MltProjectSession:
         h = int(height or self.info.preview_height)
         if w <= 0 or h <= 0:
             raise ValueError("render width/height must be positive")
-        frame = self._tractor.get_frame()
+        frame = self._pulled_frame()
         position = int(frame.get_position())
         rgba = None
         if image:
@@ -820,13 +835,14 @@ class MltProjectCompiler:
             for track in sequence.tracks
             if track not in enabled_audio and track not in enabled_video
         )
-        active_transform_clips = [
-            (v_index, c_index, clip)
-            for v_index, track in enumerate(enabled_video)
-            for c_index, clip in enumerate(track.clips)
-            if not clip.transform.is_identity()
-        ]
+        has_transform = any(
+            not clip.transform.is_identity() for track in enabled_video for clip in track.clips
+        )
 
+        # The affine services scale and blend on this many threads.  With two, a
+        # 960x540 preview with two small pictures on screen falls short of 24
+        # frames a second (measured); with eight it keeps up.
+        threads = max(2, min(8, os.cpu_count() or 2))
         owned: list[Any] = []
         tractor = mlt.Tractor(profile)
         owned.append(tractor)
@@ -925,7 +941,7 @@ class MltProjectCompiler:
                 "transition.rect": _clip_transform_rect_string(clip.transform),
                 "transition.distort": 1,
                 "transition.fill": 1,
-                "transition.threads": 2,
+                "transition.threads": threads,
             }.items():
                 if transform_filter.set(key, value) != 0:
                     raise ProjectCompileError(
@@ -1074,44 +1090,34 @@ class MltProjectCompiler:
                         raise ProjectCompileError(f"MLT luma transition rejected property {key}")
                 tractor.plant_transition(luma, indices[0], indices[1])
 
-        # Per-clip affine filter (attached above) plus
-        # a clip-scoped identity affine transition that composites the clip's
-        # track over the previous enabled video track (or the black background).
-        # Transition ranges must match the half-open clip interval;
-        # MLT `out` is inclusive, hence timeline_end-1.  A/B-roll pairs composite
-        # as one layer: both rolls go over the top of the layer below.
-        if active_transform_clips:
-            index_by_track_roll = {
-                (track.id, roll): index
-                for track, indices in zip(enabled_video, video_layers)
-                for roll, index in zip((False, True), indices)
-            }
-            for v_index, _c_index, clip in sorted(
-                active_transform_clips,
-                key=lambda item: (item[2].timeline_start, item[2].timeline_end, item[0], item[1]),
-            ):
-                track = enabled_video[v_index]
-                a_track = (background_index if v_index == 0
-                           else video_layers[v_index - 1][-1])
-                roll_b = plans[track.id].placements[clip.id][0] if track.id in plans else False
-                b_track = index_by_track_roll[(track.id, roll_b)]
-                composite = mlt.Transition(profile, "affine")
-                owned.append(composite)
-                if not composite.is_valid():
-                    raise ProjectCompileError("MLT clip affine transition is unavailable")
-                for key, value in {
-                    "rect": "0%/0%:100%x100%:100%",
-                    "distort": 1,
-                    "fill": 1,
-                    "always_active": 0,
-                    "threads": 2,
-                    "in": clip.timeline_start,
-                    "out": clip.timeline_end - 1,
-                }.items():
-                    if composite.set(key, value) != 0:
-                        raise ProjectCompileError(
-                            f"MLT clip affine transition rejected property {key} for clip {clip.id!r}")
-                tractor.plant_transition(composite, a_track, b_track)
+        # Video as layers.  With no transform anywhere the tracks just stack: a
+        # higher track's opaque picture covers the lower ones.  Once any clip
+        # carries a transform, every video roll is composited onto the black
+        # background frame instead: one always-active identity affine
+        # transition per roll, planted bottom track first, so a later
+        # transition's picture lands on top of the earlier ones'.  MLT leaves a
+        # transition idle while its upper frame is a blank, so an empty stretch
+        # adds nothing, and it skips a frame a dissolve already took over (the
+        # luma transition hid it), so a cross-fade below a transformed clip
+        # still shows.
+        if has_transform:
+            for indices in video_layers:
+                for b_track in indices:
+                    composite = mlt.Transition(profile, "affine")
+                    owned.append(composite)
+                    if not composite.is_valid():
+                        raise ProjectCompileError("MLT clip affine transition is unavailable")
+                    for key, value in {
+                        "rect": "0%/0%:100%x100%:100%",
+                        "distort": 1,
+                        "fill": 1,
+                        "always_active": 1,
+                        "threads": threads,
+                    }.items():
+                        if composite.set(key, value) != 0:
+                            raise ProjectCompileError(
+                                f"MLT clip affine transition rejected property {key}")
+                    tractor.plant_transition(composite, background_index, b_track)
 
         # Subtitles go on the tractor itself, above every track and transition, so
         # preview and export read the same picture.  List order is the draw order:

@@ -27,58 +27,44 @@ def test_single_transformed_clip_over_opaque_lower_is_valid(phase12_project: Pro
     assert project.validate() is None
 
 
-def test_overlapping_transforms_are_rejected(phase12_project: Project) -> None:
+def test_transformed_clips_may_be_on_screen_together(phase12_project: Project) -> None:
     project = deepcopy(phase12_project)
     _clip(project, "clip_v2").transform = QUARTER
     _clip(project, "clip_v3").transform = QUARTER
-    with pytest.raises(ProjectValidationError) as raised:
-        project.validate()
-    assert raised.value.code == "transform_overlap"
-    assert any(issue.startswith("transform_overlap:") for issue in raised.value.issues)
+    assert project.issues() == []
+    assert project.validate() is None
 
 
-def test_lower_layer_gap_rejects_transform(phase12_project: Project) -> None:
+def test_a_gap_below_a_transform_is_valid(phase12_project: Project) -> None:
     gap_v1 = deepcopy(phase12_project)
     v1_clip = _track(gap_v1, "track_v1").clips[0]
     v1_clip.timeline_start = 200
     v1_clip.source_in = 0
     v1_clip.source_out = 30
     _clip(gap_v1, "clip_v2").transform = QUARTER
-    with pytest.raises(ProjectValidationError) as raised:
-        gap_v1.validate()
-    assert raised.value.code == "transform_lower_layer_not_opaque"
-    assert "track_v1" in str(raised.value)
+    assert gap_v1.issues() == []  # the transformed clip sits over the black background there
 
     gap_v2 = deepcopy(phase12_project)
     _track(gap_v2, "track_v2").clips[0].source_out = 30
     _clip(gap_v2, "clip_v3").transform = QUARTER
-    with pytest.raises(ProjectValidationError) as raised:
-        gap_v2.validate()
-    assert raised.value.code == "transform_lower_layer_not_opaque"
-    assert "track_v2" in str(raised.value)
+    assert gap_v2.issues() == []
 
 
-def test_disabled_tracks_are_excluded_from_current_plan_but_data_is_retained(
-        phase12_project: Project) -> None:
+def test_a_disabled_track_is_no_layer_but_keeps_its_data(phase12_project: Project) -> None:
     project = deepcopy(phase12_project)
     _clip(project, "clip_v2").transform = QUARTER
     _clip(project, "clip_v3").transform = QUARTER
-    with pytest.raises(ProjectValidationError):
-        project.validate()
+    assert project.issues() == []
     _track(project, "track_v3").enabled = False
-    assert project.issues() == []  # current enabled plan has only V2 transform
+    assert project.issues() == []  # the enabled plan has only V2's transform
     assert _clip(project, "clip_v3").transform == QUARTER  # data retained while disabled
-    with pytest.raises(ProjectValidationError) as raised:
-        set_track_enabled(project, "seq_p12", "track_v3", True)
-    assert raised.value.code == "transform_overlap"
+    project, _changed = set_track_enabled(project, "seq_p12", "track_v3", True)
+    assert project.issues() == []
 
-    # Disabling the transformed lower/middle track must not use it as current lower layer.
     only_v3 = deepcopy(phase12_project)
     _clip(only_v3, "clip_v3").transform = QUARTER
     _track(only_v3, "track_v2").enabled = False
-    assert only_v3.issues() == []  # enabled video list is [V1, V3]; V1 fully covers [60,120)
-    _clip(only_v3, "clip_v2").transform = QUARTER
-    assert only_v3.issues() == []  # disabled V2's transform data is ignored for current plan
+    assert only_v3.issues() == []
 
 
 def test_audio_clip_transform_is_rejected(phase12_project: Project) -> None:
@@ -95,10 +81,12 @@ def test_audio_clip_transform_is_rejected(phase12_project: Project) -> None:
 def test_manual_json_cannot_bypass_validation(phase12_project: Project) -> None:
     raw = deepcopy(phase12_project.to_dict())
     raw["sequences"][0]["tracks"][1]["clips"][0]["transform"] = QUARTER.to_dict()
-    raw["sequences"][0]["tracks"][2]["clips"][0]["transform"] = QUARTER.to_dict()
+    raw["sequences"][0]["tracks"][2]["clips"][0]["transform"] = {
+        "x": 0.25, "y": 0.25, "width": 1.5, "height": 0.5,
+    }
     with pytest.raises(ProjectValidationError) as raised:
         Project.from_dict(raw)
-    assert raised.value.code == "transform_overlap"
+    assert raised.value.code == "transform_invalid"
 
 
 def test_set_clip_transform_is_authoritative_and_preserves_input(phase12_project: Project) -> None:
@@ -125,20 +113,10 @@ def test_set_clip_transform_is_authoritative_and_preserves_input(phase12_project
     assert raised.value.code == "transform_invalid"
     assert phase12_project.to_json() == before
 
-    overlap_project = deepcopy(phase12_project)
-    _clip(overlap_project, "clip_v3").transform = QUARTER
-    before = overlap_project.to_json()
-    with pytest.raises(ProjectValidationError) as raised:
-        apply_clip_edit(overlap_project, "seq_p12", command)
-    assert raised.value.code == "transform_overlap"
-    assert overlap_project.to_json() == before
-    assert _clip(overlap_project, "clip_v2").transform == ClipTransform()
-
-    gap_project = deepcopy(phase12_project)
-    v1_clip = _track(gap_project, "track_v1").clips[0]
-    v1_clip.timeline_start = 200; v1_clip.source_in = 0; v1_clip.source_out = 30
-    before = gap_project.to_json()
-    with pytest.raises(ProjectValidationError) as raised:
-        apply_clip_edit(gap_project, "seq_p12", command)
-    assert raised.value.code == "transform_lower_layer_not_opaque"
-    assert gap_project.to_json() == before
+    # A second transformed clip on the track above is allowed; the input stays as it was.
+    both = deepcopy(phase12_project)
+    _clip(both, "clip_v3").transform = QUARTER
+    candidate, changed = apply_clip_edit(both, "seq_p12", command)
+    assert changed is True and _clip(candidate, "clip_v2").transform == QUARTER
+    candidate.validate()
+    assert _clip(both, "clip_v2").transform == ClipTransform()
