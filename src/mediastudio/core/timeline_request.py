@@ -198,11 +198,11 @@ def build_project(
     counts for it on the grid.  Each shot keeps its length in seconds, rounded
     to the nearest frame; shots that follow each other without a gap share the
     boundary frame, so rounding never opens a black frame between them.  The
-    shots decide how long the timeline is: a sound is cut where the last shot
-    ends, and one that starts after it is refused.
-    A shot above track 0 is laid over the picture on a video track of its own
-    and is cut where the picture ends, like a sound.  Subtitles are written to
-    ``work_dir/subtitles.srt``.
+    timeline lasts as long as the last thing on any lane: a sound or a shot
+    above track 0 may start past the last shot and run as far as it is asked
+    to, and the picture under it is black there.
+    A shot above track 0 is laid over the picture on a video track of its own.
+    Subtitles are written to ``work_dir/subtitles.srt``.
     """
     picture_shots = [index for index, shot in enumerate(request.shots) if shot.track == 0]
     if not picture_shots:
@@ -292,7 +292,6 @@ def build_project(
     for index, sound in enumerate(request.sounds):
         by_track.setdefault(sound.track, []).append((index, sound))
     sound_tracks: list[Track] = []
-    picture_end = picture[-1].timeline_end
     for track in sorted(by_track):
         clips: list[Clip] = []
         for index, sound in sorted(by_track[track], key=lambda item: (item[1].at, item[0])):
@@ -300,11 +299,6 @@ def build_project(
             if not info.has_audio:
                 raise TimelineRequestError("no_sound", f"sounds[{index}] {sound.path!r} has no audio")
             start = _frame(sound.at, rate)
-            if start >= picture_end:
-                raise TimelineRequestError(
-                    "sound_beyond_picture",
-                    f"sounds[{index}] {sound.path!r} starts at or after the last shot ends ({sound.at} s)",
-                )
             if clips and start < clips[-1].timeline_end:
                 raise TimelineRequestError(
                     "sounds_overlap", f"sounds[{index}] {sound.path!r} starts before the sound before it ends on audio track {track}"
@@ -315,8 +309,7 @@ def build_project(
                     "source_range_beyond_file", f"sounds[{index}] {sound.path!r}: source_in is past the end of the file"
                 )
             length = asset.duration_frames - source_in if sound.source_out == 0 else _frame(sound.source_out - sound.source_in, rate)
-            # Rounding the start and the length on their own can reach a frame past the picture; the picture wins.
-            length = min(max(length, 1), asset.duration_frames - source_in, picture_end - start)
+            length = min(max(length, 1), asset.duration_frames - source_in)
             fade_in = min(_frame(sound.fade_in, rate), length)
             fade_out = min(_frame(sound.fade_out, rate), length - fade_in)
             clips.append(Clip(id=f"a{track}_{index}", name=Path(sound.path).name, asset_id=asset.id,
@@ -337,11 +330,6 @@ def build_project(
                 raise TimelineRequestError(
                     "overlay_not_video", f"shots[{index}] {shot.path!r} on track {track} has no picture")
             start = _frame(shot.at, rate)
-            if start >= picture_end:
-                raise TimelineRequestError(
-                    "overlay_beyond_picture",
-                    f"shots[{index}] {shot.path!r} on track {track} starts at or after the last shot ends ({shot.at} s)",
-                )
             if clips and start < clips[-1].timeline_end:
                 raise TimelineRequestError(
                     "shots_overlap", f"shots[{index}] {shot.path!r} on track {track} starts before the shot before it ends"
@@ -352,7 +340,7 @@ def build_project(
                     "source_range_beyond_file", f"shots[{index}] {shot.path!r}: source_in is past the end of the file"
                 )
             length = _frame(shot.source_out - shot.source_in, rate)
-            length = min(max(length, 1), asset.duration_frames - source_in, picture_end - start)
+            length = min(max(length, 1), asset.duration_frames - source_in)
             clips.append(Clip(id=f"v{index}", name=Path(shot.path).name, asset_id=asset.id, timeline_start=start,
                               source_in=source_in, source_out=source_in + length,
                               transform=shot.rect or ClipTransform()))

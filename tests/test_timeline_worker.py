@@ -135,10 +135,12 @@ def test_a_shot_above_the_picture_is_laid_over_it_in_the_mp4(repo_root: Path, tm
     ]
     code, report, output = _run(tmp_path, document)
     assert code == 0, report
-    assert report["stage"] == "done" and report["total_frames"] == 60
+    assert report["stage"] == "done" and report["total_frames"] == 75    # the shot above runs to 2.5 s, past the 2 s picture
     frame = _rgb_frame(output, 45, (1280, 720))                 # 1.5 s: both on screen
     small = _rgb_frame(samples / "v2_pip.mp4", 30, (640, 360))  # the overlay at 1.0 s of itself
     below = _rgb_frame(samples / "v1_base.mp4", 45, (1280, 720))
     # Clear of the small picture's edges: it fills the top right quarter, the bottom track shows elsewhere.
     assert np.abs(frame[40:320, 720:1240] - small[40:320, 80:600]).mean() < 24
     assert np.abs(frame[400:680, 40:560] - below[400:680, 40:560]).mean() < 24
+    tail = _rgb_frame(output, 68, (1280, 720))                   # 2.27 s: the picture track has ended
+    assert tail[400:680, 40:560].mean() < 16                     # black under the small picture, not a test card

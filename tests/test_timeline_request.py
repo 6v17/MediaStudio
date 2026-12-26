@@ -155,15 +155,15 @@ def test_fades_give_way_when_the_piece_is_shorter_than_they_are(tmp_path: Path) 
     assert (clip.source_out - clip.source_in, clip.audio.fade_in_frames, clip.audio.fade_out_frames) == (6, 6, 0)
 
 
-def test_a_sound_is_cut_where_the_picture_ends(tmp_path: Path) -> None:
-    # A quarter of a second in and 1.75 s long both round up at 30 fps: 8 + 53 frames would be one past the picture.
+def test_a_sound_may_reach_past_the_picture_and_keeps_its_whole_length(tmp_path: Path) -> None:
+    # A quarter of a second in and 1.75 s long: 8 + 53 frames reaches one past the 60-frame picture, and stays.
     _files(tmp_path)
     document = _request(tmp_path, [(A, 0.0, 1.0, 0.0), (A, 5.0, 6.0, 1.0)],
                         sounds=[(TONE, 0.25, 0.0, 1.75, 0, 1.0, 0.0, 0.5)])
     sequence = _build(tmp_path, document, **_plain()).sequences[0]
     [clip] = sequence.audio_tracks[-1].clips
-    assert _frames([clip]) == [(8, 0, 52)]            # ends on the last shot's last frame
-    assert (clip.audio.fade_out_frames, sequence.duration_frames) == (15, 60)
+    assert _frames([clip]) == [(8, 0, 53)]
+    assert (clip.audio.fade_out_frames, sequence.duration_frames) == (15, 61)
 
 
 def test_sound_on_different_tracks_may_overlap(tmp_path: Path) -> None:
@@ -187,27 +187,27 @@ def _over(document: dict, tmp_path: Path, path: str, source_in: float, source_ou
     document["shots"].append(shot)
 
 
-def test_shots_above_the_picture_get_a_video_track_each_and_end_with_the_picture(tmp_path: Path) -> None:
+def test_shots_above_the_picture_get_a_video_track_each_and_may_reach_past_it(tmp_path: Path) -> None:
     _files(tmp_path)
     document = _request(tmp_path, [(A, 0.0, 2.0, 0.0), (A, 2.0, 4.0, 2.0)])
-    _over(document, tmp_path, A, 1.0, 9.0, 1.0, 1)                                     # 8 s asked for: cut at 4 s
+    _over(document, tmp_path, A, 1.0, 9.0, 1.0, 1)                                     # 8 s asked for: whole, past the 4 s picture
     _over(document, tmp_path, B, 0.0, 2.0, 0.5, 2, {"x": 0.5, "y": 0.0, "width": 0.5, "height": 0.5})
     _over(document, tmp_path, B, 3.0, 4.0, 3.6, 2, None)                                # after it, on the same track
     sequence = _build(tmp_path, document, **_plain()).sequences[0]
     picture, first, second, own, *_ = sequence.tracks
     assert [track.id for track in sequence.tracks] == ["v", "over1", "over2", "own"]
-    assert _frames(first.clips) == [(30, 30, 120)]
+    assert _frames(first.clips) == [(30, 30, 270)]                                      # 1 s in of the file, 8 s long: ends at 9 s
     assert first.clips[0].transform == ClipTransform()                                  # the whole picture
-    assert _frames(second.clips) == [(15, 0, 60), (108, 90, 102)]                       # the second is cut at 4 s
+    assert _frames(second.clips) == [(15, 0, 60), (108, 90, 120)]                     # the second runs its whole second
     assert [clip.transform for clip in second.clips] == [ClipTransform(0.5, 0.0, 0.5, 0.5), ClipTransform()]
     assert _frames(own.clips) == [(0, 0, 60), (60, 60, 120)]                            # only the picture brings sound
     assert _frames(picture.clips) == [(0, 0, 60), (60, 60, 120)]
+    assert sequence.duration_frames == 270                                              # all lanes decide the end: 9 s
 
 
 @pytest.mark.parametrize(
     ("over", "code", "words"),
     [
-        ([(B, 0.0, 1.0, 4.0, 1, None)], "overlay_beyond_picture", "on track 1 starts at or after the last shot ends"),
         ([(B, 0.0, 1.0, 0.5, 1, None), (B, 2.0, 3.0, 0.75, 1, None)], "shots_overlap", "on track 1"),
         ([(TONE, 0.0, 1.0, 0.5, 1, None)], "overlay_not_video", "has no picture"),
     ],
@@ -222,6 +222,20 @@ def test_what_a_shot_above_the_picture_cannot_do_says_which_rule_it_broke(
     with pytest.raises(TimelineRequestError) as raised:
         _build(tmp_path, document, **_plain())
     assert raised.value.code == code and words in str(raised.value)
+
+
+def test_a_sound_past_the_picture_extends_the_timeline(tmp_path: Path) -> None:
+    _files(tmp_path)
+    document = _request(
+        tmp_path, [(A, 0.0, 3.0, 0.0)],
+        sounds=[(TONE, 4.0, 0.0, 2.0, 0, 1.0, 0.0, 0.0), (TONE, 7.0, 0.0, 1.0, 1, 1.0, 0.0, 0.0)],
+    )
+    sequence = _build(tmp_path, document, **_plain()).sequences[0]
+    assert [track.id for track in sequence.tracks] == ["v", "own", "a0", "a1"]
+    a0, a1 = sequence.tracks[2], sequence.tracks[3]
+    assert _frames(a0.clips) == [(120, 0, 60)]                                          # 4-6 s, past the 3 s picture
+    assert _frames(a1.clips) == [(210, 0, 30)]                                          # 7-8 s
+    assert sequence.duration_frames == 240                                              # 8 s: the sound decides the end
 
 
 def test_without_a_shot_on_the_picture_track_there_is_no_timeline(tmp_path: Path) -> None:
@@ -283,8 +297,6 @@ def test_cues_become_one_srt_that_the_sequence_burns(tmp_path: Path) -> None:
         ([(A, 0.0, 3.0, 0.0)], [(TONE, 0.0, 9.9, 0.0, 0, 1.0, 0.0, 0.0)], {}, "source_range_beyond_file", "past the end"),
         ([(A, 0.0, 3.0, 0.0)], [(A, 0.0, 0.0, 1.0, 0, 1.0, 0.0, 0.0)], {"probes": {A: _video(A, audio=False)}},
          "no_sound", "has no audio"),
-        ([(A, 0.0, 3.0, 0.0)], [(TONE, 3.0, 0.0, 1.0, 0, 1.0, 0.0, 0.0)], {},
-         "sound_beyond_picture", "at or after the last shot ends"),
         ([(A, 0.0, 1.0, 0.0)], [], {"probes": {A: _video(A, reason="variable frame rate detected")}},
          "unsupported_media", "variable frame rate detected"),
     ],

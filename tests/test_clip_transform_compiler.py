@@ -237,6 +237,24 @@ def test_a_transform_over_a_gap_in_the_track_below_shows_black(phase12_project) 
         session.close()
 
 
+def test_a_transformed_clip_past_the_end_of_the_picture_track_shows_over_black(phase12_project) -> None:
+    """The picture track stops at 20 frames; the blue clip above runs on to 150 and the rest is black under it."""
+    project = deepcopy(phase12_project)
+    v1 = next(t for t in project.sequences[0].tracks if t.id == "track_v1")
+    v1.clips[0] = replace(v1.clips[0], source_out=20)
+    _clip(project, "clip_v2").transform = QUARTER
+    project.validate()
+    session = _compile(project)
+    try:
+        assert tuple(_classify(v) for v in _center_corner(session, 10)) == ("BASE", "BASE")
+        for frame in (45, 130):                        # V2 is up (30-150), V1 stopped at 20, V3 (60-120) is gone at 130
+            assert tuple(_classify(v) for v in _center_corner(session, frame)) == ("BLUE", "BLACK"), frame
+        assert _classify(_rgba(session, 160)[45, 80]) == "BLACK"    # nothing on any picture track: black, not a card
+        _assert_alpha_255(session, [10, 45, 130, 160])
+    finally:
+        session.close()
+
+
 def test_a_dissolve_below_a_transformed_clip_still_cross_fades(phase12_project) -> None:
     """The luma transition takes the upper roll's frames; the layer blends leave those to it."""
     sequence = phase12_project.sequences[0]
