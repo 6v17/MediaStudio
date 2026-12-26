@@ -15,6 +15,7 @@ while the picture skips.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections import deque
 import gc
 from pathlib import Path
 import queue
@@ -157,6 +158,7 @@ class MltProjectEngine:
         period = 1.0 / 30.0
         # Frames the clock skipped just before ``position``, whose sound has not gone out yet.
         pending_audio = 0
+        deferred: deque[tuple[str, tuple[Any, ...]]] = deque()
 
         def emit_state(new_state: PlaybackState) -> None:
             nonlocal state
@@ -236,7 +238,10 @@ class MltProjectEngine:
                         timeout = max(0.0, due - now)
 
                 try:
-                    name, args = self._commands.get(timeout=timeout)
+                    if deferred:
+                        name, args = deferred.popleft()
+                    else:
+                        name, args = self._commands.get(timeout=timeout)
                 except queue.Empty:
                     continue
                 if name == "shutdown":
@@ -270,6 +275,19 @@ class MltProjectEngine:
                     continue
 
                 pending_audio = 0
+                if name == "seek":
+                    # A scrub asks for one place after another while the engine is still
+                    # drawing the first; only the newest seek waiting behind it is worth a frame.
+                    while True:
+                        try:
+                            next_name, next_args = self._commands.get_nowait()
+                        except queue.Empty:
+                            break
+                        if next_name == "seek":
+                            name, args = next_name, next_args
+                            continue
+                        deferred.append((next_name, next_args))
+                        break
                 if name == "play":
                     if position >= session.info.total_frames - 1:
                         position = 0

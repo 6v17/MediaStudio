@@ -221,6 +221,44 @@ def test_skipped_picture_frames_still_send_their_sound(phase12_project: Project)
     assert not engine.worker_alive
 
 
+def test_seeks_queued_while_a_frame_is_being_drawn_are_coalesced(phase12_project: Project) -> None:
+    class SlowSeekRecorder(Recorder):
+        def __init__(self) -> None:
+            super().__init__()
+            self.block_at: int | None = None
+            self.entered = threading.Event()
+            self.release = threading.Event()
+
+        def on_frame(self, packet: FramePacket) -> None:
+            super().on_frame(packet)
+            if self.block_at is not None and packet.position == self.block_at:
+                self.entered.set()
+                self.release.wait(5.0)
+
+    rec = SlowSeekRecorder()
+    engine = _new_engine()
+    engine.set_listener(rec)
+    try:
+        engine.start(phase12_project)
+        rec.wait(lambda: bool(rec.frames) and bool(rec.states) and rec.states[-1][0] == PlaybackState.PAUSED)
+        rec.block_at = 20
+        engine.seek(20)
+        assert rec.entered.wait(5.0)
+        # The scrub keeps asking while frame 20 is still being drawn.
+        for target in range(40, 200, 10):
+            engine.seek(target)
+        rec.release.set()
+        rec.wait(lambda: rec.frames[-1].position == 190)
+        positions = [packet.position for packet in rec.frames]
+        assert 20 in positions and positions[-1] == 190
+        assert all(skipped not in positions for skipped in range(40, 190, 10))
+        assert rec.errors == []
+    finally:
+        rec.release.set()
+        engine.close()
+    assert not engine.worker_alive
+
+
 def test_engine_async_export_after_seek_to_eof_has_audio_and_restores_frame(
     phase12_project: Project, tmp_path: Path
 ) -> None:
