@@ -81,6 +81,8 @@ session = MltProjectCompiler(preview_width=960).compile(project, sequence_id=Non
 
 `session.info` 是一份可序列化的图说明（`CompiledProjectInfo`）：宽高、帧率、总帧数、每条轨对应的 MLT 下标、是否有声音、是否烧了字幕（`has_subtitles`）、实际打开了多少个解码器（`decoders_opened`）。
 
+**FFmpeg 的日志不经过 Python**（12 月 26 日改）。MLT 在进程里第一次打开文件时把 FFmpeg 的日志级别降到 warning，古怪片源（认不出的 metadata atom、乱序的时间戳）的警告就会在每次打开时打到 stderr；MLT 没有开关，所以 `runtime._silence_ffmpeg_logs` 在 avutil 上装一个什么都不留的回调。麻烦在于 FFmpeg 的 `av_log` 不看级别，每条消息都交给回调，而 MP4 的解复用每条索引打一行 TRACE：打开一个 24 分钟的 MP4 要调约 66 万次（同样的包存成 Matroska 约 1100 次），MLT 打开一个可定位的音视频文件还要连开三次（视频、基本信息、音频各一次）。回调是 Python 函数时，每一条都经 ctypes 进 Python、抢 GIL：一个文件 200–400 毫秒，几个解码器一起打开时慢 10–40 倍（4 个这样的文件并行 7.5 秒）。所以 64 位 Windows 上回调是一个操作系统自带、无参数、无副作用的函数（`kernel32!GetCurrentProcessId`：x64 只有一种调用约定，多出来的参数在寄存器里被忽略，栈由调用方清理）；32 位 Windows 和其它平台上仍是 Python 函数（32 位上 stdcall 的被调方自己弹栈，不能这么顶替）。`runtime.ffmpeg_log_hook()` 返回装的是哪一种。
+
 ## 6. 会话：取帧、出声、出片
 
 `MltProjectSession` 的方法都只能在创建它的线程里调用：
@@ -226,6 +228,7 @@ python -m mediastudio.timeline_worker --request timeline.json --output out.mp4 -
 | | 连续 `read_next` | 17 帧/秒，不够实时，要代理 |
 | 24–60 fps 的七种素材放进一条 30 fps 时间轴 | 跳转、连续播放、导出 | 画面偏差不超过 1 个源帧，声音没有断音 |
 | 丢了帧 / 可变帧率的文件（12 月 26 日量） | 跳转、连续播放、裁成片段 | 按时间戳摆放，定位与播放、整段与片段一致。1080p 正片（23.976 fps，1420 秒，丢 2 帧）：两处缺帧各是后一帧提前一格、停两格，其余准点，片尾定 2 帧（83 毫秒，声音比画面长）；时间戳不规则的人造样本（118 个位置、78 帧）：重复的位置恰好等于空档数；画面比声音晚 0.2 秒开始的样本：声画都从首帧起算，片尾定 6 帧（声音按源码读的，没单独量） |
+| 打开文件本身（12 月 26 日量，VideoSeek 的代理：960 / 480 宽、1420 秒的 MP4） | `mlt.Producer` | 日志回调是 Python 函数时：一个文件 190–200 毫秒，4 个一起开 7.5 秒；换成原生空回调：一个 27–38 毫秒，4 个一起开 50 毫秒。同样的包存成 Matroska：12 毫秒，4 个一起开 16 毫秒 |
 
 所以长片源上的预览还是要走短关键帧的代理。
 
