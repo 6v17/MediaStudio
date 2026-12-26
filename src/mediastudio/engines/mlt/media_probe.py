@@ -125,10 +125,13 @@ def probe_media(path: str | Path, *, layout: RuntimeLayout | None = None) -> Med
         # MLT turns the picture upright, so what every player shows is the turned size.
         width, height = height, width
     base.update(variable_frame_rate=variable, rotation=rotation, width=width, height=height)
-    if variable:
-        return MediaProbe(**base, supported=False, frame_rate=FrameRate(nominal.numerator, nominal.denominator) if nominal else None, reason="variable frame rate detected: avg_frame_rate != r_frame_rate; v1 requires CFR")
+    # A variable rate is flagged, not refused: most files that look variable are a constant
+    # rate with a few frames missing. MLT places frames by their timestamps, so such a file
+    # plays with the picture after a missing frame a frame early and nothing else out of place
+    # (measured, docs/engine.md section 9). Cutting on a converted copy is still the tidier
+    # thing to do; whether to suggest one is the editor's call.
     if nominal is None or width is None or height is None or width <= 0 or height <= 0:
-        return MediaProbe(**base, supported=False, reason="video stream has no usable CFR frame rate/dimensions")
+        return MediaProbe(**base, supported=False, reason="video stream has no usable frame rate/dimensions")
     rate = FrameRate(nominal.numerator, nominal.denominator)
     # Verify with the exact MLT native profile the compiler will also use.
     try:

@@ -245,8 +245,10 @@ def asset_on_grid(
     sequence's grid, and so do the ``source_in`` / ``source_out`` of its clips.
     ``duration_frames`` has to be what MLT counts for the file
     (``engines.mlt.media_probe.length_on_grid``), because the compiler refuses an
-    asset whose length does not match.  Only constant frame rate files qualify:
-    on a variable-rate file MLT freezes the first and last moments.
+    asset whose length does not match.  A variable-rate file is accepted as well and
+    flagged (``MediaProbe.variable_frame_rate``): MLT places its frames by their
+    timestamps, with the picture after a missing frame a frame early, which is why a
+    constant-rate copy is still the tidier thing to edit.
     """
     resolved = Path(path).expanduser().resolve()
     return MediaAsset(

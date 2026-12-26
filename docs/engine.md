@@ -35,7 +35,7 @@ engines/mlt/     runtime.py（唯一 import mlt7 的地方）→ compiler.py →
 
 文档只有一种写法：每个字段都写出来，读的时候也都要有，缺了或多了都报错；版本号只有 `schema_version` 一个（现在是 1）。在 Python 里建对象时字段有默认值，那是给写程序用的，和文档无关。
 
-时间语义：全部是零基的整数帧，区间一律左闭右开。不变量是每个素材都是恒定帧率，并且帧率与序列相同；只有在这个前提下“一个素材帧等于一个时间轴帧”才成立，但两套坐标始终是不同的字段。违反不变量的素材会被明确拒绝（`unsupported_vfr`、`frame_rate_mismatch`），不会静默处理。
+时间语义：全部是零基的整数帧，区间一律左闭右开。不变量是每个素材都是恒定帧率，并且帧率与序列相同；只有在这个前提下“一个素材帧等于一个时间轴帧”才成立，但两套坐标始终是不同的字段。违反不变量的素材会被明确拒绝（`frame_rate_mismatch`），不会静默处理。看起来可变帧率的素材（多半是恒定帧率、零星丢了几帧）不再拒绝：探测结果带上 `variable_frame_rate` 标记，按标称帧率记在这条网格上，照常使用。MLT 按时间戳摆放这类文件：每个位置显示不早于该时刻的第一帧，缺帧之后那一帧提前出现、占满空档，其余准点，定位与播放一致（实测见第 9 节）。
 
 ## 3. 编辑命令（纯 Python）
 
@@ -53,7 +53,7 @@ engines/mlt/     runtime.py（唯一 import mlt7 的地方）→ compiler.py →
 
 ## 4. 探测与缩略图
 
-- `engines.mlt.media_probe.probe_media(path) -> MediaProbe`：先用 `ffprobe` 分类流，视频再用编译器将来用的同一套 MLT 配置打开一次，读出原生帧数。可变帧率会返回 `supported=False` 并说明原因。带旋转元数据的视频（手机竖拍）是支持的：MLT 渲染时自动转正，不同比例时加黑边；探测结果的 `width` / `height` 就是转正以后的尺寸，`rotation` 是转了多少度。静帧图片返回 `kind="image"`、`supported=True`：没有时长和帧率（`duration_frames=None`），时长由导入分配。
+- `engines.mlt.media_probe.probe_media(path) -> MediaProbe`：先用 `ffprobe` 分类流，视频再用编译器将来用的同一套 MLT 配置打开一次，读出原生帧数。看起来可变帧率的视频（`avg_frame_rate` 与 `r_frame_rate` 不等）不拒绝：`supported=True`，带 `variable_frame_rate=True`；没有可用帧率或画面尺寸的才返回 `supported=False` 并说明原因。带旋转元数据的视频（手机竖拍）是支持的：MLT 渲染时自动转正，不同比例时加黑边；探测结果的 `width` / `height` 就是转正以后的尺寸，`rotation` 是转了多少度。静帧图片返回 `kind="image"`、`supported=True`：没有时长和帧率（`duration_frames=None`），时长由导入分配。
 - `engines.mlt.media_probe.length_on_grid(path, frame_rate) -> int`：MLT 在指定帧网格上数出来的帧数。查完文件就关掉。
 - `core.media_import.asset_on_grid(path, *, frame_rate, duration_frames, width, height, has_audio)`：给“帧率和序列不一样”的视频建素材。MLT 渲染时会换帧率，所以 25 fps 和 29.97 fps 的镜头可以放在同一条 30 fps 时间轴上；这样的素材按序列的帧网格数帧，它的片段的 `source_in` / `source_out` 也是。`duration_frames` 要等于 `length_on_grid` 的结果（`frames_on_grid(duration_seconds, frame_rate)` 按同样的方式取整），编译器不接受对不上的长度。只适用于恒定帧率的文件：实测 MLT 播可变帧率文件时，片段头尾各约 0.3 秒是定格的。
 - `engines.mlt.media_thumbnails.generate_thumbnail(asset, cache_dir, *, ffmpeg=None)`：用系统 `ffmpeg` 取一帧并缓存。
@@ -178,13 +178,13 @@ python -m mediastudio.timeline_worker --request timeline.json --output out.mp4 -
 ```
 
 - 时间都是秒。镜头的 `source_in` / `source_out` 是文件里的范围，`at` 是它在时间轴上的位置；镜头之间留空就是黑场。
-- 帧率和画面尺寸取第一个镜头自己的，也可以给 `frame_rate`（`{"num": 30000, "den": 1001}`）、`width`、`height`。其它帧率的恒定帧率文件自动落到这条网格上；可变帧率的文件会被拒绝。
+- 帧率和画面尺寸取第一个镜头自己的，也可以给 `frame_rate`（`{"num": 30000, "den": 1001}`）、`width`、`height`。其它帧率的恒定帧率文件自动落到这条网格上；看起来可变帧率的文件也照常收，表现见第 2 节“时间语义”。
 - 每个镜头的原声放在一条自己的音频轨上（`own_sound: false` 关掉），`sounds` 从它后面起按 `track` 排。声音的 `source_out` 为 0 表示到文件尾；音量和淡变在这里换算成帧。
 - 首尾相接的镜头共用边界那一帧，四舍五入不会在它们中间留出一帧黑场。
 - 画面决定时间轴有多长：声音在最后一个镜头结束的那一帧被截断（起点和长度各自取整时多出来的那一帧也在这里收掉），起点已经在画面之后的声音会被拒绝（`sound_beyond_picture`）。
 - 字幕写成请求旁边的 `subtitles.srt`，烧进画面。
 
-渲染不了的时候状态文件写 `failed`，`message` 里说清楚是哪一条：哪个文件不在、哪个文件是可变帧率、哪一段超出了文件、哪两段在同一轨上重叠。
+渲染不了的时候状态文件写 `failed`，`message` 里说清楚是哪一条：哪个文件不在、哪个文件读不出可用的帧率或画面尺寸、哪一段超出了文件、哪两段在同一轨上重叠。
 
 ## 9. 实测
 
@@ -218,6 +218,7 @@ python -m mediastudio.timeline_worker --request timeline.json --output out.mp4 -
 | 4K HEVC 10 位 | 跳转后 `render` | 中位 0.13–0.16 秒，95 分位约 0.9 秒 |
 | | 连续 `read_next` | 17 帧/秒，不够实时，要代理 |
 | 24–60 fps 的七种素材放进一条 30 fps 时间轴 | 跳转、连续播放、导出 | 画面偏差不超过 1 个源帧，声音没有断音 |
+| 丢了帧 / 可变帧率的文件（12 月 26 日量） | 跳转、连续播放、裁成片段 | 按时间戳摆放，定位与播放、整段与片段一致。1080p 正片（23.976 fps，1420 秒，丢 2 帧）：两处缺帧各是后一帧提前一格、停两格，其余准点，片尾定 2 帧（83 毫秒，声音比画面长）；时间戳不规则的人造样本（118 个位置、78 帧）：重复的位置恰好等于空档数；画面比声音晚 0.2 秒开始的样本：声画都从首帧起算，片尾定 6 帧（声音按源码读的，没单独量） |
 
 所以长片源上的预览还是要走短关键帧的代理。
 
@@ -226,7 +227,7 @@ python -m mediastudio.timeline_worker --request timeline.json --output out.mp4 -
 现在的限制：
 
 - **视频片段的原声不会自动带上**，需要在音频轨上再放一份。
-- **可变帧率素材不接受**（MLT 播它时片段头尾各有约 0.3 秒是定格的），要先转成恒定帧率。帧率和序列不同的恒定帧率素材可以用 `asset_on_grid` 放上来（见第 4 节）。
+- **可变帧率素材能收，只是不够整齐**：多半是恒定帧率零星丢了几帧的文件，MLT 按时间戳摆放，只在缺帧处差一帧（见第 9 节）；要剪得整齐，先转成恒定帧率的副本。此前记的“片段头尾各有约 0.3 秒定格”这一轮没有复现，但真实录屏还没量过。帧率和序列不同的恒定帧率素材可以用 `asset_on_grid` 放上来（见第 4 节）。
 - **没有硬件解码。** 运行时里编译进了 D3D11VA / CUDA / NVDEC / QSV，但给解码器设了 `hwdec` 之后并不生效，速度和软件解码一样。4K HEVC 只能软件解码（预览约 17 帧/秒），要代理。**硬件编码可以用**：`engines.mlt.hw_encode.probe_hardware_encoders` 在子进程里挨个试，崩掉的自动排除，试得通的（这台机器上是 NVENC）可以当 `video_codec` 用；结果只按 MLT 版本缓存，换显卡驱动后要删（见第 8 节）。
 - **导出只有 MP4：软件的 H.264 / H.265，或试得通的硬件编码器，加 AAC。** H.265 在 MP4 里的标签是 `hev1`（这版 MLT 不接受改标签的设置），Apple 自带的播放器要的是 `hvc1`。硬件编码器不给设画质和预设，用的是编码器自己的默认值。
 - **字幕按 `Sequence.subtitles` 列表整组烧录**，每条可单独启停，但样式仍只开放字体和字号，颜色、描边、位置写在 ASS 文件里；只认 UTF-8 的 SRT / ASS，GBK 编码的字幕不会自动转码。字体取自系统，换一台机器没有这个字体就回落到默认字体。

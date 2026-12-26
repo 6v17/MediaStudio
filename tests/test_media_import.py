@@ -22,7 +22,7 @@ def test_real_probe_video_and_embedded_audio() -> None:
         probe_media(root / "samples/does-not-exist.mp4")
 
 
-def test_probe_audio_and_image_supported_but_vfr_remains_unsupported(tmp_path: Path, monkeypatch) -> None:
+def test_probe_audio_and_image_supported_and_vfr_flagged_not_refused(tmp_path: Path, monkeypatch) -> None:
     wav, png = tmp_path / "tone.wav", tmp_path / "still.png"
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=330:duration=1.5", str(wav)], check=True)
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=orange:s=160x90:d=1", "-frames:v", "1", str(png)], check=True)
@@ -33,14 +33,35 @@ def test_probe_audio_and_image_supported_but_vfr_remains_unsupported(tmp_path: P
     image = probe_media(png)
     assert image.kind == "image" and image.supported and (image.width, image.height) == (160, 90)
     assert image.has_audio is False and image.duration_frames is None and image.frame_rate is None
-    # Deterministic VFR classification without requiring an encoded VFR fixture.
+    # Deterministic VFR classification without requiring an encoded VFR fixture: a constant
+    # rate with a few frames missing looks variable too, so it is flagged, and what MLT counts
+    # for it is still asked of MLT.
     fake = tmp_path / "vfr.mp4"; fake.write_bytes(b"fake")
     payload = {"streams": [{"codec_type": "video", "codec_name": "h264", "width": 640, "height": 360, "r_frame_rate": "30/1", "avg_frame_rate": "30000/1001"}], "format": {"duration": "8.0", "format_name": "mp4"}}
     class Done:
         stdout = json.dumps(payload)
+    class Producer:
+        def is_valid(self) -> bool:
+            return True
+        def probe(self) -> None:
+            pass
+        def get_length(self) -> int:
+            return 239  # one frame short of 8 s at 30 fps, as a file with a frame missing is
+    class Profile:
+        def set_width(self, value) -> None: pass
+        def set_height(self, value) -> None: pass
+        def set_frame_rate(self, num, den) -> None: pass
+        def set_progressive(self, value) -> None: pass
+        def set_sample_aspect(self, num, den) -> None: pass
+        def set_display_aspect(self, num, den) -> None: pass
+    class Mlt:
+        Profile = staticmethod(lambda: Profile())
+        Producer = staticmethod(lambda profile, file: Producer())
     monkeypatch.setattr("mediastudio.engines.mlt.media_probe.subprocess.run", lambda *a, **k: Done())
+    monkeypatch.setattr("mediastudio.engines.mlt.media_probe.initialize_mlt", lambda layout=None: (Mlt(), None))
     vfr = probe_media(fake)
-    assert vfr.kind == "video" and not vfr.supported and vfr.variable_frame_rate and "variable frame rate" in (vfr.reason or "")
+    assert vfr.kind == "video" and vfr.supported and vfr.variable_frame_rate and not vfr.reason
+    assert str(vfr.frame_rate) == "30/1" and vfr.duration_frames == 239
 
 
 def test_multi_import_reports_accepts_duplicates_and_rejects_without_touching_input(tmp_path: Path) -> None:
