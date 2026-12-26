@@ -131,7 +131,7 @@ engine.export_video("out.mp4", settings=ExportSettings(crf=18))
 
 `MltProjectEngine(preview_width=960, sequence_id=None, with_audio=False)` 自带工作线程。所有方法立即返回，工作在它自己的线程里做，结果通过 `EngineListener` 回调（定义在 `engines.mlt.project_engine`）：`on_frame(FramePacket)`、`on_state_changed(state, position)`、`on_export_finished(ExportResult)`、`on_engine_error(message)`；导出进行中还会收到可选的 `on_export_progress(rendered, total)`（默认忽略）。接口有 `start(project, base_dir=...)`、`play()`、`pause()`、`stop()`、`seek(frame)`、`export_video(path, settings=None)`、`close()`；再次调用 `start(...)` 会重新编译并替换当前工程。
 
-它按墙上的时钟每帧发一个画面包，来不及时会跳帧。`with_audio=True` 时每个包还带着同一帧的混音；怎么把声音送到设备是调用方的事。回调可能在非调用线程上执行，实现方要自己保证线程安全。
+它按墙上的时钟每帧发一个画面包，来不及时会跳帧。`with_audio=True` 时每个包还带着同一帧的混音；怎么把声音送到设备是调用方的事。跳过的画面帧的声音不丢：引擎先发一个 `rgba=None` 的纯声音包（`pcm` 是被跳过帧的混音），再发目标帧的带画面包，调用方按 `FramePacket.samples` 播声音即可；纯声音包没有画面。回调可能在非调用线程上执行，实现方要自己保证线程安全。
 
 ## 8. 子进程
 
