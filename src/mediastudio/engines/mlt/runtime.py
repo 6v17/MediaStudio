@@ -225,21 +225,59 @@ def initialize_mlt(layout: RuntimeLayout | None = None) -> tuple[Any, Any]:
         return mlt, _REPOSITORY
 
 
-# Kept alive for the life of the process: FFmpeg calls it on every log message it lets through.
+# Kept alive for the life of the process: FFmpeg calls it on every log message, whatever its level.
 _FFMPEG_LOG_TOKEN: Any | None = None
+# What keeps FFmpeg's messages off stderr: "native" or "python", or "" while nothing does.
+_FFMPEG_LOG_HOOK = ""
+
+
+def ffmpeg_log_hook() -> str:
+    """``"native"`` or ``"python"`` once :func:`initialize_mlt` has kept FFmpeg quiet, else ``""``.
+
+    A native hook drops a message where it is made; a Python one is entered for each.
+    """
+    return _FFMPEG_LOG_HOOK
+
+
+def _native_log_noop(callback_type: Any) -> Any | None:
+    """A function of the operating system that returns at once and touches nothing, as a log callback.
+
+    FFmpeg declares its log callback with four arguments; this one is declared with none.
+    On 64-bit Windows that is one calling convention either way: the leading arguments go
+    in registers whatever their number and type, and the caller cleans the stack. On 32-bit
+    Windows a callee pops its own arguments, so there it would not do: None comes back and
+    Python keeps the job.
+    """
+    import ctypes
+
+    if os.name != "nt" or ctypes.sizeof(ctypes.c_void_p) != 8:
+        return None
+    try:
+        kernel32 = ctypes.CDLL("kernel32")
+        address = ctypes.cast(kernel32.GetCurrentProcessId, ctypes.c_void_p).value
+        return callback_type(address)
+    except (OSError, AttributeError, TypeError, ValueError):
+        return None
 
 
 def _silence_ffmpeg_logs(layout: RuntimeLayout) -> None:
-    """Keep FFmpeg's own warnings off stderr when MLT opens media files.
+    """Keep FFmpeg's own messages off stderr when MLT opens media files, without that costing anything.
 
-    MLT's avformat producer sets FFmpeg's log level back to warning every time it
-    opens a file, so a source with an odd metadata atom prints e.g.
-    ``UDTA parsing failed retrying raw`` on stderr for every open (probe, preview,
-    export). MLT offers no setting for this; a log callback that keeps nothing is
-    installed on the runtime's avutil library instead. Engine failures still come
-    back to the caller as exceptions.
+    MLT lowers FFmpeg's log level to warning the first time in a process that it opens
+    a file, and the warnings of an odd source (an atom it cannot make out, timestamps out
+    of order) would print for every open: probe, preview, export. MLT offers no setting
+    for that, so a callback that keeps nothing is installed on the runtime's avutil library.
+
+    It must not be a Python function where that can be avoided. FFmpeg hands every message
+    to the callback whatever its level, and MLT's MP4 demuxer logs one TRACE line per index
+    entry: opening a 24-minute MP4 calls the callback about 660,000 times (the same packets
+    in Matroska: about 1,100). Through Python that is 200-400 ms a file, and where decoders
+    are opened side by side the GIL makes it ten to forty times worse (measured: four such
+    files at once take 7.6 s, against 48 ms through a native no-op). So the callback is a
+    native no-op where the platform's calling convention allows one, and a Python function
+    elsewhere. Engine failures come back to the caller as exceptions either way.
     """
-    global _FFMPEG_LOG_TOKEN
+    global _FFMPEG_LOG_TOKEN, _FFMPEG_LOG_HOOK
     if _FFMPEG_LOG_TOKEN is not None:
         return
     if os.name == "nt":
@@ -250,16 +288,24 @@ def _silence_ffmpeg_logs(layout: RuntimeLayout) -> None:
         return
     import ctypes
 
+    callback_type = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_void_p)
     try:
         library = ctypes.CDLL(str(libraries[0]))
-        callback_type = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_void_p)
-        callback = callback_type(lambda *_args: None)
         library.av_log_set_callback.argtypes = [callback_type]
         library.av_log_set_callback.restype = None
-        library.av_log_set_callback(callback)
     except (OSError, AttributeError):
         return
+    callback = _native_log_noop(callback_type)
+    kind = "native"
+    if callback is None:
+        callback = callback_type(lambda *_args: None)
+        kind = "python"
+    try:
+        library.av_log_set_callback(callback)
+    except (OSError, AttributeError, ctypes.ArgumentError):
+        return
     _FFMPEG_LOG_TOKEN = (library, callback)
+    _FFMPEG_LOG_HOOK = kind
 
 
 def service_names(mlt: Any, repository: Any, kind: str) -> tuple[str, ...]:

@@ -19,7 +19,7 @@ from mediastudio.engines.mlt.runtime import (
 
 
 def test_ffmpeg_warnings_from_mlt_stay_off_stderr(capfd) -> None:
-    """MLT's avformat producer sets FFmpeg's log level to warning on every open; its messages must not reach stderr."""
+    """MLT lowers FFmpeg's log level to warning on the first open in a process; its messages must not reach stderr."""
     import ctypes
     import os
 
@@ -40,6 +40,45 @@ def test_ffmpeg_warnings_from_mlt_stay_off_stderr(capfd) -> None:
     capfd.readouterr()
     library.av_log(None, 24, b"UDTA parsing failed retrying raw")
     assert "UDTA" not in capfd.readouterr().err
+
+
+def _avutil():
+    import os
+
+    layout = RuntimeLayout.default()
+    libraries = (
+        sorted(layout.bin_dir.glob("avutil-*.dll"))
+        if os.name == "nt"
+        else sorted(layout.bin_dir.glob("libavutil.so*"))
+    )
+    return layout, (str(libraries[0]) if libraries else "")
+
+
+def test_the_log_hook_drops_a_message_without_entering_python_where_it_can() -> None:
+    """Every message goes to the hook whatever its level; a Python one is what made opening MP4s slow."""
+    import ctypes
+    import os
+
+    from mediastudio.engines.mlt import runtime
+
+    initialize_mlt()
+    _layout, library_path = _avutil()
+    if not library_path:
+        pytest.skip("no avutil library beside the runtime")
+    library, callback = runtime._FFMPEG_LOG_TOKEN
+    library.av_log_get_level.argtypes = []
+    library.av_log_get_level.restype = ctypes.c_int
+    level_before = library.av_log_get_level()
+    if os.name == "nt" and ctypes.sizeof(ctypes.c_void_p) == 8:
+        assert runtime.ffmpeg_log_hook() == "native"
+    else:
+        assert runtime.ffmpeg_log_hook() == "python"
+    # Called the way FFmpeg calls it, four arguments: it returns, and nothing else happens.
+    callback(None, 56, b"AVIndex mstream:0, sample: 34046", None)
+    callback(None, 16, b"could not read anything", None)
+    assert library.av_log_get_level() == level_before
+    assert library.av_log_set_callback.argtypes[0] is type(callback)
+
 
 
 def test_runtime_evidence_is_complete() -> None:
