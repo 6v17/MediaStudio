@@ -160,6 +160,67 @@ def test_engine_loads_compiled_info_plays_pauses_seeks_and_stops(
     assert not engine.worker_alive
 
 
+def test_skipped_picture_frames_still_send_their_sound(phase12_project: Project) -> None:
+    """When the clock skips picture frames, their sound goes out first in a sound-only packet."""
+
+    class SlowStart:
+        def __init__(self) -> None:
+            self.inner = Recorder()
+            self.sleeps = 2  # the frame load shows and the first frame of play
+            self.cond = self.inner.cond
+            self.frames = self.inner.frames
+            self.states = self.inner.states
+            self.errors = self.inner.errors
+
+        def on_frame(self, packet: FramePacket) -> None:
+            self.inner.on_frame(packet)
+            if self.sleeps > 0 and packet.rgba is not None:
+                self.sleeps -= 1
+                time.sleep(0.12)  # several frames at 30 fps: the clock must skip
+
+        def on_state_changed(self, state: PlaybackState, position: int) -> None:
+            self.inner.on_state_changed(state, position)
+
+        def on_composition_loaded(self, info: CompiledProjectInfo) -> None:
+            self.inner.on_composition_loaded(info)
+
+        def on_export_finished(self, result: ExportResult) -> None:
+            self.inner.on_export_finished(result)
+
+        def on_engine_error(self, message: str) -> None:
+            self.inner.on_engine_error(message)
+
+        def wait(self, predicate, timeout: float = 15.0) -> None:
+            self.inner.wait(predicate, timeout)
+
+    rec = SlowStart()
+    engine = MltProjectEngine(preview_width=160, sequence_id="seq_p12", with_audio=True)
+    engine.set_listener(rec)
+    try:
+        engine.start(phase12_project)
+        rec.wait(lambda: bool(rec.frames) and bool(rec.states) and rec.states[-1][0] == PlaybackState.PAUSED)
+        with rec.cond:
+            rec.frames.clear()
+        engine.play()
+        rec.wait(lambda: any(packet.rgba is not None and packet.position >= 12 for packet in rec.frames))
+        engine.pause()
+        rec.wait(lambda: rec.states[-1][0] == PlaybackState.PAUSED)
+        with rec.cond:
+            packets = list(rec.frames)
+        shown = [packet for packet in packets if packet.rgba is not None]
+        skipped = [packet for packet in packets if packet.rgba is None]
+        assert skipped, "the slow listener should have made the clock skip picture frames"
+        assert all(packet.pcm and packet.samples and packet.sample_rate == 48_000 for packet in packets)
+        # The picture jumped, but the sound covers every frame from 0 to the last shown one, unbroken.
+        last_position = shown[-1].position
+        assert [packet.position for packet in shown] != list(range(last_position + 1))
+        assert sum(packet.samples for packet in packets) == (last_position + 1) * 1600
+        assert rec.errors == []
+    finally:
+        engine.close()
+    assert not engine.worker_alive
+
+
 def test_engine_async_export_after_seek_to_eof_has_audio_and_restores_frame(
     phase12_project: Project, tmp_path: Path
 ) -> None:
