@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -27,6 +28,27 @@ def _request(samples: Path) -> dict:
         "cues": [{"start": 0.2, "end": 1.4, "text": "字幕 subtitle"}],
         "font_family": "Microsoft YaHei", "font_size": 5.0, "frame_rate": None, "width": 0, "height": 0,
     }
+
+
+def test_a_status_update_is_tried_again_while_a_reader_has_it_open(tmp_path: Path, monkeypatch) -> None:
+    from mediastudio import export_worker
+
+    status = tmp_path / "status.json"
+    export_worker.write_status(status, {"stage": "probing"})
+    real_replace = os.replace
+    tries: list[str] = []
+
+    def replace(source, target):
+        tries.append(str(source))
+        if len(tries) <= 2:  # a polling reader has the file open on Windows
+            raise PermissionError(5, "busy")
+        return real_replace(source, target)
+
+    monkeypatch.setattr(export_worker.os, "replace", replace)
+    export_worker.write_status(status, {"stage": "done"})
+    assert json.loads(status.read_text(encoding="utf-8")) == {"stage": "done"}
+    assert len(tries) == 3
+    assert not list(tmp_path.glob("*.tmp"))
 
 
 def _run(tmp_path: Path, document, name: str = "timeline") -> tuple[int, dict, Path]:

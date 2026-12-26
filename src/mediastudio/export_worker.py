@@ -36,11 +36,28 @@ class HardwareEncoderUnavailable(ExportSettingsError):
     """The parameters name a hardware encoder that does not work on this machine."""
 
 
+# On Windows a reader that has the status file open at the instant of the rename makes it fail
+# with PermissionError; the reader closes it right away, so it is tried again for about a second.
+_STATUS_REPLACE_ATTEMPTS = 100
+_STATUS_REPLACE_WAIT_SEC = 0.01
+
+
 def write_status(path: Path, payload: dict) -> None:
     """Replace the status file in one step, so a polling reader never sees it half written."""
     temp = path.with_suffix(".tmp")
     temp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-    os.replace(temp, path)
+    for attempt in range(_STATUS_REPLACE_ATTEMPTS):
+        try:
+            os.replace(temp, path)
+            return
+        except PermissionError:
+            if attempt + 1 == _STATUS_REPLACE_ATTEMPTS:
+                try:
+                    temp.unlink()
+                except OSError:
+                    pass
+                raise
+            time.sleep(_STATUS_REPLACE_WAIT_SEC)
 
 
 def load_export_settings(path: str | None) -> ExportSettings | None:
