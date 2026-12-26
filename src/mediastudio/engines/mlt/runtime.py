@@ -221,7 +221,45 @@ def initialize_mlt(layout: RuntimeLayout | None = None) -> tuple[Any, Any]:
                     f"MLT Factory 初始化后未得到有效 Repository: {layout.modules_dir}"
                 )
             _REPOSITORY = repository
+            _silence_ffmpeg_logs(layout)
         return mlt, _REPOSITORY
+
+
+# Kept alive for the life of the process: FFmpeg calls it on every log message it lets through.
+_FFMPEG_LOG_TOKEN: Any | None = None
+
+
+def _silence_ffmpeg_logs(layout: RuntimeLayout) -> None:
+    """Keep FFmpeg's own warnings off stderr when MLT opens media files.
+
+    MLT's avformat producer sets FFmpeg's log level back to warning every time it
+    opens a file, so a source with an odd metadata atom prints e.g.
+    ``UDTA parsing failed retrying raw`` on stderr for every open (probe, preview,
+    export). MLT offers no setting for this; a log callback that keeps nothing is
+    installed on the runtime's avutil library instead. Engine failures still come
+    back to the caller as exceptions.
+    """
+    global _FFMPEG_LOG_TOKEN
+    if _FFMPEG_LOG_TOKEN is not None:
+        return
+    if os.name == "nt":
+        libraries = sorted(layout.bin_dir.glob("avutil-*.dll"))
+    else:
+        libraries = sorted(layout.bin_dir.glob("libavutil.so*"))
+    if not libraries:
+        return
+    import ctypes
+
+    try:
+        library = ctypes.CDLL(str(libraries[0]))
+        callback_type = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_void_p)
+        callback = callback_type(lambda *_args: None)
+        library.av_log_set_callback.argtypes = [callback_type]
+        library.av_log_set_callback.restype = None
+        library.av_log_set_callback(callback)
+    except (OSError, AttributeError):
+        return
+    _FFMPEG_LOG_TOKEN = (library, callback)
 
 
 def service_names(mlt: Any, repository: Any, kind: str) -> tuple[str, ...]:

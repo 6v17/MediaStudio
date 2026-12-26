@@ -18,6 +18,30 @@ from mediastudio.engines.mlt.runtime import (
 )
 
 
+def test_ffmpeg_warnings_from_mlt_stay_off_stderr(capfd) -> None:
+    """MLT's avformat producer sets FFmpeg's log level to warning on every open; its messages must not reach stderr."""
+    import ctypes
+    import os
+
+    layout = RuntimeLayout.default()
+    initialize_mlt(layout)
+    libraries = (
+        sorted(layout.bin_dir.glob("avutil-*.dll"))
+        if os.name == "nt"
+        else sorted(layout.bin_dir.glob("libavutil.so*"))
+    )
+    if not libraries:
+        pytest.skip("no avutil library beside the runtime")
+    library = ctypes.CDLL(str(libraries[0]))
+    library.av_log_set_level.argtypes = [ctypes.c_int]
+    library.av_log_set_level(32)                        # what FFmpeg starts at before a producer lowers it
+    library.av_log.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p]
+    library.av_log.restype = None
+    capfd.readouterr()
+    library.av_log(None, 24, b"UDTA parsing failed retrying raw")
+    assert "UDTA" not in capfd.readouterr().err
+
+
 def test_runtime_evidence_is_complete() -> None:
     info = runtime_info()
     assert info.ok, info.missing_requirements
